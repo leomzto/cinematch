@@ -1,0 +1,38 @@
+# Dependências
+node_modules/
+
+# Bancos / serviços locais de desenvolvimento
+.local/
+postgres-data/
+uploads/
+apps/backend/retrospectives/
+apps/backend/exports/
+
+# Variáveis de ambiente (nunca commitar segredos)
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Pacotes zip / artefatos locais de auditoria
+*.zip
+docs/auditoria_v4/*.zip
+
+# Builds e caches
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Testes e relatórios
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Logs e sistema
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

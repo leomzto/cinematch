@@ -1,0 +1,1370 @@
+// CineMatch — schema Prisma, Revisão 7 (candidata)
+// Alvo: PostgreSQL 15+ e Prisma 6.19.3.
+// Sem previewFeatures: a busca textual usa extensões PostgreSQL via SQL na migração (ver plano).
+// Convenções: catálogo global usa Int autoincrement; dados do usuário usam uuid; todo dado
+// individual tem onDelete: Cascade a partir de User (LGPD, RF183); o catálogo nunca é apagado
+// (relações de dados do usuário com Content usam Restrict).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =====================================================================
+// ENUMS
+// =====================================================================
+
+enum ContentType {
+  MOVIE
+  SERIES
+}
+
+// Valores do TMDB (filmes: Rumored/Planned/In Production/Post Production/Released/Canceled;
+// séries: Returning Series/Planned/In Production/Ended/Canceled/Pilot). O texto original fica em statusRaw.
+// HIATO não existe no TMDB e não foi incluído (decisão pendente).
+enum ProductionStatus {
+  RUMORED
+  PLANNED
+  IN_PRODUCTION
+  POST_PRODUCTION
+  RELEASED
+  RETURNING
+  ENDED
+  CANCELED
+  PILOT
+  UNKNOWN
+}
+
+enum CreditRole {
+  ACTOR
+  DIRECTOR
+  CREATOR
+  WRITER
+  PRODUCER
+  OTHER
+}
+
+enum FranchiseEntryKind {
+  MAIN
+  SEQUEL
+  PREQUEL
+  SPINOFF
+  REMAKE
+  REBOOT
+  ADAPTATION
+}
+
+enum ProviderKind {
+  SUBSCRIPTION
+  FREE
+  ADS
+  RENT
+  BUY
+}
+
+enum Theme {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum ViewMode {
+  GRID
+  LIST
+}
+
+enum Level3 {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ContentMix {
+  BALANCED
+  PRIORITIZE_MOVIES
+  PRIORITIZE_SERIES
+}
+
+enum PopularityPreference {
+  POPULAR
+  BALANCED
+  OBSCURE
+}
+
+enum EraPreference {
+  RECENT
+  BALANCED
+  CLASSIC
+}
+
+enum GenrePreferenceMode {
+  EXPLORE
+  AVOID
+}
+
+enum SwipeAction {
+  WATCHED_LIKED
+  WATCHED_DISLIKED
+  WISHLIST
+  SKIP
+}
+
+enum SessionStatus {
+  OPEN
+  FINISHED
+}
+
+enum SeriesStatus {
+  WANT_TO_WATCH
+  WATCHING
+  PAUSED
+  COMPLETED
+  ABANDONED
+}
+
+enum StatusSource {
+  USER
+  SYSTEM
+}
+
+enum ActivityType {
+  MOVIE_WATCHED
+  MOVIE_SESSION
+  EPISODE_WATCHED
+  SEASON_WATCHED
+  SERIES_STATUS_CHANGED
+  RATING_CHANGED
+  FAVORITE_ADDED
+  FAVORITE_REMOVED
+  WISHLIST_ADDED
+  WISHLIST_REMOVED
+  WATCHED_REMOVED
+  COLLECTION_CHANGED
+  COOP_CHOICE
+  OTHER
+}
+
+enum BlockTarget {
+  CONTENT
+  PERSON
+  FRANCHISE
+}
+
+enum CollectionKind {
+  MANUAL
+  SMART
+}
+
+enum CoverMode {
+  AUTO
+  POSTER
+  CUSTOM
+}
+
+enum CollectionItemState {
+  INCLUDED
+  EXCLUDED
+}
+
+enum ItemSource {
+  USER
+  SYSTEM
+}
+
+enum SuggestionStatus {
+  PENDING
+  ACCEPTED
+  DISMISSED
+}
+
+enum CompatibilityLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum FeedbackValue {
+  RELEVANT
+  IRRELEVANT
+}
+
+enum TasteProfileKind {
+  GENERAL
+  CLUSTER
+}
+
+enum TasteDimension {
+  GENRE
+  PERSON
+  FRANCHISE
+  KEYWORD
+  COUNTRY
+  LANGUAGE
+  DECADE
+  STYLE
+}
+
+enum NotificationCategory {
+  NEW_EPISODE
+  NEW_SEASON
+  RECOMMENDATION
+  UPCOMING_RELEASE
+  COOP
+  SYSTEM
+}
+
+enum NotificationFrequency {
+  INSTANT
+  DAILY
+  WEEKLY
+  OFF
+}
+
+enum DevicePlatform {
+  WEB
+  ANDROID
+  IOS
+}
+
+enum CoopRoomStatus {
+  OPEN
+  CLOSED
+}
+
+enum CoopRoundStatus {
+  ACTIVE
+  FINISHED
+}
+
+enum CoopRoundEndReason {
+  TARGET_REACHED
+  CATALOG_EXHAUSTED
+  QUORUM_UNREACHABLE
+  INSUFFICIENT_PARTICIPANTS
+  ROOM_CLOSED
+}
+
+enum CoopChoiceMethod {
+  RANDOM
+  MANUAL
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+enum ExportKind {
+  MY_LIST
+  HISTORY_DIARY
+  FULL_ACCOUNT
+  RETROSPECTIVE
+}
+
+enum ExportFormat {
+  CSV
+  JSON
+  PDF
+  PNG
+}
+
+// =====================================================================
+// A. CATÁLOGO GLOBAL (sem userId; preenchido por TMDB + OMDb)
+// =====================================================================
+
+model Content {
+  id               Int              @id @default(autoincrement())
+  type             ContentType
+  tmdbId           Int // namespace próprio por tipo: unicidade em (type, tmdbId)
+  imdbId           String?          @unique // vem do TMDB external_ids; chave de ligação com a OMDb
+  originalTitle    String
+  originalLanguage String?
+  originCountries  String[] @default([])
+  releaseDate      DateTime?        @db.Date
+  releaseYear      Int? // permite conteúdo sem data/ano conhecido
+  status           ProductionStatus @default(UNKNOWN)
+  statusRaw        String?
+  runtimeMinutes   Int?
+  posterPath       String? // caminho TMDB (D10: URL base do TMDB + caminho)
+  backdropPath     String?
+  tmdbRating       Float?
+  tmdbVoteCount    Int?
+  tmdbPopularity   Float?
+  imdbRating       Float? // OMDb
+  imdbVoteCount    Int? // OMDb
+  metascore        Int? // OMDb
+  rottenTomatoes   Int? // OMDb, quando disponível
+  awardsText       String? // OMDb (texto livre); nulo se a fonte não informar
+  effectiveBrAge   Int? // N7: idade equivalente BR por prioridade (BR > origem > US > outros); 0=L,10,12,14,16,18; null=desconhecida
+  tmdbFetchedAt    DateTime?
+  omdbFetchedAt    DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  translations         ContentTranslation[]
+  series               Series?
+  genres               ContentGenre[]
+  keywords             ContentKeyword[]
+  certifications       ContentCertification[]
+  videos               ContentVideo[]
+  availability         ContentAvailability[]
+  credits              PersonOnContent[]
+  franchises           ContentFranchise[]
+  userContents         UserContent[]
+  watchSessions        WatchSession[]
+  swipes               Swipe[]
+  activities           Activity[]
+  diaryEntries         DiaryEntry[]
+  collectionItems      CollectionItem[]
+  recommendations      Recommendation[]
+  recommendationFeedback RecommendationFeedback[]
+  blockedBy            BlockedEntity[]
+  notifications        Notification[]
+  releaseAlerts        UserReleaseAlert[]
+  coopRoundContents    CoopRoundContent[]
+  coopChosenIn         CoopRound[]      @relation("CoopChosen")
+  coverOfCollections   Collection[]     @relation("CollectionCoverContent")
+
+  @@unique([type, tmdbId])
+  @@index([type, releaseYear])
+  @@index([type, tmdbPopularity])
+  @@index([releaseDate])
+  @@index([type, effectiveBrAge])
+
+}
+
+// Títulos e sinopses por idioma (substitui o JSON titleLocalized).
+model ContentTranslation {
+  id        Int     @id @default(autoincrement())
+  contentId Int
+  language  String // BCP-47, ex.: "pt-BR", "en-US"
+  title     String
+  overview  String?
+  tagline   String?
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, language])
+
+}
+
+model Series {
+  contentId         Int       @id
+  numberOfSeasons   Int?
+  numberOfEpisodes  Int?
+  inProduction      Boolean?
+  lastAirDate       DateTime? @db.Date
+  nextEpisodeAirDate DateTime? @db.Date
+
+  content    Content      @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  seasons    Season[]
+  userSeries UserSeries[]
+
+}
+
+model Season {
+  id           Int       @id @default(autoincrement())
+  seriesId     Int
+  tmdbId       Int?      @unique
+  seasonNumber Int
+  name         String?
+  airDate      DateTime? @db.Date
+  episodeCount Int?
+  posterPath   String?
+
+  series      Series             @relation(fields: [seriesId], references: [contentId], onDelete: Cascade)
+  episodes    Episode[]
+  userRatings UserSeasonRating[]
+
+  @@unique([seriesId, seasonNumber])
+
+}
+
+model Episode {
+  id             Int       @id @default(autoincrement())
+  seasonId       Int
+  tmdbId         Int?      @unique
+  episodeNumber  Int
+  name           String?
+  overview       String?
+  airDate        DateTime? @db.Date
+  runtimeMinutes Int?
+  stillPath      String?
+  tmdbRating     Float?
+  tmdbVoteCount  Int?
+
+  season       Season                @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  userProgress UserEpisodeProgress[]
+  activities   Activity[]
+
+  @@unique([seasonId, episodeNumber])
+  @@index([airDate])
+
+}
+
+model Person {
+  id          Int     @id @default(autoincrement())
+  tmdbId      Int     @unique
+  name        String
+  profilePath String?
+
+  credits   PersonOnContent[]
+  blockedBy BlockedEntity[]
+
+
+}
+
+// Uma linha por crédito: a mesma pessoa pode ser ator e diretor no mesmo conteúdo.
+model PersonOnContent {
+  id           Int        @id @default(autoincrement())
+  contentId    Int
+  personId     Int
+  role         CreditRole
+  character    String?
+  castOrder    Int? // ordem de importância no elenco (menor = mais importante)
+  tmdbCreditId String?    @unique
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  person  Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([contentId, role, castOrder])
+  @@index([personId, role])
+
+}
+
+model Franchise {
+  id               Int     @id @default(autoincrement())
+  tmdbCollectionId Int?    @unique
+  name             String
+
+  contents  ContentFranchise[]
+  blockedBy BlockedEntity[]
+
+
+}
+
+model ContentFranchise {
+  contentId          Int
+  franchiseId        Int
+  releaseOrder       Int?
+  chronologicalOrder Int?
+  kind               FranchiseEntryKind?
+
+  content   Content   @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  franchise Franchise @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+
+  @@id([contentId, franchiseId])
+  @@index([franchiseId])
+
+}
+
+model Genre {
+  id   Int    @id // id do gênero no TMDB
+  name String
+
+  contents        ContentGenre[]
+  userPreferences UserGenrePreference[]
+
+}
+
+model ContentGenre {
+  contentId Int
+  genreId   Int
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  genre   Genre   @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([contentId, genreId])
+  @@index([genreId])
+
+}
+
+model Keyword {
+  id   Int    @id // id da keyword no TMDB
+  name String
+
+  contents ContentKeyword[]
+
+
+}
+
+model ContentKeyword {
+  contentId Int
+  keywordId Int
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  keyword Keyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+
+  @@id([contentId, keywordId])
+  @@index([keywordId])
+
+}
+
+// Classificação indicativa por país (RF024). Ausência de linha = desconhecida (RF128).
+model ContentCertification {
+  id              Int    @id @default(autoincrement())
+  contentId       Int
+  country         String // ISO 3166-1
+  certification   String
+  brEquivalentAge Int? // N7: equivalência na escala BR (0,10,12,14,16,18); null=sem equivalência confiável
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, country])
+  @@index([country, brEquivalentAge])
+
+}
+
+model ContentVideo {
+  id        Int     @id @default(autoincrement())
+  contentId Int
+  site      String // ex.: "YouTube"
+  key       String
+  name      String?
+  kind      String? // ex.: "Trailer"
+  language  String?
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, site, key])
+
+}
+
+model StreamingProvider {
+  id       Int     @id // id do provider no TMDB
+  name     String
+  logoPath String?
+
+  availability   ContentAvailability[]
+  userSelections UserStreamingProvider[]
+
+}
+
+// Disponibilidade (RF190, RN012): dado volátil, sempre com checkedAt.
+model ContentAvailability {
+  id         Int          @id @default(autoincrement())
+  contentId  Int
+  providerId Int
+  country    String       @default("BR")
+  kind       ProviderKind
+  checkedAt  DateTime     @default(now())
+
+  content  Content           @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  provider StreamingProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, providerId, country, kind])
+  @@index([providerId, country, kind])
+
+}
+
+// =====================================================================
+// B. USUÁRIO, SESSÕES DE AUTENTICAÇÃO E CONFIGURAÇÕES
+// =====================================================================
+
+model User {
+  id                  String @db.Uuid    @id @default(uuid(7))
+  email               String    @unique
+  passwordHash        String?
+  displayName         String?
+  timeZone            String    @default("America/Sao_Paulo")
+  deletionRequestedAt DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  settings                UserSettings?
+  notificationPreferences NotificationPreference[]
+  genrePreferences        UserGenrePreference[]
+  streamingProviders      UserStreamingProvider[]
+  refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
+  pushDevices             PushDevice[]
+  notifications           Notification[]
+  releaseAlerts           UserReleaseAlert[]
+  tasteProfiles           TasteProfile[]
+  userContents            UserContent[]
+  watchSessions           WatchSession[]
+  swipes                  Swipe[]
+  userSeries              UserSeries[]
+  seasonRatings           UserSeasonRating[]
+  episodeProgress         UserEpisodeProgress[]
+  activities              Activity[]
+  diaryEntries            DiaryEntry[]
+  searchHistory           SearchHistory[]
+  savedSearches           SavedSearch[]
+  collections             Collection[]
+  collectionSuggestions   SmartCollectionSuggestion[]
+  recommendationBatches   RecommendationBatch[]
+  recommendationFeedback  RecommendationFeedback[]
+  blockedEntities         BlockedEntity[]
+  coopRoomsOwned          CoopRoom[]               @relation("CoopRoomOwner")
+  coopParticipations      CoopParticipant[]
+  retrospectives          YearlyRetrospective[]
+  dataExports             DataExport[]
+
+}
+
+model RefreshToken {
+  id        String @db.Uuid    @id @default(uuid(7))
+  userId    String @db.Uuid
+  tokenHash String    @unique
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+
+}
+
+// N1 (S4): recuperação de senha por e-mail; armazena apenas hash do token, expiração e uso único.
+model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model UserSettings {
+  userId String @db.Uuid @id
+
+  // RF171 / RF172
+  languageUi      String @default("pt-BR")
+  languageContent String @default("pt-BR")
+  theme           Theme  @default(SYSTEM)
+  // RF119: países e idiomas preferidos, independentes do idioma da interface
+  preferredCountries String[] @default([])
+  preferredLanguages String[] @default([])
+
+  // RF173 / RF174 / RF096
+  smartEnabled         Boolean @default(true)
+  learningEnabled      Boolean @default(true)
+  personalizationLevel Level3  @default(MEDIUM)
+
+  // D1 (RF010): dias para cartões pulados reaparecerem
+  skipReappearDays Int @default(7)
+
+  // RF015 / RF179
+  promptRatingAfterWatched Boolean @default(false)
+
+  // RF053 / RF180
+  smartCollectionsAutomation Boolean @default(true)
+
+  // RF081 / RF181: null = desativado
+  abandonAfterDays Int? @default(90)
+
+  // N7 / S3 (RF129 / RF178): limites na escala numérica brasileira (0=L, 10, 12, 14, 16, 18); null = desativado.
+  maxCertificationMovie  Int?
+  maxCertificationSeries Int?
+
+  // RF139: proteção reforçada contra spoilers
+  strictSpoilerProtection Boolean @default(false)
+
+  // RF112 / RF113 / RF116 / RF118 / RF123 / RF124
+  contentMix                 ContentMix           @default(BALANCED)
+  moviePopularity            PopularityPreference @default(BALANCED)
+  seriesPopularity           PopularityPreference @default(BALANCED)
+  eraPreference              EraPreference        @default(BALANCED)
+  boldness                   Level3               @default(MEDIUM)
+  externalRatingInfluence    Level3               @default(MEDIUM)
+  externalRatingSources      String[] @default([]) // ex.: ["tmdb","imdb","metascore","rt"]
+  minExternalRating          Float?
+
+  // RF109: ordem e visibilidade das seções de recomendação
+  recommendationSectionLayout Json?
+
+  // RF030 / RF046 / RF058
+  listViewMode       ViewMode @default(GRID)
+  searchViewMode     ViewMode @default(GRID)
+  collectionViewMode ViewMode @default(GRID)
+
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+}
+
+// RF182 / RF186 / RF188: nenhuma categoria opcional é imposta (padrão desligado).
+model NotificationPreference {
+  userId    String @db.Uuid
+  category  NotificationCategory
+  enabled   Boolean               @default(false)
+  frequency NotificationFrequency @default(INSTANT)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, category])
+
+}
+
+// RF117: gêneros para explorar ou evitar (não é bloqueio).
+model UserGenrePreference {
+  userId  String @db.Uuid
+  genreId Int
+  mode    GenrePreferenceMode
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([userId, genreId])
+
+}
+
+// RF120 / RF177
+model UserStreamingProvider {
+  userId     String @db.Uuid
+  providerId Int
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider StreamingProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@id([userId, providerId])
+
+}
+
+// RF011 / RF176: integridade referencial real (uma FK por alvo; CHECK garante exatamente uma).
+model BlockedEntity {
+  id          String @db.Uuid      @id @default(uuid(7))
+  userId      String @db.Uuid
+  target      BlockTarget
+  contentId   Int?
+  personId    Int?
+  franchiseId Int?
+  createdAt   DateTime    @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   Content?   @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  person    Person?    @relation(fields: [personId], references: [id], onDelete: Cascade)
+  franchise Franchise? @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contentId])
+  @@unique([userId, personId])
+  @@unique([userId, franchiseId])
+  @@index([userId, target])
+
+}
+
+// =====================================================================
+// C. RELAÇÃO USUÁRIO ↔ CONTEÚDO (fonte de verdade da avaliação principal)
+// =====================================================================
+
+// Uma linha por (usuário, conteúdo). Assistidos/Wishlist/Favoritos são flags independentes
+// com data própria; a nota principal e o "gostei" existem UMA vez, fora das categorias.
+model UserContent {
+  userId         String @db.Uuid
+  contentId      Int
+  isWatched      Boolean   @default(false)
+  watchedAddedAt DateTime?
+  inWishlist     Boolean   @default(false)
+  wishlistAddedAt DateTime?
+  isFavorite     Boolean   @default(false)
+  favoriteAddedAt DateTime?
+  liked          Boolean? // gostei / não gostei; null = indefinido
+  rating         Int? // 1..5 pipocas; null = sem nota (nunca 0). CHECK 1..5 na migração
+  ratedAt        DateTime?
+  note           String? // observação geral do conteúdo (RF038)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content Content @relation(fields: [contentId], references: [id], onDelete: Restrict)
+
+  @@id([userId, contentId])
+  @@index([userId, isWatched, watchedAddedAt])
+  @@index([userId, inWishlist, wishlistAddedAt])
+  @@index([userId, isFavorite, favoriteAddedAt])
+  @@index([contentId])
+
+}
+
+// Sessões de visualização / reassistidas (filmes). Avaliação da sessão é independente da nota principal.
+// Início e fim são opcionais; sessão OPEN nunca expira sozinha (D9).
+model WatchSession {
+  id        String @db.Uuid        @id @default(uuid(7))
+  userId    String @db.Uuid
+  contentId Int
+  status    SessionStatus @default(FINISHED)
+  watchedAt DateTime      @default(now())
+  hasTime   Boolean       @default(false)
+  startedAt DateTime?
+  endedAt   DateTime?
+  rating    Int? // 1..5 ou null
+  note      String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content      Content      @relation(fields: [contentId], references: [id], onDelete: Restrict)
+  activities   Activity[]
+  diaryEntries DiaryEntry[]
+
+  @@index([userId, contentId, watchedAt])
+  @@index([userId, watchedAt])
+
+}
+
+// Swipe próprio (RF003, RF012, RN015). Histórico de atividades é separado (Activity).
+model Swipe {
+  id            String @db.Uuid      @id @default(uuid(7))
+  userId        String @db.Uuid
+  contentId     Int
+  action        SwipeAction
+  createdAt     DateTime    @default(now())
+  undoneAt      DateTime?
+  previousState Json? // snapshot do UserContent antes do swipe, para desfazer de forma consistente
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content Content @relation(fields: [contentId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([userId, contentId, createdAt])
+
+}
+
+// =====================================================================
+// D. SÉRIES — ESTADO INDIVIDUAL POR USUÁRIO
+// =====================================================================
+
+// Status e controle de inatividade. Progresso (contagens/percentuais) é DERIVADO de
+// UserEpisodeProgress + Episode.airDate <= hoje (RN007, RN008) e não é armazenado.
+model UserSeries {
+  userId            String @db.Uuid
+  seriesId          Int
+  status            SeriesStatus @default(WANT_TO_WATCH)
+  statusSource      StatusSource @default(USER)
+  notifyNewEpisodes Boolean? // null = segue a preferência global
+  lastInteractionAt DateTime     @default(now())
+  completedAt       DateTime?
+  abandonedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  series Series @relation(fields: [seriesId], references: [contentId], onDelete: Restrict)
+
+  @@id([userId, seriesId])
+  @@index([userId, status])
+  @@index([status, lastInteractionAt])
+
+  @@index([seriesId, status])
+}
+
+// Existe apenas quando o usuário edita manualmente a nota da temporada (RF086/RF088).
+// Sem linha = média automática dos episódios.
+model UserSeasonRating {
+  userId    String @db.Uuid
+  seasonId  Int
+  rating    Int
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  season Season @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+
+  @@id([userId, seasonId])
+
+}
+
+// A nota manual da série fica em UserContent.rating (null = média automática das temporadas).
+model UserEpisodeProgress {
+  userId    String @db.Uuid
+  episodeId Int
+  watched   Boolean   @default(false)
+  watchedAt DateTime? // CHECK: watched = false OR watchedAt IS NOT NULL
+  rating    Int?
+  comment   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Restrict)
+
+  @@id([userId, episodeId])
+  @@index([userId, watchedAt])
+
+  @@index([episodeId])
+}
+
+// =====================================================================
+// E. HISTÓRICO E DIÁRIO
+// =====================================================================
+
+model Activity {
+  id         String @db.Uuid       @id @default(uuid(7))
+  userId     String @db.Uuid
+  type       ActivityType
+  contentId  Int?
+  episodeId  Int?
+  sessionId  String? @db.Uuid
+  occurredAt DateTime     @default(now())
+  hasTime    Boolean      @default(false)
+  rating     Int?
+  note       String?
+  metadata   Json?
+  deletedAt  DateTime? // lixeira (RF069)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content      Content?     @relation(fields: [contentId], references: [id], onDelete: Restrict)
+  episode      Episode?     @relation(fields: [episodeId], references: [id], onDelete: Restrict)
+  session      WatchSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  diaryEntries DiaryEntry[]
+
+  @@index([userId, occurredAt])
+  @@index([userId, type, occurredAt])
+  @@index([userId, contentId])
+
+  @@index([sessionId])
+}
+
+// Anotação livre; todos os vínculos são opcionais (RF070).
+model DiaryEntry {
+  id         String @db.Uuid    @id @default(uuid(7))
+  userId     String @db.Uuid
+  entryDate  DateTime  @default(now())
+  body       String
+  contentId  Int?
+  sessionId  String? @db.Uuid
+  activityId String? @db.Uuid
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content  Content?      @relation(fields: [contentId], references: [id], onDelete: Restrict)
+  session  WatchSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  activity Activity?     @relation(fields: [activityId], references: [id], onDelete: SetNull)
+
+  @@index([userId, entryDate])
+  @@index([userId, contentId])
+
+  @@index([sessionId])
+  @@index([activityId])
+}
+
+// =====================================================================
+// F. BUSCA
+// =====================================================================
+
+model SearchHistory {
+  id         String @db.Uuid   @id @default(uuid(7))
+  userId     String @db.Uuid
+  query      String
+  filters    Json?
+  searchedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, searchedAt])
+
+}
+
+model SavedSearch {
+  id        String @db.Uuid   @id @default(uuid(7))
+  userId    String @db.Uuid
+  name      String
+  query     String?
+  filters   Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+
+}
+
+// =====================================================================
+// G. COLEÇÕES
+// =====================================================================
+
+model Collection {
+  id             String @db.Uuid         @id @default(uuid(7))
+  userId         String @db.Uuid
+  name           String
+  description    String?
+  kind           CollectionKind @default(MANUAL)
+  smartCriteria  Json? // somente kind = SMART
+  coverMode      CoverMode      @default(AUTO)
+  coverContentId Int? // quando coverMode = POSTER
+  coverImageKey  String? // chave no object storage (MinIO) quando coverMode = CUSTOM
+  pinned         Boolean        @default(false)
+  sortOrder      Int            @default(0)
+  shareToken     String?        @unique // link de visualização; ausente = não compartilhada (RF062)
+  deletedAt      DateTime? // lixeira (RF063)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  user         User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coverContent Content?                    @relation("CollectionCoverContent", fields: [coverContentId], references: [id], onDelete: SetNull)
+  items        CollectionItem[]
+  suggestions  SmartCollectionSuggestion[]
+
+  @@index([userId, deletedAt, pinned, sortOrder])
+
+}
+
+// EXCLUDED registra remoções manuais em coleção inteligente, preservadas na recalibração (RF055).
+model CollectionItem {
+  collectionId String @db.Uuid
+  contentId    Int
+  state        CollectionItemState @default(INCLUDED)
+  source       ItemSource          @default(USER)
+  position     Int?
+  addedAt      DateTime            @default(now())
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  content    Content    @relation(fields: [contentId], references: [id], onDelete: Restrict)
+
+  @@id([collectionId, contentId])
+  @@index([contentId])
+
+}
+
+// RF052 / RF054 / RF056: nada é aplicado sem aprovação. collectionId nulo = nova coleção sugerida.
+model SmartCollectionSuggestion {
+  id           String @db.Uuid           @id @default(uuid(7))
+  userId       String @db.Uuid
+  collectionId String? @db.Uuid
+  name         String?
+  criteria     Json
+  preview      Json? // conteúdos que entrariam/sairiam
+  status       SuggestionStatus @default(PENDING)
+  createdAt    DateTime         @default(now())
+  resolvedAt   DateTime?
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection Collection? @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+
+  @@index([collectionId])
+}
+
+// =====================================================================
+// H. PERFIL DE GOSTO E RECOMENDAÇÕES
+// =====================================================================
+
+model TasteProfile {
+  id            String @db.Uuid           @id @default(uuid(7))
+  userId        String @db.Uuid
+  kind          TasteProfileKind @default(GENERAL)
+  name          String?
+  isActive      Boolean          @default(true)
+  learningSince DateTime? // RF175: dados anteriores a esta data não entram no novo aprendizado
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weights   TasteWeight[]
+  snapshots TasteSnapshot[]
+
+  @@index([userId, kind])
+
+}
+
+// refKey é o id externo (gênero/pessoa/franquia...) como texto. Sem FK de propósito:
+// são pesos derivados, não dados referenciais críticos.
+model TasteWeight {
+  profileId     String @db.Uuid
+  dimension     TasteDimension
+  refKey        String
+  learnedWeight Float          @default(0)
+  manualWeight  Float? // RF097: ajuste manual do usuário
+  updatedAt     DateTime       @updatedAt
+
+  profile TasteProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, dimension, refKey])
+
+}
+
+// RF095: preserva a evolução das preferências.
+model TasteSnapshot {
+  id        String @db.Uuid   @id @default(uuid(7))
+  profileId String @db.Uuid
+  takenAt   DateTime @default(now())
+  weights   Json
+
+  profile TasteProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, takenAt])
+
+}
+
+// Lote = uma geração de lista; a lista só muda quando o usuário pede (RF108).
+model RecommendationBatch {
+  id        String @db.Uuid   @id @default(uuid(7))
+  userId    String @db.Uuid
+  createdAt DateTime @default(now())
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendations Recommendation[]
+
+  @@index([userId, createdAt])
+
+}
+
+model Recommendation {
+  id            String @db.Uuid             @id @default(uuid(7))
+  batchId       String @db.Uuid
+  contentId     Int
+  section       String
+  rank          Int
+  score         Float // estimativa interna, não probabilidade (RF111)
+  level         CompatibilityLevel
+  factors       Json // fatores da explicação (simples/detalhada, RF098)
+  flags         Json? // ex.: já na Wishlist, abandonada, poucos votos, exceção de nota mínima
+  createdAt     DateTime           @default(now())
+
+  batch    RecommendationBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  content  Content                  @relation(fields: [contentId], references: [id], onDelete: Restrict)
+  feedback RecommendationFeedback[]
+
+  @@index([batchId, section, rank])
+  @@index([contentId])
+
+}
+
+// Feedback é por (usuário, conteúdo) e sobrevive à exclusão do histórico de recomendações.
+model RecommendationFeedback {
+  id               String @db.Uuid        @id @default(uuid(7))
+  userId           String @db.Uuid
+  contentId        Int
+  recommendationId String? @db.Uuid
+  value            FeedbackValue
+  createdAt        DateTime      @default(now())
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content        Content         @relation(fields: [contentId], references: [id], onDelete: Restrict)
+  recommendation Recommendation? @relation(fields: [recommendationId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, contentId])
+
+  @@index([recommendationId])
+}
+
+// =====================================================================
+// I. NOTIFICAÇÕES
+// =====================================================================
+
+model PushDevice {
+  id         String @db.Uuid         @id @default(uuid(7))
+  userId     String @db.Uuid
+  fcmToken   String         @unique
+  platform   DevicePlatform
+  userAgent  String?
+  lastSeenAt DateTime       @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+
+}
+
+model Notification {
+  id         String @db.Uuid               @id @default(uuid(7))
+  userId     String @db.Uuid
+  category   NotificationCategory
+  title      String
+  body       String
+  contentId  Int?
+  link       String?
+  dedupeKey  String? // idempotência (ex.: "episode:123")
+  readAt     DateTime?
+  createdAt  DateTime             @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content Content? @relation(fields: [contentId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+
+}
+
+// N6 / S2 (RF126 / RF187): alerta individual de próximo lançamento por título (independente da categoria global).
+model UserReleaseAlert {
+  userId    String   @db.Uuid
+  contentId Int
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content Content @relation(fields: [contentId], references: [id], onDelete: Restrict)
+
+  @@id([userId, contentId])
+  @@index([contentId])
+}
+
+// =====================================================================
+// J. MODO COOP
+// =====================================================================
+// Fonte de verdade = CoopVote. likeCount/matchedAt/matchCount são contadores desnormalizados,
+// atualizados na MESMA transação do voto, com a CoopRound travada (SELECT ... FOR UPDATE).
+
+model CoopRoom {
+  id              String @db.Uuid         @id @default(uuid(7))
+  code            String         @unique
+  ownerId         String? @db.Uuid
+  status          CoopRoomStatus @default(OPEN)
+  inviteExpiresAt DateTime?
+  createdAt       DateTime       @default(now())
+  closedAt        DateTime?
+
+  owner        User?             @relation("CoopRoomOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  participants CoopParticipant[]
+  rounds       CoopRound[]
+  roundParticipants CoopRoundParticipant[]
+
+  @@index([ownerId])
+}
+
+model CoopParticipant {
+  id         String @db.Uuid    @id @default(uuid(7))
+  roomId     String @db.Uuid
+  userId       String? @db.Uuid
+  joinedAt   DateTime  @default(now())
+  leftAt     DateTime? // saída voluntária; desconexão NÃO altera este campo (RF166)
+  lastSeenAt   DateTime?
+  alias        String?
+  anonymizedAt DateTime?
+
+  room              CoopRoom               @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user              User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  roundParticipants CoopRoundParticipant[]
+
+  @@unique([roomId, userId])
+  @@unique([id, roomId])
+
+  @@index([userId])
+}
+
+model CoopRound {
+  id               String @db.Uuid              @id @default(uuid(7))
+  roomId           String @db.Uuid
+  number           Int
+  status           CoopRoundStatus     @default(ACTIVE)
+  endReason        CoopRoundEndReason?
+  participantCount Int // congelado no início (RF165)
+  requiredVotes    Int // ceil(n*0,75) = (3n+3)/4 em inteiros (RF157); CHECK na migração
+  targetMatches    Int                 @default(3)
+  matchCount       Int                 @default(0)
+  filters          Json?
+  chosenContentId  Int?
+  chosenMethod     CoopChoiceMethod?
+  chosenAt         DateTime?
+  startedAt        DateTime            @default(now())
+  endedAt          DateTime?
+
+  room          CoopRoom               @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  chosenContent Content?               @relation("CoopChosen", fields: [chosenContentId], references: [id], onDelete: SetNull)
+  participants  CoopRoundParticipant[]
+  contents      CoopRoundContent[]
+
+  @@unique([roomId, number])
+  @@unique([id, roomId])
+
+}
+
+// Participantes congelados da rodada; amarra rodada e participante à MESMA sala.
+model CoopRoundParticipant {
+  roundId       String @db.Uuid
+  participantId String @db.Uuid
+  roomId        String @db.Uuid
+  exitedAt      DateTime? // saída voluntária ou exclusão durante esta rodada; bloqueia novos votos na rodada
+
+  round       CoopRound       @relation(fields: [roundId, roomId], references: [id, roomId], onDelete: Cascade)
+  participant CoopParticipant @relation(fields: [participantId, roomId], references: [id, roomId], onDelete: Cascade)
+  room        CoopRoom        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  votes       CoopVote[]
+
+  @@id([roundId, participantId])
+
+  @@index([participantId])
+}
+
+// Conteúdos sincronizados da rodada (RF154). A ordem individual é derivada de um seed por participante.
+model CoopRoundContent {
+  roundId   String @db.Uuid
+  contentId Int
+  position  Int
+  likeCount Int       @default(0)
+  matchedAt DateTime?
+
+  round   CoopRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  content Content   @relation(fields: [contentId], references: [id], onDelete: Restrict)
+  votes   CoopVote[]
+
+  @@id([roundId, contentId])
+  @@index([contentId])
+
+}
+
+// Só vota quem foi congelado na rodada, e só em conteúdo da rodada (FKs compostas).
+model CoopVote {
+  roundId       String @db.Uuid
+  participantId String @db.Uuid
+  contentId     Int
+  liked         Boolean
+  votedAt       DateTime @default(now())
+
+  roundParticipant CoopRoundParticipant @relation(fields: [roundId, participantId], references: [roundId, participantId], onDelete: Cascade)
+  roundContent     CoopRoundContent     @relation(fields: [roundId, contentId], references: [roundId, contentId], onDelete: Cascade)
+
+  @@id([roundId, participantId, contentId])
+
+  @@index([roundId, contentId])
+}
+
+// =====================================================================
+// K. RETROSPECTIVA E EXPORTAÇÕES (processamento assíncrono, RNF006)
+// =====================================================================
+
+model YearlyRetrospective {
+  id          String @db.Uuid    @id @default(uuid(7))
+  userId      String @db.Uuid
+  year        Int
+  status      JobStatus @default(PENDING)
+  snapshot    Json?
+  imageKey    String?
+  pdfKey      String?
+  shareToken  String?   @unique
+  generatedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year])
+
+}
+
+model DataExport {
+  id          String @db.Uuid       @id @default(uuid(7))
+  userId      String @db.Uuid
+  kind        ExportKind
+  format      ExportFormat
+  status      JobStatus    @default(PENDING)
+  objectKey   String?
+  expiresAt   DateTime?
+  createdAt   DateTime     @default(now())
+  completedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+
+}

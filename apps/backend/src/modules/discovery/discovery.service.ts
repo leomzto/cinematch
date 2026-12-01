@@ -1,0 +1,736 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, type SwipeAction, type TasteDimension } from '@cinematch/database';
+import {
+  isContentUnreleased,
+  toContentCardDto,
+} from '../../common/content-helpers';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CatalogService } from '../catalog/catalog.service';
+import { TmdbClient } from '../catalog/tmdb.client';
+import type { DiscoveryQueryDto, SwipeBodyDto, UndoBodyDto } from './discovery.dto';
+
+interface UserContentSnapshot {
+  exists: boolean;
+  isWatched?: boolean;
+  watchedAddedAt?: string | null;
+  inWishlist?: boolean;
+  wishlistAddedAt?: string | null;
+  isFavorite?: boolean;
+  favoriteAddedAt?: string | null;
+  liked?: boolean | null;
+  rating?: number | null;
+  ratedAt?: string | null;
+  note?: string | null;
+}
+
+@Injectable()
+export class DiscoveryService {
+  private readonly logger = new Logger(DiscoveryService.name);
+  private readonly activeReplenishes = new Set<string>();
+  private readonly discoverPageCursor = new Map<string, number>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tmdb: TmdbClient,
+    private readonly catalogService: CatalogService,
+  ) {}
+
+  async getDiscoveryCards(userId: string, query: DiscoveryQueryDto) {
+    const [settings, blocks, genrePrefs, generalProfile] = await Promise.all([
+      this.prisma.userSettings.upsert({
+        where: { userId },
+        update: {},
+        create: { userId },
+      }),
+      this.prisma.blockedEntity.findMany({ where: { userId } }),
+      this.prisma.userGenrePreference.findMany({ where: { userId } }),
+      this.prisma.tasteProfile.findFirst({
+        where: { userId, kind: 'GENERAL', isActive: true },
+        include: { weights: true },
+      }),
+    ]);
+
+    const smartEnabled = query.smart ?? settings.smartEnabled;
+    const settingsMaxAge =
+      query.type === 'MOVIE'
+        ? settings.maxCertificationMovie
+        : settings.maxCertificationSeries;
+
+    let effectiveMaxBrAge: number | null = null;
+    if (typeof query.maxBrAge === 'number' && typeof settingsMaxAge === 'number') {
+      effectiveMaxBrAge = Math.min(query.maxBrAge, settingsMaxAge);
+    } else if (typeof query.maxBrAge === 'number') {
+      effectiveMaxBrAge = query.maxBrAge;
+    } else if (typeof settingsMaxAge === 'number') {
+      effectiveMaxBrAge = settingsMaxAge;
+    }
+
+    const skipCutoff = new Date(
+      Date.now() - settings.skipReappearDays * 24 * 60 * 60 * 1000,
+    );
+
+    const [excludedUserContents, recentSkips] = await Promise.all([
+      this.prisma.userContent.findMany({
+        where: {
+          userId,
+          // N5 / RF034 / RF106: títulos removidos de Assistidos (isWatched=false) voltam a ficar elegíveis mesmo mantendo rating
+          OR: [{ isWatched: true }, { inWishlist: true }],
+        },
+        select: { contentId: true },
+      }),
+      this.prisma.swipe.findMany({
+        where: {
+          userId,
+          action: 'SKIP',
+          undoneAt: null,
+          createdAt: { gt: skipCutoff },
+        },
+        select: { contentId: true },
+      }),
+    ]);
+
+    const blockedContentIds = blocks
+      .map((b) => b.contentId)
+      .filter((v): v is number => v !== null);
+    const blockedPersonIds = blocks
+      .map((b) => b.personId)
+      .filter((v): v is number => v !== null);
+    const blockedFranchiseIds = blocks
+      .map((b) => b.franchiseId)
+      .filter((v): v is number => v !== null);
+
+    const excludedContentIds = [
+      ...new Set([
+        ...excludedUserContents.map((uc) => uc.contentId),
+        ...recentSkips.map((s) => s.contentId),
+        ...blockedContentIds,
+      ]),
+    ];
+
+    const buildWhere = (): Prisma.ContentWhereInput => {
+      const and: Prisma.ContentWhereInput[] = [{ type: query.type }];
+
+      if (excludedContentIds.length > 0) {
+        and.push({ id: { notIn: excludedContentIds } });
+      }
+      if (blockedPersonIds.length > 0) {
+        and.push({ credits: { none: { personId: { in: blockedPersonIds } } } });
+      }
+      if (blockedFranchiseIds.length > 0) {
+        and.push({ franchises: { none: { franchiseId: { in: blockedFranchiseIds } } } });
+      }
+      if (query.genreIds && query.genreIds.length > 0) {
+        and.push({ genres: { some: { genreId: { in: query.genreIds } } } });
+      }
+      if (query.yearFrom !== undefined || query.yearTo !== undefined) {
+        and.push({
+          releaseYear: {
+            ...(query.yearFrom !== undefined ? { gte: query.yearFrom } : {}),
+            ...(query.yearTo !== undefined ? { lte: query.yearTo } : {}),
+          },
+        });
+      }
+      if (query.minTmdbRating !== undefined) {
+        and.push({ tmdbRating: { gte: query.minTmdbRating } });
+      }
+      if (query.minImdbRating !== undefined) {
+        and.push({ imdbRating: { gte: query.minImdbRating } });
+      }
+      if (query.country !== undefined) {
+        and.push({ originCountries: { has: query.country } });
+      }
+      if (query.status !== undefined) {
+        and.push({ status: query.status });
+      }
+      // N7/S3 conservative BR age filter: when active, unknown (NULL) titles MUST be hidden
+      if (effectiveMaxBrAge !== null) {
+        and.push({ effectiveBrAge: { not: null, lte: effectiveMaxBrAge } });
+      }
+
+      return { AND: and };
+    };
+
+    const where = buildWhere();
+
+    let candidates = await this.prisma.content.findMany({
+      where,
+      include: {
+        translations: true,
+        genres: { include: { genre: true } },
+        credits: { select: { personId: true } },
+        franchises: { select: { franchiseId: true } },
+      },
+      take: Math.max(query.limit * 4, 80),
+      orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
+    });
+
+    if (this.tmdb.isConfigured()) {
+      if (candidates.length < 6) {
+        await this.tryReplenishFromTmdb(query, 8);
+        candidates = await this.prisma.content.findMany({
+          where,
+          include: {
+            translations: true,
+            genres: { include: { genre: true } },
+            credits: { select: { personId: true } },
+            franchises: { select: { franchiseId: true } },
+          },
+          take: Math.max(query.limit * 4, 80),
+          orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
+        });
+        void this.replenishInBackground(query, 16);
+      } else if (candidates.length < Math.max(query.limit * 2, 40)) {
+        void this.replenishInBackground(query, 16);
+      }
+    }
+
+    let ordered = candidates;
+    if (smartEnabled) {
+      const personalizationMult =
+        settings.personalizationLevel === 'HIGH'
+          ? 1.6
+          : settings.personalizationLevel === 'LOW'
+            ? 0.5
+            : 1.0;
+      const popPref =
+        query.type === 'MOVIE' ? settings.moviePopularity : settings.seriesPopularity;
+      const eraPref = settings.eraPreference;
+      const boldness = settings.boldness;
+      const currentYear = new Date().getFullYear();
+
+      const weightMap = new Map<string, number>();
+      for (const w of generalProfile?.weights ?? []) {
+        const effective = w.manualWeight ?? w.learnedWeight;
+        weightMap.set(`${w.dimension}:${w.refKey}`, effective);
+      }
+      const exploreGenres = new Set(
+        genrePrefs.filter((g) => g.mode === 'EXPLORE').map((g) => g.genreId),
+      );
+      const avoidGenres = new Set(
+        genrePrefs.filter((g) => g.mode === 'AVOID').map((g) => g.genreId),
+      );
+
+      ordered = [...candidates]
+        .map((item) => {
+          const pop = item.tmdbPopularity ?? 1;
+          const votes = item.tmdbVoteCount ?? 0;
+          const rating = item.tmdbRating ?? 5;
+
+          let popScore = Math.log10(pop + 1) * 1.5;
+          if (popPref === 'POPULAR') {
+            popScore = Math.log10(pop + 1) * 2.5;
+          } else if (popPref === 'OBSCURE') {
+            popScore = pop < 25 ? 3.0 : -1.0;
+          }
+
+          let score = popScore + rating * 0.4;
+
+          if (eraPref === 'RECENT' && item.releaseYear !== null && item.releaseYear >= currentYear - 5) {
+            score += 1.8;
+          } else if (eraPref === 'CLASSIC' && item.releaseYear !== null && item.releaseYear <= 2000) {
+            score += 1.8;
+          }
+
+          if (boldness === 'HIGH' && rating >= 7.0 && (pop < 25 || votes < 500)) {
+            score += 2.0;
+          } else if (boldness === 'LOW' && votes >= 500) {
+            score += 1.0;
+          }
+
+          for (const g of item.genres) {
+            score += (weightMap.get(`GENRE:${g.genre.id}`) ?? 0) * personalizationMult;
+            if (exploreGenres.has(g.genre.id)) {
+              score += boldness === 'HIGH' ? 2.5 : 1.5;
+            }
+            if (avoidGenres.has(g.genre.id)) score -= 2.0;
+          }
+          for (const c of item.credits) {
+            score += (weightMap.get(`PERSON:${c.personId}`) ?? 0) * 0.5 * personalizationMult;
+          }
+          for (const f of item.franchises) {
+            score += (weightMap.get(`FRANCHISE:${f.franchiseId}`) ?? 0) * 1.2 * personalizationMult;
+          }
+
+          return { item, score };
+        })
+        .sort((a, b) => b.score - a.score)
+        .map((entry) => entry.item);
+    } else {
+      ordered = [...candidates];
+      for (let i = ordered.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+      }
+    }
+
+    const [sliced, undoableSwipe] = [
+      ordered.slice(0, query.limit),
+      await this.prisma.swipe.findFirst({
+        where: { userId, undoneAt: null },
+        select: { id: true },
+      }),
+    ];
+    const items = sliced.map((c) => toContentCardDto(c, null, [], settings.languageContent));
+
+    return {
+      items,
+      total: candidates.length,
+      totalAvailable: candidates.length,
+      canUndo: Boolean(undoableSwipe),
+      smartEnabled,
+      appliedFilters: {
+        type: query.type,
+        genreIds: query.genreIds ?? [],
+        yearFrom: query.yearFrom ?? null,
+        yearTo: query.yearTo ?? null,
+        minTmdbRating: query.minTmdbRating ?? null,
+        minImdbRating: query.minImdbRating ?? null,
+        country: query.country ?? null,
+        maxBrAge: effectiveMaxBrAge,
+        status: query.status ?? null,
+      },
+      ...(items.length === 0
+        ? {
+            emptyReason:
+              'Nenhum conteúdo encontrado com os filtros e limites de classificação atuais.',
+            suggestions: [
+              'Tente ampliar o intervalo de anos ou remover alguns filtros.',
+              'Verifique seus bloqueios ou o limite de classificação indicativa nas configurações.',
+            ],
+          }
+        : {}),
+    };
+  }
+
+  private getReplenishKey(query: DiscoveryQueryDto): string {
+    return [
+      query.type,
+      (query.genreIds ?? []).join(','),
+      query.yearFrom ?? '',
+      query.yearTo ?? '',
+      query.minTmdbRating ?? '',
+      query.country ?? '',
+    ].join(':');
+  }
+
+  private async replenishInBackground(query: DiscoveryQueryDto, maxToSync: number): Promise<void> {
+    const key = this.getReplenishKey(query);
+    if (this.activeReplenishes.has(key)) return;
+    this.activeReplenishes.add(key);
+    try {
+      await this.tryReplenishFromTmdb(query, maxToSync);
+    } finally {
+      this.activeReplenishes.delete(key);
+    }
+  }
+
+  private async tryReplenishFromTmdb(query: DiscoveryQueryDto, maxToSync: number) {
+    try {
+      const needed = Math.max(1, Math.min(maxToSync, 20));
+      const key = this.getReplenishKey(query);
+      const startPage = this.discoverPageCursor.get(key) ?? 1;
+      const baseDiscoverParams: Record<string, string | number | undefined> = {
+        sort_by: 'popularity.desc',
+        with_genres: query.genreIds?.join(','),
+        'vote_average.gte': query.minTmdbRating,
+        with_origin_country: query.country,
+      };
+      if (query.yearFrom !== undefined) {
+        const dateKey =
+          query.type === 'MOVIE' ? 'primary_release_date.gte' : 'first_air_date.gte';
+        baseDiscoverParams[dateKey] = `${query.yearFrom}-01-01`;
+      }
+      if (query.yearTo !== undefined) {
+        const dateKey =
+          query.type === 'MOVIE' ? 'primary_release_date.lte' : 'first_air_date.lte';
+        baseDiscoverParams[dateKey] = `${query.yearTo}-12-31`;
+      }
+
+      let synced = 0;
+      const maxPage = Math.min(500, startPage + 19);
+      for (let page = startPage; page <= maxPage && synced < needed; page += 1) {
+        const res = await this.tmdb.discover(query.type, {
+          ...baseDiscoverParams,
+          page,
+        });
+        if (!res?.results?.length) break;
+
+        const pageTmdbIds = res.results.map((r) => r.id);
+        const existing = await this.prisma.content.findMany({
+          where: { type: query.type, tmdbId: { in: pageTmdbIds } },
+          select: { tmdbId: true },
+        });
+        const existingSet = new Set(existing.map((e) => e.tmdbId));
+        const allMissingOnPage = pageTmdbIds.filter((id) => !existingSet.has(id));
+        const missingIds = allMissingOnPage.slice(0, needed - synced);
+
+        for (let i = 0; i < missingIds.length && synced < needed; i += 4) {
+          const chunk = missingIds.slice(i, i + 4);
+          const outcomes = await Promise.allSettled(
+            chunk.map((tmdbId) =>
+              this.catalogService.syncFromTmdb(query.type, tmdbId, {
+                skipEpisodes: true,
+                skipOmdb: true,
+              }),
+            ),
+          );
+          for (const outcome of outcomes) {
+            if (outcome.status === 'fulfilled') {
+              synced += 1;
+            }
+          }
+        }
+
+        const exhaustedTotal =
+          typeof res.total_pages === 'number' && page >= Math.min(res.total_pages, 500);
+        if (exhaustedTotal) {
+          this.discoverPageCursor.set(key, 1);
+          break;
+        }
+
+        if (allMissingOnPage.length <= missingIds.length) {
+          this.discoverPageCursor.set(key, page + 1);
+        } else {
+          this.discoverPageCursor.set(key, page);
+        }
+      }
+    } catch (err) {
+      this.logger.debug(
+        `Reposição TMDB ignorada com segurança: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  private getTasteDelta(action: SwipeAction): number {
+    switch (action) {
+      case 'WATCHED_LIKED':
+        return 1.0;
+      case 'WISHLIST':
+        return 0.5;
+      case 'WATCHED_DISLIKED':
+        return -0.8;
+      case 'SKIP':
+        return 0;
+    }
+  }
+
+  private async adjustTasteWeights(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    contentId: number,
+    delta: number,
+  ) {
+    if (delta === 0) return;
+
+    const profile = await tx.tasteProfile.findFirst({
+      where: { userId, kind: 'GENERAL', isActive: true },
+      select: { id: true },
+    });
+    if (!profile) return;
+
+    const content = await tx.content.findUnique({
+      where: { id: contentId },
+      select: {
+        genres: { select: { genreId: true } },
+        credits: {
+          where: { role: { in: ['DIRECTOR', 'CREATOR', 'ACTOR'] } },
+          orderBy: { castOrder: 'asc' },
+          take: 5,
+          select: { personId: true },
+        },
+        franchises: { select: { franchiseId: true } },
+      },
+    });
+    if (!content) return;
+
+    const signals: Array<{ dimension: TasteDimension; refKey: string; delta: number }> = [];
+    for (const g of content.genres) {
+      signals.push({ dimension: 'GENRE', refKey: String(g.genreId), delta });
+    }
+    for (const c of content.credits) {
+      signals.push({ dimension: 'PERSON', refKey: String(c.personId), delta: delta * 0.5 });
+    }
+    for (const f of content.franchises) {
+      signals.push({ dimension: 'FRANCHISE', refKey: String(f.franchiseId), delta: delta * 1.2 });
+    }
+
+    for (const sig of signals) {
+      await tx.tasteWeight.upsert({
+        where: {
+          profileId_dimension_refKey: {
+            profileId: profile.id,
+            dimension: sig.dimension,
+            refKey: sig.refKey,
+          },
+        },
+        update: {
+          learnedWeight: { increment: sig.delta },
+        },
+        create: {
+          profileId: profile.id,
+          dimension: sig.dimension,
+          refKey: sig.refKey,
+          learnedWeight: sig.delta,
+        },
+      });
+    }
+  }
+
+  async swipe(userId: string, dto: SwipeBodyDto) {
+    const content = await this.prisma.content.findUnique({
+      where: { id: dto.contentId },
+      select: { id: true, type: true, status: true, releaseDate: true },
+    });
+    if (!content) {
+      throw new NotFoundException('Conteúdo não encontrado.');
+    }
+
+    if (
+      (dto.action === 'WATCHED_LIKED' || dto.action === 'WATCHED_DISLIKED') &&
+      isContentUnreleased(content.status, content.releaseDate)
+    ) {
+      throw new BadRequestException(
+        'Não é permitido marcar como assistido um conteúdo que ainda não foi lançado.',
+      );
+    }
+
+    const settings = await this.prisma.userSettings.upsert({
+      where: { userId },
+      update: {},
+      create: { userId },
+    });
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const existing = await tx.userContent.findUnique({
+        where: { userId_contentId: { userId, contentId: dto.contentId } },
+      });
+
+      const previousState: UserContentSnapshot = existing
+        ? {
+            exists: true,
+            isWatched: existing.isWatched,
+            watchedAddedAt: existing.watchedAddedAt?.toISOString() ?? null,
+            inWishlist: existing.inWishlist,
+            wishlistAddedAt: existing.wishlistAddedAt?.toISOString() ?? null,
+            isFavorite: existing.isFavorite,
+            favoriteAddedAt: existing.favoriteAddedAt?.toISOString() ?? null,
+            liked: existing.liked,
+            rating: existing.rating,
+            ratedAt: existing.ratedAt?.toISOString() ?? null,
+            note: existing.note,
+          }
+        : { exists: false };
+
+      let userContent = existing;
+
+      if (dto.action === 'WATCHED_LIKED' || dto.action === 'WATCHED_DISLIKED') {
+        const liked = dto.action === 'WATCHED_LIKED';
+        userContent = await tx.userContent.upsert({
+          where: { userId_contentId: { userId, contentId: dto.contentId } },
+          update: {
+            isWatched: true,
+            watchedAddedAt: existing?.watchedAddedAt ?? now,
+            liked,
+          },
+          create: {
+            userId,
+            contentId: dto.contentId,
+            isWatched: true,
+            watchedAddedAt: now,
+            liked,
+          },
+        });
+      } else if (dto.action === 'WISHLIST') {
+        userContent = await tx.userContent.upsert({
+          where: { userId_contentId: { userId, contentId: dto.contentId } },
+          update: {
+            inWishlist: true,
+            wishlistAddedAt: existing?.wishlistAddedAt ?? now,
+          },
+          create: {
+            userId,
+            contentId: dto.contentId,
+            inWishlist: true,
+            wishlistAddedAt: now,
+          },
+        });
+      }
+
+      const swipe = await tx.swipe.create({
+        data: {
+          userId,
+          contentId: dto.contentId,
+          action: dto.action,
+          previousState: previousState as unknown as Prisma.InputJsonValue,
+        },
+      });
+
+      if (dto.action === 'WATCHED_LIKED' || dto.action === 'WATCHED_DISLIKED') {
+        await tx.activity.create({
+          data: {
+            userId,
+            type: content.type === 'MOVIE' ? 'MOVIE_WATCHED' : 'OTHER',
+            contentId: dto.contentId,
+            occurredAt: now,
+            metadata: { swipeId: swipe.id, action: dto.action },
+          },
+        });
+      } else if (dto.action === 'WISHLIST') {
+        await tx.activity.create({
+          data: {
+            userId,
+            type: 'WISHLIST_ADDED',
+            contentId: dto.contentId,
+            occurredAt: now,
+            metadata: { swipeId: swipe.id, action: dto.action },
+          },
+        });
+      }
+
+      if (settings.learningEnabled && dto.action !== 'SKIP') {
+        await this.adjustTasteWeights(
+          tx,
+          userId,
+          dto.contentId,
+          this.getTasteDelta(dto.action),
+        );
+      }
+
+      return { swipe, userContent };
+    });
+
+    return {
+      swipe: result.swipe,
+      userContent: result.userContent,
+      promptRating: settings.promptRatingAfterWatched,
+      canUndo: true,
+    };
+  }
+
+  async undo(userId: string, dto: UndoBodyDto) {
+    const swipe = dto.swipeId
+      ? await this.prisma.swipe.findFirst({
+          where: { id: dto.swipeId, userId, undoneAt: null },
+        })
+      : await this.prisma.swipe.findFirst({
+          where: { userId, undoneAt: null },
+          orderBy: { createdAt: 'desc' },
+        });
+
+    if (!swipe) {
+      throw new NotFoundException('Nenhuma interação recente disponível para desfazer.');
+    }
+
+    const settings = await this.prisma.userSettings.findUnique({
+      where: { userId },
+      select: { learningEnabled: true },
+    });
+
+    const restored = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const updated = await tx.swipe.updateMany({
+        where: { id: swipe.id, userId, undoneAt: null },
+        data: { undoneAt: now },
+      });
+      if (updated.count === 0) {
+        throw new ConflictException('Interação já foi desfeita.');
+      }
+
+      const prev = (swipe.previousState ?? { exists: false }) as unknown as UserContentSnapshot;
+      let restoredUserContent = null;
+
+      if (swipe.action !== 'SKIP') {
+        if (!prev.exists) {
+          await tx.userContent.deleteMany({
+            where: { userId, contentId: swipe.contentId },
+          });
+        } else {
+          restoredUserContent = await tx.userContent.upsert({
+            where: { userId_contentId: { userId, contentId: swipe.contentId } },
+            update: {
+              isWatched: prev.isWatched ?? false,
+              watchedAddedAt: prev.watchedAddedAt ? new Date(prev.watchedAddedAt) : null,
+              inWishlist: prev.inWishlist ?? false,
+              wishlistAddedAt: prev.wishlistAddedAt ? new Date(prev.wishlistAddedAt) : null,
+              isFavorite: prev.isFavorite ?? false,
+              favoriteAddedAt: prev.favoriteAddedAt ? new Date(prev.favoriteAddedAt) : null,
+              liked: prev.liked ?? null,
+              rating: prev.rating ?? null,
+              ratedAt: prev.ratedAt ? new Date(prev.ratedAt) : null,
+              note: prev.note ?? null,
+            },
+            create: {
+              userId,
+              contentId: swipe.contentId,
+              isWatched: prev.isWatched ?? false,
+              watchedAddedAt: prev.watchedAddedAt ? new Date(prev.watchedAddedAt) : null,
+              inWishlist: prev.inWishlist ?? false,
+              wishlistAddedAt: prev.wishlistAddedAt ? new Date(prev.wishlistAddedAt) : null,
+              isFavorite: prev.isFavorite ?? false,
+              favoriteAddedAt: prev.favoriteAddedAt ? new Date(prev.favoriteAddedAt) : null,
+              liked: prev.liked ?? null,
+              rating: prev.rating ?? null,
+              ratedAt: prev.ratedAt ? new Date(prev.ratedAt) : null,
+              note: prev.note ?? null,
+            },
+          });
+        }
+
+        // Soft-delete Activity created by this swipe
+        await tx.$executeRaw`
+          UPDATE "Activity"
+          SET "deletedAt" = ${now}
+          WHERE "userId" = ${userId}::uuid
+            AND "deletedAt" IS NULL
+            AND "metadata"->>'swipeId' = ${swipe.id}
+        `;
+
+        if (settings?.learningEnabled) {
+          await this.adjustTasteWeights(
+            tx,
+            userId,
+            swipe.contentId,
+            -this.getTasteDelta(swipe.action),
+          );
+        }
+      }
+
+      return restoredUserContent;
+    });
+
+    const [undoneContent, remainingSessions] = await Promise.all([
+      this.prisma.content.findUnique({
+        where: { id: swipe.contentId },
+        include: {
+          translations: true,
+          genres: { include: { genre: true } },
+        },
+      }),
+      this.prisma.watchSession.findMany({
+        where: { userId, contentId: swipe.contentId },
+        select: { rating: true },
+      }),
+    ]);
+
+    return {
+      ok: true,
+      undoneSwipeId: swipe.id,
+      contentId: swipe.contentId,
+      restoredUserContent: restored,
+      item: undoneContent
+        ? toContentCardDto(
+            undoneContent,
+            restored,
+            remainingSessions.map((s) => s.rating),
+          )
+        : null,
+    };
+  }
+}

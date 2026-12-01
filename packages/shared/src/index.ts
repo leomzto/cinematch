@@ -1,0 +1,233 @@
+/**
+ * Escala numérica brasileira de classificação indicativa (N7 / S3).
+ * 0 = Livre; null (ausente) representa classificação desconhecida ou sem equivalência confiável.
+ */
+export const BR_AGE_SCALE = [0, 10, 12, 14, 16, 18] as const;
+
+export type BrAgeRating = (typeof BR_AGE_SCALE)[number];
+
+export const BR_AGE_LABELS: Record<BrAgeRating, string> = {
+  0: 'Livre',
+  10: '10 anos',
+  12: '12 anos',
+  14: '14 anos',
+  16: '16 anos',
+  18: '18 anos',
+};
+
+export function isValidBrAge(value: number | null | undefined): value is BrAgeRating {
+  return value === 0 || value === 10 || value === 12 || value === 14 || value === 16 || value === 18;
+}
+
+export function formatBrAgeLabel(age: number | null | undefined): string {
+  if (age === null || age === undefined) {
+    return 'Classificação desconhecida';
+  }
+  return isValidBrAge(age) ? BR_AGE_LABELS[age] : `${age} anos`;
+}
+
+/**
+ * Converte certificações internacionais relevantes para a escala numérica BR (0,10,12,14,16,18).
+ * Retorna null quando não há equivalência confiável (N7).
+ */
+export function normalizeCertificationToBrAge(
+  country: string,
+  certification: string | null | undefined,
+): BrAgeRating | null {
+  if (!certification) return null;
+  const cc = country.trim().toUpperCase();
+  const cert = certification.trim().toUpperCase();
+  if (!cert || cert === 'NR' || cert === 'UNRATED' || cert === 'NOT RATED' || cert === 'UNKNOWN') {
+    return null;
+  }
+
+  if (cc === 'BR') {
+    if (cert === 'L' || cert === 'LIVRE' || cert === '0' || cert === 'AL') return 0;
+    if (cert === '10') return 10;
+    if (cert === '12') return 12;
+    if (cert === '14') return 14;
+    if (cert === '16') return 16;
+    if (cert === '18') return 18;
+    return null;
+  }
+
+  if (cc === 'US') {
+    if (cert === 'G' || cert === 'TV-Y' || cert === 'TV-G') return 0;
+    if (cert === 'PG' || cert === 'TV-Y7' || cert === 'TV-Y7-FV' || cert === 'TV-PG') return 10;
+    if (cert === 'PG-13' || cert === 'TV-14') return 14;
+    if (cert === 'R') return 16;
+    if (cert === 'NC-17' || cert === 'TV-MA' || cert === 'X') return 18;
+    return null;
+  }
+
+  if (cc === 'GB' || cc === 'UK') {
+    if (cert === 'U' || cert === 'UC') return 0;
+    if (cert === 'PG') return 10;
+    if (cert === '12' || cert === '12A') return 12;
+    if (cert === '15') return 16;
+    if (cert === '18' || cert === 'R18') return 18;
+    return null;
+  }
+
+  if (cc === 'DE') {
+    if (cert === '0') return 0;
+    if (cert === '6') return 10;
+    if (cert === '12') return 12;
+    if (cert === '16') return 16;
+    if (cert === '18') return 18;
+    return null;
+  }
+
+  if (cc === 'CA') {
+    if (cert === 'G' || cert === 'C') return 0;
+    if (cert === 'PG' || cert === 'C8') return 10;
+    if (cert === '14A' || cert === '14+') return 14;
+    if (cert === '18A' || cert === '18+' || cert === 'R') return 18;
+    return null;
+  }
+
+  if (cc === 'AU') {
+    if (cert === 'G' || cert === 'C' || cert === 'P') return 0;
+    if (cert === 'PG') return 10;
+    if (cert === 'M') return 12;
+    if (cert === 'MA15+' || cert === 'MA 15+') return 16;
+    if (cert === 'R18+' || cert === 'R 18+' || cert === 'X18+') return 18;
+    return null;
+  }
+
+  if (cc === 'FR') {
+    if (cert === 'U' || cert === 'TP') return 0;
+    if (cert === '10') return 10;
+    if (cert === '12') return 12;
+    if (cert === '16') return 16;
+    if (cert === '18') return 18;
+    return null;
+  }
+
+  if (cc === 'ES') {
+    if (cert === 'APTA' || cert === 'TP' || cert === 'T') return 0;
+    if (cert === '7') return 10;
+    if (cert === '12') return 12;
+    if (cert === '16') return 16;
+    if (cert === '18' || cert === 'X') return 18;
+    return null;
+  }
+
+  // Fallback genérico somente para números inequívocos da escala comum
+  if (cert === 'L' || cert === 'LIVRE') return 0;
+  if (cert === '10') return 10;
+  if (cert === '12') return 12;
+  if (cert === '14') return 14;
+  if (cert === '16') return 16;
+  if (cert === '18') return 18;
+
+  return null;
+}
+
+/**
+ * Regra N2: UserContent.rating tem prioridade; quando nula, utiliza a média das
+ * WatchSession avaliadas. Sem nenhuma das duas, retorna null.
+ */
+export function computeEffectiveRating(
+  mainRating: number | null | undefined,
+  sessionRatings: Array<number | null | undefined>,
+): { effectiveRating: number | null; sessionAverageRating: number | null } {
+  const validSessions = sessionRatings.filter(
+    (r): r is number => typeof r === 'number' && Number.isFinite(r) && r >= 1 && r <= 5,
+  );
+  const sessionAverageRating =
+    validSessions.length > 0
+      ? Number((validSessions.reduce((acc, r) => acc + r, 0) / validSessions.length).toFixed(2))
+      : null;
+
+  if (typeof mainRating === 'number' && mainRating >= 1 && mainRating <= 5) {
+    return { effectiveRating: mainRating, sessionAverageRating };
+  }
+  return { effectiveRating: sessionAverageRating, sessionAverageRating };
+}
+
+/**
+ * Limites iniciais de rate limiting definidos na decisão D5.
+ */
+export const RATE_LIMIT_POLICIES = {
+  default: { ttlMs: 60_000, limit: 120 },
+  search: { ttlMs: 60_000, limit: 60 },
+  swipe: { ttlMs: 60_000, limit: 120 },
+  login: { ttlMs: 15 * 60_000, limit: 10 },
+} as const;
+
+export interface ApiErrorResponse {
+  statusCode: number;
+  error: string;
+  message: string | string[];
+  path: string;
+  timestamp: string;
+  requestId?: string;
+}
+
+export interface HealthResponse {
+  status: 'ok';
+  service: 'cinematch-backend';
+  env: string;
+  timestamp: string;
+}
+
+export interface UserProfileDto {
+  id: string;
+  email: string;
+  displayName: string | null;
+  timeZone: string;
+  createdAt: string;
+}
+
+export interface AuthResponseDto {
+  accessToken: string;
+  refreshToken: string;
+  user: UserProfileDto;
+}
+
+export interface ContentCardDto {
+  id: number;
+  type: 'MOVIE' | 'SERIES';
+  tmdbId: number;
+  title: string;
+  originalTitle: string;
+  overview: string | null;
+  releaseYear: number | null;
+  releaseDate: string | null;
+  status: string;
+  runtimeMinutes: number | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  tmdbRating: number | null;
+  tmdbVoteCount: number | null;
+  imdbRating: number | null;
+  effectiveBrAge: number | null;
+  genres: Array<{ id: number; name: string }>;
+  userState?: {
+    isWatched: boolean;
+    inWishlist: boolean;
+    isFavorite: boolean;
+    liked: boolean | null;
+    rating: number | null;
+    effectiveRating: number | null;
+  } | null;
+}
+
+/**
+ * Neutralizes spreadsheet formula injection (=, +, -, @, TAB, CR, LF, leading spaces before triggers)
+ * and quotes RFC-4180 CSV cells.
+ */
+export function escapeCsvField(value: unknown): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  let str = String(value);
+  if (/^(?:[\t\r\n]|[ ]*[=+\-@])/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}

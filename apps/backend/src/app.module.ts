@@ -1,0 +1,99 @@
+import path from 'node:path';
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
+import { RATE_LIMIT_POLICIES } from '@cinematch/shared';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { AppEnv, validateEnv } from './config/env.schema';
+import { HealthModule } from './health/health.module';
+import { PrismaModule } from './prisma/prisma.module';
+import { RedisModule } from './common/redis.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { SettingsModule } from './modules/settings/settings.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
+import { DiscoveryModule } from './modules/discovery/discovery.module';
+import { LibraryModule } from './modules/library/library.module';
+import { SearchModule } from './modules/search/search.module';
+import { SeriesModule } from './modules/series/series.module';
+import { TimelineModule } from './modules/timeline/timeline.module';
+import { CollectionsModule } from './modules/collections/collections.module';
+import { RecommendationsModule } from './modules/recommendations/recommendations.module';
+import { StatsModule } from './modules/stats/stats.module';
+import { CoopModule } from './modules/coop/coop.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+      envFilePath: [
+        path.resolve(process.cwd(), '.env'),
+        path.resolve(__dirname, '../../../.env'),
+        path.resolve(__dirname, '../../../../.env'),
+        path.resolve(process.cwd(), '../../.env'),
+      ],
+      validate: validateEnv,
+    }),
+    LoggerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<AppEnv, true>) => ({
+        pinoHttp: {
+          level: config.get('LOG_LEVEL', { infer: true }),
+          redact: {
+            paths: [
+              'req.headers.authorization',
+              'req.headers.cookie',
+              '*.password',
+              '*.newPassword',
+              'req.body.password',
+              'req.body.newPassword',
+              '*.passwordHash',
+              '*.token',
+              '*.refreshToken',
+            ],
+            remove: true,
+          },
+        },
+      }),
+    }),
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: RATE_LIMIT_POLICIES.default.ttlMs,
+        limit: RATE_LIMIT_POLICIES.default.limit,
+      },
+    ]),
+    PrismaModule,
+    RedisModule,
+    HealthModule,
+    AuthModule,
+    SettingsModule,
+    CatalogModule,
+    DiscoveryModule,
+    LibraryModule,
+    SearchModule,
+    SeriesModule,
+    TimelineModule,
+    CollectionsModule,
+    RecommendationsModule,
+    StatsModule,
+    CoopModule,
+    NotificationsModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_FILTER,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<AppEnv, true>) =>
+        new AllExceptionsFilter(config.get('NODE_ENV', { infer: true }) === 'production'),
+    },
+  ],
+})
+export class AppModule {}

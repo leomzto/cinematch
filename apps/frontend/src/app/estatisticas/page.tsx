@@ -1,0 +1,755 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Award,
+  BarChart3,
+  Clock,
+  Download,
+  Film,
+  Flame,
+  Globe2,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Star,
+  Tv,
+  Users,
+} from 'lucide-react';
+import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { useAuth } from '@/context/AuthContext';
+import {
+  ApiError,
+  createExport,
+  downloadExportBlob,
+  getExports,
+  getStatsOverview,
+  triggerBlobDownload,
+} from '@/lib/api';
+import type {
+  DataExportDto,
+  DataExportFormat,
+  DataExportKind,
+  DataExportStatus,
+  StatsOverviewDto,
+} from '@/lib/types';
+
+const EXPORT_KIND_LABELS: Record<DataExportKind, string> = {
+  MY_LIST: 'Minha Biblioteca',
+  HISTORY_DIARY: 'Histórico & Diário',
+  FULL_ACCOUNT: 'Conta Completa (LGPD)',
+  RETROSPECTIVE: 'Retrospectiva Anual',
+};
+
+const EXPORT_STATUS_LABELS: Record<DataExportStatus, string> = {
+  PENDING: 'Pendente',
+  PROCESSING: 'Processando',
+  DONE: 'Pronta',
+  FAILED: 'Falhou',
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  ACTOR: 'Atuação',
+  DIRECTOR: 'Direção',
+  CREATOR: 'Criação',
+  WRITER: 'Roteiro',
+  PRODUCER: 'Produção',
+  OTHER: 'Equipe',
+};
+
+function formatMinutes(totalMinutes: number): string {
+  if (!totalMinutes || totalMinutes <= 0) return '0h';
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hours === 0) return `${mins}min`;
+  if (mins === 0) return `${hours}h`;
+  return `${hours}h ${mins}min`;
+}
+
+function formatMonthLabel(monthKey: string): string {
+  // Supports '2026-01', '01', 'Jan', etc.
+  const parts = monthKey.split('-');
+  const numStr = parts.length > 1 ? parts[1] : parts[0];
+  const monthIndex = Number(numStr) - 1;
+  const labels = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  if (Number.isInteger(monthIndex) && monthIndex >= 0 && monthIndex < 12) {
+    return labels[monthIndex];
+  }
+  return monthKey;
+}
+
+export default function EstatisticasPage() {
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const currentYear = new Date().getUTCFullYear();
+
+  const [selectedYear, setSelectedYear] = useState<string>('');
+  const [overview, setOverview] = useState<StatsOverviewDto | null>(null);
+  const [exportsList, setExportsList] = useState<DataExportDto[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // DataExport creation state
+  const [exportKind, setExportKind] = useState<DataExportKind>('MY_LIST');
+  const [exportFormat, setExportFormat] = useState<DataExportFormat>('CSV');
+  const [exportYear, setExportYear] = useState<string>(String(currentYear));
+  const [creatingExport, setCreatingExport] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const yearNum = selectedYear ? Number(selectedYear) : undefined;
+      const [statsRes, exportsRes] = await Promise.all([
+        getStatsOverview(Number.isFinite(yearNum) ? yearNum : undefined),
+        getExports().catch(() => []),
+      ]);
+      setOverview(statsRes);
+      setExportsList(exportsRes);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível carregar suas estatísticas.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated, selectedYear]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      void loadData();
+    }
+  }, [isAuthenticated, loadData]);
+
+  const yearOptions = useMemo(() => {
+    const years = new Set<number>(overview?.availableYears ?? []);
+    years.add(currentYear);
+    return Array.from(years).sort((a, b) => b - a);
+  }, [overview?.availableYears, currentYear]);
+
+  const ratingBuckets = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const item of overview?.ratings.distribution ?? []) {
+      map.set(item.rating, item.count);
+    }
+    return [5, 4, 3, 2, 1].map((rating) => ({
+      rating,
+      count: map.get(rating) ?? 0,
+    }));
+  }, [overview]);
+
+  const maxRatingCount = useMemo(
+    () => Math.max(1, ...ratingBuckets.map((b) => b.count)),
+    [ratingBuckets],
+  );
+
+  const maxMonthlyTotal = useMemo(() => {
+    const list = overview?.monthlyActivity ?? [];
+    return Math.max(1, ...list.map((m) => m.movies + m.episodes + m.sessions));
+  }, [overview]);
+
+  async function handleCreateExport(event: React.FormEvent) {
+    event.preventDefault();
+    setCreatingExport(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const parsedYear = Number(exportYear);
+      const payload: { kind: DataExportKind; format: DataExportFormat; year?: number } = {
+        kind: exportKind,
+        format: exportFormat,
+      };
+      if (exportKind === 'RETROSPECTIVE' && Number.isInteger(parsedYear) && parsedYear > 1900) {
+        payload.year = parsedYear;
+      }
+      const created = await createExport(payload);
+      setExportsList((prev) => [created, ...prev.filter((e) => e.id !== created.id)]);
+      setFeedback(`Exportação (${EXPORT_KIND_LABELS[created.kind]} • ${created.format}) solicitada com sucesso.`);
+      const refreshed = await getExports().catch(() => null);
+      if (refreshed) setExportsList(refreshed);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível gerar a exportação.',
+      );
+    } finally {
+      setCreatingExport(false);
+    }
+  }
+
+  async function handleDownloadExport(exp: DataExportDto) {
+    setDownloadingId(exp.id);
+    setError(null);
+    try {
+      const target = exp.downloadUrl || exp.id;
+      const result = await downloadExportBlob(target);
+      const ext = exp.format.toLowerCase();
+      const filename = result.filename || `cinematch-${exp.kind.toLowerCase()}-${exp.id}.${ext}`;
+      triggerBlobDownload(result.blob, filename);
+      setFeedback(`Arquivo ${filename} baixado com sucesso.`);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível baixar o arquivo exportado.',
+      );
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  if (authLoading) {
+    return (
+      <div className="mx-auto max-w-2xl py-12 text-center text-sm text-[var(--text-muted)]">
+        Carregando sessão...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <Card className="mx-auto max-w-lg space-y-4 text-center">
+        <h1 className="text-2xl font-bold text-[var(--text)]">Entre para ver suas estatísticas</h1>
+        <p className="text-sm text-[var(--text-muted)]">
+          Acompanhe horas assistidas, distribuição de notas em pipocas, sequências e exporte seus dados.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <Link
+            href="/login"
+            className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+          >
+            Entrar
+          </Link>
+          <Link
+            href="/cadastro"
+            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
+          >
+            Criar conta
+          </Link>
+        </div>
+      </Card>
+    );
+  }
+
+  const maxGenreCount = Math.max(1, ...(overview?.topGenres ?? []).map((g) => g.count));
+  const maxDecadeCount = Math.max(1, ...(overview?.byDecade ?? []).map((d) => d.count));
+  const maxCountryCount = Math.max(1, ...(overview?.topCountries ?? []).map((c) => c.count));
+  const maxPeopleCount = Math.max(1, ...(overview?.topPeople ?? []).map((p) => p.count));
+
+  return (
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-[var(--text)] sm:text-3xl">
+            <BarChart3 className="h-6 w-6 text-[var(--primary)]" aria-hidden="true" />
+            Estatísticas &amp; Exportações
+          </h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Panorama completo do seu histórico, distribuição de notas (N2), gêneros e exportações de dados.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="stats-year-select" className="text-xs font-medium text-[var(--text-muted)]">
+            Ano de referência:
+          </label>
+          <select
+            id="stats-year-select"
+            aria-label="Selecionar ano das estatísticas"
+            value={selectedYear}
+            onChange={(event) => setSelectedYear(event.target.value)}
+            className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          >
+            <option value="">Padrão ({overview?.year ?? currentYear})</option>
+            {yearOptions.map((y) => (
+              <option key={y} value={String(y)}>
+                {y}
+              </option>
+            ))}
+          </select>
+
+          <Button
+            variant="secondary"
+            disabled={loading}
+            onClick={() => void loadData()}
+            aria-label="Atualizar estatísticas"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Atualizar
+          </Button>
+
+          <Link
+            href="/retrospectiva"
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+          >
+            <Award className="h-4 w-4" aria-hidden="true" />
+            Ver Retrospectiva
+          </Link>
+        </div>
+      </div>
+
+      {error ? <AlertBanner variant="error" message={error} /> : null}
+      {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
+
+      {loading && !overview ? (
+        <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
+          Carregando estatísticas...
+        </Card>
+      ) : overview ? (
+        <>
+          {/* Summary KPI Cards */}
+          <section aria-labelledby="kpi-heading" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="kpi-heading" className="text-lg font-semibold text-[var(--text)]">
+                Resumo geral e do ano {overview.year ?? currentYear}
+              </h2>
+              <div className="flex flex-wrap gap-2 text-xs text-[var(--text-muted)]">
+                <Badge>{overview.totals.wishlistCount} na Watchlist</Badge>
+                <Badge>{overview.totals.favoritesCount} favoritos</Badge>
+                <Badge>{overview.totals.totalDiaryEntries} entradas no diário</Badge>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Card className="space-y-2 p-5">
+                <div className="flex items-center justify-between text-[var(--text-muted)]">
+                  <span className="text-xs font-semibold uppercase tracking-wider">Filmes assistidos</span>
+                  <Film className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                </div>
+                <p className="text-3xl font-bold text-[var(--text)]">{overview.totals.watchedMovies}</p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  No ano ({overview.year ?? currentYear}):{' '}
+                  <strong className="text-[var(--text)]">
+                    {overview.yearTotals?.watchedMovies ?? 0}
+                  </strong>
+                </p>
+              </Card>
+
+              <Card className="space-y-2 p-5">
+                <div className="flex items-center justify-between text-[var(--text-muted)]">
+                  <span className="text-xs font-semibold uppercase tracking-wider">Séries &amp; Episódios</span>
+                  <Tv className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                </div>
+                <p className="text-3xl font-bold text-[var(--text)]">
+                  {overview.totals.watchedSeries}{' '}
+                  <span className="text-base font-medium text-[var(--text-muted)]">
+                    ({overview.totals.watchedEpisodes} eps)
+                  </span>
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Conclusão: <strong className="text-[var(--primary)]">{overview.seriesCompletionRate}%</strong>{' '}
+                  • {overview.totals.completedSeries} concluídas
+                </p>
+              </Card>
+
+              <Card className="space-y-2 p-5">
+                <div className="flex items-center justify-between text-[var(--text-muted)]">
+                  <span className="text-xs font-semibold uppercase tracking-wider">Tempo assistido</span>
+                  <Clock className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                </div>
+                <p className="text-3xl font-bold text-[var(--text)]">
+                  {formatMinutes(overview.totals.totalWatchMinutes)}
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  No ano:{' '}
+                  <strong className="text-[var(--text)]">
+                    {formatMinutes(overview.yearTotals?.totalWatchMinutes ?? 0)}
+                  </strong>{' '}
+                  • {overview.totals.totalSessions} sessões
+                </p>
+              </Card>
+
+              <Card className="space-y-2 p-5">
+                <div className="flex items-center justify-between text-[var(--text-muted)]">
+                  <span className="text-xs font-semibold uppercase tracking-wider">Sequência (Streak)</span>
+                  <Flame className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                </div>
+                <p className="text-3xl font-bold text-[var(--text)]">
+                  {overview.streakDays.current}{' '}
+                  <span className="text-base font-medium text-[var(--text-muted)]">dias</span>
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Recorde pessoal: <strong className="text-[var(--text)]">{overview.streakDays.longest} dias</strong>
+                </p>
+              </Card>
+            </div>
+          </section>
+
+          {/* Popcorn Rating Distribution + Monthly Activity */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold text-[var(--text)]">Distribuição de notas (N2)</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Baseada na nota efetiva (nota principal ou média derivada das sessões).
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="flex items-center justify-end gap-1 text-lg font-bold text-[var(--primary)]">
+                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-hidden="true" />
+                    {overview.ratings.averageEffectiveRating !== null
+                      ? overview.ratings.averageEffectiveRating.toFixed(2)
+                      : '—'}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {overview.ratings.ratedCount} títulos avaliados
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5" role="list" aria-label="Distribuição de notas de 1 a 5 pipocas">
+                {ratingBuckets.map(({ rating, count }) => {
+                  const pct = Math.round((count / maxRatingCount) * 100);
+                  return (
+                    <div key={rating} role="listitem" className="flex items-center gap-3 text-sm">
+                      <span className="w-20 shrink-0 font-medium text-[var(--text)]">
+                        {rating} {rating === 1 ? 'pipoca' : 'pipocas'}
+                      </span>
+                      <div className="h-3 flex-1 overflow-hidden rounded-full bg-[var(--bg)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--primary)] transition-all"
+                          style={{ width: `${count > 0 ? Math.max(4, pct) : 0}%` }}
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <span className="w-10 text-right text-xs font-semibold text-[var(--text-muted)]">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold text-[var(--text)]">Atividade mensal</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Filmes, episódios e sessões registrados por mês.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-[var(--primary)]" /> Filmes
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" /> Episódios
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" /> Sessões
+                  </span>
+                </div>
+              </div>
+
+              {overview.monthlyActivity.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+                  Nenhuma atividade registrada neste período.
+                </p>
+              ) : (
+                <div className="grid grid-cols-6 gap-2 pt-2 sm:grid-cols-12">
+                  {overview.monthlyActivity.map((m) => {
+                    const total = m.movies + m.episodes + m.sessions;
+                    const heightPct = total > 0 ? Math.max(8, Math.round((total / maxMonthlyTotal) * 100)) : 2;
+                    const moviePct = total > 0 ? (m.movies / total) * 100 : 0;
+                    const epPct = total > 0 ? (m.episodes / total) * 100 : 0;
+                    const sesPct = total > 0 ? (m.sessions / total) * 100 : 0;
+
+                    return (
+                      <div
+                        key={m.month}
+                        className="flex flex-col items-center gap-1.5"
+                        title={`${formatMonthLabel(m.month)}: ${m.movies} filmes, ${m.episodes} episódios, ${m.sessions} sessões`}
+                      >
+                        <span className="text-[10px] font-medium text-[var(--text-muted)]">{total}</span>
+                        <div className="flex h-28 w-full max-w-[24px] flex-col justify-end overflow-hidden rounded-lg bg-[var(--bg)]">
+                          <div
+                            className="flex w-full flex-col overflow-hidden rounded-t-md"
+                            style={{ height: `${heightPct}%` }}
+                          >
+                            {m.sessions > 0 ? (
+                              <div className="w-full bg-emerald-400" style={{ height: `${sesPct}%` }} />
+                            ) : null}
+                            {m.episodes > 0 ? (
+                              <div className="w-full bg-sky-400" style={{ height: `${epPct}%` }} />
+                            ) : null}
+                            {m.movies > 0 ? (
+                              <div className="w-full bg-[var(--primary)]" style={{ height: `${moviePct}%` }} />
+                            ) : null}
+                          </div>
+                        </div>
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          {formatMonthLabel(m.month)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          </div>
+
+          {/* Breakdowns: Top Genres, Decades, Countries, People */}
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card className="space-y-4">
+              <h2 className="text-lg font-bold text-[var(--text)]">Top gêneros</h2>
+              {overview.topGenres.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">Nenhum gênero contabilizado ainda.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {overview.topGenres.map((genre) => (
+                    <li key={genre.genreId} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-medium text-[var(--text)]">{genre.name}</span>
+                        <span className="text-[var(--text-muted)]">{genre.count}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--bg)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--primary)]"
+                          style={{ width: `${Math.max(5, Math.round((genre.count / maxGenreCount) * 100))}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card className="space-y-4">
+              <h2 className="text-lg font-bold text-[var(--text)]">Por década</h2>
+              {overview.byDecade.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">Nenhuma década contabilizada ainda.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {overview.byDecade.map((dec) => (
+                    <li key={dec.decade} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-medium text-[var(--text)]">{dec.decade}</span>
+                        <span className="text-[var(--text-muted)]">{dec.count}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--bg)]">
+                        <div
+                          className="h-full rounded-full bg-sky-400"
+                          style={{ width: `${Math.max(5, Math.round((dec.count / maxDecadeCount) * 100))}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card className="space-y-4">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
+                <Globe2 className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                Principais países
+              </h2>
+              {overview.topCountries.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">Nenhum país contabilizado ainda.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {overview.topCountries.map((country) => (
+                    <li key={country.country} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-medium text-[var(--text)]">{country.country}</span>
+                        <span className="text-[var(--text-muted)]">{country.count}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--bg)]">
+                        <div
+                          className="h-full rounded-full bg-emerald-400"
+                          style={{ width: `${Math.max(5, Math.round((country.count / maxCountryCount) * 100))}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card className="space-y-4">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
+                <Users className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                Pessoas mais assistidas
+              </h2>
+              {overview.topPeople.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">Nenhuma pessoa contabilizada ainda.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {overview.topPeople.map((person) => (
+                    <li key={`${person.personId}-${person.role}`} className="space-y-1">
+                      <div className="flex justify-between gap-2 text-xs">
+                        <span className="truncate font-medium text-[var(--text)]">
+                          {person.name}{' '}
+                          <span className="text-[var(--text-muted)]">
+                            ({ROLE_LABELS[person.role] ?? person.role})
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[var(--text-muted)]">{person.count}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--bg)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--accent)]"
+                          style={{ width: `${Math.max(5, Math.round((person.count / maxPeopleCount) * 100))}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          {/* DataExport Panel */}
+          <Card className="space-y-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--text)]">Exportação de dados</h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Gere e baixe arquivos autenticados da sua biblioteca, diário, conta completa ou retrospectiva.
+                </p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={(event) => void handleCreateExport(event)}
+              className="grid gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              <div className="space-y-1">
+                <label htmlFor="export-kind" className="block text-xs font-medium text-[var(--text)]">
+                  Conteúdo da exportação
+                </label>
+                <select
+                  id="export-kind"
+                  value={exportKind}
+                  onChange={(event) => {
+                    const next = event.target.value as DataExportKind;
+                    setExportKind(next);
+                    if (next === 'RETROSPECTIVE' && exportFormat === 'CSV') {
+                      setExportFormat('PDF');
+                    } else if (next !== 'RETROSPECTIVE' && exportFormat === 'PNG') {
+                      setExportFormat('PDF');
+                    }
+                  }}
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+                >
+                  <option value="MY_LIST">Minha Biblioteca</option>
+                  <option value="HISTORY_DIARY">Histórico &amp; Diário</option>
+                  <option value="FULL_ACCOUNT">Conta Completa</option>
+                  <option value="RETROSPECTIVE">Retrospectiva</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="export-format" className="block text-xs font-medium text-[var(--text)]">
+                  Formato
+                </label>
+                <select
+                  id="export-format"
+                  value={exportFormat}
+                  onChange={(event) => setExportFormat(event.target.value as DataExportFormat)}
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+                >
+                  <option value="CSV" disabled={exportKind === 'RETROSPECTIVE'}>
+                    CSV
+                  </option>
+                  <option value="JSON">JSON</option>
+                  <option value="PDF">PDF</option>
+                  <option value="PNG" disabled={exportKind !== 'RETROSPECTIVE'}>
+                    PNG (apenas Retrospectiva)
+                  </option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="export-year" className="block text-xs font-medium text-[var(--text)]">
+                  Ano (para retrospectiva)
+                </label>
+                <input
+                  id="export-year"
+                  type="number"
+                  min={2000}
+                  max={2100}
+                  disabled={exportKind !== 'RETROSPECTIVE'}
+                  value={exportYear}
+                  onChange={(event) => setExportYear(event.target.value)}
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)] disabled:opacity-50"
+                />
+              </div>
+
+              <div className="flex items-end">
+                <Button type="submit" fullWidth disabled={creatingExport}>
+                  {creatingExport ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {creatingExport ? 'Gerando...' : 'Gerar exportação'}
+                </Button>
+              </div>
+            </form>
+
+            {exportsList.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
+                Nenhuma exportação solicitada ainda.
+              </p>
+            ) : (
+              <ul className="space-y-2.5">
+                {exportsList.map((exp) => (
+                  <li
+                    key={exp.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-[var(--text)]">
+                          {EXPORT_KIND_LABELS[exp.kind] ?? exp.kind}
+                        </span>
+                        <Badge>{exp.format}</Badge>
+                        <Badge
+                          className={
+                            exp.status === 'DONE'
+                              ? 'border-emerald-500/40 text-emerald-400'
+                              : exp.status === 'FAILED'
+                                ? 'border-rose-500/40 text-rose-400'
+                                : 'border-amber-500/40 text-amber-400'
+                          }
+                        >
+                          {EXPORT_STATUS_LABELS[exp.status] ?? exp.status}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        Criada em {new Date(exp.createdAt).toLocaleString('pt-BR')}
+                        {exp.expiresAt
+                          ? ` • Expira em ${new Date(exp.expiresAt).toLocaleDateString('pt-BR')}`
+                          : ''}
+                      </p>
+                    </div>
+
+                    <Button
+                      variant="secondary"
+                      disabled={exp.status !== 'DONE' || downloadingId === exp.id}
+                      onClick={() => void handleDownloadExport(exp)}
+                      className="px-3 py-1.5 text-xs"
+                    >
+                      {downloadingId === exp.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {downloadingId === exp.id ? 'Baixando...' : 'Baixar'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </>
+      ) : null}
+    </div>
+  );
+}

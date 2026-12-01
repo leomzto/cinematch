@@ -1,0 +1,39 @@
+﻿{
+    "name":  "cinematch-monorepo",
+    "version":  "0.1.0",
+    "private":  true,
+    "workspaces":  [
+                       "apps/*",
+                       "packages/*"
+                   ],
+    "engines":  {
+                    "node":  "\u003e=22.0.0",
+                    "npm":  "\u003e=10.0.0"
+                },
+    "scripts":  {
+                    "dev:backend":  "npm run dev --workspace=@cinematch/backend",
+                    "dev:frontend":  "npm run dev --workspace=@cinematch/frontend",
+                    "build:packages":  "npm run build --workspace=@cinematch/shared \u0026\u0026 npm run build --workspace=@cinematch/database",
+                    "build":  "npm run build:packages \u0026\u0026 npm run build --workspace=@cinematch/backend \u0026\u0026 npm run build --workspace=@cinematch/frontend",
+                    "test:shared":  "npm run test --workspace=@cinematch/shared",
+                    "test:backend":  "npm run test --workspace=@cinematch/backend \u0026\u0026 npm run test:e2e --workspace=@cinematch/backend",
+                    "test:frontend":  "npm run test --workspace=@cinematch/frontend",
+                    "test":  "npm run test:shared \u0026\u0026 npm run test:backend \u0026\u0026 npm run test:frontend",
+                    "db:validate":  "npm run db:validate --workspace=@cinematch/database",
+                    "db:generate":  "npm run db:generate --workspace=@cinematch/database",
+                    "db:diff":  "npm run db:diff --workspace=@cinematch/database",
+                    "db:local":  "node scripts/pg-local.mjs",
+                    "format:check":  "prettier --check \"apps/**/*.{ts,tsx,css,json}\" \"packages/**/*.{ts,json}\" \"*.json\"",
+                    "dev":  "node scripts/dev.mjs"
+                },
+    "devDependencies":  {
+                            "embedded-postgres":  "16.16.0-beta.19",
+                            "prettier":  "3.10.1",
+                            "typescript":  "5.9.3"
+                        },
+    "overrides":  {
+                      "@nestjs/common":  "11.2.12",
+                      "@nestjs/core":  "11.2.12",
+                      "@nestjs/platform-express":  "11.2.12"
+                  }
+}

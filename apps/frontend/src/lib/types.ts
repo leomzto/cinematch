@@ -1,0 +1,1010 @@
+import type { ApiErrorResponse, AuthResponseDto, ContentCardDto, UserProfileDto } from '@cinematch/shared';
+
+export type { ApiErrorResponse, AuthResponseDto, ContentCardDto, UserProfileDto };
+
+export type ContentType = 'MOVIE' | 'SERIES';
+export type SwipeAction = 'WATCHED_LIKED' | 'WATCHED_DISLIKED' | 'WISHLIST' | 'SKIP';
+export type SessionStatus = 'OPEN' | 'FINISHED';
+export type ThemeMode = 'LIGHT' | 'DARK' | 'SYSTEM';
+export type ViewMode = 'GRID' | 'LIST';
+export type Level3 = 'LOW' | 'MEDIUM' | 'HIGH';
+export type ContentMix = 'BALANCED' | 'PRIORITIZE_MOVIES' | 'PRIORITIZE_SERIES';
+export type PopularityPreference = 'POPULAR' | 'BALANCED' | 'OBSCURE';
+export type EraPreference = 'RECENT' | 'BALANCED' | 'CLASSIC';
+export type GenrePreferenceMode = 'EXPLORE' | 'AVOID';
+export type ProviderKind = 'SUBSCRIPTION' | 'FREE' | 'ADS' | 'RENT' | 'BUY';
+export type BlockTarget = 'CONTENT' | 'PERSON' | 'FRANCHISE';
+export type NotificationCategory =
+  | 'NEW_EPISODE'
+  | 'NEW_SEASON'
+  | 'RECOMMENDATION'
+  | 'UPCOMING_RELEASE'
+  | 'COOP'
+  | 'SYSTEM';
+export type NotificationFrequency = 'INSTANT' | 'DAILY' | 'WEEKLY' | 'OFF';
+
+export interface GenreDto {
+  id: number;
+  name: string;
+}
+
+export interface StreamingProviderDto {
+  id: number;
+  name: string;
+  logoPath: string | null;
+}
+
+export interface GenrePreferenceDto {
+  genreId: number;
+  mode: GenrePreferenceMode;
+  genre?: GenreDto;
+}
+
+export interface NotificationPreferenceDto {
+  category: NotificationCategory;
+  enabled: boolean;
+  frequency: NotificationFrequency;
+}
+
+export interface BlockedEntityDto {
+  id: string;
+  target: BlockTarget;
+  contentId: number | null;
+  personId: number | null;
+  franchiseId: number | null;
+  createdAt: string;
+  content?: { id: number; title?: string; originalTitle: string; type: ContentType } | null;
+  person?: { id: number; name: string } | null;
+  franchise?: { id: number; name: string } | null;
+}
+
+export interface UserSettingsDto {
+  userId?: string;
+  languageUi: string;
+  languageContent: string;
+  theme: ThemeMode;
+  preferredCountries: string[];
+  preferredLanguages: string[];
+  smartEnabled: boolean;
+  learningEnabled: boolean;
+  personalizationLevel: Level3;
+  skipReappearDays: number;
+  promptRatingAfterWatched: boolean;
+  smartCollectionsAutomation: boolean;
+  abandonAfterDays: number | null;
+  maxCertificationMovie: number | null;
+  maxCertificationSeries: number | null;
+  strictSpoilerProtection: boolean;
+  contentMix: ContentMix;
+  moviePopularity: PopularityPreference;
+  seriesPopularity: PopularityPreference;
+  eraPreference: EraPreference;
+  boldness: Level3;
+  externalRatingInfluence: Level3;
+  externalRatingSources: string[];
+  minExternalRating: number | null;
+  listViewMode: ViewMode;
+  searchViewMode: ViewMode;
+  collectionViewMode: ViewMode;
+  genrePreferences?: GenrePreferenceDto[];
+  streamingProviders?: Array<{ providerId: number; provider?: StreamingProviderDto }>;
+  notificationPreferences?: NotificationPreferenceDto[];
+  blockedEntities?: BlockedEntityDto[];
+}
+
+export interface DiscoveryItemDto extends ContentCardDto {
+  tagline?: string | null;
+  tmdbPopularity?: number | null;
+  /** Porcentagem privada estimada (D2/T4). Exibida apenas com rótulo explícito de estimativa. */
+  compatibilityScore?: number | null;
+  compatibilityPercent?: number | null;
+  isEstimatedCompatibility?: boolean;
+}
+
+export interface DiscoveryResponseDto {
+  items: DiscoveryItemDto[];
+  total?: number;
+  canUndo?: boolean;
+  suggestions?: string[];
+}
+
+export interface DiscoveryQueryParams {
+  type?: ContentType;
+  genreIds?: number[];
+  yearFrom?: number;
+  yearTo?: number;
+  minRating?: number;
+  maxAge?: number | 'OFF';
+  smart?: boolean;
+  limit?: number;
+}
+
+export interface SwipeRequestDto {
+  contentId: number;
+  action: SwipeAction;
+}
+
+export interface SwipeResponseDto {
+  swipe?: {
+    id: string;
+    contentId: number;
+    action: SwipeAction;
+    createdAt: string;
+  };
+  userContent?: ContentCardDto['userState'];
+  promptRating?: boolean;
+  swipeId?: string;
+  action?: SwipeAction;
+  contentId?: number;
+  canUndo?: boolean;
+  userState?: ContentCardDto['userState'];
+}
+
+export interface UndoSwipeResponseDto {
+  ok?: boolean;
+  undone?: boolean;
+  undoneSwipeId?: string;
+  swipeId?: string;
+  contentId?: number;
+  restoredUserContent?: ContentCardDto['userState'];
+  item?: DiscoveryItemDto | null;
+}
+
+export type LibraryTab = 'watched' | 'wishlist' | 'favorites';
+export type LibrarySortBy = 'addedAt' | 'title' | 'rating' | 'popularity' | 'releaseDate' | 'runtime';
+export type SortOrder = 'asc' | 'desc';
+
+export interface WatchSessionDto {
+  id: string;
+  contentId: number;
+  status: SessionStatus;
+  watchedAt: string;
+  hasTime: boolean;
+  startedAt: string | null;
+  endedAt: string | null;
+  rating: number | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LibraryUserStateDto {
+  isWatched: boolean;
+  watchedAddedAt: string | null;
+  inWishlist: boolean;
+  wishlistAddedAt: string | null;
+  isFavorite: boolean;
+  favoriteAddedAt: string | null;
+  liked: boolean | null;
+  rating: number | null;
+  effectiveRating: number | null;
+  sessionAverageRating: number | null;
+  note: string | null;
+  sessionsCount?: number;
+}
+
+export interface LibraryItemDto {
+  content: ContentCardDto;
+  isWatched: boolean;
+  watchedAddedAt: string | null;
+  inWishlist: boolean;
+  wishlistAddedAt: string | null;
+  isFavorite: boolean;
+  favoriteAddedAt: string | null;
+  liked: boolean | null;
+  rating: number | null;
+  effectiveRating: number | null;
+  sessionAverageRating: number | null;
+  note: string | null;
+  sessionsCount?: number;
+}
+
+export interface LibraryResponseDto {
+  items: LibraryItemDto[];
+  total: number;
+}
+
+export interface ContentCertificationDto {
+  country: string;
+  certification: string;
+  brEquivalentAge: number | null;
+}
+
+export interface ContentVideoDto {
+  id?: number;
+  site: string;
+  key: string;
+  name: string | null;
+  kind: string | null;
+  language: string | null;
+}
+
+export interface ContentCreditDto {
+  id?: number;
+  personId: number;
+  name: string;
+  profilePath: string | null;
+  role: 'ACTOR' | 'DIRECTOR' | 'CREATOR' | 'WRITER' | 'PRODUCER' | 'OTHER';
+  character: string | null;
+  castOrder: number | null;
+}
+
+export interface ContentProviderAvailabilityDto {
+  providerId: number;
+  providerName: string;
+  logoPath: string | null;
+  country: string;
+  kind: ProviderKind;
+  checkedAt: string;
+}
+
+export interface ContentDetailDto extends ContentCardDto {
+  imdbId?: string | null;
+  originalLanguage?: string | null;
+  originCountries?: string[];
+  tagline?: string | null;
+  tmdbPopularity?: number | null;
+  imdbVoteCount?: number | null;
+  metascore?: number | null;
+  rottenTomatoes?: number | null;
+  awardsText?: string | null;
+  certifications: ContentCertificationDto[];
+  videos: ContentVideoDto[];
+  credits: ContentCreditDto[];
+  availability: ContentProviderAvailabilityDto[];
+  keywords?: Array<{ id: number; name: string }>;
+  series?: {
+    numberOfSeasons: number | null;
+    numberOfEpisodes: number | null;
+    inProduction: boolean | null;
+    lastAirDate: string | null;
+    nextEpisodeAirDate: string | null;
+  } | null;
+  sessions: WatchSessionDto[];
+  sessionAverageRating: number | null;
+  effectiveRating: number | null;
+  releaseAlertActive?: boolean;
+  userNote?: string | null;
+  userState: LibraryUserStateDto | null;
+}
+
+// =====================================================================
+// Phase 2 — Module 4: Search
+// =====================================================================
+
+export type SearchType = 'ALL' | 'MOVIE' | 'SERIES';
+export type SearchSort = 'relevance' | 'popularity' | 'rating' | 'releaseDate' | 'title';
+
+export interface SearchQueryParams {
+  q?: string;
+  type?: SearchType;
+  genreIds?: number[];
+  yearFrom?: number;
+  yearTo?: number;
+  country?: string;
+  language?: string;
+  minTmdbRating?: number;
+  minImdbRating?: number;
+  maxBrAge?: number;
+  providerIds?: number[];
+  status?: string;
+  sort?: SearchSort;
+  page?: number;
+  limit?: number;
+  saveHistory?: boolean;
+}
+
+export interface SearchPersonSummaryDto {
+  id: number;
+  tmdbId: number;
+  name: string;
+  profilePath: string | null;
+}
+
+export interface SearchFranchiseSummaryDto {
+  id: number;
+  tmdbCollectionId: number | null;
+  name: string;
+}
+
+export interface SearchResponseDto {
+  items: ContentCardDto[];
+  people: SearchPersonSummaryDto[];
+  franchises: SearchFranchiseSummaryDto[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface SearchSuggestionsDto {
+  contents: Array<{
+    id: number;
+    type: ContentType;
+    title: string;
+    releaseYear: number | null;
+    posterPath: string | null;
+  }>;
+  people: Array<{
+    id: number;
+    name: string;
+    profilePath: string | null;
+  }>;
+  franchises: Array<{
+    id: number;
+    name: string;
+  }>;
+}
+
+export interface SearchHistoryItemDto {
+  id: string;
+  query: string;
+  filters?: Record<string, unknown> | null;
+  searchedAt: string;
+}
+
+export interface SavedSearchDto {
+  id: string;
+  name: string;
+  query?: string | null;
+  filters?: Record<string, unknown> | null;
+  createdAt?: string;
+}
+
+export interface PersonCreditDto extends ContentCardDto {
+  role?: string;
+  character?: string | null;
+}
+
+export interface PersonDetailDto {
+  id: number;
+  tmdbId: number;
+  name: string;
+  profilePath: string | null;
+  credits?: PersonCreditDto[];
+  filmography?: ContentCardDto[];
+}
+
+export interface FranchiseContentEntryDto {
+  releaseOrder: number | null;
+  chronologicalOrder: number | null;
+  kind: string | null;
+  content: ContentCardDto;
+}
+
+export interface FranchiseDetailDto {
+  id: number;
+  tmdbCollectionId: number | null;
+  name: string;
+  contents: Array<FranchiseContentEntryDto | ContentCardDto>;
+}
+
+// =====================================================================
+// Phase 2 — Module 6: Series, Seasons & Episodes
+// =====================================================================
+
+export type SeriesStatus = 'WANT_TO_WATCH' | 'WATCHING' | 'PAUSED' | 'COMPLETED' | 'ABANDONED';
+export type SeriesStatusFilter = 'ALL' | SeriesStatus;
+
+export interface SeriesNextEpisodeDto {
+  id: number;
+  seasonNumber: number;
+  episodeNumber: number;
+  name: string | null;
+  airDate: string | null;
+}
+
+export interface SeriesListItemDto {
+  content: ContentCardDto;
+  status: SeriesStatus;
+  statusSource: 'USER' | 'SYSTEM';
+  notifyNewEpisodes?: boolean | null;
+  lastInteractionAt: string;
+  completedAt: string | null;
+  abandonedAt: string | null;
+  watchedEpisodesCount: number;
+  totalAiredEpisodes: number;
+  completionPercent: number;
+  nextEpisode: SeriesNextEpisodeDto | null;
+}
+
+export interface SeriesListResponseDto {
+  items: SeriesListItemDto[];
+  counts: Record<SeriesStatus, number>;
+}
+
+export interface SeriesEpisodeProgressDto {
+  id: number;
+  episodeNumber: number;
+  name: string | null;
+  overview: string | null;
+  airDate: string | null;
+  isAired: boolean;
+  runtimeMinutes: number | null;
+  stillPath: string | null;
+  tmdbRating: number | null;
+  spoilerHidden: boolean;
+  watched: boolean;
+  watchedAt: string | null;
+  rating: number | null;
+  comment: string | null;
+}
+
+export interface SeriesSeasonProgressDto {
+  id: number;
+  seasonNumber: number;
+  name: string | null;
+  airDate: string | null;
+  episodeCount: number | null;
+  posterPath: string | null;
+  watchedCount: number;
+  totalAiredCount: number;
+  userRating: number | null;
+  effectiveRating: number | null;
+  episodes: SeriesEpisodeProgressDto[];
+}
+
+export interface SeriesProgressDto {
+  contentId: number;
+  title: string;
+  userStatus: SeriesStatus | null;
+  statusSource: 'USER' | 'SYSTEM' | null;
+  notifyNewEpisodes?: boolean | null;
+  lastInteractionAt: string | null;
+  completedAt: string | null;
+  abandonedAt: string | null;
+  watchedEpisodesCount: number;
+  totalAiredEpisodes: number;
+  completionPercent: number;
+  nextEpisode: SeriesNextEpisodeDto | null;
+  seriesRating: number | null;
+  effectiveSeriesRating: number | null;
+  strictSpoilerProtection: boolean;
+  seasons: SeriesSeasonProgressDto[];
+}
+
+// =====================================================================
+// Phase 2 — Module 7: Timeline & Diary
+// =====================================================================
+
+export type TimelineActivityType =
+  | 'MOVIE_WATCHED'
+  | 'MOVIE_SESSION'
+  | 'EPISODE_WATCHED'
+  | 'SEASON_WATCHED'
+  | 'SERIES_STATUS_CHANGED'
+  | 'RATING_CHANGED'
+  | 'WISHLIST_ADDED'
+  | 'WISHLIST_REMOVED'
+  | 'FAVORITE_ADDED'
+  | 'FAVORITE_REMOVED'
+  | 'WATCHED_REMOVED'
+  | 'COLLECTION_CHANGED'
+  | 'COOP_CHOICE'
+  | 'OTHER';
+
+export interface TimelineItemDto {
+  id: string;
+  type: TimelineActivityType | string;
+  occurredAt: string;
+  hasTime: boolean;
+  rating: number | null;
+  note: string | null;
+  metadata: Record<string, unknown> | null;
+  deletedAt: string | null;
+  content: ContentCardDto | null;
+  episode: {
+    id: number;
+    episodeNumber: number;
+    seasonNumber: number;
+    name: string | null;
+  } | null;
+  sessionId: string | null;
+}
+
+export interface TimelineQueryParams {
+  type?: string;
+  contentId?: number;
+  dateFrom?: string;
+  dateTo?: string;
+  includeDeleted?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export interface TimelineResponseDto {
+  items: TimelineItemDto[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface DiaryEntryDto {
+  id: string;
+  entryDate: string;
+  body: string;
+  contentId: number | null;
+  sessionId: string | null;
+  activityId: string | null;
+  content: ContentCardDto | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DiaryQueryParams {
+  q?: string;
+  contentId?: number;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface DiaryResponseDto {
+  items: DiaryEntryDto[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+// =====================================================================
+// Phase 3 — Module 5: Collections & Smart Suggestions
+// =====================================================================
+
+export type CollectionKind = 'MANUAL' | 'SMART';
+export type CollectionCoverMode = 'AUTO' | 'POSTER' | 'CUSTOM';
+export type CollectionItemState = 'INCLUDED' | 'EXCLUDED';
+export type CollectionItemSource = 'USER' | 'SYSTEM';
+export type SmartCollectionInList = 'WATCHED' | 'WISHLIST' | 'FAVORITES' | 'ANY';
+export type SmartSuggestionStatus = 'PENDING' | 'ACCEPTED' | 'DISMISSED';
+
+export interface SmartCollectionCriteria {
+  type?: ContentType;
+  genreIds?: number[];
+  minTmdbRating?: number;
+  minUserRating?: number;
+  yearFrom?: number;
+  yearTo?: number;
+  inList?: SmartCollectionInList;
+  maxBrAge?: number;
+  [key: string]: unknown;
+}
+
+export interface CollectionSummaryDto {
+  id: string;
+  name: string;
+  description: string | null;
+  kind: CollectionKind;
+  smartCriteria: SmartCollectionCriteria | null;
+  coverMode: CollectionCoverMode;
+  coverContentId: number | null;
+  coverUrl: string | null;
+  pinned: boolean;
+  sortOrder: number;
+  shareToken: string | null;
+  itemCount: number;
+  previewPosters: string[];
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CollectionItemDto {
+  contentId: number;
+  state: CollectionItemState;
+  source: CollectionItemSource;
+  position: number | null;
+  addedAt: string;
+  content: ContentCardDto;
+}
+
+export interface CollectionDetailDto extends CollectionSummaryDto {
+  items: CollectionItemDto[];
+}
+
+export type PublicContentCardDto = Omit<ContentCardDto, 'userState'>;
+
+export interface SharedCollectionItemDto {
+  position: number | null;
+  addedAt: string;
+  content: PublicContentCardDto;
+}
+
+export interface SharedCollectionDto {
+  id: string;
+  name: string;
+  description: string | null;
+  kind: CollectionKind;
+  coverMode: CollectionCoverMode;
+  coverUrl: string | null;
+  itemCount: number;
+  items: SharedCollectionItemDto[];
+}
+
+export interface SmartCollectionSuggestionDto {
+  id: string;
+  collectionId: string | null;
+  name: string;
+  criteria: SmartCollectionCriteria;
+  preview?: {
+    matchedCount?: number;
+    added?: Array<{ contentId?: number; id?: number; title?: string; posterPath?: string | null }>;
+    removed?: Array<{ contentId?: number; id?: number; title?: string }>;
+    itemCount?: number;
+    items?: ContentCardDto[];
+    posters?: string[];
+    description?: string | null;
+    [key: string]: unknown;
+  } | null;
+  status: SmartSuggestionStatus | string;
+  createdAt: string;
+}
+
+// =====================================================================
+// Phase 3 — Module 8: Taste Profile & Recommendations
+// =====================================================================
+
+export type TasteProfileKind = 'GENERAL' | 'CLUSTER';
+export type RecommendationLevel = 'HIGH' | 'MEDIUM' | 'LOW';
+export type RecommendationFeedbackValue = 'RELEVANT' | 'IRRELEVANT';
+
+export interface TasteWeightDto {
+  profileId: string;
+  dimension: string;
+  refKey: string;
+  label: string;
+  learnedWeight: number;
+  manualWeight: number | null;
+  effectiveWeight: number;
+  updatedAt: string;
+}
+
+export interface TasteSnapshotWeightEntry {
+  dimension: string;
+  refKey: string;
+  label?: string;
+  learnedWeight?: number;
+  manualWeight?: number | null;
+  effectiveWeight: number;
+}
+
+export interface TasteSnapshotDto {
+  id: string;
+  takenAt: string;
+  weights:
+    | TasteSnapshotWeightEntry[]
+    | { reason?: string; entries?: TasteSnapshotWeightEntry[]; [key: string]: unknown }
+    | Record<string, unknown>;
+}
+
+export interface TasteProfileSummaryDto {
+  id: string;
+  kind: TasteProfileKind;
+  name: string;
+  isActive: boolean;
+  learningSince: string | null;
+}
+
+export interface TasteProfileDetailDto extends TasteProfileSummaryDto {
+  weights: TasteWeightDto[];
+  snapshots: TasteSnapshotDto[];
+}
+
+export interface TasteProfilesResponseDto {
+  learningEnabled: boolean;
+  profiles: TasteProfileSummaryDto[];
+  activeProfile: TasteProfileDetailDto | null;
+}
+
+export interface RecommendationFactorDetailDto {
+  dimension: string;
+  label: string;
+  impact: number;
+  reason: string;
+}
+
+export interface RecommendationItemDto {
+  id: string;
+  section: string;
+  rank: number;
+  score: number;
+  level: RecommendationLevel;
+  factors: {
+    simple: string;
+    detailed: RecommendationFactorDetailDto[];
+  };
+  flags?: Record<string, unknown> | null;
+  feedback?: RecommendationFeedbackValue | null;
+  content: ContentCardDto;
+}
+
+export interface RecommendationSectionDto {
+  key: string;
+  title: string;
+  items: RecommendationItemDto[];
+}
+
+export interface RecommendationsResponseDto {
+  batchId: string | null;
+  createdAt: string | null;
+  smartEnabled: boolean;
+  profileUsed: {
+    id: string;
+    kind: TasteProfileKind;
+    name: string;
+  } | null;
+  sections: RecommendationSectionDto[];
+  totalItems: number;
+}
+
+export interface RecommendationHistoryItemDto {
+  batchId: string;
+  createdAt: string;
+  count: number;
+}
+
+// =====================================================================
+// Phase 4 — Module 9: Stats, Retrospective & Exports
+// =====================================================================
+
+export interface StatsRatingBucketDto {
+  rating: number;
+  count: number;
+}
+
+export interface StatsGenreItemDto {
+  genreId: number;
+  name: string;
+  count: number;
+}
+
+export interface StatsDecadeItemDto {
+  decade: string;
+  count: number;
+}
+
+export interface StatsCountryItemDto {
+  country: string;
+  count: number;
+}
+
+export interface StatsPersonItemDto {
+  personId: number;
+  name: string;
+  role: string;
+  count: number;
+}
+
+export interface StatsMonthlyActivityDto {
+  month: string;
+  movies: number;
+  episodes: number;
+  sessions: number;
+}
+
+export interface StatsOverviewDto {
+  year: number | null;
+  availableYears: number[];
+  totals: {
+    watchedMovies: number;
+    watchedSeries: number;
+    watchedEpisodes: number;
+    wishlistCount: number;
+    favoritesCount: number;
+    totalSessions: number;
+    totalDiaryEntries: number;
+    totalWatchMinutes: number;
+    completedSeries: number;
+  };
+  yearTotals: {
+    watchedMovies: number;
+    watchedSeries: number;
+    watchedEpisodes: number;
+    totalSessions: number;
+    totalWatchMinutes: number;
+  };
+  ratings: {
+    averageEffectiveRating: number | null;
+    ratedCount: number;
+    distribution: StatsRatingBucketDto[];
+  };
+  topGenres: StatsGenreItemDto[];
+  byDecade: StatsDecadeItemDto[];
+  topCountries: StatsCountryItemDto[];
+  topPeople: StatsPersonItemDto[];
+  monthlyActivity: StatsMonthlyActivityDto[];
+  streakDays: { current: number; longest: number };
+  seriesCompletionRate: number;
+}
+
+export type RetrospectiveStatus = 'PENDING' | 'PROCESSING' | 'DONE' | 'FAILED';
+
+export interface RetrospectiveDto {
+  id?: string;
+  year: number;
+  status: RetrospectiveStatus;
+  snapshot: Record<string, unknown> | null;
+  imageUrl: string | null;
+  pdfUrl: string | null;
+  shareToken: string | null;
+  sharePath: string | null;
+  generatedAt: string | null;
+  createdAt?: string;
+}
+
+export interface SharedRetrospectiveDto {
+  year: number;
+  displayName: string | null;
+  snapshot: Record<string, unknown>;
+  generatedAt: string | null;
+}
+
+export type DataExportKind = 'MY_LIST' | 'HISTORY_DIARY' | 'FULL_ACCOUNT' | 'RETROSPECTIVE';
+export type DataExportFormat = 'CSV' | 'JSON' | 'PDF' | 'PNG';
+export type DataExportStatus = 'PENDING' | 'PROCESSING' | 'DONE' | 'FAILED';
+
+export interface DataExportDto {
+  id: string;
+  kind: DataExportKind;
+  format: DataExportFormat;
+  status: DataExportStatus;
+  downloadUrl: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+// =====================================================================
+// Phase 4 — Module 10: Modo Coop Realtime
+// =====================================================================
+
+export type CoopRoomStatus = 'OPEN' | 'CLOSED';
+export type CoopRoundStatus = 'ACTIVE' | 'FINISHED';
+export type CoopChoiceMethod = 'RANDOM' | 'MANUAL';
+
+export interface CoopRoundFiltersDto {
+  type?: 'ALL' | 'MOVIE' | 'SERIES';
+  genreIds?: number[];
+  yearFrom?: number;
+  yearTo?: number;
+  maxBrAge?: number;
+  limit?: number;
+}
+
+export interface CoopParticipantDto {
+  id: string;
+  userId: string;
+  alias: string | null;
+  displayName: string | null;
+  joinedAt: string;
+  leftAt: string | null;
+  isOwner: boolean;
+}
+
+export interface CoopDeckItemDto {
+  contentId?: number;
+  position: number;
+  voted?: boolean | null;
+  likeCount?: number;
+  matchedAt: string | null;
+  content: ContentCardDto;
+}
+
+export interface CoopMatchDto {
+  contentId: number;
+  likeCount: number;
+  matchedAt: string;
+  content: ContentCardDto;
+}
+
+export interface CoopRoundDto {
+  id: string;
+  number: number;
+  status: CoopRoundStatus;
+  endReason: string | null;
+  participantCount: number;
+  requiredVotes: number;
+  targetMatches: number;
+  matchCount: number;
+  filters?: CoopRoundFiltersDto | null;
+  chosenContentId: number | null;
+  chosenContent?: ContentCardDto | null;
+  chosenMethod: CoopChoiceMethod | null;
+  chosenAt: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  deck?: CoopDeckItemDto[];
+  matches: CoopMatchDto[];
+  myVotesCount?: number;
+}
+
+export interface CoopRoomSummaryDto {
+  id: string;
+  code: string;
+  status: CoopRoomStatus;
+  ownerId: string | null;
+  inviteExpiresAt: string | null;
+  createdAt: string;
+  closedAt: string | null;
+  participantCount?: number;
+  activeParticipantsCount?: number;
+  activeRoundNumber?: number | null;
+  activeRound?: {
+    id: string;
+    number: number;
+    matchCount: number;
+    targetMatches: number;
+  } | null;
+  isOwner?: boolean;
+}
+
+export interface CoopRoomDetailDto {
+  id: string;
+  code: string;
+  status: CoopRoomStatus;
+  ownerId: string;
+  inviteExpiresAt: string | null;
+  createdAt: string;
+  closedAt: string | null;
+  myParticipantId: string | null;
+  participants: CoopParticipantDto[];
+  activeRound: CoopRoundDto | null;
+  recentRounds: CoopRoundDto[];
+}
+
+export interface CoopVoteResponseDto {
+  vote: { contentId: number; liked: boolean } | unknown;
+  matchCreated: boolean;
+  roundStatus: CoopRoundStatus;
+  endReason: string | null;
+  matchCount: number;
+}
+
+// =====================================================================
+// Phase 4 — Module 11: Notifications & Release Alerts
+// =====================================================================
+
+export interface NotificationDto {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  contentId: number | null;
+  link: string | null;
+  dedupeKey: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationsListResponseDto {
+  items: NotificationDto[];
+  unreadCount: number;
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface ReleaseAlertItemDto {
+  contentId: number;
+  createdAt: string;
+  content: ContentCardDto;
+}
+
+// =====================================================================
+// Phase 4 — Module 12: Compare & Draw
+// =====================================================================
+
+export interface CompareContentsResponseDto {
+  items: ContentDetailDto[];
+}
+
+export interface WishlistDrawQueryParams {
+  type?: 'ALL' | ContentType;
+  genreIds?: number[];
+  maxBrAge?: number;
+  maxRuntimeMinutes?: number;
+}
+
+export interface WishlistDrawResponseDto {
+  item: ContentCardDto | null;
+  totalCandidates: number;
+}

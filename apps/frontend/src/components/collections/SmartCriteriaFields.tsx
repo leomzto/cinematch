@@ -1,0 +1,271 @@
+'use client';
+
+import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
+import type { ContentType, GenreDto, SmartCollectionCriteria, SmartCollectionInList } from '@/lib/types';
+
+export interface SmartCriteriaFieldsProps {
+  criteria: SmartCollectionCriteria;
+  genres: GenreDto[];
+  onChange: (next: SmartCollectionCriteria) => void;
+  idPrefix?: string;
+}
+
+export function formatSmartCriteriaSummary(
+  criteria: SmartCollectionCriteria | null | undefined,
+  genres: GenreDto[] = [],
+): string[] {
+  if (!criteria) return [];
+  const tags: string[] = [];
+  if (criteria.type === 'MOVIE') tags.push('Somente filmes');
+  if (criteria.type === 'SERIES') tags.push('Somente séries');
+  if (criteria.inList === 'WATCHED') tags.push('Lista: Assistidos');
+  if (criteria.inList === 'WISHLIST') tags.push('Lista: Watchlist');
+  if (criteria.inList === 'FAVORITES') tags.push('Lista: Favoritos');
+  if (typeof criteria.minTmdbRating === 'number') {
+    tags.push(`TMDB ≥ ${criteria.minTmdbRating}`);
+  }
+  if (typeof criteria.minUserRating === 'number') {
+    tags.push(`Sua nota ≥ ${criteria.minUserRating} pipocas`);
+  }
+  if (typeof criteria.yearFrom === 'number' || typeof criteria.yearTo === 'number') {
+    tags.push(`Anos: ${criteria.yearFrom ?? '...'}–${criteria.yearTo ?? '...'}`);
+  }
+  if (typeof criteria.maxBrAge === 'number') {
+    tags.push(`Até ${formatBrAgeLabel(criteria.maxBrAge)}`);
+  }
+  if (Array.isArray(criteria.genreIds) && criteria.genreIds.length > 0) {
+    const genreMap = new Map(genres.map((g) => [g.id, g.name]));
+    const names = criteria.genreIds.map((id) => genreMap.get(id) ?? `#${id}`);
+    tags.push(`Gêneros: ${names.join(', ')}`);
+  }
+  return tags;
+}
+
+export function SmartCriteriaFields({
+  criteria,
+  genres,
+  onChange,
+  idPrefix = 'smart',
+}: SmartCriteriaFieldsProps) {
+  const selectedGenres = criteria.genreIds ?? [];
+
+  function toggleGenre(genreId: number) {
+    const exists = selectedGenres.includes(genreId);
+    const nextIds = exists
+      ? selectedGenres.filter((id) => id !== genreId)
+      : [...selectedGenres, genreId];
+    onChange({
+      ...criteria,
+      genreIds: nextIds.length > 0 ? nextIds : undefined,
+    });
+  }
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <label
+            htmlFor={`${idPrefix}-type`}
+            className="block text-xs font-medium text-[var(--text-muted)]"
+          >
+            Tipo de conteúdo
+          </label>
+          <select
+            id={`${idPrefix}-type`}
+            value={criteria.type ?? 'ALL'}
+            onChange={(e) => {
+              const val = e.target.value as 'ALL' | ContentType;
+              onChange({ ...criteria, type: val === 'ALL' ? undefined : val });
+            }}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          >
+            <option value="ALL">Filmes e séries</option>
+            <option value="MOVIE">Somente filmes</option>
+            <option value="SERIES">Somente séries</option>
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor={`${idPrefix}-in-list`}
+            className="block text-xs font-medium text-[var(--text-muted)]"
+          >
+            Origem na biblioteca
+          </label>
+          <select
+            id={`${idPrefix}-in-list`}
+            value={criteria.inList ?? 'ANY'}
+            onChange={(e) => {
+              const val = e.target.value as SmartCollectionInList;
+              onChange({ ...criteria, inList: val === 'ANY' ? undefined : val });
+            }}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          >
+            <option value="ANY">Qualquer origem</option>
+            <option value="WATCHED">Assistidos</option>
+            <option value="WISHLIST">Watchlist</option>
+            <option value="FAVORITES">Favoritos</option>
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor={`${idPrefix}-min-tmdb`}
+            className="block text-xs font-medium text-[var(--text-muted)]"
+          >
+            Nota mínima TMDB (0–10)
+          </label>
+          <input
+            id={`${idPrefix}-min-tmdb`}
+            type="number"
+            min={0}
+            max={10}
+            step={0.5}
+            value={criteria.minTmdbRating ?? ''}
+            placeholder="Ex.: 7.5"
+            onChange={(e) => {
+              const raw = e.target.value.trim();
+              onChange({
+                ...criteria,
+                minTmdbRating: raw === '' ? undefined : Number(raw),
+              });
+            }}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor={`${idPrefix}-min-user`}
+            className="block text-xs font-medium text-[var(--text-muted)]"
+          >
+            Sua nota mínima (pipocas)
+          </label>
+          <select
+            id={`${idPrefix}-min-user`}
+            value={criteria.minUserRating ?? ''}
+            onChange={(e) => {
+              const raw = e.target.value;
+              onChange({
+                ...criteria,
+                minUserRating: raw === '' ? undefined : Number(raw),
+              });
+            }}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          >
+            <option value="">Sem mínimo</option>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}+ {n === 1 ? 'pipoca' : 'pipocas'}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor={`${idPrefix}-year-from`}
+            className="block text-xs font-medium text-[var(--text-muted)]"
+          >
+            Ano inicial
+          </label>
+          <input
+            id={`${idPrefix}-year-from`}
+            type="number"
+            min={1900}
+            max={2100}
+            value={criteria.yearFrom ?? ''}
+            placeholder="Ex.: 2010"
+            onChange={(e) => {
+              const raw = e.target.value.trim();
+              onChange({
+                ...criteria,
+                yearFrom: raw === '' ? undefined : Number(raw),
+              });
+            }}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor={`${idPrefix}-year-to`}
+            className="block text-xs font-medium text-[var(--text-muted)]"
+          >
+            Ano final
+          </label>
+          <input
+            id={`${idPrefix}-year-to`}
+            type="number"
+            min={1900}
+            max={2100}
+            value={criteria.yearTo ?? ''}
+            placeholder="Ex.: 2026"
+            onChange={(e) => {
+              const raw = e.target.value.trim();
+              onChange({
+                ...criteria,
+                yearTo: raw === '' ? undefined : Number(raw),
+              });
+            }}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          />
+        </div>
+
+        <div className="space-y-1 sm:col-span-2">
+          <label
+            htmlFor={`${idPrefix}-max-age`}
+            className="block text-xs font-medium text-[var(--text-muted)]"
+          >
+            Classificação indicativa máxima (BR)
+          </label>
+          <select
+            id={`${idPrefix}-max-age`}
+            value={criteria.maxBrAge ?? ''}
+            onChange={(e) => {
+              const raw = e.target.value;
+              onChange({
+                ...criteria,
+                maxBrAge: raw === '' ? undefined : Number(raw),
+              });
+            }}
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          >
+            <option value="">Sem restrição etária</option>
+            {BR_AGE_SCALE.map((age) => (
+              <option key={age} value={age}>
+                Até {formatBrAgeLabel(age)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {genres.length > 0 ? (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-[var(--text-muted)]">Gêneros incluídos</p>
+          <div className="flex flex-wrap gap-1.5">
+            {genres.map((genre) => {
+              const active = selectedGenres.includes(genre.id);
+              return (
+                <button
+                  key={genre.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleGenre(genre.id)}
+                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
+                      : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {genre.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

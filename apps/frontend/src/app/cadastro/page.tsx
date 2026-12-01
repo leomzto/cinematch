@@ -1,0 +1,136 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { FormEvent, useState } from 'react';
+import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError } from '@/lib/api';
+
+export default function CadastroPage() {
+  const router = useRouter();
+  const { register } = useAuth();
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+
+    const trimmedEmail = email.trim();
+    const trimmedName = displayName.trim();
+
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Informe um endereço de e-mail válido.');
+      return;
+    }
+    if (password.length < 8) {
+      setError('A senha deve ter pelo menos 8 caracteres.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('As senhas informadas não conferem.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await register({
+        email: trimmedEmail,
+        password,
+        displayName: trimmedName.length > 0 ? trimmedName : undefined,
+      });
+      router.push('/descoberta');
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Não foi possível criar a conta no momento. Tente novamente.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md py-4">
+      <Card className="space-y-6">
+        <div className="space-y-2">
+          <Badge>Nova conta</Badge>
+          <h1 className="text-2xl font-bold text-[var(--text)]">Criar conta no CineMatch</h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Comece a descobrir filmes e séries e acompanhar seu histórico pessoal.
+          </p>
+        </div>
+
+        <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-4">
+          <Input
+            label="Nome de exibição"
+            name="displayName"
+            type="text"
+            autoComplete="name"
+            placeholder="Como você quer ser chamado"
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            disabled={isSubmitting}
+          />
+          <Input
+            label="E-mail"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="voce@exemplo.com"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={isSubmitting}
+            required
+          />
+          <Input
+            label="Senha"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Crie uma senha forte"
+            hint="Mínimo de 8 caracteres."
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            disabled={isSubmitting}
+            required
+          />
+          <Input
+            label="Confirmar senha"
+            name="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Repita a senha"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            disabled={isSubmitting}
+            required
+          />
+
+          {error ? <AlertBanner variant="error" message={error} /> : null}
+
+          <Button type="submit" fullWidth disabled={isSubmitting}>
+            {isSubmitting ? 'Criando conta...' : 'Criar conta'}
+          </Button>
+        </form>
+
+        <p className="text-center text-sm text-[var(--text-muted)]">
+          Já possui conta?{' '}
+          <Link href="/login" className="font-medium text-[var(--primary)] hover:underline">
+            Entrar
+          </Link>
+        </p>
+      </Card>
+    </div>
+  );
+}

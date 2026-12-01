@@ -1,0 +1,155 @@
+import '@testing-library/jest-dom/vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import RecomendacoesPage from '../page';
+
+const getRecommendationsMock = vi.fn();
+const generateRecommendationsMock = vi.fn();
+const getTasteProfilesMock = vi.fn();
+const getRecommendationsHistoryMock = vi.fn();
+const sendRecommendationFeedbackMock = vi.fn();
+const deleteRecommendationFeedbackMock = vi.fn();
+
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({
+    isAuthenticated: true,
+    isLoading: false,
+  }),
+}));
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>();
+  return {
+    ...actual,
+    getRecommendations: (...args: unknown[]) => getRecommendationsMock(...args),
+    generateRecommendations: (...args: unknown[]) => generateRecommendationsMock(...args),
+    getTasteProfiles: (...args: unknown[]) => getTasteProfilesMock(...args),
+    getRecommendationsHistory: (...args: unknown[]) => getRecommendationsHistoryMock(...args),
+    sendRecommendationFeedback: (...args: unknown[]) => sendRecommendationFeedbackMock(...args),
+    deleteRecommendationFeedback: (...args: unknown[]) =>
+      deleteRecommendationFeedbackMock(...args),
+  };
+});
+
+const SAMPLE_RECOMMENDATIONS = {
+  batchId: 'batch-1',
+  createdAt: '2026-11-29T18:00:00Z',
+  smartEnabled: true,
+  profileUsed: {
+    id: 'prof-1',
+    kind: 'GENERAL' as const,
+    name: 'Perfil Geral',
+  },
+  totalItems: 1,
+  sections: [
+    {
+      key: 'top_picks',
+      title: 'Escolhas principais para você',
+      items: [
+        {
+          id: 'rec-1',
+          section: 'top_picks',
+          rank: 1,
+          score: 88,
+          level: 'HIGH' as const,
+          factors: {
+            simple: 'Combina com seu gosto por Ficção Científica e notas altas.',
+            detailed: [
+              {
+                dimension: 'GENRE',
+                label: 'Ficção científica',
+                impact: 4.2,
+                reason: 'Peso positivo elevado no seu perfil',
+              },
+            ],
+          },
+          flags: { inWishlist: true },
+          feedback: null,
+          content: {
+            id: 501,
+            type: 'MOVIE' as const,
+            tmdbId: 603,
+            title: 'Blade Runner 2049',
+            originalTitle: 'Blade Runner 2049',
+            overview: null,
+            releaseYear: 2017,
+            releaseDate: '2017-10-06',
+            status: 'RELEASED',
+            runtimeMinutes: 164,
+            posterPath: '/br2049.jpg',
+            backdropPath: null,
+            tmdbRating: 8.0,
+            tmdbVoteCount: 12000,
+            imdbRating: 8.0,
+            effectiveBrAge: 14,
+            genres: [{ id: 878, name: 'Ficção científica' }],
+          },
+        },
+      ],
+    },
+  ],
+};
+
+describe('RecomendacoesPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getRecommendationsMock.mockResolvedValue(SAMPLE_RECOMMENDATIONS);
+    getTasteProfilesMock.mockResolvedValue({
+      learningEnabled: true,
+      profiles: [
+        {
+          id: 'prof-1',
+          kind: 'GENERAL',
+          name: 'Perfil Geral',
+          isActive: true,
+          learningSince: '2026-01-01T00:00:00Z',
+        },
+      ],
+      activeProfile: null,
+    });
+    getRecommendationsHistoryMock.mockResolvedValue([
+      { batchId: 'batch-1', createdAt: '2026-11-29T18:00:00Z', count: 1 },
+    ]);
+  });
+
+  it('exibe compatibilidade com rótulo explícito de estimativa, expande fatores e envia feedback', async () => {
+    sendRecommendationFeedbackMock.mockResolvedValue({});
+    deleteRecommendationFeedbackMock.mockResolvedValue(undefined);
+    generateRecommendationsMock.mockResolvedValue(SAMPLE_RECOMMENDATIONS);
+
+    render(<RecomendacoesPage />);
+
+    expect(await screen.findByText('Blade Runner 2049')).toBeInTheDocument();
+    expect(screen.getByText('88% compatível (estimativa)')).toBeInTheDocument();
+    expect(screen.getByText('Nível Alta')).toBeInTheDocument();
+    expect(screen.getByText('Na Watchlist')).toBeInTheDocument();
+
+    // Expand "Ver por quê"
+    fireEvent.click(screen.getByRole('button', { name: /Ver por quê/i }));
+    expect(screen.getByText(/Peso positivo elevado no seu perfil/i)).toBeInTheDocument();
+
+    // Mark Relevant and then toggle off
+    fireEvent.click(screen.getByRole('button', { name: 'Relevante' }));
+    await waitFor(() => {
+      expect(sendRecommendationFeedbackMock).toHaveBeenCalledWith({
+        contentId: 501,
+        recommendationId: 'rec-1',
+        value: 'RELEVANT',
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Relevante' }));
+    await waitFor(() => {
+      expect(deleteRecommendationFeedbackMock).toHaveBeenCalledWith(501);
+    });
+
+    // Generate new recommendations
+    fireEvent.click(screen.getByRole('button', { name: /Gerar novas recomendações/i }));
+    await waitFor(() => {
+      expect(generateRecommendationsMock).toHaveBeenCalledWith({
+        profileId: 'prof-1',
+        type: undefined,
+      });
+    });
+  });
+});

@@ -1,0 +1,29 @@
+{
+  "name": "@cinematch/database",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "db:validate": "prisma validate --schema prisma/schema.prisma",
+    "db:generate": "prisma generate --schema prisma/schema.prisma",
+    "db:diff": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script",
+    "build": "npm run db:generate && tsc -p tsconfig.json",
+    "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit",
+    "test:unit": "jest --config jest.unit.config.ts",
+    "test:pg": "jest --config jest.pg.config.ts --runInBand"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3"
+  },
+  "devDependencies": {
+    "prisma": "6.19.3",
+    "typescript": "5.9.3"
+  }
+}
