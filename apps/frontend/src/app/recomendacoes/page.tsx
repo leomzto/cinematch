@@ -102,6 +102,10 @@ function extractFlagLabels(flags: Record<string, unknown> | null | undefined): s
   return labels;
 }
 
+type RecommendationsWithEmptyMessage = RecommendationsResponseDto & {
+  emptyMessage?: string | null;
+};
+
 export default function RecomendacoesPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
@@ -170,7 +174,11 @@ export default function RecomendacoesPage() {
       setData(next);
       const hist = await getRecommendationsHistory().catch(() => history);
       setHistory(hist);
-      setFeedbackBanner('Novas recomendações geradas com base no perfil selecionado.');
+      setFeedbackBanner(
+        next.totalItems > 0
+          ? 'Novas recomendações geradas com base no perfil selecionado.'
+          : null,
+      );
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível gerar novas recomendações.',
@@ -265,6 +273,8 @@ export default function RecomendacoesPage() {
       </Card>
     );
   }
+
+  const emptyMessage = (data as RecommendationsWithEmptyMessage | null)?.emptyMessage ?? null;
 
   return (
     <div className="space-y-8">
@@ -435,6 +445,9 @@ export default function RecomendacoesPage() {
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedbackBanner ? <AlertBanner variant="success" message={feedbackBanner} /> : null}
+      {data && data.totalItems > 0 && emptyMessage ? (
+        <AlertBanner variant="info" message={emptyMessage} />
+      ) : null}
 
       {/* D2/T4 private transparency disclaimer */}
       <div className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-xs text-[var(--text-muted)]">
@@ -451,21 +464,47 @@ export default function RecomendacoesPage() {
           Carregando recomendações...
         </Card>
       ) : !data || data.sections.length === 0 || data.totalItems === 0 ? (
-        <Card className="space-y-3 py-12 text-center">
-          <Sparkles className="mx-auto h-9 w-9 text-[var(--primary)]" aria-hidden="true" />
-          <p className="text-sm font-medium text-[var(--text)]">
-            Nenhuma recomendação gerada ainda.
-          </p>
-          <p className="text-xs text-[var(--text-muted)]">
-            Clique em &ldquo;Gerar novas recomendações&rdquo; para criar seu primeiro lote com base
-            no seu perfil de gosto.
-          </p>
-          <div>
-            <Button disabled={generating} onClick={() => void handleGenerate()}>
-              Gerar agora
-            </Button>
-          </div>
-        </Card>
+        data?.batchId || emptyMessage ? (
+          <Card className="space-y-4 py-10 text-center">
+            <Sparkles className="mx-auto h-9 w-9 text-[var(--primary)]" aria-hidden="true" />
+            <div className="mx-auto max-w-lg space-y-1.5">
+              <p className="text-base font-semibold text-[var(--text)]">
+                Nenhum título novo disponível no momento
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                {emptyMessage ??
+                  'Todos os títulos elegíveis já foram assistidos, salvos na Watchlist, pulados, bloqueados ou recomendados recentemente.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button disabled={generating} onClick={() => void handleGenerate()}>
+                Tentar novamente
+              </Button>
+              <Link
+                href="/configuracoes"
+                className="inline-flex items-center rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+              >
+                Ajustar preferências
+              </Link>
+            </div>
+          </Card>
+        ) : (
+          <Card className="space-y-3 py-12 text-center">
+            <Sparkles className="mx-auto h-9 w-9 text-[var(--primary)]" aria-hidden="true" />
+            <p className="text-sm font-medium text-[var(--text)]">
+              Nenhuma recomendação gerada ainda.
+            </p>
+            <p className="text-xs text-[var(--text-muted)]">
+              Clique em &ldquo;Gerar novas recomendações&rdquo; para criar seu primeiro lote com base
+              no seu perfil de gosto.
+            </p>
+            <div>
+              <Button disabled={generating} onClick={() => void handleGenerate()}>
+                Gerar agora
+              </Button>
+            </div>
+          </Card>
+        )
       ) : (
         <div className="space-y-10">
           {data.sections.map((section) => (

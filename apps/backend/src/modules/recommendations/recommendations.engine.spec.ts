@@ -28,7 +28,6 @@ function makeCandidate(overrides: Partial<EngineCandidate> & { id: number }): En
     franchiseNames: new Map(),
     keywordIds: [],
     keywordNames: new Map(),
-    inWishlist: false,
     ...overrides,
   };
 }
@@ -120,14 +119,13 @@ describe('recommendations.engine', () => {
     expect(run1[1].score).toBeLessThanOrEqual(100);
   });
 
-  it('respects EXPLORE genre boosts, HIDDEN_GEMS, and wishlist flags', () => {
+  it('respects EXPLORE genre boosts and HIDDEN_GEMS without watchlist bonus', () => {
     const gem = makeCandidate({
       id: 10,
       tmdbRating: 8.3,
       imdbRating: 8.2,
       tmdbVoteCount: 30,
       tmdbPopularity: 5,
-      inWishlist: true,
     });
     const explore = makeCandidate({
       id: 11,
@@ -146,8 +144,32 @@ describe('recommendations.engine', () => {
     });
 
     const gemRec = results.find((r) => r.contentId === 10);
-    expect(gemRec?.flags.inWishlist).toBe(true);
     expect(gemRec?.flags.lowVoteCount).toBe(true);
+    expect(gemRec?.factors.detailed.some((d) => d.dimension === 'WISHLIST')).toBe(false);
+    const exploreRec = results.find((r) => r.contentId === 11);
+    expect(exploreRec?.factors.detailed.some((d) => d.dimension === 'EXPLORE_GENRE')).toBe(true);
+  });
+
+  it('disables taste weight impact when smartEnabled is false while respecting ContentMix', () => {
+    const movie = makeCandidate({ id: 30, type: 'MOVIE', genreIds: [878] });
+    const series = makeCandidate({ id: 31, type: 'SERIES', genreIds: [18] });
+
+    const results = scoreCandidatesDeterministically({
+      candidates: [movie, series],
+      weights: [{ dimension: 'GENRE', refKey: '878', label: 'Sci-Fi', effectiveWeight: 5.0 }],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        smartEnabled: false,
+        contentMix: 'PRIORITIZE_SERIES',
+      },
+      genrePreferences: [],
+      limit: 10,
+    });
+
+    const movieRec = results.find((r) => r.contentId === 30);
+    const seriesRec = results.find((r) => r.contentId === 31);
+    expect(movieRec?.factors.detailed.some((d) => d.dimension === 'GENRE')).toBe(false);
+    expect(seriesRec!.score).toBeGreaterThan(movieRec!.score);
   });
 
   it('penalizes ABANDONED series with reduced priority instead of omitting (RF138)', () => {

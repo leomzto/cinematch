@@ -152,4 +152,29 @@ describe('RecomendacoesPage', () => {
       });
     });
   });
+
+  it('exibe mensagem informativa clara quando não houver novos candidatos disponíveis após exclusões', async () => {
+    getRecommendationsMock.mockResolvedValue({
+      batchId: 'batch-empty',
+      createdAt: '2026-11-30T10:00:00Z',
+      smartEnabled: true,
+      profileUsed: {
+        id: 'prof-1',
+        kind: 'GENERAL' as const,
+        name: 'Perfil Geral',
+      },
+      totalItems: 0,
+      sections: [],
+      emptyMessage:
+        'Nenhum título novo disponível após aplicar suas exclusões (assistidos, Watchlist, séries em andamento, pulados, bloqueios e recomendações recentes).',
+    });
+
+    render(<RecomendacoesPage />);
+
+    expect(await screen.findByText('Nenhum título novo disponível no momento')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nenhum título novo disponível após aplicar suas exclusões/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ajustar preferências/i })).toBeInTheDocument();
+  });
 });

@@ -35,9 +35,12 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
   const TEST_KEYWORD_ID = 999001;
   const TEST_PERSON_TMDB_ID = 9900010;
   const TEST_FRANCHISE_TMDB_ID = 9900020;
-  const TEST_TMDB_IDS = [9900001, 9900002, 9900003, 9900004, 9900005, 9900006, 9900007];
+  const TEST_TMDB_IDS = [
+    9900001, 9900002, 9900003, 9900004, 9900005, 9900006, 9900007, 9900008, 9900009, 9900010,
+  ];
 
   let userAId: string;
+  let userBId: string;
   let accessTokenA: string;
   let accessTokenB: string;
 
@@ -51,6 +54,9 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
   let movieGem10Id: number;
   let seriesSciFi14Id: number;
   let tempPosterCoverContentId: number;
+  let movieExtra12Id: number;
+  let movieSkipped12Id: number;
+  let movieUnreleased12Id: number;
 
   const uploadedCoverKeys: string[] = [];
 
@@ -75,6 +81,15 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
       });
       await prisma.recommendation.deleteMany({
         where: { contentId: { in: testContentIds } },
+      });
+      await prisma.swipe.deleteMany({
+        where: { contentId: { in: testContentIds } },
+      });
+      await prisma.watchSession.deleteMany({
+        where: { contentId: { in: testContentIds } },
+      });
+      await prisma.userSeries.deleteMany({
+        where: { seriesId: { in: testContentIds } },
       });
       await prisma.collectionItem.deleteMany({
         where: { contentId: { in: testContentIds } },
@@ -124,6 +139,7 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
       .post('/api/v1/auth/register')
       .send({ email: emailB, password, displayName: 'User B M3' })
       .expect(201);
+    userBId = regB.body.user.id;
     accessTokenB = regB.body.accessToken;
 
     await prisma.genre.createMany({
@@ -287,6 +303,66 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
     });
     tempPosterCoverContentId = c7.id;
 
+    const c8 = await prisma.content.create({
+      data: {
+        type: 'MOVIE',
+        tmdbId: 9900008,
+        originalTitle: 'Cometa Extra 12',
+        releaseYear: 2023,
+        status: 'RELEASED',
+        posterPath: '/cometa12.jpg',
+        tmdbRating: 7.9,
+        tmdbVoteCount: 800,
+        tmdbPopularity: 55,
+        effectiveBrAge: 12,
+        translations: {
+          create: { language: 'pt-BR', title: 'Cometa Extra 12' },
+        },
+        genres: { create: { genreId: TEST_GENRE_SCIFI } },
+      },
+    });
+    movieExtra12Id = c8.id;
+
+    const c9 = await prisma.content.create({
+      data: {
+        type: 'MOVIE',
+        tmdbId: 9900009,
+        originalTitle: 'Pulada 12',
+        releaseYear: 2022,
+        status: 'RELEASED',
+        posterPath: '/pulada12.jpg',
+        tmdbRating: 7.5,
+        tmdbVoteCount: 600,
+        tmdbPopularity: 50,
+        effectiveBrAge: 12,
+        translations: {
+          create: { language: 'pt-BR', title: 'Pulada 12' },
+        },
+        genres: { create: { genreId: TEST_GENRE_DRAMA } },
+      },
+    });
+    movieSkipped12Id = c9.id;
+
+    const c10 = await prisma.content.create({
+      data: {
+        type: 'MOVIE',
+        tmdbId: 9900010,
+        originalTitle: 'Nao Lancado 12',
+        releaseYear: 2027,
+        status: 'IN_PRODUCTION',
+        posterPath: '/naolancado12.jpg',
+        tmdbRating: 8.5,
+        tmdbVoteCount: 100,
+        tmdbPopularity: 80,
+        effectiveBrAge: 12,
+        translations: {
+          create: { language: 'pt-BR', title: 'Não Lançado 12' },
+        },
+        genres: { create: { genreId: TEST_GENRE_DRAMA } },
+      },
+    });
+    movieUnreleased12Id = c10.id;
+
     // Seed User A library state for suggestions & RF135 check
     await prisma.userContent.createMany({
       data: [
@@ -309,6 +385,14 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
           wishlistAddedAt: new Date(),
         },
       ],
+    });
+
+    await prisma.swipe.create({
+      data: {
+        userId: userAId,
+        contentId: movieSkipped12Id,
+        action: 'SKIP',
+      },
     });
   });
 
@@ -688,7 +772,7 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
       expect(afterDeleteProfiles.body.activeProfile.id).toBe(generalProfileId);
     });
 
-    it('persists recommendation batches (RF108), enforces N7 BR age caps, and applies feedback loop', async () => {
+    it('persists recommendation batches (RF108), enforces N7 BR age caps, excludes watchlist/watched/skip/unreleased/recent and applies feedback loop', async () => {
       // Enforce N7 age cap = 14 for movies & series
       await request(app.getHttpServer())
         .patch('/api/v1/settings')
@@ -707,16 +791,20 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
       initialBatchId = firstRecs.body.batchId;
       expect(initialBatchId).toBeDefined();
 
-      const allReturnedIds = firstRecs.body.sections.flatMap(
+      const allReturnedIds: number[] = firstRecs.body.sections.flatMap(
         (s: { items: Array<{ contentId: number }> }) => s.items.map((i) => i.contentId),
       );
-      // Already watched movieSciFi12Id excluded; N7 hides movieSciFi16Id (16), movieDrama18Id (18), movieNullAgeId (null)
+      // Excludes watched (movieSciFi12Id), watchlist (movieGem10Id), SKIP (movieSkipped12Id),
+      // unreleased (movieUnreleased12Id), and N7 restricted (16, 18, null)
       expect(allReturnedIds).not.toContain(movieSciFi12Id);
+      expect(allReturnedIds).not.toContain(movieGem10Id);
+      expect(allReturnedIds).not.toContain(movieSkipped12Id);
+      expect(allReturnedIds).not.toContain(movieUnreleased12Id);
       expect(allReturnedIds).not.toContain(movieSciFi16Id);
       expect(allReturnedIds).not.toContain(movieDrama18Id);
       expect(allReturnedIds).not.toContain(movieNullAgeId);
       expect(allReturnedIds).toContain(seriesSciFi14Id);
-      expect(allReturnedIds).toContain(movieGem10Id);
+      expect(allReturnedIds).toContain(movieExtra12Id);
 
       // RF108: second GET returns exact same batchId without reshuffling
       const secondGet = await request(app.getHttpServer())
@@ -725,27 +813,35 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
         .expect(200);
       expect(secondGet.body.batchId).toBe(initialBatchId);
 
-      // Find recommendation item for movieGem10Id and submit IRRELEVANT feedback
+      // Submit IRRELEVANT feedback on movieExtra12Id -> hydrateBatchResponse immediately hides it
       const allItems = firstRecs.body.sections.flatMap(
-        (s: { items: Array<{ id: string; contentId: number; flags: Record<string, unknown> | null }> }) =>
-          s.items,
+        (s: { items: Array<{ id: string; contentId: number }> }) => s.items,
       );
-      const gemItem = allItems.find(
-        (i: { contentId: number }) => i.contentId === movieGem10Id,
+      const extraItem = allItems.find(
+        (i: { contentId: number }) => i.contentId === movieExtra12Id,
       );
-      expect(gemItem?.flags?.inWishlist).toBe(true);
+      expect(extraItem).toBeDefined();
 
       await request(app.getHttpServer())
         .post('/api/v1/recommendations/feedback')
         .set('Authorization', `Bearer ${accessTokenA}`)
         .send({
-          contentId: movieGem10Id,
-          recommendationId: gemItem.id,
+          contentId: movieExtra12Id,
+          recommendationId: extraItem.id,
           value: 'IRRELEVANT',
         })
         .expect(200);
 
-      // Generate new batch -> new batchId, IRRELEVANT item excluded, N7 still enforced
+      const afterFeedbackGet = await request(app.getHttpServer())
+        .get('/api/v1/recommendations')
+        .set('Authorization', `Bearer ${accessTokenA}`)
+        .expect(200);
+      const afterFeedbackIds: number[] = afterFeedbackGet.body.sections.flatMap(
+        (s: { items: Array<{ contentId: number }> }) => s.items.map((i) => i.contentId),
+      );
+      expect(afterFeedbackIds).not.toContain(movieExtra12Id);
+
+      // Generate new batch -> new batchId, does NOT repeat items from recent batch, exclusions preserved
       const generatedRes = await request(app.getHttpServer())
         .post('/api/v1/recommendations/generate')
         .set('Authorization', `Bearer ${accessTokenA}`)
@@ -753,11 +849,15 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
         .expect(200);
 
       expect(generatedRes.body.batchId).not.toBe(initialBatchId);
-      const secondBatchIds = generatedRes.body.sections.flatMap(
+      const secondBatchIds: number[] = generatedRes.body.sections.flatMap(
         (s: { items: Array<{ contentId: number }> }) => s.items.map((i) => i.contentId),
       );
+      for (const prevId of allReturnedIds) {
+        expect(secondBatchIds).not.toContain(prevId);
+      }
       expect(secondBatchIds).not.toContain(movieGem10Id);
-      expect(secondBatchIds).toContain(seriesSciFi14Id);
+      expect(secondBatchIds).not.toContain(movieSkipped12Id);
+      expect(secondBatchIds).not.toContain(movieExtra12Id);
 
       // History lists both batches
       const historyRes = await request(app.getHttpServer())
@@ -768,9 +868,107 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
 
       // Delete feedback
       await request(app.getHttpServer())
-        .delete(`/api/v1/recommendations/feedback/${movieGem10Id}`)
+        .delete(`/api/v1/recommendations/feedback/${movieExtra12Id}`)
         .set('Authorization', `Bearer ${accessTokenA}`)
         .expect(200);
+    });
+
+    it('applies 6-bucket ratings (1..6), divergent manual liked flag, session rating fallback, and returns informative emptyMessage when no candidates exist', async () => {
+      await prisma.userContent.createMany({
+        data: [
+          {
+            userId: userBId,
+            contentId: movieSciFi12Id,
+            isWatched: true,
+            watchedAddedAt: new Date(),
+            rating: 6,
+            liked: true,
+            ratedAt: new Date(),
+          },
+          {
+            userId: userBId,
+            contentId: movieDrama18Id,
+            isWatched: true,
+            watchedAddedAt: new Date(),
+            rating: 6,
+            liked: false,
+            ratedAt: new Date(),
+          },
+        ],
+      });
+
+      // WatchSession rating fallback (1 => -1.25) when UserContent.rating is absent
+      await prisma.watchSession.create({
+        data: {
+          userId: userBId,
+          contentId: movieGem10Id,
+          rating: 1,
+        },
+      });
+
+      const genMovies = await request(app.getHttpServer())
+        .post('/api/v1/recommendations/generate')
+        .set('Authorization', `Bearer ${accessTokenB}`)
+        .send({ type: 'MOVIE', limit: 20 })
+        .expect(200);
+
+      const movieItems = genMovies.body.sections.flatMap(
+        (s: { items: Array<{ contentId: number; score: number }> }) => s.items,
+      );
+      expect(movieItems.some((i: { contentId: number }) => i.contentId === movieSciFi16Id)).toBe(
+        true,
+      );
+
+      // Verify dynamically updated taste weights reflect 6-bucket scale (+1.25/-1.25) and divergent liked (+0.6/-0.6)
+      const tasteRes = await request(app.getHttpServer())
+        .get('/api/v1/taste/profiles')
+        .set('Authorization', `Bearer ${accessTokenB}`)
+        .expect(200);
+
+      const weights: Array<{ dimension: string; refKey: string; learnedWeight: number }> =
+        tasteRes.body.activeProfile.weights;
+      const scifiWeight = weights.find(
+        (w) => w.dimension === 'GENRE' && w.refKey === String(TEST_GENRE_SCIFI),
+      );
+      const dramaWeight = weights.find(
+        (w) => w.dimension === 'GENRE' && w.refKey === String(TEST_GENRE_DRAMA),
+      );
+      // movieSciFi12Id: rating 6 (+1.25) + liked true (+0.6) = +1.85
+      expect(scifiWeight?.learnedWeight).toBeCloseTo(1.85, 3);
+      // movieDrama18Id: rating 6 (+1.25) + liked false (-0.6) = +0.65; movieGem10Id session rating 1 (-1.25) => net -0.60
+      expect(dramaWeight?.learnedWeight).toBeCloseTo(-0.6, 3);
+
+      // Force 0 eligible series candidates under strict N7 cap = 0 and verify informative emptyMessage
+      await request(app.getHttpServer())
+        .patch('/api/v1/settings')
+        .set('Authorization', `Bearer ${accessTokenB}`)
+        .send({ maxCertificationSeries: 0 })
+        .expect(200);
+
+      const freeSeries = await prisma.content.findMany({
+        where: { type: 'SERIES', effectiveBrAge: 0 },
+        select: { id: true },
+      });
+      if (freeSeries.length > 0) {
+        await prisma.swipe.createMany({
+          data: freeSeries.map((s) => ({
+            userId: userBId,
+            contentId: s.id,
+            action: 'SKIP' as const,
+          })),
+        });
+      }
+
+      const emptyRes = await request(app.getHttpServer())
+        .post('/api/v1/recommendations/generate')
+        .set('Authorization', `Bearer ${accessTokenB}`)
+        .send({ type: 'SERIES', limit: 10 })
+        .expect(200);
+
+      expect(emptyRes.body.totalItems).toBe(0);
+      expect(emptyRes.body.sections).toEqual([]);
+      expect(typeof emptyRes.body.emptyMessage).toBe('string');
+      expect(emptyRes.body.emptyMessage.length).toBeGreaterThan(10);
     });
   });
 });

@@ -2,16 +2,21 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
   Prisma,
+  type ContentType,
   type RecommendationBatch,
   type TasteDimension,
   type TasteProfile,
 } from '@cinematch/database';
 import { loadContentCardMap } from '../../common/content-card-loader';
+import { isContentUnreleased } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CatalogService } from '../catalog/catalog.service';
+import { TmdbClient } from '../catalog/tmdb.client';
 import type {
   CreateTasteProfileDto,
   GenerateRecommendationsDto,
@@ -28,9 +33,19 @@ import {
   type EngineWeightEntry,
 } from './recommendations.engine';
 
+const RECENT_BATCH_LOOKBACK_COUNT = 3;
+const RECENT_RECOMMENDATION_DAYS = 14;
+
 @Injectable()
 export class RecommendationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(RecommendationsService.name);
+  private readonly discoverPageCursor = new Map<string, number>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tmdb: TmdbClient,
+    private readonly catalogService: CatalogService,
+  ) {}
 
   private async ensureGeneralProfile(userId: string): Promise<TasteProfile> {
     const existing = await this.prisma.tasteProfile.findFirst({
@@ -378,57 +393,74 @@ export class RecommendationsService {
     return { learningEnabled: settings.learningEnabled };
   }
 
-  async recomputeTasteProfile(userId: string, profileId: string) {
-    const profile = await this.getOwnedProfileOrThrow(userId, profileId);
-    const learningSince = profile.learningSince;
-
-    const [userContents, swipes, episodeRatings, feedbacks] = await Promise.all([
-      this.prisma.userContent.findMany({
-        where: {
-          userId,
-          OR: [
-            { rating: { not: null } },
-            { liked: { not: null } },
-            { inWishlist: true },
-            { isFavorite: true },
-          ],
-        },
-      }),
-      this.prisma.swipe.findMany({
-        where: {
-          userId,
-          undoneAt: null,
-          action: { not: 'SKIP' },
-          ...(learningSince ? { createdAt: { gte: learningSince } } : {}),
-        },
-      }),
-      this.prisma.userEpisodeProgress.findMany({
-        where: {
-          userId,
-          rating: { not: null },
-          ...(learningSince ? { updatedAt: { gte: learningSince } } : {}),
-        },
-        include: {
-          episode: {
-            select: {
-              season: { select: { seriesId: true } },
+  private async computeLearnedWeightsFromSignals(userId: string, learningSince: Date | null) {
+    const [userContents, swipes, watchSessions, seasonRatings, episodeRatings, feedbacks] =
+      await Promise.all([
+        this.prisma.userContent.findMany({
+          where: {
+            userId,
+            OR: [
+              { rating: { not: null } },
+              { liked: { not: null } },
+              { inWishlist: true },
+              { isFavorite: true },
+            ],
+          },
+        }),
+        this.prisma.swipe.findMany({
+          where: {
+            userId,
+            undoneAt: null,
+            action: { not: 'SKIP' },
+            ...(learningSince ? { createdAt: { gte: learningSince } } : {}),
+          },
+        }),
+        this.prisma.watchSession.findMany({
+          where: {
+            userId,
+            rating: { not: null },
+            ...(learningSince ? { updatedAt: { gte: learningSince } } : {}),
+          },
+          select: { contentId: true, rating: true },
+        }),
+        this.prisma.userSeasonRating.findMany({
+          where: {
+            userId,
+            ...(learningSince ? { updatedAt: { gte: learningSince } } : {}),
+          },
+          include: {
+            season: { select: { seriesId: true } },
+          },
+        }),
+        this.prisma.userEpisodeProgress.findMany({
+          where: {
+            userId,
+            rating: { not: null },
+            ...(learningSince ? { updatedAt: { gte: learningSince } } : {}),
+          },
+          include: {
+            episode: {
+              select: {
+                season: { select: { seriesId: true } },
+              },
             },
           },
-        },
-      }),
-      this.prisma.recommendationFeedback.findMany({
-        where: {
-          userId,
-          ...(learningSince ? { createdAt: { gte: learningSince } } : {}),
-        },
-      }),
-    ]);
+        }),
+        this.prisma.recommendationFeedback.findMany({
+          where: {
+            userId,
+            ...(learningSince ? { createdAt: { gte: learningSince } } : {}),
+          },
+        }),
+      ]);
 
     const contentDeltaMap = new Map<number, number>();
     const addContentDelta = (contentId: number, delta: number) => {
       if (delta === 0) return;
       contentDeltaMap.set(contentId, (contentDeltaMap.get(contentId) ?? 0) + delta);
     };
+
+    const contentWithDirectRating = new Set<number>();
 
     for (const uc of userContents) {
       const eventDate =
@@ -441,15 +473,60 @@ export class RecommendationsService {
         continue;
       }
 
+      // Escala de 6 baldes centrada em 3.5: 6=>+1.25, 5=>+0.75, 4=>+0.25, 3=>-0.25, 2=>-0.75, 1=>-1.25
       if (typeof uc.rating === 'number') {
-        addContentDelta(uc.contentId, (uc.rating - 3) * 0.5);
-      } else if (uc.liked === true || uc.isFavorite) {
-        addContentDelta(uc.contentId, 0.8);
-      } else if (uc.liked === false) {
-        addContentDelta(uc.contentId, -0.8);
-      } else if (uc.inWishlist) {
-        addContentDelta(uc.contentId, 0.4);
+        contentWithDirectRating.add(uc.contentId);
+        addContentDelta(uc.contentId, (uc.rating - 3.5) * 0.5);
       }
+
+      // Classificação manual independente da existência de rating
+      if (uc.liked === true) {
+        addContentDelta(uc.contentId, 0.6);
+      } else if (uc.liked === false) {
+        addContentDelta(uc.contentId, -0.6);
+      }
+
+      if (uc.isFavorite && uc.liked !== false) {
+        addContentDelta(uc.contentId, 0.4);
+      } else if (
+        uc.inWishlist &&
+        typeof uc.rating !== 'number' &&
+        uc.liked === null &&
+        !uc.isFavorite
+      ) {
+        addContentDelta(uc.contentId, 0.3);
+      }
+    }
+
+    // Fallback de WatchSession.rating quando UserContent.rating estiver ausente
+    const sessionRatingsByContent = new Map<number, number[]>();
+    for (const ws of watchSessions) {
+      if (typeof ws.rating !== 'number' || contentWithDirectRating.has(ws.contentId)) {
+        continue;
+      }
+      const list = sessionRatingsByContent.get(ws.contentId) ?? [];
+      list.push(ws.rating);
+      sessionRatingsByContent.set(ws.contentId, list);
+    }
+    for (const [contentId, ratings] of sessionRatingsByContent.entries()) {
+      const avg = ratings.reduce((sum, r) => sum + r, 0) / ratings.length;
+      addContentDelta(contentId, (avg - 3.5) * 0.5);
+    }
+
+    // Fallback de UserSeasonRating quando UserContent.rating estiver ausente para a série
+    const seasonRatingsBySeries = new Map<number, number[]>();
+    for (const sr of seasonRatings) {
+      const seriesId = sr.season.seriesId;
+      if (contentWithDirectRating.has(seriesId)) {
+        continue;
+      }
+      const list = seasonRatingsBySeries.get(seriesId) ?? [];
+      list.push(sr.rating);
+      seasonRatingsBySeries.set(seriesId, list);
+    }
+    for (const [seriesId, ratings] of seasonRatingsBySeries.entries()) {
+      const avg = ratings.reduce((sum, r) => sum + r, 0) / ratings.length;
+      addContentDelta(seriesId, (avg - 3.5) * 0.5);
     }
 
     for (const sw of swipes) {
@@ -460,7 +537,7 @@ export class RecommendationsService {
 
     for (const ep of episodeRatings) {
       if (typeof ep.rating === 'number') {
-        addContentDelta(ep.episode.season.seriesId, (ep.rating - 3) * 0.25);
+        addContentDelta(ep.episode.season.seriesId, (ep.rating - 3.5) * 0.25);
       }
     }
 
@@ -518,7 +595,15 @@ export class RecommendationsService {
       }
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    return aggregated;
+  }
+
+  private async persistProfileLearnedWeights(
+    profileId: string,
+    aggregated: Map<string, { dimension: TasteDimension; refKey: string; weight: number }>,
+    snapshotReason?: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
       await tx.tasteWeight.updateMany({
         where: { profileId },
         data: { learnedWeight: 0 },
@@ -550,22 +635,32 @@ export class RecommendationsService {
         orderBy: [{ dimension: 'asc' }, { refKey: 'asc' }],
       });
 
-      await tx.tasteSnapshot.create({
-        data: {
-          profileId,
-          weights: {
-            reason: 'RECOMPUTE',
-            entries: currentWeights.map((w) => ({
-              dimension: w.dimension,
-              refKey: w.refKey,
-              learnedWeight: w.learnedWeight,
-              manualWeight: w.manualWeight,
-              effectiveWeight: w.manualWeight ?? w.learnedWeight,
-            })),
+      if (snapshotReason) {
+        await tx.tasteSnapshot.create({
+          data: {
+            profileId,
+            weights: {
+              reason: snapshotReason,
+              entries: currentWeights.map((w) => ({
+                dimension: w.dimension,
+                refKey: w.refKey,
+                learnedWeight: w.learnedWeight,
+                manualWeight: w.manualWeight,
+                effectiveWeight: w.manualWeight ?? w.learnedWeight,
+              })),
+            },
           },
-        },
-      });
+        });
+      }
+
+      return currentWeights;
     });
+  }
+
+  async recomputeTasteProfile(userId: string, profileId: string) {
+    const profile = await this.getOwnedProfileOrThrow(userId, profileId);
+    const aggregated = await this.computeLearnedWeightsFromSignals(userId, profile.learningSince);
+    await this.persistProfileLearnedWeights(profileId, aggregated, 'RECOMPUTE');
 
     return this.hydrateProfileDetail(userId, profileId);
   }
@@ -591,6 +686,93 @@ export class RecommendationsService {
     });
   }
 
+  private async replenishCandidatesFromTmdb(
+    userId: string,
+    requestedType: 'ALL' | 'MOVIE' | 'SERIES',
+    contentMix: string,
+    neededCount: number,
+  ): Promise<number> {
+    if (!this.tmdb.isConfigured() || neededCount <= 0) {
+      return 0;
+    }
+
+    const typesToSync: ContentType[] =
+      requestedType === 'MOVIE'
+        ? ['MOVIE']
+        : requestedType === 'SERIES'
+          ? ['SERIES']
+          : contentMix === 'PRIORITIZE_SERIES'
+            ? ['SERIES', 'MOVIE']
+            : ['MOVIE', 'SERIES'];
+
+    const targetSync = Math.max(neededCount, 8);
+    let totalSynced = 0;
+
+    try {
+      for (const contentType of typesToSync) {
+        if (totalSynced >= targetSync) break;
+
+        const cursorKey = `${userId}:${contentType}`;
+        const startPage = this.discoverPageCursor.get(cursorKey) ?? 1;
+        const maxPage = Math.min(500, startPage + 7);
+
+        for (let page = startPage; page <= maxPage && totalSynced < targetSync; page += 1) {
+          const discoverRes = await this.tmdb.discover(contentType, {
+            sort_by: 'popularity.desc',
+            'vote_count.gte': 30,
+            page,
+          });
+          if (!discoverRes?.results?.length) break;
+
+          const pageTmdbIds = discoverRes.results.map((r) => r.id);
+          const existing = await this.prisma.content.findMany({
+            where: { type: contentType, tmdbId: { in: pageTmdbIds } },
+            select: { tmdbId: true },
+          });
+          const existingSet = new Set(existing.map((e) => e.tmdbId));
+          const missingIds = pageTmdbIds.filter((id) => !existingSet.has(id));
+          const idsToSync = missingIds.slice(0, targetSync - totalSynced);
+
+          for (let i = 0; i < idsToSync.length && totalSynced < targetSync; i += 4) {
+            const chunk = idsToSync.slice(i, i + 4);
+            const outcomes = await Promise.allSettled(
+              chunk.map((tmdbId) =>
+                this.catalogService.syncFromTmdb(contentType, tmdbId, {
+                  skipEpisodes: true,
+                  skipOmdb: true,
+                }),
+              ),
+            );
+            for (const outcome of outcomes) {
+              if (outcome.status === 'fulfilled') {
+                totalSynced += 1;
+              }
+            }
+          }
+
+          const exhausted =
+            typeof discoverRes.total_pages === 'number' &&
+            page >= Math.min(discoverRes.total_pages, 500);
+          if (exhausted) {
+            this.discoverPageCursor.set(cursorKey, 1);
+            break;
+          }
+
+          this.discoverPageCursor.set(
+            cursorKey,
+            missingIds.length <= idsToSync.length ? page + 1 : page,
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.debug(
+        `Sincronização complementar de recomendações via TMDB ignorada: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    return totalSynced;
+  }
+
   private async hydrateBatchResponse(
     userId: string,
     batch: RecommendationBatch,
@@ -598,29 +780,65 @@ export class RecommendationsService {
     settings: {
       smartEnabled: boolean;
       languageContent: string;
+      skipReappearDays: number;
       maxCertificationMovie: number | null;
       maxCertificationSeries: number | null;
       recommendationSectionLayout?: unknown;
     },
+    requestedLimit?: number,
   ) {
-    const [recs, blocks] = await Promise.all([
-      this.prisma.recommendation.findMany({
-        where: { batchId: batch.id },
-        include: {
-          content: {
-            select: {
-              id: true,
-              type: true,
-              effectiveBrAge: true,
-              credits: { select: { personId: true } },
-              franchises: { select: { franchiseId: true } },
+    const skipCutoff = new Date(
+      Date.now() - settings.skipReappearDays * 24 * 60 * 60 * 1000,
+    );
+
+    const [recs, blocks, excludedUserContents, excludedUserSeries, irrelevantRows, recentSkips] =
+      await Promise.all([
+        this.prisma.recommendation.findMany({
+          where: { batchId: batch.id },
+          include: {
+            content: {
+              select: {
+                id: true,
+                type: true,
+                status: true,
+                releaseDate: true,
+                effectiveBrAge: true,
+                credits: { select: { personId: true } },
+                franchises: { select: { franchiseId: true } },
+              },
             },
           },
-        },
-        orderBy: [{ section: 'asc' }, { rank: 'asc' }],
-      }),
-      this.prisma.blockedEntity.findMany({ where: { userId } }),
-    ]);
+          orderBy: [{ section: 'asc' }, { rank: 'asc' }],
+        }),
+        this.prisma.blockedEntity.findMany({ where: { userId } }),
+        this.prisma.userContent.findMany({
+          where: {
+            userId,
+            OR: [{ isWatched: true }, { inWishlist: true }],
+          },
+          select: { contentId: true },
+        }),
+        this.prisma.userSeries.findMany({
+          where: {
+            userId,
+            status: { in: ['WATCHING', 'PAUSED', 'COMPLETED'] },
+          },
+          select: { seriesId: true },
+        }),
+        this.prisma.recommendationFeedback.findMany({
+          where: { userId, value: 'IRRELEVANT' },
+          select: { contentId: true },
+        }),
+        this.prisma.swipe.findMany({
+          where: {
+            userId,
+            action: 'SKIP',
+            undoneAt: null,
+            createdAt: { gt: skipCutoff },
+          },
+          select: { contentId: true },
+        }),
+      ]);
 
     const blockedContentIds = new Set(
       blocks.map((b) => b.contentId).filter((v): v is number => v !== null),
@@ -631,9 +849,17 @@ export class RecommendationsService {
     const blockedFranchiseIds = new Set(
       blocks.map((b) => b.franchiseId).filter((v): v is number => v !== null),
     );
+    const excludedContentSet = new Set<number>([
+      ...excludedUserContents.map((uc) => uc.contentId),
+      ...excludedUserSeries.map((us) => us.seriesId),
+      ...irrelevantRows.map((f) => f.contentId),
+      ...recentSkips.map((s) => s.contentId),
+    ]);
 
     const visibleRecs = recs.filter((rec) => {
       if (blockedContentIds.has(rec.contentId)) return false;
+      if (excludedContentSet.has(rec.contentId)) return false;
+      if (isContentUnreleased(rec.content.status, rec.content.releaseDate)) return false;
       if (rec.content.credits.some((c) => blockedPersonIds.has(c.personId))) return false;
       if (rec.content.franchises.some((f) => blockedFranchiseIds.has(f.franchiseId))) return false;
       return isCandidateAllowedByBrAgeCap(
@@ -727,6 +953,13 @@ export class RecommendationsService {
     }));
 
     const totalItems = sections.reduce((sum, s) => sum + s.items.length, 0);
+    let emptyMessage: string | null = null;
+    if (totalItems === 0) {
+      emptyMessage =
+        'Nenhum título novo disponível após aplicar suas exclusões (assistidos, Watchlist, séries em andamento, pulados, bloqueios e recomendações recentes). Tente limpar o histórico ou ajustar suas preferências.';
+    } else if (requestedLimit !== undefined && totalItems < requestedLimit) {
+      emptyMessage = `Exibindo ${totalItems} de ${requestedLimit} títulos solicitados: os demais candidatos já foram assistidos, salvos na Watchlist, pulados, bloqueados ou recomendados recentemente.`;
+    }
 
     return {
       batchId: batch.id,
@@ -739,6 +972,7 @@ export class RecommendationsService {
       },
       sections,
       totalItems,
+      emptyMessage,
     };
   }
 
@@ -770,28 +1004,84 @@ export class RecommendationsService {
       throw new NotFoundException('Perfil de gosto não encontrado.');
     }
 
-    const [settings, blocks, genrePrefs, userContents, abandonedSeries, feedbacks] =
-      await Promise.all([
-        this.prisma.userSettings.upsert({
-          where: { userId },
-          update: {},
-          create: { userId },
-        }),
-        this.prisma.blockedEntity.findMany({ where: { userId } }),
-        this.prisma.userGenrePreference.findMany({ where: { userId } }),
-        this.prisma.userContent.findMany({
-          where: { userId },
-          select: { contentId: true, isWatched: true, inWishlist: true, rating: true },
-        }),
-        this.prisma.userSeries.findMany({
-          where: { userId, status: 'ABANDONED' },
-          select: { seriesId: true },
-        }),
-        this.prisma.recommendationFeedback.findMany({
-          where: { userId, value: 'IRRELEVANT' },
-          select: { contentId: true },
-        }),
-      ]);
+    const settings = await this.prisma.userSettings.upsert({
+      where: { userId },
+      update: {},
+      create: { userId },
+    });
+
+    // Atualiza dinamicamente os pesos aprendidos com base nos sinais reais mais recentes (1..6, liked, sessões, temporadas, episódios, swipes, feedbacks)
+    // respeitando learningSince (RF175) e preservando manualWeight (RF097).
+    let activeWeights = profile.weights;
+    if (settings.learningEnabled) {
+      const aggregated = await this.computeLearnedWeightsFromSignals(userId, profile.learningSince);
+      activeWeights = await this.persistProfileLearnedWeights(profile.id, aggregated);
+    }
+
+    const skipCutoff = new Date(
+      Date.now() - settings.skipReappearDays * 24 * 60 * 60 * 1000,
+    );
+    const recentRecCutoff = new Date(
+      Date.now() - RECENT_RECOMMENDATION_DAYS * 24 * 60 * 60 * 1000,
+    );
+
+    const [
+      blocks,
+      genrePrefs,
+      userContents,
+      userSeriesList,
+      feedbacks,
+      recentSkips,
+      recentBatches,
+    ] = await Promise.all([
+      this.prisma.blockedEntity.findMany({ where: { userId } }),
+      this.prisma.userGenrePreference.findMany({ where: { userId } }),
+      this.prisma.userContent.findMany({
+        where: { userId },
+        select: { contentId: true, isWatched: true, inWishlist: true },
+      }),
+      this.prisma.userSeries.findMany({
+        where: {
+          userId,
+          status: { in: ['WATCHING', 'PAUSED', 'COMPLETED', 'ABANDONED'] },
+        },
+        select: { seriesId: true, status: true },
+      }),
+      this.prisma.recommendationFeedback.findMany({
+        where: { userId, value: 'IRRELEVANT' },
+        select: { contentId: true },
+      }),
+      this.prisma.swipe.findMany({
+        where: {
+          userId,
+          action: 'SKIP',
+          undoneAt: null,
+          createdAt: { gt: skipCutoff },
+        },
+        select: { contentId: true },
+      }),
+      this.prisma.recommendationBatch.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: RECENT_BATCH_LOOKBACK_COUNT,
+        select: { id: true },
+      }),
+    ]);
+
+    const recentBatchIds = recentBatches.map((b) => b.id);
+    const recentRecommendations = await this.prisma.recommendation.findMany({
+      where: {
+        batch: {
+          userId,
+          OR: [
+            ...(recentBatchIds.length > 0 ? [{ id: { in: recentBatchIds } }] : []),
+            { createdAt: { gte: recentRecCutoff } },
+          ],
+        },
+      },
+      select: { contentId: true },
+      distinct: ['contentId'],
+    });
 
     const blockedContentIds = blocks
       .map((b) => b.contentId)
@@ -806,19 +1096,33 @@ export class RecommendationsService {
     const watchedContentIds = userContents
       .filter((uc) => uc.isWatched)
       .map((uc) => uc.contentId);
-    const wishlistSet = new Set(
-      userContents.filter((uc) => uc.inWishlist).map((uc) => uc.contentId),
+    const wishlistContentIds = userContents
+      .filter((uc) => uc.inWishlist)
+      .map((uc) => uc.contentId);
+    const activeOrCompletedSeriesIds = userSeriesList
+      .filter((s) => s.status === 'WATCHING' || s.status === 'PAUSED' || s.status === 'COMPLETED')
+      .map((s) => s.seriesId);
+    const abandonedSet = new Set(
+      userSeriesList.filter((s) => s.status === 'ABANDONED').map((s) => s.seriesId),
     );
     const irrelevantIds = feedbacks.map((f) => f.contentId);
-    const abandonedSet = new Set(abandonedSeries.map((s) => s.seriesId));
+    const recentSkipIds = recentSkips.map((s) => s.contentId);
+    const recentRecommendedIds = recentRecommendations.map((r) => r.contentId);
 
     const excludedContentIds = [
       ...new Set([
         ...blockedContentIds,
         ...watchedContentIds,
+        ...wishlistContentIds,
+        ...activeOrCompletedSeriesIds,
         ...irrelevantIds,
+        ...recentSkipIds,
+        ...recentRecommendedIds,
       ]),
     ];
+
+    const todayUtcEnd = new Date();
+    todayUtcEnd.setUTCHours(23, 59, 59, 999);
 
     const movieBranch: Prisma.ContentWhereInput = {
       type: 'MOVIE',
@@ -833,7 +1137,10 @@ export class RecommendationsService {
         : {}),
     };
 
-    const and: Prisma.ContentWhereInput[] = [];
+    const and: Prisma.ContentWhereInput[] = [
+      { status: { notIn: ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'] } },
+      { OR: [{ releaseDate: null }, { releaseDate: { lte: todayUtcEnd } }] },
+    ];
     if (dto.type === 'MOVIE') and.push(movieBranch);
     else if (dto.type === 'SERIES') and.push(seriesBranch);
     else and.push({ OR: [movieBranch, seriesBranch] });
@@ -861,44 +1168,52 @@ export class RecommendationsService {
       keywords: { take: 5, include: { keyword: { select: { id: true, name: true } } } },
     } satisfies Prisma.ContentInclude;
 
-    const wishlistIds = [...wishlistSet];
-    const [popularCandidates, wishlistCandidates, hiddenGemCandidates] = await Promise.all([
-      this.prisma.content.findMany({
-        where: { AND: and },
-        include: candidateInclude,
-        orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
-        take: Math.max(dto.limit * 5, 150),
-      }),
-      wishlistIds.length > 0
-        ? this.prisma.content.findMany({
-            where: { AND: [...and, { id: { in: wishlistIds } }] },
-            include: candidateInclude,
-            orderBy: [{ tmdbRating: 'desc' }, { id: 'asc' }],
-            take: 50,
-          })
-        : Promise.resolve([]),
-      this.prisma.content.findMany({
-        where: {
-          AND: [
-            ...and,
-            { tmdbRating: { gte: 7.0 } },
-            { OR: [{ tmdbPopularity: { lte: 25 } }, { tmdbVoteCount: { lt: 500 } }] },
-          ],
-        },
-        include: candidateInclude,
-        orderBy: [{ tmdbRating: 'desc' }, { tmdbPopularity: 'asc' }, { id: 'asc' }],
-        take: 40,
-      }),
-    ]);
+    const queryEligibleCandidates = async () => {
+      const [popularCandidates, hiddenGemCandidates] = await Promise.all([
+        this.prisma.content.findMany({
+          where: { AND: and },
+          include: candidateInclude,
+          orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
+          take: Math.max(dto.limit * 5, 150),
+        }),
+        this.prisma.content.findMany({
+          where: {
+            AND: [
+              ...and,
+              { tmdbRating: { gte: 7.0 } },
+              { OR: [{ tmdbPopularity: { lte: 25 } }, { tmdbVoteCount: { lt: 500 } }] },
+            ],
+          },
+          include: candidateInclude,
+          orderBy: [{ tmdbRating: 'desc' }, { tmdbPopularity: 'asc' }, { id: 'asc' }],
+          take: 40,
+        }),
+      ]);
 
-    const candidateById = new Map<number, (typeof popularCandidates)[number]>();
-    for (const c of [...popularCandidates, ...wishlistCandidates, ...hiddenGemCandidates]) {
-      if (!candidateById.has(c.id)) candidateById.set(c.id, c);
+      const candidateById = new Map<number, (typeof popularCandidates)[number]>();
+      for (const c of [...popularCandidates, ...hiddenGemCandidates]) {
+        if (isContentUnreleased(c.status, c.releaseDate)) continue;
+        if (!candidateById.has(c.id)) candidateById.set(c.id, c);
+      }
+      return [...candidateById.values()];
+    };
+
+    let rawCandidates = await queryEligibleCandidates();
+
+    if (rawCandidates.length < dto.limit && this.tmdb.isConfigured()) {
+      const synced = await this.replenishCandidatesFromTmdb(
+        userId,
+        dto.type,
+        settings.contentMix,
+        dto.limit - rawCandidates.length,
+      );
+      if (synced > 0) {
+        rawCandidates = await queryEligibleCandidates();
+      }
     }
-    const rawCandidates = [...candidateById.values()];
 
-    const labelMap = await this.resolveWeightLabels(profile.weights);
-    const engineWeights: EngineWeightEntry[] = profile.weights.map((w) => ({
+    const labelMap = await this.resolveWeightLabels(activeWeights);
+    const engineWeights: EngineWeightEntry[] = activeWeights.map((w) => ({
       dimension: w.dimension,
       refKey: w.refKey,
       label: labelMap.get(`${w.dimension}:${w.refKey}`) ?? w.refKey,
@@ -960,7 +1275,6 @@ export class RecommendationsService {
         franchiseNames,
         keywordIds,
         keywordNames,
-        inWishlist: wishlistSet.has(c.id),
         abandonedSeries: abandonedSet.has(c.id),
       };
     });
@@ -999,7 +1313,7 @@ export class RecommendationsService {
       return createdBatch;
     });
 
-    return this.hydrateBatchResponse(userId, batch, profile, settings);
+    return this.hydrateBatchResponse(userId, batch, profile, settings, dto.limit);
   }
 
   async submitFeedback(userId: string, dto: RecommendationFeedbackDto) {

@@ -38,7 +38,6 @@ export interface EngineCandidate {
   franchiseNames: Map<number, string>;
   keywordIds: number[];
   keywordNames: Map<number, string>;
-  inWishlist: boolean;
   abandonedSeries?: boolean;
 }
 
@@ -77,7 +76,6 @@ export interface RecommendationFactors {
 }
 
 export interface RecommendationFlags {
-  inWishlist?: boolean;
   isAbandonedSeries?: boolean;
   lowVoteCount?: boolean;
   belowMinExternalRating?: boolean;
@@ -499,18 +497,7 @@ export function scoreCandidatesDeterministically(params: {
       rawScore += 4;
     }
 
-    // 8. Watchlist priority boost for un-watched saved items
-    if (candidate.inWishlist) {
-      rawScore += 4;
-      detailed.push({
-        dimension: 'WISHLIST',
-        label: 'Na sua Watchlist',
-        impact: 4,
-        reason: 'Título salvo na sua Watchlist ainda não assistido',
-      });
-    }
-
-    // 9. RF138: séries abandonadas podem retornar com prioridade reduzida
+    // 8. RF138: séries abandonadas podem retornar com prioridade reduzida
     if (candidate.abandonedSeries) {
       rawScore -= 25;
       detailed.push({
@@ -531,7 +518,6 @@ export function scoreCandidatesDeterministically(params: {
         : 'Sugestão equilibrada com base nas suas preferências e catálogo.';
 
     const flags: RecommendationFlags = {
-      ...(candidate.inWishlist ? { inWishlist: true } : {}),
       ...(candidate.abandonedSeries ? { isAbandonedSeries: true } : {}),
       ...(votes < 50 ? { lowVoteCount: true } : {}),
       ...(belowMinExternalRating ? { belowMinExternalRating: true } : {}),

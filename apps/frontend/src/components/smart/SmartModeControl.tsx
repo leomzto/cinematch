@@ -5,6 +5,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Info, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Switch } from '@/components/ui/Switch';
 import type {
+  ContentMix,
   ContentType,
   EraPreference,
   Level3,
@@ -97,6 +98,12 @@ const ERA_LABELS: Record<EraPreference, string> = {
   CLASSIC: 'Clássicos',
 };
 
+const CONTENT_MIX_LABELS: Record<ContentMix, string> = {
+  BALANCED: 'Equilibrado',
+  PRIORITIZE_MOVIES: 'Priorizar filmes',
+  PRIORITIZE_SERIES: 'Priorizar séries',
+};
+
 function FastConfigGroup<T extends string>({
   label,
   value,
@@ -162,11 +169,13 @@ export function SmartModeControl({
   defaultFastConfigOpen = false,
 }: SmartModeControlProps) {
   const [fastConfigOpen, setFastConfigOpen] = useState(defaultFastConfigOpen);
+  const [infoOpen, setInfoOpen] = useState(false);
   const descriptionId = useId();
 
   const personalization: Level3 = settings?.personalizationLevel ?? 'MEDIUM';
   const boldness: Level3 = settings?.boldness ?? 'MEDIUM';
   const eraPreference: EraPreference = settings?.eraPreference ?? 'BALANCED';
+  const contentMix: ContentMix = settings?.contentMix ?? 'BALANCED';
   const learningEnabled: boolean = settings?.learningEnabled ?? true;
   const currentPopularity: PopularityPreference =
     activeType === 'SERIES'
@@ -215,9 +224,25 @@ export function SmartModeControl({
             checked={enabled}
             onChange={onToggle}
             ariaLabel="Alternar Modo SMART"
-            ariaDescribedBy={descriptionId}
+            ariaDescribedBy={infoOpen ? descriptionId : undefined}
             showStateLabel
           />
+
+          <button
+            type="button"
+            aria-label="O que faz o Modo SMART?"
+            aria-expanded={infoOpen}
+            aria-controls={descriptionId}
+            title="O que faz o Modo SMART?"
+            onClick={() => setInfoOpen((prev) => !prev)}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border transition-colors ${
+              infoOpen
+                ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
+                : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)]'
+            }`}
+          >
+            <Info className="h-4 w-4" aria-hidden="true" />
+          </button>
 
           <button
             type="button"
@@ -237,49 +262,56 @@ export function SmartModeControl({
         {rightSlot ? <div className="flex flex-wrap items-center gap-2">{rightSlot}</div> : null}
       </div>
 
-      {/* Holder descritivo explicando claramente o que o Modo SMART faz */}
-      <div
-        id={descriptionId}
-        className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-muted)]"
-      >
-        <div className="flex items-start gap-2">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" aria-hidden="true" />
-          <p className="leading-relaxed">
-            {enabled ? (
-              <>
-                <strong className="text-[var(--text)]">Ativo:</strong> ordena os títulos usando seu
-                perfil de gosto (gêneros, elenco, franquias e histórico de swipes/avaliações)
-                combinado às suas preferências SMART.
-              </>
-            ) : (
-              <>
-                <strong className="text-[var(--text)]">Desativado:</strong> exibe títulos variados
-                dentro dos filtros ativos, sem priorizar o seu perfil de gosto.
-              </>
-            )}
-          </p>
-        </div>
-
-        {enabled ? (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
-            <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
-              Personalização: <strong>{PERSONALIZATION_LABELS[personalization]}</strong>
-            </span>
-            <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
-              Ousadia: <strong>{BOLDNESS_LABELS[boldness]}</strong>
-            </span>
-            <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
-              Popularidade: <strong>{POPULARITY_LABELS[currentPopularity]}</strong>
-            </span>
-            <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
-              Época: <strong>{ERA_LABELS[eraPreference]}</strong>
-            </span>
-            <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
-              Aprendizado: <strong>{learningEnabled ? 'ON' : 'OFF'}</strong>
-            </span>
+      {/* Painel informativo expansível / tooltip sob demanda */}
+      {infoOpen ? (
+        <div
+          id={descriptionId}
+          role="region"
+          aria-label="Detalhes do Modo SMART"
+          className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-muted)]"
+        >
+          <div className="flex items-start gap-2">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+            <p className="leading-relaxed">
+              {enabled ? (
+                <>
+                  <strong className="text-[var(--text)]">Ativo:</strong> ordena os títulos usando
+                  seu perfil de gosto (gêneros, elenco, franquias e histórico de swipes/avaliações)
+                  combinado às suas preferências SMART.
+                </>
+              ) : (
+                <>
+                  <strong className="text-[var(--text)]">Desativado:</strong> exibe títulos variados
+                  dentro dos filtros ativos, sem priorizar o seu perfil de gosto.
+                </>
+              )}
+            </p>
           </div>
-        ) : null}
-      </div>
+
+          {enabled ? (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+              <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
+                Personalização: <strong>{PERSONALIZATION_LABELS[personalization]}</strong>
+              </span>
+              <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
+                Ousadia: <strong>{BOLDNESS_LABELS[boldness]}</strong>
+              </span>
+              <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
+                Popularidade: <strong>{POPULARITY_LABELS[currentPopularity]}</strong>
+              </span>
+              <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
+                Época: <strong>{ERA_LABELS[eraPreference]}</strong>
+              </span>
+              <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
+                Mix: <strong>{CONTENT_MIX_LABELS[contentMix]}</strong>
+              </span>
+              <span className="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text)]">
+                Aprendizado: <strong>{learningEnabled ? 'ON' : 'OFF'}</strong>
+              </span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Painel de Fast Config expansível */}
       {fastConfigOpen ? (
@@ -325,7 +357,7 @@ export function SmartModeControl({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <FastConfigGroup
               label="Personalização"
               value={personalization}
@@ -371,6 +403,18 @@ export function SmartModeControl({
                 { value: 'RECENT', label: 'Recentes' },
                 { value: 'BALANCED', label: 'Equilibrado' },
                 { value: 'CLASSIC', label: 'Clássicos' },
+              ]}
+            />
+
+            <FastConfigGroup
+              label="Mix de conteúdo"
+              value={contentMix}
+              disabled={saving}
+              onSelect={(next) => void onUpdateSmartSettings({ contentMix: next })}
+              options={[
+                { value: 'BALANCED', label: 'Equilibrado' },
+                { value: 'PRIORITIZE_MOVIES', label: 'Priorizar filmes' },
+                { value: 'PRIORITIZE_SERIES', label: 'Priorizar séries' },
               ]}
             />
           </div>
