@@ -346,7 +346,7 @@ export default function HomePage() {
                 className="inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-[6px] bg-[var(--primary)] px-5 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)] sm:w-auto"
               >
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                <span>{featuredItem ? 'Descobrir este filme' : 'Explorar Descoberta'}</span>
+                <span>{featuredItem ? 'Ver detalhes' : 'Explorar Descoberta'}</span>
               </Link>
             </div>
           </div>
@@ -557,7 +557,7 @@ export default function HomePage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
                 <Link
                   href="/cadastro"
-                  className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-6 text-[14px] font-bold text-[#f3f0ec] transition-colors hover:bg-[var(--primary-hover)]"
+                  className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-6 text-[14px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
                 >
                   <span>Começar minha história</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -858,7 +858,7 @@ export default function HomePage() {
               </p>
               <Link
                 href="/coop"
-                className="inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-6 text-[14px] font-bold text-[#f3f0ec] transition-colors hover:bg-[var(--primary-hover)] sm:w-auto"
+                className="inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-6 text-[14px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)] sm:w-auto"
               >
                 <span>Conhecer o Coop</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -869,7 +869,7 @@ export default function HomePage() {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="flex -space-x-2">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary)] text-[11px] font-bold text-[#f3f0ec] ring-2 ring-[var(--bg-muted)]">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary)] text-[11px] font-bold text-[var(--primary-foreground)] ring-2 ring-[var(--bg-muted)]">
                       MC
                     </span>
                     <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--gold)] text-[11px] font-bold text-[#0b0b0e] ring-2 ring-[var(--bg-muted)]">
@@ -944,7 +944,7 @@ export default function HomePage() {
 
           <Link
             href="/cadastro"
-            className="inline-flex h-[50px] shrink-0 items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-7 text-[14px] font-bold text-[#f3f0ec] transition-colors hover:bg-[var(--primary-hover)]"
+            className="inline-flex h-[50px] shrink-0 items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-7 text-[14px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
           >
             <span>Criar minha conta grátis</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

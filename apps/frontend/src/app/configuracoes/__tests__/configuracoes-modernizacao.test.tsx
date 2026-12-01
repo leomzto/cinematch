@@ -129,12 +129,19 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     expect(emailInput.value).toBe('fixo@cinematch.dev');
     expect(screen.getByText('E-mail imutável')).toBeInTheDocument();
 
-    // Seção duplicada removida (não existem os selects duplicados antigos, nem cfg-mix fora do SmartModeControl)
+    // Seção duplicada removida (não existem selects duplicados antigos, nem cfg-mix ou cfg-theme)
     expect(document.getElementById('cfg-personalization')).toBeNull();
     expect(document.getElementById('cfg-era')).toBeNull();
     expect(document.getElementById('cfg-pop')).toBeNull();
     expect(document.getElementById('cfg-mix')).toBeNull();
+    expect(document.getElementById('cfg-theme')).toBeNull();
+    expect(screen.queryByLabelText('Tema da interface')).not.toBeInTheDocument();
     expect(screen.queryByText('Aprender com minhas avaliações e swipes')).not.toBeInTheDocument();
+
+    // 3 cards visuais de Aparência presentes
+    expect(screen.getByRole('button', { name: /Cinema Escuro e imersivo/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Luz baixa Contraste claro suave/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sistema Acompanha o dispositivo/i })).toBeInTheDocument();
 
     // SmartModeControl único presente
     expect(screen.getByText(/Modo SMART/i)).toBeInTheDocument();

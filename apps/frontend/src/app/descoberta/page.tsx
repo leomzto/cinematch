@@ -13,7 +13,6 @@ import {
   RotateCcw,
   SkipForward,
   SlidersHorizontal,
-  Sparkles,
   Star,
   Tv,
   X,
@@ -126,7 +125,7 @@ export default function DescobertaPage() {
   const deckIdsRef = useRef<Set<number>>(new Set());
 
   // Smooth 60fps drag gesture state (DOM transform via rAF; React re-renders only when intent threshold crosses)
-  const cardRef = useRef<HTMLElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
   const rafIdRef = useRef<number | null>(null);
@@ -647,26 +646,9 @@ export default function DescobertaPage() {
         subtitle="Descubra no seu ritmo. Arraste o cartão, use os botões ou navegue pelas setas do teclado."
       />
 
-      {/* Barra de filtros Figma (Para você / Filmes / Séries / Filtros + Desfazer) */}
+      {/* Barra de filtros Figma (Filmes / Séries / Seus gêneros / Filtros + Desfazer) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          {isAuthenticated ? (
-            <button
-              type="button"
-              aria-pressed={filters.smart}
-              onClick={() => void handleToggleSmart(!filters.smart)}
-              disabled={savingSmartConfig}
-              className={`inline-flex h-[38px] items-center gap-2 rounded-[6px] px-4 text-[12px] font-bold transition-colors ${
-                filters.smart
-                  ? 'bg-[var(--primary-tint)] text-[var(--text)] ring-1 ring-[var(--primary)]/50'
-                  : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-              <span>Para você</span>
-            </button>
-          ) : null}
-
           <div
             role="tablist"
             aria-label="Tipo de conteúdo na descoberta"
@@ -954,81 +936,83 @@ export default function DescobertaPage() {
       ) : (
         <div className="space-y-8">
           <article
-            ref={cardRef}
             aria-label={`Cartão de descoberta: ${topCard.title}`}
-            onPointerDown={(event) => {
-              if (swiping) return;
-              if ((event.target as HTMLElement).closest('a,button')) return;
-              dragStartRef.current = {
-                x: event.clientX,
-                y: event.clientY,
-                pointerId: event.pointerId,
-              };
-              dragOffsetRef.current = { x: 0, y: 0 };
-              event.currentTarget.setPointerCapture?.(event.pointerId);
-              applyCardTransform(0, 0, { animate: false, opacity: 1 });
-            }}
-            onPointerMove={(event) => {
-              const start = dragStartRef.current;
-              if (!start || start.pointerId !== event.pointerId) return;
-              dragOffsetRef.current = {
-                x: event.clientX - start.x,
-                y: event.clientY - start.y,
-              };
-              if (rafIdRef.current !== null) return;
-              rafIdRef.current = requestAnimationFrame(() => {
-                rafIdRef.current = null;
-                const { x, y } = dragOffsetRef.current;
-                applyCardTransform(x, y, { animate: false, opacity: 1 });
-                const nextIntent = computeDragIntent(x, y);
-                if (nextIntent !== dragIntentRef.current) {
-                  dragIntentRef.current = nextIntent;
-                  setDragIntent(nextIntent);
-                }
-              });
-            }}
-            onPointerUp={(event) => {
-              const start = dragStartRef.current;
-              if (!start || start.pointerId !== event.pointerId) return;
-              if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-                event.currentTarget.releasePointerCapture(event.pointerId);
-              }
-              const dx = event.clientX - start.x;
-              const dy = event.clientY - start.y;
-              if (rafIdRef.current !== null) {
-                cancelAnimationFrame(rafIdRef.current);
-                rafIdRef.current = null;
-              }
-              dragStartRef.current = null;
-              const finalIntent = computeDragIntent(dx, dy);
-              if (finalIntent) {
-                const targetX =
-                  finalIntent === 'WATCHED_LIKED'
-                    ? -320
-                    : finalIntent === 'WATCHED_DISLIKED'
-                      ? 320
-                      : dx * 0.4;
-                const targetY =
-                  finalIntent === 'WISHLIST'
-                    ? -260
-                    : finalIntent === 'SKIP'
-                      ? 260
-                      : dy * 0.4;
-                applyCardTransform(targetX, targetY, { animate: true, opacity: 0.25 });
-                void handleSwipe(finalIntent);
-              } else {
-                resetDragState(true);
-              }
-            }}
-            onPointerCancel={() => {
-              resetDragState(true);
-            }}
-            style={{ willChange: 'transform' }}
-            className="touch-none select-none cursor-grab active:cursor-grabbing grid gap-7 lg:grid-cols-[310px_1fr] lg:items-start lg:gap-10"
+            className="grid gap-7 lg:grid-cols-[310px_1fr] lg:items-start lg:gap-10"
           >
-            {/* Coluna esquerda: Pôster cinematográfico + sintonia + nota */}
+            {/* Coluna esquerda: Pôster cinematográfico isolado para o gesto de swipe */}
             <div className="space-y-4">
-              <div className="relative mx-auto w-[232px] overflow-hidden rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-muted)] shadow-2xl sm:w-[270px] lg:w-full">
+              <div
+                ref={cardRef}
+                onPointerDown={(event) => {
+                  if (swiping) return;
+                  if ((event.target as HTMLElement).closest('a,button')) return;
+                  dragStartRef.current = {
+                    x: event.clientX,
+                    y: event.clientY,
+                    pointerId: event.pointerId,
+                  };
+                  dragOffsetRef.current = { x: 0, y: 0 };
+                  event.currentTarget.setPointerCapture?.(event.pointerId);
+                  applyCardTransform(0, 0, { animate: false, opacity: 1 });
+                }}
+                onPointerMove={(event) => {
+                  const start = dragStartRef.current;
+                  if (!start || start.pointerId !== event.pointerId) return;
+                  dragOffsetRef.current = {
+                    x: event.clientX - start.x,
+                    y: event.clientY - start.y,
+                  };
+                  if (rafIdRef.current !== null) return;
+                  rafIdRef.current = requestAnimationFrame(() => {
+                    rafIdRef.current = null;
+                    const { x, y } = dragOffsetRef.current;
+                    applyCardTransform(x, y, { animate: false, opacity: 1 });
+                    const nextIntent = computeDragIntent(x, y);
+                    if (nextIntent !== dragIntentRef.current) {
+                      dragIntentRef.current = nextIntent;
+                      setDragIntent(nextIntent);
+                    }
+                  });
+                }}
+                onPointerUp={(event) => {
+                  const start = dragStartRef.current;
+                  if (!start || start.pointerId !== event.pointerId) return;
+                  if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                  }
+                  const dx = event.clientX - start.x;
+                  const dy = event.clientY - start.y;
+                  if (rafIdRef.current !== null) {
+                    cancelAnimationFrame(rafIdRef.current);
+                    rafIdRef.current = null;
+                  }
+                  dragStartRef.current = null;
+                  const finalIntent = computeDragIntent(dx, dy);
+                  if (finalIntent) {
+                    const targetX =
+                      finalIntent === 'WATCHED_LIKED'
+                        ? -320
+                        : finalIntent === 'WATCHED_DISLIKED'
+                          ? 320
+                          : dx * 0.4;
+                    const targetY =
+                      finalIntent === 'WISHLIST'
+                        ? -260
+                        : finalIntent === 'SKIP'
+                          ? 260
+                          : dy * 0.4;
+                    applyCardTransform(targetX, targetY, { animate: true, opacity: 0.25 });
+                    void handleSwipe(finalIntent);
+                  } else {
+                    resetDragState(true);
+                  }
+                }}
+                onPointerCancel={() => {
+                  resetDragState(true);
+                }}
+                style={{ willChange: 'transform' }}
+                className="touch-none select-none cursor-grab active:cursor-grabbing relative mx-auto w-[232px] overflow-hidden rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-muted)] shadow-2xl sm:w-[270px] lg:w-full"
+              >
                 <img
                   src={getTmdbPosterUrl(topCard.posterPath, 'w500')}
                   alt={`Pôster de ${topCard.title}`}

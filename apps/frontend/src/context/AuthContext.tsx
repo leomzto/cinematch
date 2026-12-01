@@ -40,7 +40,12 @@ export interface AuthContextValue {
   refreshSession: () => Promise<void>;
   refreshSettings: () => Promise<UserSettingsDto | null>;
   setSettingsState: (next: UserSettingsDto | null) => void;
-  updateProfile: (payload: { displayName?: string | null; timeZone?: string }) => Promise<UserProfileDto>;
+  updateProfile: (payload: {
+    displayName?: string | null;
+    timeZone?: string;
+    avatarUrl?: string | null;
+    coverUrl?: string | null;
+  }) => Promise<UserProfileDto>;
   deleteAccount: () => Promise<void>;
   applyTheme: (theme: ThemeMode) => void;
 }
@@ -168,7 +173,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateProfile = useCallback(
-    async (payload: { displayName?: string | null; timeZone?: string }) => {
+    async (payload: {
+      displayName?: string | null;
+      timeZone?: string;
+      avatarUrl?: string | null;
+      coverUrl?: string | null;
+    }) => {
       const updated = await updateMe(payload);
       setUser(updated);
       return updated;

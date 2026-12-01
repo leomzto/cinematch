@@ -342,4 +342,16 @@ describe('DescobertaPage', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Entre para salvar suas ações');
     expect(updateLibraryItemMock).not.toHaveBeenCalled();
   });
+
+  it('remove pílula "Para você" duplicada e isola gestos de swipe exclusivamente no card do pôster', async () => {
+    render(<DescobertaPage />);
+
+    const card = await screen.findByRole('article', { name: /Cartão de descoberta: Clube da Luta/i });
+    expect(screen.queryByRole('button', { name: /Para você/i })).not.toBeInTheDocument();
+    expect(card.className).not.toContain('cursor-grab');
+
+    const poster = within(card).getByAltText('Pôster de Clube da Luta');
+    const posterCardContainer = poster.parentElement!;
+    expect(posterCardContainer.className).toContain('cursor-grab');
+  });
 });

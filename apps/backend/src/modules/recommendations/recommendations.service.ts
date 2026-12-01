@@ -793,6 +793,10 @@ export class RecommendationsService {
     const skipCutoff = new Date(
       Date.now() - settings.skipReappearDays * 24 * 60 * 60 * 1000,
     );
+    const irrelevantCooldownDays = Math.max(1, settings.skipReappearDays);
+    const irrelevantCutoff = new Date(
+      Date.now() - irrelevantCooldownDays * 24 * 60 * 60 * 1000,
+    );
 
     const [recs, blocks, excludedUserContents, excludedUserSeries, irrelevantRows, recentSkips] =
       await Promise.all([
@@ -829,7 +833,11 @@ export class RecommendationsService {
           select: { seriesId: true },
         }),
         this.prisma.recommendationFeedback.findMany({
-          where: { userId, value: 'IRRELEVANT' },
+          where: {
+            userId,
+            value: 'IRRELEVANT',
+            createdAt: { gt: irrelevantCutoff },
+          },
           select: { contentId: true },
         }),
         this.prisma.swipe.findMany({
@@ -1024,6 +1032,10 @@ export class RecommendationsService {
     const skipCutoff = new Date(
       Date.now() - settings.skipReappearDays * 24 * 60 * 60 * 1000,
     );
+    const irrelevantCooldownDays = Math.max(1, settings.skipReappearDays);
+    const irrelevantCutoff = new Date(
+      Date.now() - irrelevantCooldownDays * 24 * 60 * 60 * 1000,
+    );
     const recentRecCutoff = new Date(
       Date.now() - RECENT_RECOMMENDATION_DAYS * 24 * 60 * 60 * 1000,
     );
@@ -1051,7 +1063,11 @@ export class RecommendationsService {
         select: { seriesId: true, status: true },
       }),
       this.prisma.recommendationFeedback.findMany({
-        where: { userId, value: 'IRRELEVANT' },
+        where: {
+          userId,
+          value: 'IRRELEVANT',
+          createdAt: { gt: irrelevantCutoff },
+        },
         select: { contentId: true },
       }),
       this.prisma.swipe.findMany({
@@ -1370,6 +1386,7 @@ export class RecommendationsService {
         update: {
           value: dto.value,
           recommendationId: dto.recommendationId ?? null,
+          createdAt: new Date(),
         },
         create: {
           userId,
@@ -1443,6 +1460,7 @@ export class RecommendationsService {
 
     return {
       ok: true,
+      cooldownDays: Math.max(1, settings.skipReappearDays),
       feedback: {
         id: feedback.id,
         contentId: feedback.contentId,

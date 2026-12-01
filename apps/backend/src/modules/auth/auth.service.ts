@@ -91,6 +91,8 @@ export class AuthService {
     id: string;
     email: string;
     displayName: string | null;
+    avatarUrl?: string | null;
+    coverUrl?: string | null;
     timeZone: string;
     createdAt: Date;
   }): UserProfileDto {
@@ -98,6 +100,8 @@ export class AuthService {
       id: user.id,
       email: user.email,
       displayName: user.displayName,
+      avatarUrl: user.avatarUrl ?? null,
+      coverUrl: user.coverUrl ?? null,
       timeZone: user.timeZone,
       createdAt: user.createdAt.toISOString(),
     };
@@ -155,6 +159,8 @@ export class AuthService {
             id: true,
             email: true,
             displayName: true,
+            avatarUrl: true,
+            coverUrl: true,
             timeZone: true,
             createdAt: true,
           },
@@ -218,6 +224,8 @@ export class AuthService {
         email: true,
         passwordHash: true,
         displayName: true,
+        avatarUrl: true,
+        coverUrl: true,
         timeZone: true,
         createdAt: true,
       },
@@ -525,6 +533,8 @@ export class AuthService {
         id: true,
         email: true,
         displayName: true,
+        avatarUrl: true,
+        coverUrl: true,
         timeZone: true,
         createdAt: true,
       },
@@ -544,12 +554,16 @@ export class AuthService {
       where: { id: userId },
       data: {
         ...(dto.displayName !== undefined ? { displayName: dto.displayName } : {}),
+        ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl } : {}),
+        ...(dto.coverUrl !== undefined ? { coverUrl: dto.coverUrl } : {}),
         ...(dto.timeZone !== undefined ? { timeZone: dto.timeZone } : {}),
       },
       select: {
         id: true,
         email: true,
         displayName: true,
+        avatarUrl: true,
+        coverUrl: true,
         timeZone: true,
         createdAt: true,
       },

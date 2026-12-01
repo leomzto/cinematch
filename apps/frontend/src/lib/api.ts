@@ -519,7 +519,12 @@ export async function getMe(): Promise<UserProfileDto> {
   return apiRequest<UserProfileDto>('/auth/me');
 }
 
-export async function updateMe(payload: { displayName?: string | null; timeZone?: string }): Promise<UserProfileDto> {
+export async function updateMe(payload: {
+  displayName?: string | null;
+  timeZone?: string;
+  avatarUrl?: string | null;
+  coverUrl?: string | null;
+}): Promise<UserProfileDto> {
   return apiRequest<UserProfileDto>('/auth/me', {
     method: 'PATCH',
     body: payload,
@@ -1483,8 +1488,8 @@ export async function sendRecommendationFeedback(payload: {
   contentId: number;
   recommendationId?: string;
   value: RecommendationFeedbackValue;
-}): Promise<unknown> {
-  return apiRequest('/recommendations/feedback', {
+}): Promise<{ ok?: boolean; cooldownDays?: number }> {
+  return apiRequest<{ ok?: boolean; cooldownDays?: number }>('/recommendations/feedback', {
     method: 'POST',
     body: payload,
   });

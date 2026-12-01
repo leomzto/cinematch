@@ -63,9 +63,30 @@ export const changePasswordSchema = z
     message: 'A confirmação da nova senha não confere.',
   });
 
+function isValidProfileImageUrl(value: string): boolean {
+  if (/^https?:\/\/\S+$/i.test(value)) {
+    return true;
+  }
+  return /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value);
+}
+
 export const updateProfileSchema = z
   .object({
     displayName: z.string().trim().min(1).max(100).nullable().optional(),
+    avatarUrl: z
+      .string()
+      .trim()
+      .max(2_500_000, 'Imagem de perfil excede o tamanho máximo permitido.')
+      .refine(isValidProfileImageUrl, 'Formato de imagem de perfil inválido.')
+      .nullable()
+      .optional(),
+    coverUrl: z
+      .string()
+      .trim()
+      .max(2_500_000, 'Imagem de capa excede o tamanho máximo permitido.')
+      .refine(isValidProfileImageUrl, 'Formato de imagem de capa inválido.')
+      .nullable()
+      .optional(),
     timeZone: z
       .string()
       .trim()
@@ -73,9 +94,16 @@ export const updateProfileSchema = z
       .optional(),
   })
   .strict()
-  .refine((data) => data.displayName !== undefined || data.timeZone !== undefined, {
-    message: 'Informe ao menos um campo para atualizar.',
-  });
+  .refine(
+    (data) =>
+      data.displayName !== undefined ||
+      data.timeZone !== undefined ||
+      data.avatarUrl !== undefined ||
+      data.coverUrl !== undefined,
+    {
+      message: 'Informe ao menos um campo para atualizar.',
+    },
+  );
 
 export type RegisterDto = z.infer<typeof registerSchema>;
 export type LoginDto = z.infer<typeof loginSchema>;

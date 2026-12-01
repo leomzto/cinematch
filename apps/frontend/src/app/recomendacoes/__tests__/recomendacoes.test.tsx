@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RecomendacoesPage from '../page';
 
@@ -9,6 +9,7 @@ const getTasteProfilesMock = vi.fn();
 const getRecommendationsHistoryMock = vi.fn();
 const sendRecommendationFeedbackMock = vi.fn();
 const deleteRecommendationFeedbackMock = vi.fn();
+const updateLibraryItemMock = vi.fn();
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
@@ -28,6 +29,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     sendRecommendationFeedback: (...args: unknown[]) => sendRecommendationFeedbackMock(...args),
     deleteRecommendationFeedback: (...args: unknown[]) =>
       deleteRecommendationFeedbackMock(...args),
+    updateLibraryItem: (...args: unknown[]) => updateLibraryItemMock(...args),
   };
 });
 
@@ -176,5 +178,41 @@ describe('RecomendacoesPage', () => {
       screen.getByText(/Nenhum título novo disponível após aplicar suas exclusões/i),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Ajustar preferências/i })).toBeInTheDocument();
+  });
+
+  it('permite avaliação rápida em baldes no card e remove imediatamente ao marcar Não relevante', async () => {
+    updateLibraryItemMock.mockResolvedValue({});
+    sendRecommendationFeedbackMock.mockResolvedValue({ ok: true, cooldownDays: 7 });
+
+    render(<RecomendacoesPage />);
+
+    expect((await screen.findAllByText('Blade Runner 2049')).length).toBeGreaterThanOrEqual(1);
+
+    const ratingGroup = screen.getByRole('group', {
+      name: 'Avaliação rápida de Blade Runner 2049',
+    });
+    fireEvent.click(within(ratingGroup).getByRole('button', { name: '6 baldes' }));
+
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(501, {
+        isWatched: true,
+        rating: 6,
+        liked: true,
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Não relevante' }));
+
+    await waitFor(() => {
+      expect(sendRecommendationFeedbackMock).toHaveBeenCalledWith({
+        contentId: 501,
+        recommendationId: 'rec-1',
+        value: 'IRRELEVANT',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Blade Runner 2049')).not.toBeInTheDocument();
+    });
   });
 });

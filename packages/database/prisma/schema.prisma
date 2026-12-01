@@ -584,6 +584,8 @@ model User {
   email               String    @unique
   passwordHash        String?
   displayName         String?
+  avatarUrl           String?
+  coverUrl            String?
   timeZone            String    @default("America/Sao_Paulo")
   deletionRequestedAt DateTime?
   createdAt           DateTime  @default(now())

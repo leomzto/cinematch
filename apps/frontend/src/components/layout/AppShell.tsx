@@ -117,6 +117,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [sidebarAccountMenuOpen, setSidebarAccountMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -162,10 +163,15 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setMenuOpen(false);
+    setMobileSearchOpen(false);
     setProfileMenuOpen(false);
     setSidebarAccountMenuOpen(false);
     if (moreRouteActive) {
       setMoreMenuOpen(true);
+    }
+    if (typeof window !== 'undefined' && pathname === '/busca') {
+      const q = new URLSearchParams(window.location.search).get('q') ?? '';
+      setQuickSearch(q);
     }
   }, [pathname, moreRouteActive]);
 
@@ -409,8 +415,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-[var(--bg)] text-[var(--text)]">
       {/* Sidebar esquerda fixa em Desktop / Tablet */}
-      <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 flex-col justify-between overflow-y-auto border-r border-[var(--border)] bg-[var(--bg-elevated)] md:flex">
-        <div className="space-y-6 px-4 pt-7">
+      <aside className="hidden border-r border-[var(--border)] bg-[var(--bg-elevated)] md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:h-screen md:w-[224px] md:flex-col">
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 pt-7 pb-4">
           <div className="px-2">
             <Link href="/" className="inline-flex rounded-[6px]">
               <BrandLogo size="md" />
@@ -531,7 +537,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                           <span>{label}</span>
                         </span>
                         {href === '/notificacoes' && badgeText ? (
-                          <span className="rounded-full bg-[var(--primary)] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                          <span className="rounded-full bg-[var(--primary)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--primary-foreground)]">
                             {badgeText}
                           </span>
                         ) : null}
@@ -544,8 +550,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
 
-        {/* Rodapé da barra lateral: Perfil, Configurações & Card da conta */}
-        <div className="space-y-2 px-4 pb-5 pt-6">
+        {/* Rodapé fixo da barra lateral: Perfil, Configurações & Card da conta */}
+        <div className="shrink-0 space-y-2 border-t border-[var(--border)] bg-[var(--bg-elevated)] px-4 pb-5 pt-4">
           <Link
             href="/perfil"
             aria-current={pathname === '/perfil' ? 'page' : undefined}
@@ -592,8 +598,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               onClick={() => setSidebarAccountMenuOpen((prev) => !prev)}
               className="flex w-full items-center gap-2.5 rounded-[6px] p-1.5 text-left transition-colors hover:bg-[var(--bg-muted)]/60"
             >
-              <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]">
-                {initials}
+              <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]">
+                {user?.avatarUrl ? (
+                  <img src={user.avatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
+                ) : (
+                  initials
+                )}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[11px] font-bold text-[var(--text)]">
@@ -650,9 +660,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Coluna principal */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col md:pl-[224px]">
         {/* Topbar Desktop (88px) */}
-        <header className="sticky top-0 z-20 hidden h-[88px] items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)]/95 px-6 backdrop-blur md:flex lg:px-12">
+        <header className="sticky top-0 z-40 hidden h-[88px] items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)]/95 px-6 backdrop-blur md:flex lg:px-12">
           <p className="min-w-0 shrink-0 whitespace-nowrap text-[11px] text-[var(--text-muted)]">
             <span>{breadcrumb.group}</span>
             <span className="mx-2">/</span>
@@ -699,9 +709,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 aria-expanded={profileMenuOpen}
                 aria-haspopup="menu"
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)] transition-colors hover:ring-[var(--gold)]/60"
+                className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)] transition-colors hover:ring-[var(--gold)]/60"
               >
-                {initials}
+                {user?.avatarUrl ? (
+                  <img src={user.avatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
+                ) : (
+                  initials
+                )}
               </button>
 
               {profileMenuOpen ? (
@@ -757,20 +771,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Topbar Mobile Autenticado (Figma 12 & 13) */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur md:hidden">
+        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur md:hidden">
           <div className="flex h-[76px] items-center justify-between px-5">
             <Link href="/" className="shrink-0 rounded-[6px]">
               <BrandLogo size="sm" />
             </Link>
 
             <div className="flex items-center gap-3">
-              <Link
-                href="/busca"
+              <button
+                type="button"
                 aria-label="Buscar"
+                aria-expanded={mobileSearchOpen}
+                onClick={() => setMobileSearchOpen((prev) => !prev)}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
               >
                 <Search className="h-5 w-5" aria-hidden="true" />
-              </Link>
+              </button>
               <Link
                 href="/notificacoes"
                 aria-label={
@@ -782,7 +798,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               >
                 <Bell className="h-5 w-5" aria-hidden="true" />
                 {badgeText ? (
-                  <span className="absolute right-0.5 top-0.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold leading-4 text-white">
+                  <span className="absolute right-0.5 top-0.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold leading-4 text-[var(--primary-foreground)]">
                     {badgeText}
                   </span>
                 ) : null}
@@ -792,12 +808,50 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]"
+                className="inline-flex h-[34px] w-[34px] items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]"
               >
-                {menuOpen ? <X className="h-4 w-4 text-[var(--text)]" /> : initials}
+                {menuOpen ? (
+                  <X className="h-4 w-4 text-[var(--text)]" />
+                ) : user?.avatarUrl ? (
+                  <img src={user.avatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
+                ) : (
+                  initials
+                )}
               </button>
             </div>
           </div>
+
+          {mobileSearchOpen ? (
+            <form
+              onSubmit={(event) => {
+                handleQuickSearchSubmit(event);
+                setMobileSearchOpen(false);
+              }}
+              className="border-t border-[var(--border)] bg-[var(--bg-elevated)] px-5 py-3"
+            >
+              <div className="relative flex items-center gap-2">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  autoFocus
+                  value={quickSearch}
+                  onChange={(e) => setQuickSearch(e.target.value)}
+                  placeholder="Buscar filmes, séries ou listas"
+                  aria-label="Busca rápida mobile"
+                  className="h-10 flex-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] pl-9 pr-3 text-xs text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="h-10 rounded-[6px] bg-[var(--primary)] px-3.5 text-xs font-bold text-[var(--primary-foreground)]"
+                >
+                  Buscar
+                </button>
+              </div>
+            </form>
+          ) : null}
 
           {menuOpen ? (
             <div className="border-t border-[var(--border)] bg-[var(--bg-elevated)] px-5 py-4">

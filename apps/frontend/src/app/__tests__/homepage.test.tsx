@@ -206,6 +206,11 @@ describe('HomePage & Navegação Pública', () => {
       'href',
       '/series',
     );
+    expect(await screen.findByRole('link', { name: /Ver detalhes/i })).toHaveAttribute(
+      'href',
+      '/conteudo/101',
+    );
+    expect(screen.queryByRole('link', { name: /Descobrir este filme/i })).not.toBeInTheDocument();
   });
 
   it('AppShell exibe apenas links públicos para visitantes e navegação completa quando autenticado', () => {

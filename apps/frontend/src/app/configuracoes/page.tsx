@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronDown, ChevronUp, KeyRound, ShieldAlert, Sliders, Trash2, Tv, User } from 'lucide-react';
+import { Bell, Camera, ChevronDown, ChevronUp, ImagePlus, KeyRound, ShieldAlert, Sliders, Trash2, Tv, User } from 'lucide-react';
 import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
 import { AlertBanner } from '@/components/ui/AlertBanner';
@@ -18,6 +18,7 @@ import { StatusIndicator } from '@/components/ui/StatusIndicator';
 import { Switch } from '@/components/ui/Switch';
 import { TimezoneSelect } from '@/components/ui/TimezoneSelect';
 import { useAuth } from '@/context/AuthContext';
+import { compressImageFile } from '@/lib/image-upload';
 import { partitionStreamingProviders } from '@/lib/streaming-providers';
 import {
   ApiError,
@@ -92,6 +93,41 @@ export default function ConfiguracoesPage() {
   const [displayName, setDisplayName] = useState('');
   const [timeZone, setTimeZone] = useState('America/Sao_Paulo');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [savingMedia, setSavingMedia] = useState<'avatar' | 'cover' | null>(null);
+  const cfgAvatarInputRef = useRef<HTMLInputElement | null>(null);
+  const cfgCoverInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleAccountMediaUpload(
+    kind: 'avatar' | 'cover',
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setError(null);
+    setFeedback(null);
+    setSavingMedia(kind);
+    try {
+      const dataUrl = await compressImageFile(
+        file,
+        kind === 'avatar'
+          ? { maxWidth: 400, maxHeight: 400, quality: 0.84 }
+          : { maxWidth: 1440, maxHeight: 540, quality: 0.82 },
+      );
+      await updateProfile(kind === 'avatar' ? { avatarUrl: dataUrl } : { coverUrl: dataUrl });
+      setFeedback(kind === 'avatar' ? 'Foto de perfil atualizada.' : 'Foto de capa atualizada.');
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Não foi possível enviar a imagem.',
+      );
+    } finally {
+      setSavingMedia(null);
+    }
+  }
 
   // Change password form
   const [currentPassword, setCurrentPassword] = useState('');
@@ -424,27 +460,55 @@ export default function ConfiguracoesPage() {
     mode: ThemeMode;
     title: string;
     subtitle: string;
-    swatchBg: string;
+    swatchStyle: string;
   }> = [
     {
       mode: 'DARK',
       title: 'Cinema',
       subtitle: 'Escuro e imersivo',
-      swatchBg: 'bg-[#0b0b0e]',
+      swatchStyle: 'bg-[#0f1214]',
     },
     {
       mode: 'LIGHT',
       title: 'Luz baixa',
       subtitle: 'Contraste claro suave',
-      swatchBg: 'bg-[#ece8e1]',
+      swatchStyle: 'bg-[#efede8]',
     },
     {
       mode: 'SYSTEM',
       title: 'Sistema',
       subtitle: 'Acompanha o dispositivo',
-      swatchBg: 'bg-[#38363b]',
+      swatchStyle: 'bg-gradient-to-r from-[#0f1214] via-[#1c2127] to-[#efede8]',
     },
   ];
+
+  async function handleSelectAppearanceCard(nextTheme: ThemeMode) {
+    applyTheme(nextTheme);
+    if (!form) return;
+    const prevTheme = form.theme;
+    const nextForm: UserSettingsDto = { ...form, theme: nextTheme };
+    setForm(nextForm);
+    setSettingsState(nextForm);
+    try {
+      const updated = await updateSettings({ theme: nextTheme });
+      const merged: UserSettingsDto = {
+        ...nextForm,
+        ...updated,
+        genrePreferences: updated.genrePreferences ?? nextForm.genrePreferences,
+        streamingProviders: updated.streamingProviders ?? nextForm.streamingProviders,
+        notificationPreferences: updated.notificationPreferences ?? nextForm.notificationPreferences,
+        blockedEntities: updated.blockedEntities ?? nextForm.blockedEntities,
+      };
+      setForm(merged);
+      setSettingsState(merged);
+      applyTheme(merged.theme);
+    } catch {
+      const rolledBack: UserSettingsDto = { ...nextForm, theme: prevTheme };
+      setForm(rolledBack);
+      setSettingsState(rolledBack);
+      applyTheme(prevTheme);
+    }
+  }
 
   function jumpToCategory(
     id: 'geral' | 'conta' | 'privacidade' | 'notificacoes' | 'cinema',
@@ -511,7 +575,7 @@ export default function ConfiguracoesPage() {
                   </p>
                 </div>
 
-                {/* Aparência visual 3 cards Figma */}
+                {/* Aparência visual 3 cards Figma (sem dropdown duplicado) */}
                 <div className="space-y-3">
                   <p className="eyebrow">APARÊNCIA</p>
                   <div className="grid gap-3.5 sm:grid-cols-3">
@@ -522,17 +586,14 @@ export default function ConfiguracoesPage() {
                           key={card.mode}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => {
-                            setForm({ ...form, theme: card.mode });
-                            applyTheme(card.mode);
-                          }}
+                          onClick={() => void handleSelectAppearanceCard(card.mode)}
                           className={`rounded-[6px] border bg-[var(--bg-muted)] p-3 text-left transition-colors ${
                             active
                               ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]/50'
                               : 'border-[var(--border)]/60 hover:border-[var(--gold)]/45'
                           }`}
                         >
-                          <div className={`mb-3 flex h-[38px] items-center rounded-[4px] px-2.5 ${card.swatchBg}`}>
+                          <div className={`mb-3 flex h-[38px] items-center rounded-[4px] border border-[var(--border)]/40 px-2.5 ${card.swatchStyle}`}>
                             <span className="h-[18px] w-[56px] rounded-[3px] bg-[var(--primary)]" />
                           </div>
                           <p className="text-[13px] font-semibold text-[var(--text)]">{card.title}</p>
@@ -544,26 +605,6 @@ export default function ConfiguracoesPage() {
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <label htmlFor="cfg-theme" className="block text-[13px] font-medium text-[var(--text)]">
-                      Tema da interface
-                    </label>
-                    <select
-                      id="cfg-theme"
-                      value={form.theme}
-                      onChange={(event) => {
-                        const nextTheme = event.target.value as ThemeMode;
-                        setForm({ ...form, theme: nextTheme });
-                        applyTheme(nextTheme);
-                      }}
-                      className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)]"
-                    >
-                      <option value="SYSTEM">Automático (Sistema)</option>
-                      <option value="DARK">Escuro (Cinema)</option>
-                      <option value="LIGHT">Claro</option>
-                    </select>
-                  </div>
-
                   <div className="space-y-1.5">
                     <label htmlFor="cfg-list-view" className="block text-[13px] font-medium text-[var(--text)]">
                       Visualização padrão de Minha coleção
@@ -781,6 +822,62 @@ export default function ConfiguracoesPage() {
                   </h2>
                 </div>
                 <StatusIndicator active={false} label="E-mail imutável" tone="muted" />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] p-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--border)] bg-[var(--primary-tint)] text-xs font-bold text-[var(--gold)]">
+                    {user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt={user.displayName || user.email} className="h-full w-full object-cover" />
+                    ) : (
+                      (user.displayName || user.email).slice(0, 2).toUpperCase()
+                    )}
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-[var(--text)]">Fotos do perfil e capa</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      PNG, JPG ou WebP — atualizadas imediatamente no seu perfil.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={cfgAvatarInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    aria-label="Enviar foto de perfil"
+                    onChange={(e) => void handleAccountMediaUpload('avatar', e)}
+                    className="sr-only"
+                  />
+                  <input
+                    ref={cfgCoverInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    aria-label="Enviar foto de capa"
+                    onChange={(e) => void handleAccountMediaUpload('cover', e)}
+                    className="sr-only"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={savingMedia !== null}
+                    onClick={() => cfgAvatarInputRef.current?.click()}
+                    className="h-9 px-3 text-xs"
+                  >
+                    <Camera className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                    {savingMedia === 'avatar' ? 'Enviando...' : 'Foto de perfil'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={savingMedia !== null}
+                    onClick={() => cfgCoverInputRef.current?.click()}
+                    className="h-9 px-3 text-xs"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                    {savingMedia === 'cover' ? 'Enviando...' : 'Foto de capa'}
+                  </Button>
+                </div>
               </div>
 
               <form onSubmit={(event) => void handleSaveProfile(event)} className="grid gap-4 sm:grid-cols-2">

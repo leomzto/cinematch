@@ -350,4 +350,40 @@ describe('RecommendationsService', () => {
     expect(res.totalItems).toBe(1);
     expect(res.emptyMessage).toContain('Exibindo 1 de 5');
   });
+
+  it('aplica cooldown temporal (createdAt > cutoff) ao filtrar recomendações marcadas como IRRELEVANT', async () => {
+    const { service, prisma } = createMocks();
+    prisma.userSettings.upsert.mockResolvedValue(
+      makeSettings({ learningEnabled: false, skipReappearDays: 7 }),
+    );
+    prisma.tasteProfile.findFirst.mockResolvedValue({
+      id: 'prof-1',
+      userId: 'user-1',
+      kind: 'GENERAL',
+      name: 'Perfil Geral',
+      isActive: true,
+      learningSince: null,
+      weights: [],
+    });
+    prisma.recommendationBatch.findFirst.mockResolvedValue({
+      id: 'batch-1',
+      userId: 'user-1',
+      profileId: 'prof-1',
+      createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      layoutSnapshot: null,
+    });
+    prisma.recommendation.findMany.mockResolvedValue([]);
+
+    await service.getRecommendations('user-1');
+
+    expect(prisma.recommendationFeedback.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'user-1',
+          value: 'IRRELEVANT',
+          createdAt: expect.objectContaining({ gt: expect.any(Date) }),
+        }),
+      }),
+    );
+  });
 });

@@ -183,4 +183,24 @@ describe('BuscaPage', () => {
       );
     });
   });
+
+  it('executa automaticamente a busca quando ?q= está presente na URL', async () => {
+    window.history.replaceState(null, '', '/busca?q=interestelar');
+    try {
+      render(<BuscaPage />);
+
+      await waitFor(() => {
+        expect(searchCatalogMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            q: 'interestelar',
+            saveHistory: true,
+          }),
+        );
+      });
+      const input = screen.getByLabelText('Buscar títulos, pessoas ou franquias') as HTMLInputElement;
+      expect(input.value).toBe('interestelar');
+    } finally {
+      window.history.replaceState(null, '', '/busca');
+    }
+  });
 });

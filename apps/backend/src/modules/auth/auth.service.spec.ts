@@ -89,6 +89,42 @@ describe('AuthService & CORS', () => {
       ).rejects.toThrow(BadRequestException);
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
+
+    it('aceita e persiste avatarUrl e coverUrl válidos e rejeita URLs malformadas', async () => {
+      expect(
+        updateProfileSchema.safeParse({
+          avatarUrl: 'data:image/png;base64,AAAA',
+          coverUrl: 'https://cdn.cinematch.dev/cover.jpg',
+        }).success,
+      ).toBe(true);
+
+      expect(
+        updateProfileSchema.safeParse({
+          avatarUrl: 'javascript:alert(1)',
+        }).success,
+      ).toBe(false);
+
+      const updateMock = jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+        id: 'user-1',
+        email: 'user@cinematch.dev',
+        displayName: 'Marina',
+        avatarUrl: (data.avatarUrl as string | null) ?? null,
+        coverUrl: (data.coverUrl as string | null) ?? null,
+        timeZone: 'America/Sao_Paulo',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      }));
+      const service = new AuthService(
+        { user: { update: updateMock } } as unknown as PrismaService,
+        createMockConfig(),
+      );
+
+      const updated = await service.updateMe('user-1', {
+        avatarUrl: 'data:image/webp;base64,BBBB',
+        coverUrl: 'data:image/jpeg;base64,CCCC',
+      });
+      expect(updated.avatarUrl).toBe('data:image/webp;base64,BBBB');
+      expect(updated.coverUrl).toBe('data:image/jpeg;base64,CCCC');
+    });
   });
 
   describe('changePassword', () => {

@@ -2,71 +2,71 @@
 
 :root,
 :root[data-theme="dark"] {
-  --bg: #0b0b0e;
-  --bg-elevated: #111116;
-  --bg-muted: #18181f;
-  --border: #292930;
-  --border-subtle: #24232b;
-  --text: #f3f0ec;
-  --text-muted: #92929b;
-  --primary: #a83246;
-  --primary-hover: #be3b52;
-  --primary-foreground: #f3f0ec;
-  --primary-tint: #2a1720;
-  --rating-selected-bg: #342328;
-  --gold: #d5ad70;
-  --gold-tint: #25231f;
-  --switch-off: #36363f;
-  --accent: #d5ad70;
-  --danger-bg: rgba(168, 50, 70, 0.16);
-  --danger-text: #f5a3b0;
-  --success-bg: rgba(52, 168, 114, 0.14);
+  --bg: #0f1214;
+  --bg-elevated: #15191d;
+  --bg-muted: #1c2127;
+  --border: #282f37;
+  --border-subtle: #20262d;
+  --text: #f5f6f7;
+  --text-muted: #949da6;
+  --primary: #f5b727;
+  --primary-hover: #ffca47;
+  --primary-foreground: #121517;
+  --primary-tint: rgba(245, 183, 39, 0.14);
+  --rating-selected-bg: rgba(245, 183, 39, 0.18);
+  --gold: #f5b727;
+  --gold-tint: rgba(245, 183, 39, 0.12);
+  --switch-off: #323a44;
+  --accent: #e68324;
+  --danger-bg: rgba(225, 72, 92, 0.16);
+  --danger-text: #fda4af;
+  --success-bg: rgba(52, 168, 114, 0.15);
   --success-text: #86efac;
 }
 
 :root[data-theme="light"] {
-  --bg: #f6f4f0;
+  --bg: #f8f7f4;
   --bg-elevated: #ffffff;
-  --bg-muted: #ece8e1;
-  --border: #dcd6cc;
-  --border-subtle: #e5dfd6;
-  --text: #141318;
-  --text-muted: #5c5a64;
-  --primary: #a83246;
-  --primary-hover: #8f2839;
-  --primary-foreground: #f3f0ec;
-  --primary-tint: rgba(168, 50, 70, 0.1);
-  --rating-selected-bg: rgba(168, 50, 70, 0.14);
-  --gold: #9a7438;
-  --gold-tint: rgba(154, 116, 56, 0.1);
-  --switch-off: #cbc6bd;
-  --accent: #9a7438;
-  --danger-bg: rgba(168, 50, 70, 0.1);
-  --danger-text: #8f1d31;
+  --bg-muted: #efede8;
+  --border: #ddd9d0;
+  --border-subtle: #e7e3db;
+  --text: #14171a;
+  --text-muted: #5a626b;
+  --primary: #d98218;
+  --primary-hover: #bf6f10;
+  --primary-foreground: #ffffff;
+  --primary-tint: rgba(217, 130, 24, 0.12);
+  --rating-selected-bg: rgba(217, 130, 24, 0.15);
+  --gold: #b86b0d;
+  --gold-tint: rgba(217, 130, 24, 0.1);
+  --switch-off: #c8c4bc;
+  --accent: #c76512;
+  --danger-bg: rgba(205, 43, 62, 0.1);
+  --danger-text: #9f1239;
   --success-bg: rgba(5, 150, 105, 0.1);
   --success-text: #065f46;
 }
 
 @media (prefers-color-scheme: light) {
   :root[data-theme="system"] {
-    --bg: #f6f4f0;
+    --bg: #f8f7f4;
     --bg-elevated: #ffffff;
-    --bg-muted: #ece8e1;
-    --border: #dcd6cc;
-    --border-subtle: #e5dfd6;
-    --text: #141318;
-    --text-muted: #5c5a64;
-    --primary: #a83246;
-    --primary-hover: #8f2839;
-    --primary-foreground: #f3f0ec;
-    --primary-tint: rgba(168, 50, 70, 0.1);
-    --rating-selected-bg: rgba(168, 50, 70, 0.14);
-    --gold: #9a7438;
-    --gold-tint: rgba(154, 116, 56, 0.1);
-    --switch-off: #cbc6bd;
-    --accent: #9a7438;
-    --danger-bg: rgba(168, 50, 70, 0.1);
-    --danger-text: #8f1d31;
+    --bg-muted: #efede8;
+    --border: #ddd9d0;
+    --border-subtle: #e7e3db;
+    --text: #14171a;
+    --text-muted: #5a626b;
+    --primary: #d98218;
+    --primary-hover: #bf6f10;
+    --primary-foreground: #ffffff;
+    --primary-tint: rgba(217, 130, 24, 0.12);
+    --rating-selected-bg: rgba(217, 130, 24, 0.15);
+    --gold: #b86b0d;
+    --gold-tint: rgba(217, 130, 24, 0.1);
+    --switch-off: #c8c4bc;
+    --accent: #c76512;
+    --danger-bg: rgba(205, 43, 62, 0.1);
+    --danger-text: #9f1239;
     --success-bg: rgba(5, 150, 105, 0.1);
     --success-text: #065f46;
   }
@@ -78,7 +78,7 @@ body {
   color: var(--text);
   font-family: var(--font-sans), "Manrope", system-ui, -apple-system, sans-serif;
   min-height: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .font-display {

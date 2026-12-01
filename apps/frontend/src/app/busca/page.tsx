@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   ChevronLeft,
@@ -166,10 +167,18 @@ function hydrateFiltersFromSaved(raw: Record<string, unknown> | null | undefined
   };
 }
 
-export default function BuscaPage() {
+function BuscaPageContent() {
+  const searchParams = useSearchParams();
   const { isAuthenticated, isLoading: authLoading, settings, setSettingsState } = useAuth();
 
-  const [queryText, setQueryText] = useState('');
+  const urlQuery = (
+    searchParams?.get('q') ??
+    (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('q') : null) ??
+    ''
+  ).trim();
+
+  const [queryText, setQueryText] = useState(urlQuery);
+  const lastExecutedUrlQueryRef = useRef<string | null>(null);
   const [filters, setFilters] = useState<SearchFilterState>(DEFAULT_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('GRID');
@@ -353,13 +362,19 @@ export default function BuscaPage() {
     [filters, isAuthenticated, queryText],
   );
 
-  // Initial search load (without polluting history)
+  // Initial load & URL ?q= auto-execution
   useEffect(() => {
-    if (!authLoading) {
-      void executeSearch({ nextPage: 1, saveHistory: false });
-    }
+    if (authLoading) return;
+    if (lastExecutedUrlQueryRef.current === urlQuery) return;
+    lastExecutedUrlQueryRef.current = urlQuery;
+    setQueryText(urlQuery);
+    void executeSearch({
+      q: urlQuery,
+      nextPage: 1,
+      saveHistory: Boolean(urlQuery),
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading]);
+  }, [authLoading, urlQuery]);
 
   // Debounced autocomplete suggestions
   useEffect(() => {
@@ -431,6 +446,12 @@ export default function BuscaPage() {
 
   function handleSearchSubmit(event: React.FormEvent) {
     event.preventDefault();
+    const trimmed = queryText.trim();
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      const nextUrl = trimmed ? `/busca?q=${encodeURIComponent(trimmed)}` : '/busca';
+      window.history.replaceState(null, '', nextUrl);
+    }
+    lastExecutedUrlQueryRef.current = trimmed;
     void executeSearch({ nextPage: 1, saveHistory: true });
   }
 
@@ -1447,5 +1468,19 @@ export default function BuscaPage() {
         ) : null}
       </Modal>
     </div>
+  );
+}
+
+export default function BuscaPage() {
+  return (
+    <Suspense
+      fallback={
+        <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
+          Carregando busca...
+        </Card>
+      }
+    >
+      <BuscaPageContent />
+    </Suspense>
   );
 }

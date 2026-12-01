@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#121517" />
+  <defs>
+    <linearGradient id="cmFaviconMain" x1="12" y1="42" x2="54" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE84D" />
+      <stop offset="55%" stop-color="#F7B727" />
+      <stop offset="100%" stop-color="#DF7C22" />
+    </linearGradient>
+    <linearGradient id="cmFaviconDark" x1="28" y1="16" x2="52" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5B124" />
+      <stop offset="100%" stop-color="#C86819" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(4 12) scale(0.82)">
+    <path d="M54 9.5V38.5" stroke="url(#cmFaviconDark)" stroke-width="9.5" stroke-linecap="round" />
+    <path
+      d="M27.5 11.5L47.5 23.8L54 9.5"
+      stroke="url(#cmFaviconDark)"
+      stroke-width="9.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M32.5 10.5C24.2 6.8 11 12.2 11 24C11 35.8 24.2 41.2 32.5 37.5L45.8 28.4C48.8 26.4 48.8 21.6 45.8 19.6L32.5 10.5Z"
+      stroke="url(#cmFaviconMain)"
+      stroke-width="9.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path d="M26.5 12.5V35.5" stroke="url(#cmFaviconDark)" stroke-width="8.5" stroke-linecap="round" />
+    <path
+      d="M32.5 10.5C24.2 6.8 11 12.2 11 24C11 35.8 24.2 41.2 32.5 37.5"
+      stroke="#FFE548"
+      stroke-width="9.5"
+      stroke-linecap="round"
+    />
+  </g>
+</svg>

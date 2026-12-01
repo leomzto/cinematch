@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import {
   ArrowRight,
   Bookmark,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   History,
@@ -16,12 +18,15 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react';
+import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
+import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PopcornRating } from '@/components/ui/PopcornRating';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
@@ -123,6 +128,9 @@ export default function RecomendacoesPage() {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [busyFeedbackId, setBusyFeedbackId] = useState<number | null>(null);
+  const [exitingIds, setExitingIds] = useState<number[]>([]);
+  const [ratedMap, setRatedMap] = useState<Record<number, number | null>>({});
+  const [pendingMarkWatched, setPendingMarkWatched] = useState<RecommendationItemDto | null>(null);
   const [expandedWhyIds, setExpandedWhyIds] = useState<Record<string, boolean>>({});
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -171,6 +179,7 @@ export default function RecomendacoesPage() {
     setGenerating(true);
     setError(null);
     setFeedbackBanner(null);
+    setExitingIds([]);
     try {
       const next = await generateRecommendations({
         profileId: selectedProfileId || undefined,
@@ -211,6 +220,25 @@ export default function RecomendacoesPage() {
     });
   }
 
+  function removeItemFromRecommendations(contentId: number) {
+    setData((prev) => {
+      if (!prev) return prev;
+      const sections = prev.sections
+        .map((section) => ({
+          ...section,
+          items: section.items.filter((it) => it.content.id !== contentId),
+        }))
+        .filter((section) => section.items.length > 0);
+      const totalItems = sections.reduce((acc, sec) => acc + sec.items.length, 0);
+      return {
+        ...prev,
+        sections,
+        totalItems,
+      };
+    });
+    setExitingIds((prev) => prev.filter((id) => id !== contentId));
+  }
+
   async function handleFeedback(
     item: RecommendationItemDto,
     value: RecommendationFeedbackValue,
@@ -224,16 +252,83 @@ export default function RecomendacoesPage() {
         await deleteRecommendationFeedback(contentId);
         updateItemFeedbackLocally(contentId, null);
       } else {
-        await sendRecommendationFeedback({
+        const res = await sendRecommendationFeedback({
           contentId,
           recommendationId: item.id,
           value,
         });
-        updateItemFeedbackLocally(contentId, value);
+        if (value === 'IRRELEVANT') {
+          setExitingIds((prev) => (prev.includes(contentId) ? prev : [...prev, contentId]));
+          const cooldownDays =
+            typeof res?.cooldownDays === 'number' && res.cooldownDays > 0 ? res.cooldownDays : 7;
+          setFeedbackBanner(
+            `"${item.content.title}" removido das recomendações. Seu perfil foi recalibrado e o título só poderá retornar após ${cooldownDays} dia(s).`,
+          );
+          window.setTimeout(() => {
+            removeItemFromRecommendations(contentId);
+          }, 220);
+        } else {
+          updateItemFeedbackLocally(contentId, value);
+        }
       }
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível registrar seu feedback.',
+      );
+    } finally {
+      setBusyFeedbackId(null);
+    }
+  }
+
+  async function handleQuickRate(item: RecommendationItemDto, score: number | null) {
+    if (typeof updateLibraryItem !== 'function' || score === null) return;
+    const contentId = item.content.id;
+    setBusyFeedbackId(contentId);
+    setError(null);
+    try {
+      const liked = classifyRatingBucket(score);
+      await updateLibraryItem(contentId, {
+        isWatched: true,
+        rating: score,
+        liked,
+      });
+      setRatedMap((prev) => ({ ...prev, [contentId]: score }));
+      window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
+      setFeedbackBanner(
+        `"${item.content.title}" avaliado com ${score}/${MAX_RATING_BUCKETS} baldes (${liked ? 'Gostei' : 'Não gostei'}) e salvo em Assistidos.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível salvar sua avaliação rápida.',
+      );
+    } finally {
+      setBusyFeedbackId(null);
+    }
+  }
+
+  async function handleConfirmWatched(liked: boolean) {
+    if (!pendingMarkWatched || typeof updateLibraryItem !== 'function') return;
+    const item = pendingMarkWatched;
+    setBusyFeedbackId(item.content.id);
+    setError(null);
+    try {
+      await updateLibraryItem(item.content.id, {
+        isWatched: true,
+        liked,
+        inWishlist: false,
+      });
+      setPendingMarkWatched(null);
+      window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
+      setExitingIds((prev) => (prev.includes(item.content.id) ? prev : [...prev, item.content.id]));
+      setFeedbackBanner(
+        `"${item.content.title}" marcado como assistido (${liked ? 'Gostei' : 'Não gostei'}).`,
+      );
+      window.setTimeout(() => {
+        removeItemFromRecommendations(item.content.id);
+      }, 220);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível marcar o título como assistido.',
       );
     } finally {
       setBusyFeedbackId(null);
@@ -599,9 +694,16 @@ export default function RecomendacoesPage() {
                   const flagBadges = extractFlagLabels(item.flags);
                   const expanded = Boolean(expandedWhyIds[item.id]);
                   const busy = busyFeedbackId === item.content.id;
+                  const isExiting = exitingIds.includes(item.content.id);
+                  const quickRatingValue = ratedMap[item.content.id] ?? null;
 
                   return (
-                    <Card key={item.id} className="flex flex-col justify-between gap-4 p-5">
+                    <Card
+                      key={item.id}
+                      className={`flex flex-col justify-between gap-4 p-5 transition-all duration-300 ${
+                        isExiting ? 'pointer-events-none scale-95 opacity-0' : 'opacity-100 scale-100'
+                      }`}
+                    >
                       <div className="flex gap-4">
                         <Link
                           href={`/conteudo/${item.content.id}`}
@@ -719,6 +821,31 @@ export default function RecomendacoesPage() {
                         </div>
                       ) : null}
 
+                      {/* Quick rating + watched action */}
+                      <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                            Avaliação rápida (1–{MAX_RATING_BUCKETS} baldes)
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setPendingMarkWatched(item)}
+                            className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--gold)]/55 disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3 w-3 text-[var(--gold)]" aria-hidden="true" />
+                            Já assisti
+                          </button>
+                        </div>
+                        <PopcornRating
+                          size="sm"
+                          value={quickRatingValue}
+                          disabled={busy}
+                          label={`Avaliação rápida de ${item.content.title}`}
+                          onChange={(nextScore) => void handleQuickRate(item, nextScore)}
+                        />
+                      </div>
+
                       {/* Feedback controls */}
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
                         <div className="flex flex-wrap items-center gap-2">
@@ -786,6 +913,14 @@ export default function RecomendacoesPage() {
           </div>
         </div>
       )}
+
+      <MarkWatchedModal
+        open={Boolean(pendingMarkWatched)}
+        title={pendingMarkWatched?.content.title ?? ''}
+        isSubmitting={busyFeedbackId !== null}
+        onClose={() => setPendingMarkWatched(null)}
+        onConfirm={(liked) => handleConfirmWatched(liked)}
+      />
     </div>
   );
 }

@@ -14,8 +14,11 @@ vi.mock('@/context/AuthContext', () => ({
       id: 'u1',
       email: 'marina@cinematch.dev',
       displayName: 'Marina Silva',
+      avatarUrl: 'https://cdn.cinematch.dev/avatar.webp',
+      coverUrl: 'https://cdn.cinematch.dev/cover.webp',
       createdAt: '2026-01-15T10:00:00Z',
     },
+    updateProfile: vi.fn(),
   }),
 }));
 
@@ -80,6 +83,16 @@ describe('PerfilPage', () => {
     expect(await screen.findByText('Chegada')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
+    expect(screen.getByAltText('Foto de perfil de Marina Silva')).toHaveAttribute(
+      'src',
+      'https://cdn.cinematch.dev/avatar.webp',
+    );
+    expect(screen.getByAltText('Capa do perfil')).toHaveAttribute(
+      'src',
+      'https://cdn.cinematch.dev/cover.webp',
+    );
+    expect(screen.getByRole('button', { name: /Alterar capa/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Alterar foto de perfil/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Editar perfil/i })).toHaveAttribute(
       'href',
       '/configuracoes',
