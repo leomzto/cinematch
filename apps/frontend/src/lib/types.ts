@@ -853,43 +853,6 @@ export interface StatsOverviewDto {
   seriesCompletionRate: number;
 }
 
-export type RetrospectiveStatus = 'PENDING' | 'PROCESSING' | 'DONE' | 'FAILED';
-
-export interface RetrospectiveDto {
-  id?: string;
-  year: number;
-  status: RetrospectiveStatus;
-  snapshot: Record<string, unknown> | null;
-  imageUrl: string | null;
-  pdfUrl: string | null;
-  shareToken: string | null;
-  sharePath: string | null;
-  generatedAt: string | null;
-  createdAt?: string;
-}
-
-export interface SharedRetrospectiveDto {
-  year: number;
-  displayName: string | null;
-  snapshot: Record<string, unknown>;
-  generatedAt: string | null;
-}
-
-export type DataExportKind = 'MY_LIST' | 'HISTORY_DIARY' | 'FULL_ACCOUNT' | 'RETROSPECTIVE';
-export type DataExportFormat = 'CSV' | 'JSON' | 'PDF' | 'PNG';
-export type DataExportStatus = 'PENDING' | 'PROCESSING' | 'DONE' | 'FAILED';
-
-export interface DataExportDto {
-  id: string;
-  kind: DataExportKind;
-  format: DataExportFormat;
-  status: DataExportStatus;
-  downloadUrl: string | null;
-  expiresAt: string | null;
-  createdAt: string;
-  completedAt: string | null;
-}
-
 // =====================================================================
 // Phase 4 — Module 10: Modo Coop Realtime
 // =====================================================================
@@ -1027,12 +990,8 @@ export interface ReleaseAlertItemDto {
 }
 
 // =====================================================================
-// Phase 4 — Module 12: Compare & Draw
+// Phase 4 — Module 12: Wishlist Draw
 // =====================================================================
-
-export interface CompareContentsResponseDto {
-  items: ContentDetailDto[];
-}
 
 export interface WishlistDrawQueryParams {
   type?: 'ALL' | ContentType;

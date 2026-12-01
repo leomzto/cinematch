@@ -1,10 +1,7 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
-  HttpCode,
-  HttpStatus,
   Param,
   Post,
   Query,
@@ -19,8 +16,6 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
   createExportSchema,
   exportIdParamSchema,
-  retrospectiveYearParamSchema,
-  shareTokenParamSchema,
   statsOverviewQuerySchema,
   type CreateExportDto,
   type StatsOverviewQueryDto,
@@ -38,88 +33,6 @@ export class StatsController {
     @Query(new ZodValidationPipe(statsOverviewQuerySchema)) query: StatsOverviewQueryDto,
   ) {
     return this.statsService.getOverview(user.id, query.year);
-  }
-}
-
-@Controller('retrospective')
-export class RetrospectiveController {
-  constructor(private readonly statsService: StatsService) {}
-
-  // Public shared route MUST precede :year param routes
-  @Get('shared/:token')
-  async getShared(
-    @Param('token', new ZodValidationPipe(shareTokenParamSchema)) token: string,
-  ) {
-    return this.statsService.getSharedRetrospective(token);
-  }
-
-  @Get(':year')
-  @UseGuards(JwtAuthGuard)
-  async getByYear(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('year', new ZodValidationPipe(retrospectiveYearParamSchema)) year: number,
-  ) {
-    return this.statsService.getRetrospective(user.id, year);
-  }
-
-  @Post(':year/generate')
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.OK)
-  async generate(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('year', new ZodValidationPipe(retrospectiveYearParamSchema)) year: number,
-  ) {
-    return this.statsService.generateRetrospective(user.id, year);
-  }
-
-  @Get(':year/image')
-  @UseGuards(JwtAuthGuard)
-  async getImage(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('year', new ZodValidationPipe(retrospectiveYearParamSchema)) year: number,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<StreamableFile> {
-    const buffer = await this.statsService.readRetrospectiveImage(user.id, year);
-    res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    return new StreamableFile(buffer);
-  }
-
-  @Get(':year/pdf')
-  @UseGuards(JwtAuthGuard)
-  async getPdf(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('year', new ZodValidationPipe(retrospectiveYearParamSchema)) year: number,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<StreamableFile> {
-    const buffer = await this.statsService.readRetrospectivePdf(user.id, year);
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="cinematch-retrospectiva-${year}.pdf"`,
-    );
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    return new StreamableFile(buffer);
-  }
-
-  @Post(':year/share')
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.OK)
-  async share(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('year', new ZodValidationPipe(retrospectiveYearParamSchema)) year: number,
-  ) {
-    return this.statsService.shareRetrospective(user.id, year);
-  }
-
-  @Delete(':year/share')
-  @UseGuards(JwtAuthGuard)
-  async revokeShare(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('year', new ZodValidationPipe(retrospectiveYearParamSchema)) year: number,
-  ) {
-    return this.statsService.revokeRetrospectiveShare(user.id, year);
   }
 }
 

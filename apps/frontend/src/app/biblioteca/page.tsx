@@ -4,10 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowDownUp,
-  Bookmark,
   CheckCircle2,
-  Dices,
-  Download,
   Heart,
   LayoutGrid,
   List as ListIcon,
@@ -23,7 +20,6 @@ import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PopcornRating } from '@/components/ui/PopcornRating';
 import { RatingSegments } from '@/components/ui/RatingSegments';
@@ -32,8 +28,6 @@ import { RemoveWatchedModal } from '@/components/content/RemoveWatchedModal';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
-  drawWishlist,
-  exportLibrary,
   getCollections,
   getLibrary,
   getTmdbPosterUrl,
@@ -43,7 +37,6 @@ import {
 } from '@/lib/api';
 import type {
   CollectionSummaryDto,
-  ContentCardDto,
   ContentType,
   LibraryItemDto,
   LibrarySortBy,
@@ -56,7 +49,6 @@ type TypeFilter = 'ALL' | ContentType;
 
 const TAB_OPTIONS: Array<{ id: LibraryTab; label: string }> = [
   { id: 'watched', label: 'Assistidos' },
-  { id: 'wishlist', label: 'Watchlist' },
   { id: 'favorites', label: 'Favoritos' },
 ];
 
@@ -70,18 +62,6 @@ const SORT_OPTIONS: Array<{ value: LibrarySortBy; label: string }> = [
   { value: 'releaseDate', label: 'Data de lançamento' },
   { value: 'runtime', label: 'Duração' },
 ];
-
-function triggerBrowserDownload(content: string, filename: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
 
 export default function BibliotecaPage() {
   const { isAuthenticated, isLoading: authLoading, settings, setSettingsState } = useAuth();
@@ -107,13 +87,7 @@ export default function BibliotecaPage() {
   const [pendingRemoval, setPendingRemoval] = useState<LibraryItemDto | null>(null);
   const [removingWatched, setRemovingWatched] = useState(false);
 
-  // RF191 Wishlist Random Draw Modal
-  const [drawnContent, setDrawnContent] = useState<ContentCardDto | null>(null);
-  const [drawing, setDrawing] = useState(false);
-  const [drawOpen, setDrawOpen] = useState(false);
-
-  // Export state & Collections highlight
-  const [exportingJson, setExportingJson] = useState(false);
+  // Collections highlight
   const [collections, setCollections] = useState<CollectionSummaryDto[]>([]);
 
   useEffect(() => {
@@ -265,7 +239,7 @@ export default function BibliotecaPage() {
 
   async function handleToggleListFlag(
     item: LibraryItemDto,
-    field: 'inWishlist' | 'isFavorite' | 'isWatched',
+    field: 'isFavorite' | 'isWatched',
   ) {
     const contentId = item.content.id;
     const nextValue = !item[field];
@@ -334,41 +308,6 @@ export default function BibliotecaPage() {
     }
   }
 
-  async function handleDrawWishlist() {
-    setDrawing(true);
-    setError(null);
-    try {
-      const res = await drawWishlist(typeFilter === 'ALL' ? undefined : typeFilter);
-      if (!res) {
-        setDrawnContent(null);
-        setFeedback('Sua Watchlist está vazia para o filtro selecionado.');
-        setDrawOpen(false);
-        return;
-      }
-      const card = 'content' in res ? res.content : res;
-      setDrawnContent(card);
-      setDrawOpen(true);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Não foi possível sortear da Watchlist.');
-    } finally {
-      setDrawing(false);
-    }
-  }
-
-  async function handleExportJson() {
-    setExportingJson(true);
-    setError(null);
-    try {
-      const file = await exportLibrary('json');
-      triggerBrowserDownload(file.content, file.filename, file.mimeType);
-      setFeedback(`Arquivo ${file.filename} exportado com sucesso.`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao exportar JSON.');
-    } finally {
-      setExportingJson(false);
-    }
-  }
-
   if (authLoading) {
     return (
       <div className="mx-auto max-w-2xl py-12 text-center text-sm text-[var(--text-muted)]">
@@ -382,7 +321,7 @@ export default function BibliotecaPage() {
       <Card className="mx-auto max-w-lg space-y-4 text-center">
         <h1 className="text-2xl font-bold text-[var(--text)]">Entre para acessar sua biblioteca</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Organize seus filmes e séries em Assistidos, Watchlist e Favoritos com avaliações e sessões.
+          Organize seus filmes e séries em Assistidos e Favoritos com avaliações e sessões.
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
@@ -414,33 +353,13 @@ export default function BibliotecaPage() {
         title="Minha coleção"
         subtitle="Suas histórias, organizadas do seu jeito."
         actions={
-          <>
-            <Button
-              variant="secondary"
-              disabled={drawing}
-              onClick={() => void handleDrawWishlist()}
-              className="h-[42px] px-4 text-[12px]"
-            >
-              <Dices className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
-              {drawing ? 'Sorteando...' : 'Sortear da Watchlist'}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={exportingJson}
-              onClick={() => void handleExportJson()}
-              className="h-[42px] px-4 text-[12px]"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              {exportingJson ? 'Exportando...' : 'Exportar JSON'}
-            </Button>
-            <Link
-              href="/colecoes"
-              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Criar lista</span>
-            </Link>
-          </>
+          <Link
+            href="/colecoes"
+            className="inline-flex h-[42px] items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Criar lista</span>
+          </Link>
         }
       />
 
@@ -613,7 +532,7 @@ export default function BibliotecaPage() {
               : 'Nenhum título assistido com esse filtro'}
           </h2>
           <p className="text-[13px] text-[var(--text-muted)]">
-            Explore a Descoberta para adicionar filmes e séries a Assistidos, Watchlist ou Favoritos.
+            Explore a Descoberta para adicionar filmes e séries a Assistidos ou Favoritos.
           </p>
           <div className="pt-2">
             <Link
@@ -750,20 +669,6 @@ export default function BibliotecaPage() {
                     >
                       <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                       Assistido
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      aria-pressed={item.inWishlist}
-                      onClick={() => void handleToggleListFlag(item, 'inWishlist')}
-                      className={`inline-flex items-center gap-1 rounded-[5px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                        item.inWishlist
-                          ? 'border-[var(--gold)]/50 bg-[var(--gold-tint)] text-[var(--gold)]'
-                          : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
-                      }`}
-                    >
-                      <Bookmark className="h-3 w-3" aria-hidden="true" />
-                      Watchlist
                     </button>
                     {item.isWatched ? (
                       <>
@@ -910,52 +815,6 @@ export default function BibliotecaPage() {
         onClose={() => setPendingRemoval(null)}
         onConfirm={handleConfirmRemoveWatched}
       />
-
-      {/* RF191 Watchlist Random Draw Modal */}
-      <Modal
-        open={drawOpen && Boolean(drawnContent)}
-        onClose={() => setDrawOpen(false)}
-        title="Título sorteado da Watchlist!"
-        description="Que tal assistir a este título hoje?"
-      >
-        {drawnContent ? (
-          <div className="space-y-4">
-            <div className="flex gap-4">
-              <img
-                src={getTmdbPosterUrl(drawnContent.posterPath, 'w342')}
-                alt={`Pôster de ${drawnContent.title}`}
-                className="h-36 w-24 shrink-0 rounded-xl object-cover"
-              />
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge>{drawnContent.type === 'MOVIE' ? 'Filme' : 'Série'}</Badge>
-                  <BrAgeBadge age={drawnContent.effectiveBrAge} />
-                </div>
-                <h3 className="text-lg font-bold text-[var(--text)]">{drawnContent.title}</h3>
-                {drawnContent.releaseYear ? (
-                  <p className="text-xs text-[var(--text-muted)]">Ano: {drawnContent.releaseYear}</p>
-                ) : null}
-                <p className="line-clamp-3 text-xs text-[var(--text-muted)]">
-                  {drawnContent.overview || 'Sem sinopse disponível.'}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="secondary" disabled={drawing} onClick={() => void handleDrawWishlist()}>
-                <Dices className="h-4 w-4" aria-hidden="true" />
-                Sortear outro
-              </Button>
-              <Link
-                href={`/conteudo/${drawnContent.id}`}
-                onClick={() => setDrawOpen(false)}
-                className="inline-flex items-center rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
-              >
-                Abrir detalhes
-              </Link>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
     </div>
   );
 }

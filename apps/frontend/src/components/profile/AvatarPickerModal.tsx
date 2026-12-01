@@ -202,7 +202,7 @@ export function AvatarPickerModal({
                         : 'border-[var(--border)] bg-[var(--bg)]'
                     }`}
                   >
-                    <div className="relative h-16 w-16 overflow-hidden rounded-full border border-[var(--border)] bg-[#f8f7f4]">
+                    <div className="relative h-16 w-16 overflow-hidden rounded-full border border-[var(--border)] bg-white shadow-sm">
                       <img src={avatar.url} alt={avatar.label} className="h-full w-full object-cover" />
                       {selected ? (
                         <span className="absolute right-0.5 bottom-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">

@@ -6,8 +6,6 @@ import BibliotecaPage from '../page';
 const getLibraryMock = vi.fn();
 const updateLibraryItemMock = vi.fn();
 const removeWatchedMock = vi.fn();
-const drawWishlistMock = vi.fn();
-const exportLibraryMock = vi.fn();
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
@@ -25,8 +23,6 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getLibrary: (...args: unknown[]) => getLibraryMock(...args),
     updateLibraryItem: (...args: unknown[]) => updateLibraryItemMock(...args),
     removeWatchedFromLibrary: (...args: unknown[]) => removeWatchedMock(...args),
-    drawWishlist: (...args: unknown[]) => drawWishlistMock(...args),
-    exportLibrary: (...args: unknown[]) => exportLibraryMock(...args),
   };
 });
 
@@ -68,8 +64,6 @@ describe('BibliotecaPage', () => {
     getLibraryMock.mockReset();
     updateLibraryItemMock.mockReset();
     removeWatchedMock.mockReset();
-    drawWishlistMock.mockReset();
-    exportLibraryMock.mockReset();
 
     getLibraryMock.mockResolvedValue({
       items: [WATCHED_MOVIE_ITEM],
@@ -77,7 +71,7 @@ describe('BibliotecaPage', () => {
     });
   });
 
-  it('mostra nota principal separada da média das sessões (N2/T3), escala de 6 baldes e não exibe Exportar CSV', async () => {
+  it('mostra nota principal separada da média das sessões (N2/T3), escala de 6 baldes e não exibe exportar/watchlist', async () => {
     updateLibraryItemMock.mockResolvedValue({});
 
     render(<BibliotecaPage />);
@@ -85,7 +79,9 @@ describe('BibliotecaPage', () => {
     expect(await screen.findByText('Matrix')).toBeInTheDocument();
     expect(screen.getByText(/4\.5\/6 baldes/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Exportar CSV/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Exportar JSON/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Exportar JSON/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sortear da Watchlist/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Watchlist' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '6 baldes' }));
 
@@ -125,24 +121,7 @@ describe('BibliotecaPage', () => {
     });
   });
 
-  it('sorteia título da Watchlist (RF191) ao clicar em Sortear da Watchlist', async () => {
-    drawWishlistMock.mockResolvedValueOnce({
-      ...WATCHED_MOVIE_ITEM.content,
-      id: 300,
-      title: 'Interestelar',
-    });
-
-    render(<BibliotecaPage />);
-    expect(await screen.findByText('Matrix')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Sortear da Watchlist/i }));
-
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Título sorteado da Watchlist!');
-    expect(dialog).toHaveTextContent('Interestelar');
-  });
-
-  it('separa Assistidos com tags Gostei e Não gostei e filtra por reação', async () => {
+  it('separa Assistidos com tags Gostei e Não gostei, mostra apenas abas Assistidos e Favoritos e filtra por reação', async () => {
     getLibraryMock.mockResolvedValue({
       items: [
         WATCHED_MOVIE_ITEM,
@@ -157,7 +136,9 @@ describe('BibliotecaPage', () => {
 
     render(<BibliotecaPage />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Minha coleção' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Watchlist' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Assistidos' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Favoritos' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Watchlist' })).not.toBeInTheDocument();
     expect(screen.getByText('Matrix')).toBeInTheDocument();
     expect(screen.getByText('Filme Ruim')).toBeInTheDocument();
 
@@ -169,26 +150,26 @@ describe('BibliotecaPage', () => {
     expect(screen.getByText('Filme Ruim')).toBeInTheDocument();
   });
 
-  it('exige escolher Gostei ou Não gostei ao marcar item não assistido como Assistido', async () => {
-    const wishlistItem = {
+  it('exige escolher Gostei ou Não gostei ao marcar favorito não assistido como Assistido', async () => {
+    const favoriteItem = {
       ...WATCHED_MOVIE_ITEM,
       content: { ...WATCHED_MOVIE_ITEM.content, id: 205, title: 'Duna' },
       isWatched: false,
       watchedAddedAt: null,
-      inWishlist: true,
-      wishlistAddedAt: '2026-01-10T10:00:00Z',
-      isFavorite: false,
+      inWishlist: false,
+      wishlistAddedAt: null,
+      isFavorite: true,
       liked: null,
     };
 
     getLibraryMock.mockResolvedValue({
-      items: [wishlistItem],
+      items: [favoriteItem],
       total: 1,
     });
     updateLibraryItemMock.mockResolvedValue({});
 
     render(<BibliotecaPage />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Watchlist' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Favoritos' }));
 
     expect(await screen.findByText('Duna')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Assistido' }));

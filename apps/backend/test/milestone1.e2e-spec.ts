@@ -595,7 +595,7 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
     expect(getSettings.body.blockedEntities).toHaveLength(1);
   });
 
-  it('5. Catalog: genres, providers, fallback de sync no cache DB, detalhes, compare e related', async () => {
+  it('5. Catalog: genres, providers, fallback de sync no cache DB, detalhes e related', async () => {
     const genresRes = await request(app.getHttpServer())
       .get('/api/v1/contents/genres')
       .expect(200);
@@ -626,12 +626,6 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
       .expect(200);
     expect(detailFuture.body.releaseAlertActive).toBe(true);
     expect(detailFuture.body.effectiveBrAge).toBe(12);
-
-    const compareRes = await request(app.getHttpServer())
-      .get(`/api/v1/contents/compare?ids=${movie14Id},${series14Id}`)
-      .set('Authorization', `Bearer ${accessTokenA}`)
-      .expect(200);
-    expect(compareRes.body.items).toHaveLength(2);
 
     const relatedRes = await request(app.getHttpServer())
       .get(`/api/v1/contents/${movie14Id}/related`)

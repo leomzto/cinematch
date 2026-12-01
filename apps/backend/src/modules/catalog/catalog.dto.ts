@@ -10,22 +10,6 @@ export const tmdbTypeParamSchema = z
 
 export const tmdbIdParamSchema = z.coerce.number().int().positive();
 
-export const compareIdsQuerySchema = z.object({
-  ids: z
-    .string()
-    .trim()
-    .min(1, 'Informe ao menos um id em ids.')
-    .transform((raw) =>
-      raw
-        .split(',')
-        .map((part) => Number(part.trim()))
-        .filter((n) => Number.isInteger(n) && n > 0),
-    )
-    .refine((arr) => arr.length >= 1 && arr.length <= 4, {
-      message: 'Informe entre 1 e 4 IDs numéricos válidos separados por vírgula.',
-    }),
-});
-
 export const popularContentsQuerySchema = z.object({
   type: z
     .string()
@@ -40,5 +24,4 @@ export const popularContentsQuerySchema = z.object({
     .transform((v) => v === true || v === 'true' || v === '1'),
 });
 
-export type CompareIdsQueryDto = z.infer<typeof compareIdsQuerySchema>;
 export type PopularContentsQueryDto = z.infer<typeof popularContentsQuerySchema>;

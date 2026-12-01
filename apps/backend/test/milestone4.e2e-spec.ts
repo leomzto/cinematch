@@ -169,9 +169,8 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
     await app.close();
   });
 
-  describe('Module 9 — Stats, Retrospective & Exports', () => {
+  describe('Module 9 — Stats & Exports', () => {
     const year = new Date().getUTCFullYear();
-    let shareToken: string;
 
     it('returns real aggregated stats honoring N2/N5 and requires auth', async () => {
       await http().get('/api/v1/stats/overview').expect(401);
@@ -188,66 +187,7 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
       expect(res.body.availableYears).toContain(year);
     });
 
-    it('generates a real PNG and PDF retrospective and serves them to the owner only', async () => {
-      const gen = await http()
-        .post(`/api/v1/retrospective/${year}/generate`)
-        .set(auth(tokenA))
-        .expect(200);
-      expect(gen.body.status).toBe('DONE');
-      expect(gen.body.imageUrl).toContain(`/retrospective/${year}/image`);
-
-      const png = await http()
-        .get(`/api/v1/retrospective/${year}/image`)
-        .set(auth(tokenA))
-        .buffer(true)
-        .parse((res, cb) => {
-          const chunks: Buffer[] = [];
-          res.on('data', (c: Buffer) => chunks.push(c));
-          res.on('end', () => cb(null, Buffer.concat(chunks)));
-        })
-        .expect(200);
-      expect(png.headers['content-type']).toContain('image/png');
-      expect((png.body as Buffer).subarray(0, 4).toString('hex')).toBe('89504e47');
-
-      const pdf = await http()
-        .get(`/api/v1/retrospective/${year}/pdf`)
-        .set(auth(tokenA))
-        .buffer(true)
-        .parse((res, cb) => {
-          const chunks: Buffer[] = [];
-          res.on('data', (c: Buffer) => chunks.push(c));
-          res.on('end', () => cb(null, Buffer.concat(chunks)));
-        })
-        .expect(200);
-      expect(pdf.headers['content-type']).toContain('application/pdf');
-      expect((pdf.body as Buffer).subarray(0, 5).toString('latin1')).toBe('%PDF-');
-
-      // Other user has nothing generated for that year
-      await http().get(`/api/v1/retrospective/${year}/image`).set(auth(tokenB)).expect(404);
-    });
-
-    it('shares a retrospective publicly without leaking private data (RF135) and revokes it', async () => {
-      const share = await http()
-        .post(`/api/v1/retrospective/${year}/share`)
-        .set(auth(tokenA))
-        .expect(200);
-      shareToken = share.body.shareToken;
-      expect(shareToken).toBeTruthy();
-
-      const pub = await http().get(`/api/v1/retrospective/shared/${shareToken}`).expect(200);
-      const serialized = JSON.stringify(pub.body);
-      expect(pub.body.year).toBe(year);
-      expect(serialized).not.toContain(emailA);
-      expect(serialized).not.toContain('passwordHash');
-
-      await http()
-        .delete(`/api/v1/retrospective/${year}/share`)
-        .set(auth(tokenA))
-        .expect(200);
-      await http().get(`/api/v1/retrospective/shared/${shareToken}`).expect(404);
-    });
-
-    it('creates CSV/JSON/PDF/PNG exports, neutralizes CSV formulas and enforces ownership', async () => {
+    it('creates CSV/JSON exports, neutralizes CSV formulas and enforces ownership', async () => {
       await prisma.userContent.update({
         where: { userId_contentId: { userId: userAId, contentId: contentIds[0] } },
         data: { note: '=HYPERLINK("http://evil","x")' },
@@ -285,17 +225,10 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
         .send({ kind: 'MY_LIST', format: 'PNG' })
         .expect(400);
 
-      const png = await http()
-        .post('/api/v1/exports')
-        .set(auth(tokenA))
-        .send({ kind: 'RETROSPECTIVE', format: 'PNG', year })
-        .expect(201);
-      expect(png.body.format).toBe('PNG');
-
       await http().get(`/api/v1/exports/${csv.body.id}/download`).set(auth(tokenB)).expect(404);
 
       const list = await http().get('/api/v1/exports').set(auth(tokenA)).expect(200);
-      expect(list.body.items.length).toBeGreaterThanOrEqual(3);
+      expect(list.body.items.length).toBeGreaterThanOrEqual(2);
     });
   });
 
@@ -761,14 +694,5 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
       expect(matchesCount).toBe(1);
       expect(activitiesCount).toBeGreaterThanOrEqual(1);
     });
-  });
-
-  it('does not leave generated retrospective files behind in an unsafe location', async () => {
-    const dir = path.resolve(process.cwd(), 'uploads', 'retrospectives');
-    const entries = await fs.readdir(dir).catch(() => [] as string[]);
-    for (const entry of entries) {
-      expect(entry).toMatch(/^[0-9a-f-]+\.(png|pdf)$/i);
-      createdFiles.add(path.join(dir, entry));
-    }
   });
 });

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Award,
   BarChart3,
   Camera,
   Check,
@@ -351,7 +350,11 @@ export default function PerfilPage() {
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
               <div className="relative -mt-16 w-[112px] shrink-0">
-                <div className="flex h-[112px] w-[112px] items-center justify-center overflow-hidden rounded-full border-4 border-[var(--bg)] bg-[var(--primary-tint)] text-[30px] font-bold text-[var(--gold)] shadow-xl">
+                <div
+                  className={`flex h-[112px] w-[112px] items-center justify-center overflow-hidden rounded-full border-4 border-[var(--bg)] text-[30px] font-bold text-[var(--gold)] shadow-xl ring-1 ring-[var(--border)] ${
+                    activeAvatarUrl ? 'bg-white' : 'bg-[var(--primary-tint)]'
+                  }`}
+                >
                   {activeAvatarUrl ? (
                     <img
                       src={activeAvatarUrl}
@@ -501,7 +504,7 @@ export default function PerfilPage() {
       </section>
 
       {/* Atalhos profundos de perfil & analytics */}
-      <section className="grid gap-4 border-t border-[var(--border)] pt-7 sm:grid-cols-3">
+      <section className="grid gap-4 border-t border-[var(--border)] pt-7 sm:grid-cols-2">
         <Link
           href="/perfil/gosto"
           className="flex items-center gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[var(--gold)]/45"
@@ -519,17 +522,7 @@ export default function PerfilPage() {
           <BarChart3 className="h-5 w-5 shrink-0 text-[var(--gold)]" aria-hidden="true" />
           <div>
             <p className="text-[13px] font-semibold text-[var(--text)]">Estatísticas</p>
-            <p className="text-[11px] text-[var(--text-muted)]">Métricas anuais e exportação JSON</p>
-          </div>
-        </Link>
-        <Link
-          href="/retrospectiva"
-          className="flex items-center gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[var(--gold)]/45"
-        >
-          <Award className="h-5 w-5 shrink-0 text-[var(--gold)]" aria-hidden="true" />
-          <div>
-            <p className="text-[13px] font-semibold text-[var(--text)]">Retrospectiva</p>
-            <p className="text-[11px] text-[var(--text-muted)]">Resumo visual do seu ano no cinema</p>
+            <p className="text-[11px] text-[var(--text-muted)]">Métricas anuais, gêneros e distribuição de notas</p>
           </div>
         </Link>
       </section>

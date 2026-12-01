@@ -11,12 +11,10 @@ import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/optional-jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
-  compareIdsQuerySchema,
   contentIdParamSchema,
   popularContentsQuerySchema,
   tmdbIdParamSchema,
   tmdbTypeParamSchema,
-  type CompareIdsQueryDto,
   type PopularContentsQueryDto,
 } from './catalog.dto';
 import { CatalogService } from './catalog.service';
@@ -42,15 +40,6 @@ export class CatalogController {
     @Param('tmdbId', new ZodValidationPipe(tmdbIdParamSchema)) tmdbId: number,
   ) {
     return this.catalogService.syncFromTmdb(type, tmdbId);
-  }
-
-  @Get('compare')
-  @UseGuards(OptionalJwtAuthGuard)
-  async compare(
-    @Query(new ZodValidationPipe(compareIdsQuerySchema)) query: CompareIdsQueryDto,
-    @CurrentUser() user?: AuthenticatedUser,
-  ) {
-    return this.catalogService.compareContents(query.ids, user?.id);
   }
 
   @Get('popular')

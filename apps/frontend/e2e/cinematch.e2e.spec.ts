@@ -459,14 +459,10 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
       const testUserIds = testUsers.map((u) => u.id);
 
       if (testUserIds.length > 0) {
-        const [covers, retrospectives, exportsRows] = await Promise.all([
+        const [covers, exportsRows] = await Promise.all([
           prisma.collection.findMany({
             where: { userId: { in: testUserIds }, coverImageKey: { not: null } },
             select: { coverImageKey: true },
-          }),
-          prisma.yearlyRetrospective.findMany({
-            where: { userId: { in: testUserIds } },
-            select: { imageKey: true, pdfKey: true },
           }),
           prisma.dataExport.findMany({
             where: { userId: { in: testUserIds }, objectKey: { not: null } },
@@ -479,14 +475,6 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
         for (const row of covers) {
           if (row.coverImageKey && safeFile.test(row.coverImageKey)) {
             fs.rmSync(path.join(uploadsRoot, 'covers', row.coverImageKey), { force: true });
-          }
-        }
-        for (const row of retrospectives) {
-          if (row.imageKey && safeFile.test(row.imageKey)) {
-            fs.rmSync(path.join(uploadsRoot, 'retrospectives', row.imageKey), { force: true });
-          }
-          if (row.pdfKey && safeFile.test(row.pdfKey)) {
-            fs.rmSync(path.join(uploadsRoot, 'retrospectives', row.pdfKey), { force: true });
           }
         }
         for (const row of exportsRows) {
@@ -809,34 +797,12 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await expect(pageA.getByText(/% compatível \(estimativa\)/).first()).toBeVisible();
   });
 
-  test('10. /estatisticas e /retrospectiva exibem KPIs, exportação JSON e retrospectiva', async () => {
+  test('10. /estatisticas exibe KPIs sem retrospectiva nem exportações', async () => {
     await pageA.goto('/estatisticas');
     await expect(
-      pageA.getByRole('heading', { level: 1, name: /Estatísticas & Exportações/i }),
+      pageA.getByRole('heading', { level: 1, name: /^Estatísticas$/i }),
     ).toBeVisible();
     await expect(pageA.getByText('Filmes assistidos')).toBeVisible();
-
-    // Gera e baixa exportação JSON (Minha Biblioteca + JSON já vêm selecionados, sem CSV)
-    await pageA.getByRole('button', { name: 'Gerar exportação' }).click();
-    await expect(
-      pageA.getByText(/Exportação \(Minha Biblioteca • JSON\) solicitada com sucesso\./),
-    ).toBeVisible();
-
-    const downloadPromise = pageA.waitForEvent('download');
-    await pageA.getByRole('button', { name: 'Baixar' }).first().click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename().toLowerCase()).toContain('.json');
-
-    // Retrospectiva
-    await pageA.goto('/retrospectiva');
-    await expect(
-      pageA.getByRole('heading', { level: 1, name: /Retrospectiva Anual/i }),
-    ).toBeVisible();
-
-    await pageA.getByRole('button', { name: 'Gerar retrospectiva' }).click();
-    await expect(
-      pageA.getByText(/Retrospectiva de \d{4} gerada com sucesso!/),
-    ).toBeVisible();
   });
 
   test('11. /coop e /coop/[code] conectam Usuário A e Usuário B em tempo real até gerar match', async ({
@@ -981,26 +947,7 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await expect(pageA.getByText('Horizonte E2E Alpha')).toBeVisible();
   });
 
-  test('13. /comparar compara dois conteúdos e /sorteio sorteia da Watchlist', async () => {
-    await pageA.goto('/comparar');
-    await expect(
-      pageA.getByRole('heading', { level: 1, name: 'Comparar Títulos' }),
-    ).toBeVisible();
-
-    const compareSearch = pageA.locator('#compare-search-input');
-    await compareSearch.fill('Horizonte E2E');
-    await pageA.getByRole('button', { name: 'Buscar título' }).click();
-    await pageA.getByRole('button', { name: 'Adicionar' }).first().click();
-
-    await compareSearch.fill('Sombra E2E');
-    await pageA.getByRole('button', { name: 'Buscar título' }).click();
-    await pageA.getByRole('button', { name: 'Adicionar' }).first().click();
-
-    await expect(pageA.locator('table')).toBeVisible();
-    await expect(pageA.locator('table').getByText('Horizonte E2E Alpha')).toBeVisible();
-    await expect(pageA.locator('table').getByText('Sombra E2E Beta')).toBeVisible();
-
-    // Sorteio da Watchlist
+  test('13. /sorteio sorteia da Watchlist', async () => {
     await pageA.goto('/sorteio');
     await expect(
       pageA.getByRole('heading', { level: 1, name: 'Sorteio da Watchlist' }),

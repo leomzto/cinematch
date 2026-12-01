@@ -1128,12 +1128,6 @@ export class CatalogService {
     };
   }
 
-  async compareContents(ids: number[], userId?: string) {
-    const uniqueIds = [...new Set(ids)];
-    const items = await Promise.all(uniqueIds.map((id) => this.getContentById(id, userId)));
-    return { items };
-  }
-
   async getRelatedContents(id: number, userId?: string) {
     const target = await this.prisma.content.findUnique({
       where: { id },

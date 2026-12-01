@@ -3,15 +3,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Award,
   BarChart3,
   Clock,
-  Download,
   Film,
   Flame,
   Globe2,
-  Loader2,
-  Plus,
   RefreshCw,
   Star,
   Tv,
@@ -23,35 +19,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/context/AuthContext';
-import {
-  ApiError,
-  createExport,
-  downloadExportBlob,
-  getExports,
-  getStatsOverview,
-  triggerBlobDownload,
-} from '@/lib/api';
-import type {
-  DataExportDto,
-  DataExportFormat,
-  DataExportKind,
-  DataExportStatus,
-  StatsOverviewDto,
-} from '@/lib/types';
-
-const EXPORT_KIND_LABELS: Record<DataExportKind, string> = {
-  MY_LIST: 'Minha Biblioteca',
-  HISTORY_DIARY: 'Histórico & Diário',
-  FULL_ACCOUNT: 'Conta Completa (LGPD)',
-  RETROSPECTIVE: 'Retrospectiva Anual',
-};
-
-const EXPORT_STATUS_LABELS: Record<DataExportStatus, string> = {
-  PENDING: 'Pendente',
-  PROCESSING: 'Processando',
-  DONE: 'Pronta',
-  FAILED: 'Falhou',
-};
+import { ApiError, getStatsOverview } from '@/lib/api';
+import type { StatsOverviewDto } from '@/lib/types';
 
 const ROLE_LABELS: Record<string, string> = {
   ACTOR: 'Atuação',
@@ -89,17 +58,8 @@ export default function EstatisticasPage() {
 
   const [selectedYear, setSelectedYear] = useState<string>('');
   const [overview, setOverview] = useState<StatsOverviewDto | null>(null);
-  const [exportsList, setExportsList] = useState<DataExportDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
-
-  // DataExport creation state
-  const [exportKind, setExportKind] = useState<DataExportKind>('MY_LIST');
-  const [exportFormat, setExportFormat] = useState<DataExportFormat>('JSON');
-  const [exportYear, setExportYear] = useState<string>(String(currentYear));
-  const [creatingExport, setCreatingExport] = useState(false);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -107,12 +67,8 @@ export default function EstatisticasPage() {
     setError(null);
     try {
       const yearNum = selectedYear ? Number(selectedYear) : undefined;
-      const [statsRes, exportsRes] = await Promise.all([
-        getStatsOverview(Number.isFinite(yearNum) ? yearNum : undefined),
-        getExports().catch(() => []),
-      ]);
+      const statsRes = await getStatsOverview(Number.isFinite(yearNum) ? yearNum : undefined);
       setOverview(statsRes);
-      setExportsList(exportsRes);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar suas estatísticas.',
@@ -157,53 +113,6 @@ export default function EstatisticasPage() {
     return Math.max(1, ...list.map((m) => m.movies + m.episodes + m.sessions));
   }, [overview]);
 
-  async function handleCreateExport(event: React.FormEvent) {
-    event.preventDefault();
-    setCreatingExport(true);
-    setError(null);
-    setFeedback(null);
-    try {
-      const parsedYear = Number(exportYear);
-      const payload: { kind: DataExportKind; format: DataExportFormat; year?: number } = {
-        kind: exportKind,
-        format: exportFormat,
-      };
-      if (exportKind === 'RETROSPECTIVE' && Number.isInteger(parsedYear) && parsedYear > 1900) {
-        payload.year = parsedYear;
-      }
-      const created = await createExport(payload);
-      setExportsList((prev) => [created, ...prev.filter((e) => e.id !== created.id)]);
-      setFeedback(`Exportação (${EXPORT_KIND_LABELS[created.kind]} • ${created.format}) solicitada com sucesso.`);
-      const refreshed = await getExports().catch(() => null);
-      if (refreshed) setExportsList(refreshed);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : 'Não foi possível gerar a exportação.',
-      );
-    } finally {
-      setCreatingExport(false);
-    }
-  }
-
-  async function handleDownloadExport(exp: DataExportDto) {
-    setDownloadingId(exp.id);
-    setError(null);
-    try {
-      const target = exp.downloadUrl || exp.id;
-      const result = await downloadExportBlob(target);
-      const ext = exp.format.toLowerCase();
-      const filename = result.filename || `cinematch-${exp.kind.toLowerCase()}-${exp.id}.${ext}`;
-      triggerBlobDownload(result.blob, filename);
-      setFeedback(`Arquivo ${filename} baixado com sucesso.`);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : 'Não foi possível baixar o arquivo exportado.',
-      );
-    } finally {
-      setDownloadingId(null);
-    }
-  }
-
   if (authLoading) {
     return (
       <div className="mx-auto max-w-2xl py-12 text-center text-sm text-[var(--text-muted)]">
@@ -217,7 +126,7 @@ export default function EstatisticasPage() {
       <Card className="mx-auto max-w-lg space-y-4 text-center">
         <h1 className="text-2xl font-bold text-[var(--text)]">Entre para ver suas estatísticas</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Acompanhe horas assistidas, distribuição de notas em baldes, sequências e exporte seus dados.
+          Acompanhe horas assistidas, distribuição de notas em baldes e sequências.
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
@@ -247,13 +156,13 @@ export default function EstatisticasPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 md:flex-row md:items-center md:justify-between">
         <div>
-          <p className="eyebrow">Análises &amp; Exportações</p>
+          <p className="eyebrow">Análises do seu cinema</p>
           <h1 className="font-display mt-1 flex items-center gap-2 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
             <BarChart3 className="h-6 w-6 text-[var(--gold)]" aria-hidden="true" />
-            Estatísticas &amp; Exportações
+            Estatísticas
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Panorama completo do seu histórico, distribuição de notas (N2), gêneros e exportações de dados.
+            Panorama completo do seu histórico, distribuição de notas (N2) e gêneros.
           </p>
         </div>
 
@@ -285,19 +194,10 @@ export default function EstatisticasPage() {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             Atualizar
           </Button>
-
-          <Link
-            href="/retrospectiva"
-            className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
-          >
-            <Award className="h-4 w-4" aria-hidden="true" />
-            Ver Retrospectiva
-          </Link>
         </div>
       </div>
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
-      {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
       {loading && !overview ? (
         <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
@@ -611,146 +511,6 @@ export default function EstatisticasPage() {
               )}
             </Card>
           </div>
-
-          {/* DataExport Panel */}
-          <Card className="space-y-6">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-[var(--text)]">Exportação de dados</h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Gere e baixe arquivos autenticados da sua biblioteca, diário, conta completa ou retrospectiva.
-                </p>
-              </div>
-            </div>
-
-            <form
-              onSubmit={(event) => void handleCreateExport(event)}
-              className="grid gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              <div className="space-y-1">
-                <label htmlFor="export-kind" className="block text-xs font-medium text-[var(--text)]">
-                  Conteúdo da exportação
-                </label>
-                <select
-                  id="export-kind"
-                  value={exportKind}
-                  onChange={(event) => {
-                    const next = event.target.value as DataExportKind;
-                    setExportKind(next);
-                    if (next !== 'RETROSPECTIVE' && exportFormat === 'PNG') {
-                      setExportFormat('PDF');
-                    }
-                  }}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
-                >
-                  <option value="MY_LIST">Minha Biblioteca</option>
-                  <option value="HISTORY_DIARY">Histórico &amp; Diário</option>
-                  <option value="FULL_ACCOUNT">Conta Completa</option>
-                  <option value="RETROSPECTIVE">Retrospectiva</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="export-format" className="block text-xs font-medium text-[var(--text)]">
-                  Formato
-                </label>
-                <select
-                  id="export-format"
-                  value={exportFormat}
-                  onChange={(event) => setExportFormat(event.target.value as DataExportFormat)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
-                >
-                  <option value="JSON">JSON</option>
-                  <option value="PDF">PDF</option>
-                  <option value="PNG" disabled={exportKind !== 'RETROSPECTIVE'}>
-                    PNG (apenas Retrospectiva)
-                  </option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="export-year" className="block text-xs font-medium text-[var(--text)]">
-                  Ano (para retrospectiva)
-                </label>
-                <input
-                  id="export-year"
-                  type="number"
-                  min={2000}
-                  max={2100}
-                  disabled={exportKind !== 'RETROSPECTIVE'}
-                  value={exportYear}
-                  onChange={(event) => setExportYear(event.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)] disabled:opacity-50"
-                />
-              </div>
-
-              <div className="flex items-end">
-                <Button type="submit" fullWidth disabled={creatingExport}>
-                  {creatingExport ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  {creatingExport ? 'Gerando...' : 'Gerar exportação'}
-                </Button>
-              </div>
-            </form>
-
-            {exportsList.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
-                Nenhuma exportação solicitada ainda.
-              </p>
-            ) : (
-              <ul className="space-y-2.5">
-                {exportsList.map((exp) => (
-                  <li
-                    key={exp.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[var(--text)]">
-                          {EXPORT_KIND_LABELS[exp.kind] ?? exp.kind}
-                        </span>
-                        <Badge>{exp.format}</Badge>
-                        <Badge
-                          className={
-                            exp.status === 'DONE'
-                              ? 'border-emerald-500/40 text-emerald-400'
-                              : exp.status === 'FAILED'
-                                ? 'border-rose-500/40 text-rose-400'
-                                : 'border-amber-500/40 text-amber-400'
-                          }
-                        >
-                          {EXPORT_STATUS_LABELS[exp.status] ?? exp.status}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        Criada em {new Date(exp.createdAt).toLocaleString('pt-BR')}
-                        {exp.expiresAt
-                          ? ` • Expira em ${new Date(exp.expiresAt).toLocaleDateString('pt-BR')}`
-                          : ''}
-                      </p>
-                    </div>
-
-                    <Button
-                      variant="secondary"
-                      disabled={exp.status !== 'DONE' || downloadingId === exp.id}
-                      onClick={() => void handleDownloadExport(exp)}
-                      className="px-3 py-1.5 text-xs"
-                    >
-                      {downloadingId === exp.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      {downloadingId === exp.id ? 'Baixando...' : 'Baixar'}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
         </>
       ) : null}
     </div>

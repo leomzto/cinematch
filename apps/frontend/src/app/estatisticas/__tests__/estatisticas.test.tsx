@@ -4,10 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import EstatisticasPage from '../page';
 
 const getStatsOverviewMock = vi.fn();
-const getExportsMock = vi.fn();
-const createExportMock = vi.fn();
-const downloadExportBlobMock = vi.fn();
-const triggerBlobDownloadMock = vi.fn();
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
@@ -21,10 +17,6 @@ vi.mock('@/lib/api', async (importOriginal) => {
   return {
     ...actual,
     getStatsOverview: (...args: unknown[]) => getStatsOverviewMock(...args),
-    getExports: (...args: unknown[]) => getExportsMock(...args),
-    createExport: (...args: unknown[]) => createExportMock(...args),
-    downloadExportBlob: (...args: unknown[]) => downloadExportBlobMock(...args),
-    triggerBlobDownload: (...args: unknown[]) => triggerBlobDownloadMock(...args),
   };
 });
 
@@ -80,37 +72,9 @@ describe('EstatisticasPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getStatsOverviewMock.mockResolvedValue(SAMPLE_STATS);
-    getExportsMock.mockResolvedValue([
-      {
-        id: 'exp-1',
-        kind: 'MY_LIST',
-        format: 'JSON',
-        status: 'DONE',
-        downloadUrl: '/exports/exp-1/download',
-        expiresAt: '2026-12-10T00:00:00Z',
-        createdAt: '2026-11-29T10:00:00Z',
-        completedAt: '2026-11-29T10:00:01Z',
-      },
-    ]);
   });
 
-  it('renderiza KPIs, distribuição de 6 baldes, remove opção CSV e permite gerar/baixar exportação JSON', async () => {
-    createExportMock.mockResolvedValue({
-      id: 'exp-2',
-      kind: 'MY_LIST',
-      format: 'JSON',
-      status: 'DONE',
-      downloadUrl: '/exports/exp-2/download',
-      expiresAt: null,
-      createdAt: '2026-11-29T12:00:00Z',
-      completedAt: '2026-11-29T12:00:01Z',
-    });
-    downloadExportBlobMock.mockResolvedValue({
-      blob: new Blob(['{}']),
-      filename: 'minha-lista.json',
-      contentType: 'application/json',
-    });
-
+  it('renderiza KPIs e distribuição de 6 baldes sem retrospectiva nem botões de exportação', async () => {
     render(<EstatisticasPage />);
 
     expect(await screen.findByText('42')).toBeInTheDocument();
@@ -121,10 +85,9 @@ describe('EstatisticasPage', () => {
     expect(screen.getByText('6 baldes')).toBeInTheDocument();
     expect(screen.getByText('1 balde')).toBeInTheDocument();
 
-    // CSV option must not exist in format selector, and JSON is default
-    const formatSelect = screen.getByLabelText('Formato') as HTMLSelectElement;
-    expect(formatSelect.value).toBe('JSON');
-    expect(screen.queryByRole('option', { name: 'CSV' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Retrospectiva/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Exportação de dados/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gerar exportação/i })).not.toBeInTheDocument();
 
     // Year change triggers API call
     fireEvent.change(screen.getByLabelText('Selecionar ano das estatísticas'), {
@@ -132,20 +95,6 @@ describe('EstatisticasPage', () => {
     });
     await waitFor(() => {
       expect(getStatsOverviewMock).toHaveBeenCalledWith(2025);
-    });
-
-    // Generate export (defaults to JSON)
-    fireEvent.click(screen.getByRole('button', { name: /Gerar exportação/i }));
-    await waitFor(() => {
-      expect(createExportMock).toHaveBeenCalledWith({ kind: 'MY_LIST', format: 'JSON' });
-    });
-
-    // Download existing export
-    const downloadBtns = await screen.findAllByRole('button', { name: /Baixar/i });
-    fireEvent.click(downloadBtns[0]);
-    await waitFor(() => {
-      expect(downloadExportBlobMock).toHaveBeenCalled();
-      expect(triggerBlobDownloadMock).toHaveBeenCalled();
     });
   });
 });

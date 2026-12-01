@@ -1,12 +1,11 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { type ExportFormat, type ExportKind, Prisma } from '@cinematch/database';
+import { type ExportFormat, type ExportKind } from '@cinematch/database';
 import { computeEffectiveRating, MAX_RATING_BUCKETS } from '@cinematch/shared';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { resolveLocalizedTranslation } from '../../common/content-helpers';
@@ -18,13 +17,8 @@ import {
   computeStreaks,
   escapeCsvField,
   type MonthlyActivityDto,
-  type PdfSection,
   renderPdfDocument,
-  renderRetrospectivePng,
-  type RetrospectiveSnapshot,
-  type RetrospectiveTopTitle,
   SAFE_UUID_FILE_REGEX,
-  sanitizeRetrospectiveSnapshot,
   type StatsTotalsDto,
   toUtcDateKey,
   toUtcMonthKey,
@@ -185,7 +179,6 @@ const contentIncludeForStats = {
 
 @Injectable()
 export class StatsService {
-  private readonly retrospectivesDir = path.resolve(process.cwd(), 'uploads', 'retrospectives');
   private readonly exportsDir = path.resolve(process.cwd(), 'uploads', 'exports');
 
   constructor(private readonly prisma: PrismaService) {}
@@ -719,195 +712,6 @@ export class StatsService {
     };
   }
 
-  private buildRetrospectiveSnapshot(
-    data: LoadedUserActivityData,
-    year: number,
-  ): RetrospectiveSnapshot {
-    const yearScoped = this.computeTotalsAndCatalog(data, year);
-    const ratingMap = this.computeEffectiveRatingMap(data);
-    const watchedList = [...yearScoped.watchedContentMap.values()];
-    const topGenres = this.computeTopGenres(watchedList).slice(0, 10);
-
-    const ratedInYear: number[] = [];
-    const topTitles: RetrospectiveTopTitle[] = watchedList
-      .map((c) => {
-        const eff = ratingMap.get(c.id) ?? null;
-        if (eff !== null) ratedInYear.push(eff);
-        const localized = resolveLocalizedTranslation(
-          c.translations,
-          c.originalTitle,
-          data.preferredLanguage,
-        );
-        return {
-          contentId: c.id,
-          type: c.type,
-          title: localized.title,
-          releaseYear: c.releaseYear,
-          posterPath: c.posterPath,
-          effectiveRating: eff,
-        };
-      })
-      .sort(
-        (a, b) =>
-          (b.effectiveRating ?? -1) - (a.effectiveRating ?? -1) ||
-          a.title.localeCompare(b.title),
-      )
-      .slice(0, 5);
-
-    const averageEffectiveRating =
-      ratedInYear.length > 0
-        ? Number((ratedInYear.reduce((a, b) => a + b, 0) / ratedInYear.length).toFixed(2))
-        : null;
-
-    const monthlyActivity = this.buildMonthlyActivity(data, buildYearMonths(year));
-
-    return {
-      year,
-      watchedMovies: yearScoped.totals.watchedMovies,
-      watchedSeries: yearScoped.totals.watchedSeries,
-      watchedEpisodes: yearScoped.totals.watchedEpisodes,
-      totalSessions: yearScoped.totals.totalSessions,
-      totalWatchMinutes: yearScoped.totals.totalWatchMinutes,
-      averageEffectiveRating,
-      topGenres,
-      topTitles,
-      monthlyActivity,
-    };
-  }
-
-  private toRetrospectiveDto(row: {
-    id: string;
-    year: number;
-    status: string;
-    snapshot: Prisma.JsonValue | null;
-    imageKey: string | null;
-    pdfKey: string | null;
-    shareToken: string | null;
-    generatedAt: Date | null;
-    createdAt: Date;
-  }) {
-    return {
-      id: row.id,
-      year: row.year,
-      status: row.status,
-      snapshot: row.snapshot ? sanitizeRetrospectiveSnapshot(row.snapshot) : null,
-      imageUrl: row.imageKey ? `/api/v1/retrospective/${row.year}/image` : null,
-      pdfUrl: row.pdfKey ? `/api/v1/retrospective/${row.year}/pdf` : null,
-      shareToken: row.shareToken,
-      sharePath: row.shareToken ? `/compartilhar/retrospectiva/${row.shareToken}` : null,
-      generatedAt: row.generatedAt ? row.generatedAt.toISOString() : null,
-      createdAt: row.createdAt.toISOString(),
-    };
-  }
-
-  async getRetrospective(userId: string, year: number) {
-    const row = await this.prisma.yearlyRetrospective.findUnique({
-      where: { userId_year: { userId, year } },
-    });
-    if (!row) {
-      return {
-        id: null,
-        year,
-        status: 'PENDING' as const,
-        snapshot: null,
-        imageUrl: null,
-        pdfUrl: null,
-        shareToken: null,
-        sharePath: null,
-        generatedAt: null,
-        createdAt: null,
-      };
-    }
-    return this.toRetrospectiveDto(row);
-  }
-
-  private buildRetrospectivePdfSections(snapshot: RetrospectiveSnapshot): PdfSection[] {
-    return [
-      {
-        heading: 'Resumo do Ano',
-        lines: [
-          `Filmes assistidos: ${snapshot.watchedMovies}`,
-          `Séries acompanhadas: ${snapshot.watchedSeries}`,
-          `Episódios assistidos: ${snapshot.watchedEpisodes}`,
-          `Sessões finalizadas: ${snapshot.totalSessions}`,
-          `Tempo total assistido: ${snapshot.totalWatchMinutes} minutos`,
-          `Nota média efetiva: ${snapshot.averageEffectiveRating !== null ? snapshot.averageEffectiveRating.toFixed(2) : 'Sem notas'}`,
-        ],
-      },
-      {
-        heading: 'Gêneros mais assistidos',
-        lines: snapshot.topGenres.map((g, i) => `${i + 1}. ${g.name}: ${g.count}`),
-      },
-      {
-        heading: 'Top 5 Títulos',
-        lines: snapshot.topTitles.map((t, i) => {
-          const yr = t.releaseYear ? ` (${t.releaseYear})` : '';
-          const rt =
-            t.effectiveRating !== null
-              ? ` - Nota ${t.effectiveRating.toFixed(1)}/${MAX_RATING_BUCKETS}`
-              : '';
-          return `${i + 1}. ${t.title}${yr} [${t.type}]${rt}`;
-        }),
-      },
-    ];
-  }
-
-  async generateRetrospective(userId: string, year: number) {
-    const data = await this.loadUserStatsData(userId);
-    const snapshot = this.buildRetrospectiveSnapshot(data, year);
-
-    const pngBuffer = await renderRetrospectivePng(snapshot, data.displayName);
-    const pdfBuffer = await renderPdfDocument(
-      `CineMatch Retrospectiva ${year}`,
-      data.displayName ? `Perfil: ${data.displayName}` : 'Resumo anual personalizado',
-      this.buildRetrospectivePdfSections(snapshot),
-    );
-
-    await fs.mkdir(this.retrospectivesDir, { recursive: true });
-    const imageKey = `${randomUUID()}.png`;
-    const pdfKey = `${randomUUID()}.pdf`;
-
-    await Promise.all([
-      fs.writeFile(path.join(this.retrospectivesDir, imageKey), pngBuffer),
-      fs.writeFile(path.join(this.retrospectivesDir, pdfKey), pdfBuffer),
-    ]);
-
-    const existing = await this.prisma.yearlyRetrospective.findUnique({
-      where: { userId_year: { userId, year } },
-      select: { imageKey: true, pdfKey: true },
-    });
-
-    const now = new Date();
-    const saved = await this.prisma.yearlyRetrospective.upsert({
-      where: { userId_year: { userId, year } },
-      update: {
-        status: 'DONE',
-        snapshot: snapshot as unknown as Prisma.InputJsonValue,
-        imageKey,
-        pdfKey,
-        generatedAt: now,
-      },
-      create: {
-        userId,
-        year,
-        status: 'DONE',
-        snapshot: snapshot as unknown as Prisma.InputJsonValue,
-        imageKey,
-        pdfKey,
-        generatedAt: now,
-      },
-    });
-
-    if (existing?.imageKey && SAFE_UUID_FILE_REGEX.test(existing.imageKey)) {
-      await fs.unlink(path.join(this.retrospectivesDir, existing.imageKey)).catch(() => undefined);
-    }
-    if (existing?.pdfKey && SAFE_UUID_FILE_REGEX.test(existing.pdfKey)) {
-      await fs.unlink(path.join(this.retrospectivesDir, existing.pdfKey)).catch(() => undefined);
-    }
-
-    return this.toRetrospectiveDto(saved);
-  }
-
   private resolveSafeFilePath(baseDir: string, key: string): string {
     const safeName = path.basename(key);
     if (safeName !== key || !SAFE_UUID_FILE_REGEX.test(safeName)) {
@@ -918,96 +722,6 @@ export class StatsService {
       throw new NotFoundException('Arquivo não encontrado.');
     }
     return resolved;
-  }
-
-  async readRetrospectiveImage(userId: string, year: number): Promise<Buffer> {
-    const row = await this.prisma.yearlyRetrospective.findUnique({
-      where: { userId_year: { userId, year } },
-      select: { imageKey: true, status: true },
-    });
-    if (!row || !row.imageKey || row.status !== 'DONE') {
-      throw new NotFoundException('Imagem da retrospectiva ainda não foi gerada.');
-    }
-    const filePath = this.resolveSafeFilePath(this.retrospectivesDir, row.imageKey);
-    try {
-      return await fs.readFile(filePath);
-    } catch {
-      throw new NotFoundException('Arquivo da retrospectiva não encontrado.');
-    }
-  }
-
-  async readRetrospectivePdf(userId: string, year: number): Promise<Buffer> {
-    const row = await this.prisma.yearlyRetrospective.findUnique({
-      where: { userId_year: { userId, year } },
-      select: { pdfKey: true, status: true },
-    });
-    if (!row || !row.pdfKey || row.status !== 'DONE') {
-      throw new NotFoundException('PDF da retrospectiva ainda não foi gerado.');
-    }
-    const filePath = this.resolveSafeFilePath(this.retrospectivesDir, row.pdfKey);
-    try {
-      return await fs.readFile(filePath);
-    } catch {
-      throw new NotFoundException('Arquivo PDF da retrospectiva não encontrado.');
-    }
-  }
-
-  async shareRetrospective(userId: string, year: number) {
-    const existing = await this.prisma.yearlyRetrospective.findUnique({
-      where: { userId_year: { userId, year } },
-      select: { id: true, status: true, shareToken: true },
-    });
-    if (!existing || existing.status !== 'DONE') {
-      throw new NotFoundException('Gere a retrospectiva deste ano antes de compartilhar.');
-    }
-    const shareToken = existing.shareToken ?? randomBytes(24).toString('base64url');
-    if (!existing.shareToken) {
-      await this.prisma.yearlyRetrospective.update({
-        where: { id: existing.id },
-        data: { shareToken },
-      });
-    }
-    return {
-      shareToken,
-      sharePath: `/compartilhar/retrospectiva/${shareToken}`,
-    };
-  }
-
-  async revokeRetrospectiveShare(userId: string, year: number) {
-    const existing = await this.prisma.yearlyRetrospective.findUnique({
-      where: { userId_year: { userId, year } },
-      select: { id: true },
-    });
-    if (!existing) {
-      throw new NotFoundException('Retrospectiva não encontrada.');
-    }
-    await this.prisma.yearlyRetrospective.update({
-      where: { id: existing.id },
-      data: { shareToken: null },
-    });
-    return { ok: true };
-  }
-
-  async getSharedRetrospective(token: string) {
-    const row = await this.prisma.yearlyRetrospective.findUnique({
-      where: { shareToken: token },
-      select: {
-        year: true,
-        status: true,
-        snapshot: true,
-        generatedAt: true,
-        user: { select: { displayName: true } },
-      },
-    });
-    if (!row || row.status !== 'DONE' || !row.snapshot) {
-      throw new NotFoundException('Retrospectiva compartilhada não encontrada.');
-    }
-    return {
-      year: row.year,
-      displayName: row.user.displayName ?? null,
-      snapshot: sanitizeRetrospectiveSnapshot(row.snapshot),
-      generatedAt: row.generatedAt ? row.generatedAt.toISOString() : null,
-    };
   }
 
   // ==================== DATA EXPORTS ====================
@@ -1046,47 +760,13 @@ export class StatsService {
   }
 
   async createExport(userId: string, dto: CreateExportDto) {
-    if (dto.format === 'PNG' && dto.kind !== 'RETROSPECTIVE') {
-      throw new BadRequestException('O formato PNG só é permitido para exportação de retrospectiva.');
-    }
-
     const ext = dto.format.toLowerCase();
     const objectKey = `${randomUUID()}.${ext}`;
     await fs.mkdir(this.exportsDir, { recursive: true });
 
     let fileBytes: Buffer;
 
-    if (dto.kind === 'RETROSPECTIVE') {
-      const targetYear = dto.year ?? new Date().getUTCFullYear();
-      const data = await this.loadUserStatsData(userId);
-      const snapshot = this.buildRetrospectiveSnapshot(data, targetYear);
-
-      if (dto.format === 'PNG') {
-        fileBytes = await renderRetrospectivePng(snapshot, data.displayName);
-      } else if (dto.format === 'PDF') {
-        fileBytes = await renderPdfDocument(
-          `CineMatch Retrospectiva ${targetYear}`,
-          data.displayName ? `Perfil: ${data.displayName}` : 'Resumo anual',
-          this.buildRetrospectivePdfSections(snapshot),
-        );
-      } else if (dto.format === 'JSON') {
-        fileBytes = Buffer.from(JSON.stringify(snapshot, null, 2), 'utf-8');
-      } else {
-        const header = ['year', 'watchedMovies', 'watchedSeries', 'watchedEpisodes', 'totalSessions', 'totalWatchMinutes', 'averageEffectiveRating'].join(',');
-        const row = [
-          snapshot.year,
-          snapshot.watchedMovies,
-          snapshot.watchedSeries,
-          snapshot.watchedEpisodes,
-          snapshot.totalSessions,
-          snapshot.totalWatchMinutes,
-          snapshot.averageEffectiveRating ?? '',
-        ]
-          .map(escapeCsvField)
-          .join(',');
-        fileBytes = Buffer.from([header, row].join('\r\n'), 'utf-8');
-      }
-    } else if (dto.kind === 'MY_LIST') {
+    if (dto.kind === 'MY_LIST') {
       fileBytes = await this.buildMyListExportBytes(userId, dto.format);
     } else if (dto.kind === 'HISTORY_DIARY') {
       fileBytes = await this.buildHistoryDiaryExportBytes(userId, dto.format);

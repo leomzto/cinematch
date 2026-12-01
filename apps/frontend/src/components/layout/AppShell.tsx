@@ -5,7 +5,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
-  Award,
   BarChart3,
   Bell,
   Bookmark,
@@ -14,7 +13,6 @@ import {
   Compass,
   Dices,
   FolderHeart,
-  GitCompare,
   Home,
   Library,
   LogOut,
@@ -58,8 +56,6 @@ const MORE_NAV_ITEMS = [
   { label: 'Séries', href: '/series', icon: Tv },
   { label: 'Coleções', href: '/colecoes', icon: FolderHeart },
   { label: 'Estatísticas', href: '/estatisticas', icon: BarChart3 },
-  { label: 'Retrospectiva', href: '/retrospectiva', icon: Award },
-  { label: 'Comparar', href: '/comparar', icon: GitCompare },
   { label: 'Sorteio da Watchlist', href: '/sorteio', icon: Dices },
   { label: 'Notificações', href: '/notificacoes', icon: Bell },
   { label: 'Perfil de Gosto', href: '/perfil/gosto', icon: SlidersHorizontal },
@@ -87,8 +83,6 @@ const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; l
   { match: (p) => p.startsWith('/series'), group: 'Explore mais', label: 'Séries' },
   { match: (p) => p.startsWith('/colecoes'), group: 'Explore mais', label: 'Coleções' },
   { match: (p) => p.startsWith('/estatisticas'), group: 'Explore mais', label: 'Estatísticas' },
-  { match: (p) => p.startsWith('/retrospectiva'), group: 'Explore mais', label: 'Retrospectiva' },
-  { match: (p) => p.startsWith('/comparar'), group: 'Explore mais', label: 'Comparar' },
   { match: (p) => p.startsWith('/sorteio'), group: 'Explore mais', label: 'Sorteio' },
   { match: (p) => p.startsWith('/notificacoes'), group: 'Sua conta', label: 'Notificações' },
   { match: (p) => p.startsWith('/busca'), group: 'Catálogo', label: 'Busca' },

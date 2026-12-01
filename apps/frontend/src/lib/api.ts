@@ -6,7 +6,6 @@ import type {
   CollectionDetailDto,
   CollectionKind,
   CollectionSummaryDto,
-  CompareContentsResponseDto,
   ContentCardDto,
   ContentDetailDto,
   ContentType,
@@ -15,9 +14,6 @@ import type {
   CoopRoomSummaryDto,
   CoopRoundFiltersDto,
   CoopVoteResponseDto,
-  DataExportDto,
-  DataExportFormat,
-  DataExportKind,
   DiaryEntryDto,
   DiaryQueryParams,
   DiaryResponseDto,
@@ -39,7 +35,6 @@ import type {
   RecommendationHistoryItemDto,
   RecommendationsResponseDto,
   ReleaseAlertItemDto,
-  RetrospectiveDto,
   SavedSearchDto,
   SearchHistoryItemDto,
   SearchQueryParams,
@@ -51,7 +46,6 @@ import type {
   SeriesStatusFilter,
   SessionStatus,
   SharedCollectionDto,
-  SharedRetrospectiveDto,
   SmartCollectionCriteria,
   SmartCollectionSuggestionDto,
   SortOrder,
@@ -921,29 +915,6 @@ export async function deleteSession(sessionId: string): Promise<void> {
   });
 }
 
-export async function drawWishlist(type?: ContentType): Promise<LibraryItemDto | ContentCardDto | null> {
-  const qs = type ? `?type=${type}` : '';
-  const data = await apiRequest<LibraryItemDto | ContentCardDto | { item: LibraryItemDto | null } | null>(
-    `/library/draw${qs}`,
-  );
-  if (!data) return null;
-  if (typeof data === 'object' && 'item' in data) {
-    return data.item ?? null;
-  }
-  return data;
-}
-
-export async function exportLibrary(format: 'csv' | 'json'): Promise<{ content: string; filename: string; mimeType: string }> {
-  const content = await apiRequest<string>(`/library/export?format=${format}`, {
-    responseType: 'text',
-  });
-  return {
-    content,
-    filename: `cinematch-biblioteca.${format}`,
-    mimeType: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8',
-  };
-}
-
 // =====================================================================
 // Phase 2 — Search (/api/v1/search/**)
 // =====================================================================
@@ -1547,179 +1518,12 @@ export async function clearRecommendationsHistory(): Promise<void> {
 }
 
 // =====================================================================
-// Authenticated Binary Blob Helpers (Phase 4)
-// =====================================================================
-
-function resolveAuthenticatedAssetUrl(pathOrUrl: string): string {
-  if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
-    return pathOrUrl;
-  }
-  const normalized = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`;
-  if (normalized.startsWith('/api/')) {
-    const origin = getApiOrigin();
-    return origin ? `${origin}${normalized}` : normalized;
-  }
-  return `${getApiBaseUrl()}${normalized}`;
-}
-
-function parseContentDispositionFilename(header: string | null): string | null {
-  if (!header) return null;
-  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(header);
-  if (utf8Match?.[1]) {
-    try {
-      return decodeURIComponent(utf8Match[1].trim());
-    } catch {
-      return utf8Match[1].trim();
-    }
-  }
-  const basicMatch = /filename="?([^";]+)"?/i.exec(header);
-  return basicMatch?.[1]?.trim() ?? null;
-}
-
-export async function fetchAuthenticatedBlob(
-  pathOrUrl: string,
-  options: Omit<RequestInit, 'headers'> & { headers?: HeadersInit; skipAuth?: boolean } = {},
-): Promise<{ blob: Blob; filename: string | null; contentType: string | null }> {
-  const { headers, skipAuth = false, ...rest } = options;
-  const url = resolveAuthenticatedAssetUrl(pathOrUrl);
-
-  const makeHeaders = (tokenOverride?: string | null): Headers => {
-    const h = new Headers(headers);
-    if (!skipAuth) {
-      const token = tokenOverride ?? getStoredTokens().accessToken;
-      if (token) {
-        h.set('Authorization', `Bearer ${token}`);
-      }
-    }
-    return h;
-  };
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...rest,
-      headers: makeHeaders(),
-    });
-  } catch {
-    throw new ApiError({
-      statusCode: 0,
-      error: 'NetworkError',
-      message: 'Não foi possível baixar o arquivo do CineMatch. Verifique se a API está ativa.',
-    });
-  }
-
-  if (response.status === 401 && !skipAuth) {
-    const refreshed = await performRefreshToken();
-    if (refreshed?.accessToken) {
-      response = await fetch(url, {
-        ...rest,
-        headers: makeHeaders(refreshed.accessToken),
-      });
-    }
-  }
-
-  if (!response.ok) {
-    throw await parseErrorResponse(response);
-  }
-
-  const blob = await response.blob();
-  return {
-    blob,
-    filename: parseContentDispositionFilename(response.headers.get('content-disposition')),
-    contentType: response.headers.get('content-type'),
-  };
-}
-
-export function triggerBlobDownload(blob: Blob, filename: string): void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = objectUrl;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(objectUrl);
-}
-
-// =====================================================================
-// Phase 4 — Stats, Retrospective & Exports
+// Phase 4 — Stats
 // =====================================================================
 
 export async function getStatsOverview(year?: number): Promise<StatsOverviewDto> {
   const qs = year !== undefined ? `?year=${encodeURIComponent(String(year))}` : '';
   return apiRequest<StatsOverviewDto>(`/stats/overview${qs}`);
-}
-
-export async function getRetrospective(year: number): Promise<RetrospectiveDto> {
-  return apiRequest<RetrospectiveDto>(`/retrospective/${encodeURIComponent(String(year))}`);
-}
-
-export async function generateRetrospective(year: number): Promise<RetrospectiveDto> {
-  return apiRequest<RetrospectiveDto>(`/retrospective/${encodeURIComponent(String(year))}/generate`, {
-    method: 'POST',
-  });
-}
-
-export async function getRetrospectiveImageBlob(
-  year: number,
-): Promise<{ blob: Blob; filename: string | null; contentType: string | null }> {
-  return fetchAuthenticatedBlob(`/retrospective/${encodeURIComponent(String(year))}/image`);
-}
-
-export async function getRetrospectivePdfBlob(
-  year: number,
-): Promise<{ blob: Blob; filename: string | null; contentType: string | null }> {
-  return fetchAuthenticatedBlob(`/retrospective/${encodeURIComponent(String(year))}/pdf`);
-}
-
-export async function shareRetrospective(
-  year: number,
-): Promise<{ shareToken: string; sharePath: string }> {
-  return apiRequest<{ shareToken: string; sharePath: string }>(
-    `/retrospective/${encodeURIComponent(String(year))}/share`,
-    { method: 'POST' },
-  );
-}
-
-export async function revokeRetrospectiveShare(year: number): Promise<{ ok: boolean }> {
-  return apiRequest<{ ok: boolean }>(
-    `/retrospective/${encodeURIComponent(String(year))}/share`,
-    { method: 'DELETE' },
-  );
-}
-
-export async function getSharedRetrospective(token: string): Promise<SharedRetrospectiveDto> {
-  return apiRequest<SharedRetrospectiveDto>(
-    `/retrospective/shared/${encodeURIComponent(token)}`,
-    { skipAuth: true, skipRefresh: true },
-  );
-}
-
-export async function getExports(): Promise<DataExportDto[]> {
-  const res = await apiRequest<{ items: DataExportDto[] } | DataExportDto[]>('/exports');
-  return Array.isArray(res) ? res : (res?.items ?? []);
-}
-
-export async function createExport(payload: {
-  kind: DataExportKind;
-  format: DataExportFormat;
-  year?: number;
-}): Promise<DataExportDto> {
-  return apiRequest<DataExportDto>('/exports', {
-    method: 'POST',
-    body: payload,
-  });
-}
-
-export async function downloadExportBlob(
-  idOrUrl: string,
-): Promise<{ blob: Blob; filename: string | null; contentType: string | null }> {
-  const target =
-    idOrUrl.startsWith('/') || idOrUrl.startsWith('http://') || idOrUrl.startsWith('https://')
-      ? idOrUrl
-      : `/exports/${encodeURIComponent(idOrUrl)}/download`;
-  return fetchAuthenticatedBlob(target);
 }
 
 // =====================================================================
@@ -1907,19 +1711,8 @@ export async function deactivateReleaseAlert(
 }
 
 // =====================================================================
-// Phase 4 — Compare & Wishlist Draw
+// Phase 4 — Wishlist Draw
 // =====================================================================
-
-export async function compareContents(ids: number[]): Promise<CompareContentsResponseDto> {
-  const cleanIds = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].slice(0, 4);
-  if (cleanIds.length === 0) {
-    return { items: [] };
-  }
-  const res = await apiRequest<CompareContentsResponseDto>(
-    `/contents/compare?ids=${cleanIds.join(',')}`,
-  );
-  return { items: res?.items ?? [] };
-}
 
 export async function drawWishlistWithFilters(
   params: WishlistDrawQueryParams = {},

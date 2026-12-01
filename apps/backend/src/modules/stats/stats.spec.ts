@@ -1,13 +1,9 @@
 import {
-  buildRetrospectiveSvg,
   buildTrailing12Months,
   buildYearMonths,
   computeStreaks,
   escapeCsvField,
-  escapeXml,
   renderPdfDocument,
-  renderRetrospectivePng,
-  sanitizeRetrospectiveSnapshot,
 } from './stats.helpers';
 
 describe('Stats helpers (Module 9)', () => {
@@ -57,79 +53,8 @@ describe('Stats helpers (Module 9)', () => {
     expect(trailing[11]).toBe('2026-03');
   });
 
-  it('sanitizes retrospective snapshot strictly (RF135: strips email, notes, tasteWeights)', () => {
-    const dirty = {
-      year: 2026,
-      watchedMovies: 10,
-      watchedSeries: 2,
-      watchedEpisodes: 24,
-      totalSessions: 12,
-      totalWatchMinutes: 1400,
-      averageEffectiveRating: 4.5,
-      email: 'secret@example.com',
-      privateNote: 'do not leak',
-      tasteWeights: [{ refKey: '28', weight: 99 }],
-      topGenres: [{ genreId: 28, name: 'Ação', count: 5 }],
-      topTitles: [
-        {
-          contentId: 1,
-          type: 'MOVIE',
-          title: 'Matrix',
-          releaseYear: 1999,
-          posterPath: '/m.jpg',
-          effectiveRating: 5,
-          note: 'private title note',
-        },
-      ],
-      monthlyActivity: [{ month: '2026-01', movies: 1, episodes: 2, sessions: 1 }],
-    };
-
-    const clean = sanitizeRetrospectiveSnapshot(dirty) as unknown as Record<string, unknown>;
-    expect(clean.email).toBeUndefined();
-    expect(clean.privateNote).toBeUndefined();
-    expect(clean.tasteWeights).toBeUndefined();
-    const topTitles = clean.topTitles as Array<Record<string, unknown>>;
-    expect(topTitles[0].note).toBeUndefined();
-    expect(topTitles[0].title).toBe('Matrix');
-  });
-
-  it('renders valid PNG (\x89PNG) via sharp and valid PDF (%PDF-) via pdfkit', async () => {
-    const snapshot = sanitizeRetrospectiveSnapshot({
-      year: 2026,
-      watchedMovies: 4,
-      watchedSeries: 1,
-      watchedEpisodes: 10,
-      totalSessions: 5,
-      totalWatchMinutes: 640,
-      averageEffectiveRating: 5.25,
-      topGenres: [{ genreId: 878, name: 'Sci-Fi & Fantasia', count: 3 }],
-      topTitles: [
-        {
-          contentId: 10,
-          type: 'MOVIE',
-          title: 'Dune <Part 1> & Beyond',
-          releaseYear: 2021,
-          posterPath: '/d.jpg',
-          effectiveRating: 6,
-        },
-      ],
-      monthlyActivity: buildYearMonths(2026).map((m) => ({
-        month: m,
-        movies: 0,
-        episodes: 0,
-        sessions: 0,
-      })),
-    });
-
-    expect(escapeXml('A & B <C>')).toBe('A &amp; B &lt;C&gt;');
-    const svg = buildRetrospectiveSvg(snapshot, 'Léo & Ana');
-    expect(svg).toContain('5.3/6');
-    expect(svg).toContain('6.0/6');
-
-    const png = await renderRetrospectivePng(snapshot, 'Léo & Ana');
-    expect(png.subarray(0, 4).toString('hex')).toBe('89504e47');
-
-    const pdf = await renderPdfDocument('Retrospectiva 2026', 'Perfil: Léo', [
+  it('renders valid PDF (%PDF-) via pdfkit', async () => {
+    const pdf = await renderPdfDocument('Estatísticas 2026', 'Perfil: Léo', [
       { heading: 'Resumo', lines: ['Filmes: 4'] },
     ]);
     expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
