@@ -41,7 +41,125 @@ export class DiscoveryService {
     private readonly catalogService: CatalogService,
   ) {}
 
-  async getDiscoveryCards(userId: string, query: DiscoveryQueryDto) {
+  private buildCatalogWhere(
+    query: DiscoveryQueryDto,
+    effectiveMaxBrAge: number | null,
+    exclusions?: {
+      excludedContentIds: number[];
+      blockedPersonIds: number[];
+      blockedFranchiseIds: number[];
+    },
+  ): Prisma.ContentWhereInput {
+    const and: Prisma.ContentWhereInput[] = [{ type: query.type }];
+
+    if (exclusions?.excludedContentIds.length) {
+      and.push({ id: { notIn: exclusions.excludedContentIds } });
+    }
+    if (exclusions?.blockedPersonIds.length) {
+      and.push({ credits: { none: { personId: { in: exclusions.blockedPersonIds } } } });
+    }
+    if (exclusions?.blockedFranchiseIds.length) {
+      and.push({ franchises: { none: { franchiseId: { in: exclusions.blockedFranchiseIds } } } });
+    }
+    if (query.genreIds && query.genreIds.length > 0) {
+      and.push({ genres: { some: { genreId: { in: query.genreIds } } } });
+    }
+    if (query.yearFrom !== undefined || query.yearTo !== undefined) {
+      and.push({
+        releaseYear: {
+          ...(query.yearFrom !== undefined ? { gte: query.yearFrom } : {}),
+          ...(query.yearTo !== undefined ? { lte: query.yearTo } : {}),
+        },
+      });
+    }
+    if (query.minTmdbRating !== undefined) {
+      and.push({ tmdbRating: { gte: query.minTmdbRating } });
+    }
+    if (query.minImdbRating !== undefined) {
+      and.push({ imdbRating: { gte: query.minImdbRating } });
+    }
+    if (query.country !== undefined) {
+      and.push({ originCountries: { has: query.country } });
+    }
+    if (query.status !== undefined) {
+      and.push({ status: query.status });
+    }
+    // N7/S3 conservative BR age filter: when active, unknown (NULL) titles MUST be hidden
+    if (effectiveMaxBrAge !== null) {
+      and.push({ effectiveBrAge: { not: null, lte: effectiveMaxBrAge } });
+    }
+
+    return { AND: and };
+  }
+
+  private buildAppliedFiltersDto(query: DiscoveryQueryDto, effectiveMaxBrAge: number | null) {
+    return {
+      type: query.type,
+      genreIds: query.genreIds ?? [],
+      yearFrom: query.yearFrom ?? null,
+      yearTo: query.yearTo ?? null,
+      minTmdbRating: query.minTmdbRating ?? null,
+      minImdbRating: query.minImdbRating ?? null,
+      country: query.country ?? null,
+      maxBrAge: effectiveMaxBrAge,
+      status: query.status ?? null,
+    };
+  }
+
+  private async getPublicPreviewCards(query: DiscoveryQueryDto) {
+    const effectiveMaxBrAge = typeof query.maxBrAge === 'number' ? query.maxBrAge : null;
+    const where = this.buildCatalogWhere(query, effectiveMaxBrAge);
+
+    let candidates = await this.prisma.content.findMany({
+      where,
+      include: {
+        translations: true,
+        genres: { include: { genre: true } },
+      },
+      take: query.limit,
+      orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }, { id: 'asc' }],
+    });
+
+    if (this.tmdb.isConfigured() && candidates.length < 6) {
+      await this.tryReplenishFromTmdb(query, 8);
+      candidates = await this.prisma.content.findMany({
+        where,
+        include: {
+          translations: true,
+          genres: { include: { genre: true } },
+        },
+        take: query.limit,
+        orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }, { id: 'asc' }],
+      });
+    }
+
+    const items = candidates.map((c) => toContentCardDto(c, null, [], 'pt-BR'));
+
+    return {
+      items,
+      total: candidates.length,
+      totalAvailable: candidates.length,
+      canUndo: false,
+      smartEnabled: false,
+      isPublicPreview: true,
+      appliedFilters: this.buildAppliedFiltersDto(query, effectiveMaxBrAge),
+      ...(items.length === 0
+        ? {
+            emptyReason:
+              'Nenhum conteúdo encontrado com os filtros informados na prévia pública.',
+            suggestions: [
+              'Tente ampliar o intervalo de anos ou remover alguns filtros.',
+            ],
+          }
+        : {}),
+    };
+  }
+
+  async getDiscoveryCards(userId: string | null, query: DiscoveryQueryDto) {
+    if (!userId) {
+      return this.getPublicPreviewCards(query);
+    }
+
     const [settings, blocks, genrePrefs, generalProfile] = await Promise.all([
       this.prisma.userSettings.upsert({
         where: { userId },
@@ -113,50 +231,11 @@ export class DiscoveryService {
       ]),
     ];
 
-    const buildWhere = (): Prisma.ContentWhereInput => {
-      const and: Prisma.ContentWhereInput[] = [{ type: query.type }];
-
-      if (excludedContentIds.length > 0) {
-        and.push({ id: { notIn: excludedContentIds } });
-      }
-      if (blockedPersonIds.length > 0) {
-        and.push({ credits: { none: { personId: { in: blockedPersonIds } } } });
-      }
-      if (blockedFranchiseIds.length > 0) {
-        and.push({ franchises: { none: { franchiseId: { in: blockedFranchiseIds } } } });
-      }
-      if (query.genreIds && query.genreIds.length > 0) {
-        and.push({ genres: { some: { genreId: { in: query.genreIds } } } });
-      }
-      if (query.yearFrom !== undefined || query.yearTo !== undefined) {
-        and.push({
-          releaseYear: {
-            ...(query.yearFrom !== undefined ? { gte: query.yearFrom } : {}),
-            ...(query.yearTo !== undefined ? { lte: query.yearTo } : {}),
-          },
-        });
-      }
-      if (query.minTmdbRating !== undefined) {
-        and.push({ tmdbRating: { gte: query.minTmdbRating } });
-      }
-      if (query.minImdbRating !== undefined) {
-        and.push({ imdbRating: { gte: query.minImdbRating } });
-      }
-      if (query.country !== undefined) {
-        and.push({ originCountries: { has: query.country } });
-      }
-      if (query.status !== undefined) {
-        and.push({ status: query.status });
-      }
-      // N7/S3 conservative BR age filter: when active, unknown (NULL) titles MUST be hidden
-      if (effectiveMaxBrAge !== null) {
-        and.push({ effectiveBrAge: { not: null, lte: effectiveMaxBrAge } });
-      }
-
-      return { AND: and };
-    };
-
-    const where = buildWhere();
+    const where = this.buildCatalogWhere(query, effectiveMaxBrAge, {
+      excludedContentIds,
+      blockedPersonIds,
+      blockedFranchiseIds,
+    });
 
     let candidates = await this.prisma.content.findMany({
       where,
@@ -284,17 +363,8 @@ export class DiscoveryService {
       totalAvailable: candidates.length,
       canUndo: Boolean(undoableSwipe),
       smartEnabled,
-      appliedFilters: {
-        type: query.type,
-        genreIds: query.genreIds ?? [],
-        yearFrom: query.yearFrom ?? null,
-        yearTo: query.yearTo ?? null,
-        minTmdbRating: query.minTmdbRating ?? null,
-        minImdbRating: query.minImdbRating ?? null,
-        country: query.country ?? null,
-        maxBrAge: effectiveMaxBrAge,
-        status: query.status ?? null,
-      },
+      isPublicPreview: false,
+      appliedFilters: this.buildAppliedFiltersDto(query, effectiveMaxBrAge),
       ...(items.length === 0
         ? {
             emptyReason:

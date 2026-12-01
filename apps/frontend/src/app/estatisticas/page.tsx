@@ -17,6 +17,7 @@ import {
   Tv,
   Users,
 } from 'lucide-react';
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -95,7 +96,7 @@ export default function EstatisticasPage() {
 
   // DataExport creation state
   const [exportKind, setExportKind] = useState<DataExportKind>('MY_LIST');
-  const [exportFormat, setExportFormat] = useState<DataExportFormat>('CSV');
+  const [exportFormat, setExportFormat] = useState<DataExportFormat>('JSON');
   const [exportYear, setExportYear] = useState<string>(String(currentYear));
   const [creatingExport, setCreatingExport] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -138,10 +139,12 @@ export default function EstatisticasPage() {
     for (const item of overview?.ratings.distribution ?? []) {
       map.set(item.rating, item.count);
     }
-    return [5, 4, 3, 2, 1].map((rating) => ({
-      rating,
-      count: map.get(rating) ?? 0,
-    }));
+    return Array.from({ length: MAX_RATING_BUCKETS }, (_, idx) => MAX_RATING_BUCKETS - idx).map(
+      (rating) => ({
+        rating,
+        count: map.get(rating) ?? 0,
+      }),
+    );
   }, [overview]);
 
   const maxRatingCount = useMemo(
@@ -214,7 +217,7 @@ export default function EstatisticasPage() {
       <Card className="mx-auto max-w-lg space-y-4 text-center">
         <h1 className="text-2xl font-bold text-[var(--text)]">Entre para ver suas estatísticas</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Acompanhe horas assistidas, distribuição de notas em pipocas, sequências e exporte seus dados.
+          Acompanhe horas assistidas, distribuição de notas em baldes, sequências e exporte seus dados.
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
@@ -402,13 +405,17 @@ export default function EstatisticasPage() {
                 </div>
               </div>
 
-              <div className="space-y-2.5" role="list" aria-label="Distribuição de notas de 1 a 5 pipocas">
+              <div
+                className="space-y-2.5"
+                role="list"
+                aria-label={`Distribuição de notas de 1 a ${MAX_RATING_BUCKETS} baldes`}
+              >
                 {ratingBuckets.map(({ rating, count }) => {
                   const pct = Math.round((count / maxRatingCount) * 100);
                   return (
                     <div key={rating} role="listitem" className="flex items-center gap-3 text-sm">
                       <span className="w-20 shrink-0 font-medium text-[var(--text)]">
-                        {rating} {rating === 1 ? 'pipoca' : 'pipocas'}
+                        {rating} {rating === 1 ? 'balde' : 'baldes'}
                       </span>
                       <div className="h-3 flex-1 overflow-hidden rounded-full bg-[var(--bg)]">
                         <div
@@ -629,9 +636,7 @@ export default function EstatisticasPage() {
                   onChange={(event) => {
                     const next = event.target.value as DataExportKind;
                     setExportKind(next);
-                    if (next === 'RETROSPECTIVE' && exportFormat === 'CSV') {
-                      setExportFormat('PDF');
-                    } else if (next !== 'RETROSPECTIVE' && exportFormat === 'PNG') {
+                    if (next !== 'RETROSPECTIVE' && exportFormat === 'PNG') {
                       setExportFormat('PDF');
                     }
                   }}
@@ -654,9 +659,6 @@ export default function EstatisticasPage() {
                   onChange={(event) => setExportFormat(event.target.value as DataExportFormat)}
                   className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
                 >
-                  <option value="CSV" disabled={exportKind === 'RETROSPECTIVE'}>
-                    CSV
-                  </option>
                   <option value="JSON">JSON</option>
                   <option value="PDF">PDF</option>
                   <option value="PNG" disabled={exportKind !== 'RETROSPECTIVE'}>

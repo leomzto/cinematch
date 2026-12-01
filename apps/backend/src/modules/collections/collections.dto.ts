@@ -1,3 +1,4 @@
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { z } from 'zod';
 
 const booleanQueryParam = z.preprocess((value) => {
@@ -25,7 +26,7 @@ export const smartCriteriaSchema = z
     yearFrom: z.number().int().min(1870).max(2100).optional(),
     yearTo: z.number().int().min(1870).max(2100).optional(),
     minTmdbRating: z.number().min(0).max(10).optional(),
-    minUserRating: z.number().int().min(1).max(5).optional(),
+    minUserRating: z.number().int().min(1).max(MAX_RATING_BUCKETS).optional(),
     inList: z.enum(['ANY', 'WATCHED', 'WISHLIST', 'FAVORITES']).optional(),
     maxBrAge: z
       .number()

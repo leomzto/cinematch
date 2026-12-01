@@ -1,3 +1,4 @@
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 
@@ -197,7 +198,9 @@ export function buildRetrospectiveSvg(
   const safeName = escapeXml(displayName?.trim() || 'CineMatch');
   const hours = Math.round((snapshot.totalWatchMinutes / 60) * 10) / 10;
   const avgRatingText =
-    snapshot.averageEffectiveRating !== null ? `${snapshot.averageEffectiveRating.toFixed(1)}/5` : 'N/A';
+    snapshot.averageEffectiveRating !== null
+      ? `${snapshot.averageEffectiveRating.toFixed(1)}/${MAX_RATING_BUCKETS}`
+      : 'N/A';
 
   const topGenresLines = snapshot.topGenres
     .slice(0, 4)
@@ -211,7 +214,10 @@ export function buildRetrospectiveSvg(
     .slice(0, 5)
     .map((t, idx) => {
       const yearPart = t.releaseYear ? ` (${t.releaseYear})` : '';
-      const ratingPart = t.effectiveRating !== null ? ` — ${t.effectiveRating.toFixed(1)}/5` : '';
+      const ratingPart =
+        t.effectiveRating !== null
+          ? ` — ${t.effectiveRating.toFixed(1)}/${MAX_RATING_BUCKETS}`
+          : '';
       const label = `${idx + 1}. ${t.title}${yearPart}${ratingPart}`;
       const truncated = label.length > 52 ? `${label.slice(0, 49)}...` : label;
       return `<text x="560" y="${430 + idx * 34}" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="19">${escapeXml(truncated)}</text>`;

@@ -1,4 +1,4 @@
-import { isValidBrAge } from '@cinematch/shared';
+import { isValidBrAge, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { z } from 'zod';
 
 export const contentIdParamSchema = z.coerce.number().int().positive();
@@ -33,9 +33,9 @@ export const updateLibraryItemSchema = z
     liked: z.boolean().nullable().optional(),
     rating: z
       .number()
-      .int('A nota deve ser um número inteiro de 1 a 5.')
-      .min(1, 'A nota mínima é 1 pipoca (nunca 0).')
-      .max(5, 'A nota máxima é 5 pipocas.')
+      .int(`A nota deve ser um número inteiro de 1 a ${MAX_RATING_BUCKETS}.`)
+      .min(1, 'A nota mínima é 1 balde (nunca 0).')
+      .max(MAX_RATING_BUCKETS, `A nota máxima é ${MAX_RATING_BUCKETS} baldes.`)
       .nullable()
       .optional(),
     note: z.string().max(5000).nullable().optional(),
@@ -77,9 +77,9 @@ export const createSessionSchema = z
     endedAt: optionalDateSchema.nullable().optional(),
     rating: z
       .number()
-      .int()
-      .min(1, 'A nota mínima é 1 pipoca.')
-      .max(5, 'A nota máxima é 5 pipocas.')
+      .int(`A nota deve ser um número inteiro de 1 a ${MAX_RATING_BUCKETS}.`)
+      .min(1, 'A nota mínima é 1 balde.')
+      .max(MAX_RATING_BUCKETS, `A nota máxima é ${MAX_RATING_BUCKETS} baldes.`)
       .nullable()
       .optional(),
     note: z.string().max(5000).nullable().optional(),
@@ -110,9 +110,9 @@ export const updateSessionSchema = z
     endedAt: optionalDateSchema.nullable().optional(),
     rating: z
       .number()
-      .int()
-      .min(1, 'A nota mínima é 1 pipoca.')
-      .max(5, 'A nota máxima é 5 pipocas.')
+      .int(`A nota deve ser um número inteiro de 1 a ${MAX_RATING_BUCKETS}.`)
+      .min(1, 'A nota mínima é 1 balde.')
+      .max(MAX_RATING_BUCKETS, `A nota máxima é ${MAX_RATING_BUCKETS} baldes.`)
       .nullable()
       .optional(),
     note: z.string().max(5000).nullable().optional(),

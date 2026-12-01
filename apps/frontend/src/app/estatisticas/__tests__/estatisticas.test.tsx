@@ -53,6 +53,7 @@ const SAMPLE_STATS = {
     averageEffectiveRating: 4.25,
     ratedCount: 30,
     distribution: [
+      { rating: 6, count: 5 },
       { rating: 5, count: 14 },
       { rating: 4, count: 10 },
       { rating: 3, count: 4 },
@@ -83,7 +84,7 @@ describe('EstatisticasPage', () => {
       {
         id: 'exp-1',
         kind: 'MY_LIST',
-        format: 'CSV',
+        format: 'JSON',
         status: 'DONE',
         downloadUrl: '/exports/exp-1/download',
         expiresAt: '2026-12-10T00:00:00Z',
@@ -93,11 +94,11 @@ describe('EstatisticasPage', () => {
     ]);
   });
 
-  it('renderiza KPIs, distribuição de pipocas, gráficos e permite gerar/baixar exportação', async () => {
+  it('renderiza KPIs, distribuição de 6 baldes, remove opção CSV e permite gerar/baixar exportação JSON', async () => {
     createExportMock.mockResolvedValue({
       id: 'exp-2',
       kind: 'MY_LIST',
-      format: 'CSV',
+      format: 'JSON',
       status: 'DONE',
       downloadUrl: '/exports/exp-2/download',
       expiresAt: null,
@@ -105,9 +106,9 @@ describe('EstatisticasPage', () => {
       completedAt: '2026-11-29T12:00:01Z',
     });
     downloadExportBlobMock.mockResolvedValue({
-      blob: new Blob(['csv']),
-      filename: 'minha-lista.csv',
-      contentType: 'text/csv',
+      blob: new Blob(['{}']),
+      filename: 'minha-lista.json',
+      contentType: 'application/json',
     });
 
     render(<EstatisticasPage />);
@@ -117,6 +118,13 @@ describe('EstatisticasPage', () => {
     expect(screen.getByText('Ficção científica')).toBeInTheDocument();
     expect(screen.getByText(/Denis Villeneuve/)).toBeInTheDocument();
     expect(screen.getByText('57%')).toBeInTheDocument();
+    expect(screen.getByText('6 baldes')).toBeInTheDocument();
+    expect(screen.getByText('1 balde')).toBeInTheDocument();
+
+    // CSV option must not exist in format selector, and JSON is default
+    const formatSelect = screen.getByLabelText('Formato') as HTMLSelectElement;
+    expect(formatSelect.value).toBe('JSON');
+    expect(screen.queryByRole('option', { name: 'CSV' })).not.toBeInTheDocument();
 
     // Year change triggers API call
     fireEvent.change(screen.getByLabelText('Selecionar ano das estatísticas'), {
@@ -126,10 +134,10 @@ describe('EstatisticasPage', () => {
       expect(getStatsOverviewMock).toHaveBeenCalledWith(2025);
     });
 
-    // Generate export
+    // Generate export (defaults to JSON)
     fireEvent.click(screen.getByRole('button', { name: /Gerar exportação/i }));
     await waitFor(() => {
-      expect(createExportMock).toHaveBeenCalledWith({ kind: 'MY_LIST', format: 'CSV' });
+      expect(createExportMock).toHaveBeenCalledWith({ kind: 'MY_LIST', format: 'JSON' });
     });
 
     // Download existing export

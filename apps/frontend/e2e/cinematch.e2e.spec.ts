@@ -557,6 +557,7 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await expect(topCardArticle.getByRole('heading', { level: 2 })).toHaveText(
       'Horizonte E2E Alpha',
     );
+    await expect(pageA.getByRole('button', { name: '6 baldes' })).toBeVisible();
 
     // Swipe Assistiu e gostou e testa Desfazer
     await pageA.getByRole('button', { name: 'Assistiu e gostou' }).click();
@@ -567,6 +568,7 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await expect(topCardArticle.getByRole('heading', { level: 2 })).toHaveText(
       'Horizonte E2E Alpha',
     );
+    await expect(pageA.getByRole('button', { name: '6 baldes' })).toBeVisible();
 
     // Confirma Assistiu e gostou em Horizonte E2E Alpha e Watchlist em Sombra E2E Beta
     await pageA.getByRole('button', { name: 'Assistiu e gostou' }).click();
@@ -576,19 +578,20 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await expect(pageA.getByText(/"Sombra E2E Beta" marcado como: Watchlist\./)).toBeVisible();
   });
 
-  test('3. /biblioteca confere itens salvos, avalia com pipocas, altera status e persiste após reload', async () => {
+  test('3. /biblioteca confere itens salvos, avalia com baldes, não exibe CSV, altera status e persiste após reload', async () => {
     await pageA.goto('/biblioteca');
     await expect(pageA.getByRole('heading', { level: 1, name: 'Minha Biblioteca' })).toBeVisible();
+    await expect(pageA.getByRole('button', { name: /Exportar CSV/i })).not.toBeVisible();
 
     await expect(pageA.getByRole('link', { name: 'Horizonte E2E Alpha' }).first()).toBeVisible();
 
-    // Avalia com 5 pipocas
+    // Avalia com 5 baldes
     const ratingGroup = pageA.getByRole('group', {
       name: 'Nota principal de Horizonte E2E Alpha',
     });
-    await ratingGroup.getByRole('button', { name: '5 pipocas' }).click();
+    await ratingGroup.getByRole('button', { name: '5 baldes' }).click();
     await expect(
-      pageA.getByText('Nota principal de "Horizonte E2E Alpha" atualizada para 5/5 pipocas.'),
+      pageA.getByText('Nota principal de "Horizonte E2E Alpha" atualizada para 5/6 baldes (Gostei).'),
     ).toBeVisible();
 
     // Marca como Favorito
@@ -604,7 +607,7 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await expect(
       pageA
         .getByRole('group', { name: 'Nota principal de Horizonte E2E Alpha' })
-        .getByRole('button', { name: '5 pipocas' }),
+        .getByRole('button', { name: '5 baldes' }),
     ).toHaveAttribute('aria-pressed', 'true');
     await expect(pageA.getByRole('button', { name: 'Favorito' }).first()).toHaveAttribute(
       'aria-pressed',
@@ -640,10 +643,10 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
       .first();
     await expect(sessionItem.getByText('Em aberto')).toBeVisible();
 
-    // Finaliza sessão (OPEN -> FINISHED) com nota 4 pipocas
+    // Finaliza sessão (OPEN -> FINISHED) com nota 4 baldes
     await sessionItem.getByRole('button', { name: 'Editar sessão' }).click();
     await sessionItem.getByLabel('Status da sessão').selectOption('FINISHED');
-    await sessionItem.getByRole('button', { name: '4 pipocas' }).click();
+    await sessionItem.getByRole('button', { name: '4 baldes' }).click();
     await sessionItem.getByRole('button', { name: 'Salvar' }).click();
 
     await expect(pageA.getByText('Sessão atualizada.')).toBeVisible();
@@ -804,23 +807,23 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await expect(pageA.getByText(/% compatível \(estimativa\)/).first()).toBeVisible();
   });
 
-  test('10. /estatisticas e /retrospectiva exibem KPIs, exportação CSV e retrospectiva', async () => {
+  test('10. /estatisticas e /retrospectiva exibem KPIs, exportação JSON e retrospectiva', async () => {
     await pageA.goto('/estatisticas');
     await expect(
       pageA.getByRole('heading', { level: 1, name: /Estatísticas & Exportações/i }),
     ).toBeVisible();
     await expect(pageA.getByText('Filmes assistidos')).toBeVisible();
 
-    // Gera e baixa exportação CSV (Minha Biblioteca + CSV já vêm selecionados)
+    // Gera e baixa exportação JSON (Minha Biblioteca + JSON já vêm selecionados, sem CSV)
     await pageA.getByRole('button', { name: 'Gerar exportação' }).click();
     await expect(
-      pageA.getByText(/Exportação \(Minha Biblioteca • CSV\) solicitada com sucesso\./),
+      pageA.getByText(/Exportação \(Minha Biblioteca • JSON\) solicitada com sucesso\./),
     ).toBeVisible();
 
     const downloadPromise = pageA.waitForEvent('download');
     await pageA.getByRole('button', { name: 'Baixar' }).first().click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename().toLowerCase()).toContain('.csv');
+    expect(download.suggestedFilename().toLowerCase()).toContain('.json');
 
     // Retrospectiva
     await pageA.goto('/retrospectiva');

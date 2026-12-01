@@ -1,4 +1,5 @@
 import type { ProductionStatus } from '@cinematch/database';
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 
 export interface EpisodeInput {
   id: number;
@@ -84,7 +85,7 @@ export function averageValidRatings(
 ): number | null {
   const valid = values.filter(
     (v): v is number =>
-      typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 5,
+      typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= MAX_RATING_BUCKETS,
   );
   if (valid.length === 0) return null;
   const sum = valid.reduce((acc, r) => acc + r, 0);

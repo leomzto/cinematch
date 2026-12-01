@@ -1,6 +1,6 @@
 'use client';
 
-import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
+import { BR_AGE_SCALE, formatBrAgeLabel, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import type { ContentType, GenreDto, SmartCollectionCriteria, SmartCollectionInList } from '@/lib/types';
 
 export interface SmartCriteriaFieldsProps {
@@ -25,7 +25,9 @@ export function formatSmartCriteriaSummary(
     tags.push(`TMDB ≥ ${criteria.minTmdbRating}`);
   }
   if (typeof criteria.minUserRating === 'number') {
-    tags.push(`Sua nota ≥ ${criteria.minUserRating} pipocas`);
+    tags.push(
+      `Sua nota ≥ ${criteria.minUserRating} ${criteria.minUserRating === 1 ? 'balde' : 'baldes'}`,
+    );
   }
   if (typeof criteria.yearFrom === 'number' || typeof criteria.yearTo === 'number') {
     tags.push(`Anos: ${criteria.yearFrom ?? '...'}–${criteria.yearTo ?? '...'}`);
@@ -139,7 +141,7 @@ export function SmartCriteriaFields({
             htmlFor={`${idPrefix}-min-user`}
             className="block text-xs font-medium text-[var(--text-muted)]"
           >
-            Sua nota mínima (pipocas)
+            Sua nota mínima (baldes)
           </label>
           <select
             id={`${idPrefix}-min-user`}
@@ -154,9 +156,9 @@ export function SmartCriteriaFields({
             className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           >
             <option value="">Sem mínimo</option>
-            {[1, 2, 3, 4, 5].map((n) => (
+            {Array.from({ length: MAX_RATING_BUCKETS }, (_, idx) => idx + 1).map((n) => (
               <option key={n} value={n}>
-                {n}+ {n === 1 ? 'pipoca' : 'pipocas'}
+                {n}+ {n === 1 ? 'balde' : 'baldes'}
               </option>
             ))}
           </select>

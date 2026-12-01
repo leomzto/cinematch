@@ -1,4 +1,5 @@
 import {
+  buildRetrospectiveSvg,
   buildTrailing12Months,
   buildYearMonths,
   computeStreaks,
@@ -100,7 +101,7 @@ describe('Stats helpers (Module 9)', () => {
       watchedEpisodes: 10,
       totalSessions: 5,
       totalWatchMinutes: 640,
-      averageEffectiveRating: 4.25,
+      averageEffectiveRating: 5.25,
       topGenres: [{ genreId: 878, name: 'Sci-Fi & Fantasia', count: 3 }],
       topTitles: [
         {
@@ -109,7 +110,7 @@ describe('Stats helpers (Module 9)', () => {
           title: 'Dune <Part 1> & Beyond',
           releaseYear: 2021,
           posterPath: '/d.jpg',
-          effectiveRating: 5,
+          effectiveRating: 6,
         },
       ],
       monthlyActivity: buildYearMonths(2026).map((m) => ({
@@ -121,6 +122,9 @@ describe('Stats helpers (Module 9)', () => {
     });
 
     expect(escapeXml('A & B <C>')).toBe('A &amp; B &lt;C&gt;');
+    const svg = buildRetrospectiveSvg(snapshot, 'Léo & Ana');
+    expect(svg).toContain('5.3/6');
+    expect(svg).toContain('6.0/6');
 
     const png = await renderRetrospectivePng(snapshot, 'Léo & Ana');
     expect(png.subarray(0, 4).toString('hex')).toBe('89504e47');

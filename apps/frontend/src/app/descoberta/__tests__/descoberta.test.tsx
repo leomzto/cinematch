@@ -25,11 +25,13 @@ const mockSettings = {
   maxCertificationSeries: null,
 };
 
+let mockIsAuthenticated = true;
+
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
-    isAuthenticated: true,
+    isAuthenticated: mockIsAuthenticated,
     isLoading: false,
-    settings: mockSettings,
+    settings: mockIsAuthenticated ? mockSettings : null,
     setSettingsState: (...args: unknown[]) => setSettingsStateMock(...args),
   }),
 }));
@@ -82,6 +84,7 @@ const SECOND_MOVIE = {
 
 describe('DescobertaPage', () => {
   beforeEach(() => {
+    mockIsAuthenticated = true;
     getDiscoveryMock.mockReset();
     getGenresMock.mockReset();
     swipeDiscoveryMock.mockReset();
@@ -131,8 +134,9 @@ describe('DescobertaPage', () => {
 
     // Modal RF015 aparece porque promptRatingAfterWatched = true
     expect(await screen.findByRole('dialog')).toHaveTextContent('Avaliar título assistido?');
-    fireEvent.click(screen.getByRole('button', { name: '4 pipocas' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar nota' }));
+    const modalDialog = screen.getByRole('dialog');
+    fireEvent.click(within(modalDialog).getByRole('button', { name: '4 baldes' }));
+    fireEvent.click(within(modalDialog).getByRole('button', { name: 'Salvar nota' }));
 
     await waitFor(() => {
       expect(updateLibraryItemMock).toHaveBeenCalledWith(101, { rating: 4 });
@@ -180,6 +184,9 @@ describe('DescobertaPage', () => {
     const smartSwitch = screen.getByRole('switch', { name: /Alternar Modo SMART/i });
     expect(smartSwitch).toHaveAttribute('aria-checked', 'true');
     expect(within(smartSwitch).getByText('ON')).toBeInTheDocument();
+
+    // Abre painel informativo sob demanda
+    fireEvent.click(screen.getByRole('button', { name: /O que faz o Modo SMART\?/i }));
     expect(screen.getByText(/ordena os títulos usando seu perfil de gosto/i)).toBeInTheDocument();
 
     // Desliga o Modo SMART
@@ -269,5 +276,69 @@ describe('DescobertaPage', () => {
     await waitFor(() => {
       expect(getDiscoveryMock).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('renderiza fileira interativa de 6 baldes no card, avança imediatamente e mostra classificação automática', async () => {
+    updateLibraryItemMock.mockResolvedValue({});
+
+    render(<DescobertaPage />);
+
+    expect(await screen.findByText('Clube da Luta')).toBeInTheDocument();
+    const ratingRow = screen.getByRole('group', {
+      name: 'Avaliar Clube da Luta de 1 a 6 baldes',
+    });
+    expect(within(ratingRow).getByRole('button', { name: '6 baldes' })).toBeInTheDocument();
+
+    // Nota 2 (1..3) -> Assistido + Não gostou e avança imediatamente para A Origem
+    fireEvent.click(within(ratingRow).getByRole('button', { name: '2 baldes' }));
+
+    expect(screen.getByText('A Origem')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(101, { rating: 2 });
+    });
+    expect(
+      await screen.findByText(/"Clube da Luta" avaliado com 2\/6 baldes \(Assistido \+ Não gostou\)\./),
+    ).toBeInTheDocument();
+
+    // Nota 6 (4..6) -> Assistido + Gostou
+    const secondRatingRow = screen.getByRole('group', {
+      name: 'Avaliar A Origem de 1 a 6 baldes',
+    });
+    fireEvent.click(within(secondRatingRow).getByRole('button', { name: '6 baldes' }));
+
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(102, { rating: 6 });
+    });
+    expect(
+      await screen.findByText(/"A Origem" avaliado com 6\/6 baldes \(Assistido \+ Gostou\)\./),
+    ).toBeInTheDocument();
+  });
+
+  it('exibe prévia pública navegável para visitante sem login e solicita login apenas em ações protegidas', async () => {
+    mockIsAuthenticated = false;
+    getDiscoveryMock.mockResolvedValue({
+      items: [SAMPLE_MOVIE, SECOND_MOVIE],
+      canUndo: false,
+      isPublicPreview: true,
+    });
+
+    render(<DescobertaPage />);
+
+    expect(await screen.findByText('Clube da Luta')).toBeInTheDocument();
+    expect(screen.getByText(/Modo visitante — prévia pública de descoberta/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/login');
+
+    // Pular funciona localmente sem chamar backend
+    fireEvent.click(screen.getByRole('button', { name: 'Pular' }));
+    expect(screen.getByText('A Origem')).toBeInTheDocument();
+    expect(swipeDiscoveryMock).not.toHaveBeenCalled();
+
+    // Tentar avaliar abre prompt de login
+    const ratingRow = screen.getByRole('group', {
+      name: 'Avaliar A Origem de 1 a 6 baldes',
+    });
+    fireEvent.click(within(ratingRow).getByRole('button', { name: '5 baldes' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Entre para salvar suas ações');
+    expect(updateLibraryItemMock).not.toHaveBeenCalled();
   });
 });

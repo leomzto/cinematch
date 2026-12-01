@@ -33,6 +33,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 function makeDetail(overrides?: {
   isWatched?: boolean;
   liked?: boolean | null;
+  rating?: number | null;
 }) {
   return {
     id: 101,
@@ -63,7 +64,7 @@ function makeDetail(overrides?: {
       inWishlist: false,
       isFavorite: false,
       liked: overrides?.liked ?? null,
-      rating: null,
+      rating: overrides?.rating ?? null,
       note: null,
       watchedAddedAt: null,
       wishlistAddedAt: null,
@@ -155,5 +156,30 @@ describe('ConteudoDetailPage', () => {
     expect(
       await screen.findByText(/Títulos assistidos mantêm a tag Gostei ou Não gostei/i),
     ).toBeInTheDocument();
+  });
+
+  it('exibe escala de 6 baldes e permite alternar Gostei manualmente preservando a nota atual', async () => {
+    getContentDetailMock
+      .mockResolvedValueOnce(makeDetail({ isWatched: true, liked: false, rating: 2 }))
+      .mockResolvedValueOnce(makeDetail({ isWatched: true, liked: true, rating: 2 }))
+      .mockResolvedValueOnce(makeDetail({ isWatched: true, liked: true, rating: 6 }));
+
+    render(<ConteudoDetailPage />);
+    expect(await screen.findByText('Nota principal (1–6 baldes)')).toBeInTheDocument();
+
+    // Alterna manualmente para Gostei mesmo com nota 2
+    fireEvent.click(screen.getByRole('button', { name: 'Gostei' }));
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(101, {
+        isWatched: true,
+        liked: true,
+      });
+    });
+
+    // Avalia com 6 baldes
+    fireEvent.click(screen.getByRole('button', { name: '6 baldes' }));
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenLastCalledWith(101, { rating: 6 });
+    });
   });
 });

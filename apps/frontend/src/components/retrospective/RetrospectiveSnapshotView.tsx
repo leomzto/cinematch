@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { Award, Clock, Film, Flame, Sparkles, Star, Tv } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
@@ -227,7 +228,7 @@ export function RetrospectiveSnapshotView({
                   </div>
                   {rating !== null ? (
                     <Badge className="shrink-0 border-[var(--primary)]/40 text-[var(--primary)]">
-                      {rating}/5 pipocas
+                      {rating}/{MAX_RATING_BUCKETS} {rating === 1 ? 'balde' : 'baldes'}
                     </Badge>
                   ) : null}
                 </li>

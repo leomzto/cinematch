@@ -15,6 +15,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react';
+import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
@@ -106,7 +107,7 @@ export default function BibliotecaPage() {
   const [drawOpen, setDrawOpen] = useState(false);
 
   // Export state
-  const [exportingFormat, setExportingFormat] = useState<'csv' | 'json' | null>(null);
+  const [exportingJson, setExportingJson] = useState(false);
 
   useEffect(() => {
     if (settings && !viewInitialized) {
@@ -184,13 +185,15 @@ export default function BibliotecaPage() {
                 ...row,
                 rating: nextRating,
                 effectiveRating: nextRating ?? row.sessionAverageRating ?? null,
+                isWatched: nextRating !== null ? true : row.isWatched,
+                liked: nextRating !== null ? classifyRatingBucket(nextRating) : row.liked,
               }
             : row,
         ),
       );
       setFeedback(
         nextRating
-          ? `Nota principal de "${item.content.title}" atualizada para ${nextRating}/5 pipocas.`
+          ? `Nota principal de "${item.content.title}" atualizada para ${nextRating}/${MAX_RATING_BUCKETS} ${nextRating === 1 ? 'balde' : 'baldes'} (${classifyRatingBucket(nextRating) ? 'Gostei' : 'Não gostei'}).`
           : `Nota principal de "${item.content.title}" removida.`,
       );
     } catch (err) {
@@ -331,17 +334,17 @@ export default function BibliotecaPage() {
     }
   }
 
-  async function handleExport(format: 'csv' | 'json') {
-    setExportingFormat(format);
+  async function handleExportJson() {
+    setExportingJson(true);
     setError(null);
     try {
-      const file = await exportLibrary(format);
+      const file = await exportLibrary('json');
       triggerBrowserDownload(file.content, file.filename, file.mimeType);
       setFeedback(`Arquivo ${file.filename} exportado com sucesso.`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : `Erro ao exportar ${format.toUpperCase()}.`);
+      setError(err instanceof ApiError ? err.message : 'Erro ao exportar JSON.');
     } finally {
-      setExportingFormat(null);
+      setExportingJson(false);
     }
   }
 
@@ -404,19 +407,11 @@ export default function BibliotecaPage() {
           </Button>
           <Button
             variant="secondary"
-            disabled={exportingFormat !== null}
-            onClick={() => void handleExport('csv')}
+            disabled={exportingJson}
+            onClick={() => void handleExportJson()}
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            {exportingFormat === 'csv' ? 'Exportando...' : 'Exportar CSV'}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={exportingFormat !== null}
-            onClick={() => void handleExport('json')}
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            {exportingFormat === 'json' ? 'Exportando...' : 'Exportar JSON'}
+            {exportingJson ? 'Exportando...' : 'Exportar JSON'}
           </Button>
         </div>
       </div>
@@ -681,7 +676,7 @@ export default function BibliotecaPage() {
                         Média das sessões:{' '}
                         <strong className="text-[var(--text)]">
                           {item.sessionAverageRating !== null && item.sessionAverageRating !== undefined
-                            ? `${item.sessionAverageRating.toFixed(1)} pipocas`
+                            ? `${item.sessionAverageRating.toFixed(1)}/${MAX_RATING_BUCKETS} baldes`
                             : 'Sem sessões avaliadas'}
                         </strong>
                         {item.rating === null && item.effectiveRating !== null

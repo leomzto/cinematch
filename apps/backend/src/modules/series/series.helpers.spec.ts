@@ -159,17 +159,28 @@ describe('Series Helpers (N2 / N4 / RF009 / Strict Spoiler Protection)', () => {
       expect(result.seasons[1].episodes[1].stillPath).toBeNull();
     });
 
-    it('prioritizes UserContent.rating over season averages (N2)', () => {
+    it('prioritizes UserContent.rating over season averages (N2) including 6-bucket scale', () => {
       const result = computeDerivedSeriesProgress({
         seasons,
         progressByEpisodeId: new Map(),
-        seasonRatingBySeasonId: new Map([[102, 5]]),
-        seriesUserRating: 3,
+        seasonRatingBySeasonId: new Map([[102, 6]]),
+        seriesUserRating: 6,
         strictSpoilerProtection: false,
         todayUtc,
       });
 
-      expect(result.effectiveSeriesRating).toBe(3);
+      expect(result.seasons[2].effectiveRating).toBe(6);
+      expect(result.effectiveSeriesRating).toBe(6);
+
+      const fallbackFromSeason = computeDerivedSeriesProgress({
+        seasons,
+        progressByEpisodeId: new Map(),
+        seasonRatingBySeasonId: new Map([[102, 6]]),
+        seriesUserRating: null,
+        strictSpoilerProtection: false,
+        todayUtc,
+      });
+      expect(fallbackFromSeason.effectiveSeriesRating).toBe(6);
     });
   });
 

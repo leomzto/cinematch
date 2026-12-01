@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, type CollectionKind } from '@cinematch/database';
+import { classifyRatingBucket } from '@cinematch/shared';
 import { randomBytes, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -1112,15 +1113,15 @@ export class CollectionsService {
 
     for (const uc of userContents) {
       if (uc.inWishlist && !uc.isWatched) wishlistCount += 1;
-      if ((uc.rating ?? 0) >= 4 || uc.isFavorite) highRatedCount += 1;
+      if ((uc.rating ?? 0) >= 5 || uc.isFavorite) highRatedCount += 1;
 
       const weight =
         typeof uc.rating === 'number'
-          ? uc.rating >= 4
+          ? uc.rating >= 5
             ? 2
-            : uc.rating <= 2
-              ? -1
-              : 1
+            : classifyRatingBucket(uc.rating)
+              ? 1
+              : -1
           : uc.liked === false
             ? -1
             : 1;
@@ -1195,7 +1196,7 @@ export class CollectionsService {
     if (highRatedCount >= 2) {
       candidates.push({
         name: 'Seus Clássicos Nota Alta',
-        criteria: { inList: 'WATCHED', minUserRating: 4 },
+        criteria: { inList: 'WATCHED', minUserRating: 5 },
       });
     }
 

@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { ActivityType, Prisma } from '@cinematch/database';
-import { computeEffectiveRating, escapeCsvField } from '@cinematch/shared';
+import { classifyRatingBucket, computeEffectiveRating, escapeCsvField } from '@cinematch/shared';
 import {
   isContentUnreleased,
   resolveLocalizedTranslation,
@@ -221,9 +221,16 @@ export class LibraryService {
         where: { userId_contentId: { userId, contentId } },
       });
 
-      const nextLiked = dto.liked !== undefined ? dto.liked : (existing?.liked ?? null);
+      const hasExplicitRating = typeof dto.rating === 'number';
+      const nextRating = dto.rating !== undefined ? dto.rating : (existing?.rating ?? null);
+      const nextLiked =
+        dto.liked !== undefined
+          ? dto.liked
+          : hasExplicitRating
+            ? classifyRatingBucket(dto.rating!)
+            : (existing?.liked ?? null);
       const nextIsWatched =
-        (dto.liked === true || dto.liked === false) && dto.isWatched !== false
+        (dto.liked === true || dto.liked === false || hasExplicitRating) && dto.isWatched !== false
           ? true
           : (dto.isWatched ?? existing?.isWatched ?? false);
 
@@ -233,13 +240,13 @@ export class LibraryService {
         );
       }
 
-      if (dto.isWatched === true && nextLiked === null) {
+      if (dto.isWatched === true && nextLiked === null && nextRating === null) {
         throw new BadRequestException(
           'Informe se você gostou ou não gostou para marcar este título como assistido.',
         );
       }
 
-      if (nextIsWatched && dto.liked === null) {
+      if (nextIsWatched && nextLiked === null) {
         throw new BadRequestException(
           'Títulos marcados como assistidos precisam da tag Gostei ou Não gostei.',
         );
@@ -247,7 +254,6 @@ export class LibraryService {
 
       const nextInWishlist = dto.inWishlist ?? existing?.inWishlist ?? false;
       const nextIsFavorite = dto.isFavorite ?? existing?.isFavorite ?? false;
-      const nextRating = dto.rating !== undefined ? dto.rating : (existing?.rating ?? null);
       const nextNote = dto.note !== undefined ? dto.note : (existing?.note ?? null);
 
       const watchedAddedAt = nextIsWatched

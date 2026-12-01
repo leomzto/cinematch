@@ -636,7 +636,29 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
     ).toBe(true);
   });
 
-  it('6. Discovery D1/N7/RF009: filtro conservador BR, bloqueios, swipe, skip e undo', async () => {
+  it('6. Discovery D1/N7/RF009: prévia pública sem token, filtro conservador BR, bloqueios, swipe, skip e undo', async () => {
+    // Public preview without Authorization header works on GET /discovery, while POST swipe/undo require auth
+    const publicDiscRes = await request(app.getHttpServer())
+      .get(`/api/v1/discovery?type=MOVIE&genreIds=${TEST_GENRE_ID}&maxBrAge=14&limit=20`)
+      .expect(200);
+    expect(publicDiscRes.body.isPublicPreview).toBe(true);
+    expect(publicDiscRes.body.canUndo).toBe(false);
+    expect(publicDiscRes.body.smartEnabled).toBe(false);
+    const publicIds = (publicDiscRes.body.items as Array<{ id: number }>).map((i) => i.id);
+    expect(publicIds).toContain(movie14Id);
+    expect(publicIds).not.toContain(movie18Id);
+    expect(publicIds).not.toContain(movieNullAgeId);
+    expect(publicDiscRes.body.items[0].compatibilityScore).toBeUndefined();
+
+    await request(app.getHttpServer())
+      .post('/api/v1/discovery/swipe')
+      .send({ contentId: movie14Id, action: 'SKIP' })
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/discovery/undo')
+      .send({})
+      .expect(401);
+
     // User A has maxCertificationMovie = 14 and blocked testPersonId.
     // Should include movie14Id & movieBlockedFranchiseId, and EXCLUDE movieNullAgeId (null), movie18Id (18), movieBlockedPersonId (blocked person).
     const discRes = await request(app.getHttpServer())
@@ -711,12 +733,18 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
     expect(ucAfterUndo).toBeNull();
   });
 
-  it('7. Library N2/N5/N3/D9/RF191/RF040: flags, sessões OPEN/FINISHED, nota efetiva, remoção N5, draw e export CSV/JSON', async () => {
-    // Rating 0 must be rejected (RN004)
+  it('7. Library N2/N5/N3/D9/RF191/RF040: escala 1..6 baldes, classificação automática, divergência manual, sessões e remoção N5', async () => {
+    // Rating 0 and rating 7 must be rejected (1..6 buckets)
     await request(app.getHttpServer())
       .put(`/api/v1/library/${movie14Id}`)
       .set('Authorization', `Bearer ${accessTokenA}`)
       .send({ isWatched: true, liked: true, rating: 0 })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .put(`/api/v1/library/${movie14Id}`)
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .send({ isWatched: true, liked: true, rating: 7 })
       .expect(400);
 
     // Marking watched without liked/disliked must be rejected
@@ -725,6 +753,54 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
       .set('Authorization', `Bearer ${accessTokenA}`)
       .send({ isWatched: true })
       .expect(400);
+
+    // Rating 1..3 automatically sets isWatched=true and liked=false
+    const autoDislikedRes = await request(app.getHttpServer())
+      .put(`/api/v1/library/${movie14Id}`)
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .send({ rating: 2 })
+      .expect(200);
+    expect(autoDislikedRes.body.userContent.isWatched).toBe(true);
+    expect(autoDislikedRes.body.userContent.liked).toBe(false);
+    expect(autoDislikedRes.body.userContent.rating).toBe(2);
+
+    // Manual divergence: changing liked=true without rating preserves existing rating=2 intact
+    const divergedRes = await request(app.getHttpServer())
+      .put(`/api/v1/library/${movie14Id}`)
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .send({ liked: true })
+      .expect(200);
+    expect(divergedRes.body.userContent.isWatched).toBe(true);
+    expect(divergedRes.body.userContent.liked).toBe(true);
+    expect(divergedRes.body.userContent.rating).toBe(2);
+
+    // New rating without liked resynchronizes liked via classifyRatingBucket (3 -> false, 6 -> true)
+    const resyncLowRes = await request(app.getHttpServer())
+      .put(`/api/v1/library/${movie14Id}`)
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .send({ rating: 3 })
+      .expect(200);
+    expect(resyncLowRes.body.userContent.liked).toBe(false);
+    expect(resyncLowRes.body.userContent.rating).toBe(3);
+
+    const resyncHighRes = await request(app.getHttpServer())
+      .put(`/api/v1/library/${movie14Id}`)
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .send({ rating: 6 })
+      .expect(200);
+    expect(resyncHighRes.body.userContent.isWatched).toBe(true);
+    expect(resyncHighRes.body.userContent.liked).toBe(true);
+    expect(resyncHighRes.body.userContent.rating).toBe(6);
+
+    // Clearing rating (null) while watched preserves liked=true
+    const clearedRatingRes = await request(app.getHttpServer())
+      .put(`/api/v1/library/${movie14Id}`)
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .send({ rating: null })
+      .expect(200);
+    expect(clearedRatingRes.body.userContent.isWatched).toBe(true);
+    expect(clearedRatingRes.body.userContent.liked).toBe(true);
+    expect(clearedRatingRes.body.userContent.rating).toBeNull();
 
     // Add movie14Id to WATCHED + FAVORITES + WISHLIST independently (rating=null, liked=true)
     await request(app.getHttpServer())
@@ -885,7 +961,7 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
     await request(app.getHttpServer())
       .put(`/api/v1/library/${movie14Id}`)
       .set('Authorization', `Bearer ${accessTokenA}`)
-      .send({ inWishlist: false, rating: 4 })
+      .send({ inWishlist: false, isWatched: false, rating: 4 })
       .expect(200);
     const discoveryAfterN5 = await request(app.getHttpServer())
       .get(`/api/v1/discovery?type=MOVIE&smart=false&genreIds=${TEST_GENRE_ID}`)
@@ -938,6 +1014,7 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
         participantId: p1A.id,
         contentId: movie14Id,
         liked: true,
+        action: 'LIKE',
       },
     });
 

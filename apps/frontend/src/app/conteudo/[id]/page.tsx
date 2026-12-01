@@ -24,6 +24,7 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
+import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
@@ -859,7 +860,7 @@ export default function ConteudoDetailPage() {
             <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-[var(--text)]">
-                  Nota principal (1–5 pipocas)
+                  Nota principal (1–{MAX_RATING_BUCKETS} baldes)
                 </span>
                 <PopcornRating
                   value={userState?.rating}
@@ -867,7 +868,9 @@ export default function ConteudoDetailPage() {
                   onChange={(next) =>
                     void handleUpdateLibrary(
                       { rating: next },
-                      next ? `Nota principal salva (${next}/5).` : 'Nota principal removida.',
+                      next
+                        ? `Nota principal salva (${next}/${MAX_RATING_BUCKETS} • ${classifyRatingBucket(next) ? 'Gostei' : 'Não gostei'}).`
+                        : 'Nota principal removida.',
                     )
                   }
                 />
@@ -876,13 +879,17 @@ export default function ConteudoDetailPage() {
                 <span>
                   Média derivada das sessões:{' '}
                   <strong className="text-[var(--text)]">
-                    {sessionAverage !== null ? `${sessionAverage.toFixed(1)} pipocas` : 'Sem sessões avaliadas'}
+                    {sessionAverage !== null
+                      ? `${sessionAverage.toFixed(1)}/${MAX_RATING_BUCKETS} baldes`
+                      : 'Sem sessões avaliadas'}
                   </strong>
                 </span>
                 <span>
                   Nota efetiva:{' '}
                   <strong className="text-[var(--primary)]">
-                    {effectiveRating !== null ? `${effectiveRating.toFixed(1)}/5` : 'Sem nota'}
+                    {effectiveRating !== null
+                      ? `${effectiveRating.toFixed(1)}/${MAX_RATING_BUCKETS}`
+                      : 'Sem nota'}
                   </strong>
                 </span>
               </div>
@@ -1164,7 +1171,7 @@ export default function ConteudoDetailPage() {
       ) : (
         <Card className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm text-[var(--text-muted)]">
-            Entre na sua conta para adicionar às suas listas, avaliar em pipocas e registrar sessões.
+            Entre na sua conta para adicionar às suas listas, avaliar em baldes e registrar sessões.
           </p>
           <Link
             href="/login"

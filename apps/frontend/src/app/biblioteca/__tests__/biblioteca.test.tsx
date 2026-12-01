@@ -77,19 +77,32 @@ describe('BibliotecaPage', () => {
     });
   });
 
-  it('mostra nota principal separada da média das sessões (N2/T3) e atualiza avaliação em pipocas', async () => {
+  it('mostra nota principal separada da média das sessões (N2/T3), escala de 6 baldes e não exibe Exportar CSV', async () => {
     updateLibraryItemMock.mockResolvedValue({});
 
     render(<BibliotecaPage />);
 
     expect(await screen.findByText('Matrix')).toBeInTheDocument();
-    expect(screen.getByText(/4\.5 pipocas/)).toBeInTheDocument();
+    expect(screen.getByText(/4\.5\/6 baldes/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Exportar CSV/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Exportar JSON/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '5 pipocas' }));
+    fireEvent.click(screen.getByRole('button', { name: '6 baldes' }));
 
     await waitFor(() => {
-      expect(updateLibraryItemMock).toHaveBeenCalledWith(200, { rating: 5 });
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(200, { rating: 6 });
     });
+
+    // Alterna manualmente para Não gostei preservando nota 6 (índice 0 é o filtro de reação, índice 1 é o botão do card)
+    const dislikeButtons = screen.getAllByRole('button', { name: 'Não gostei' });
+    fireEvent.click(dislikeButtons[1]);
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenLastCalledWith(200, {
+        isWatched: true,
+        liked: false,
+      });
+    });
+    expect(screen.getByRole('button', { name: '6 baldes' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('exige confirmação N5 ao remover filme de Assistidos preservando sessões, notas e perguntando sobre Favoritos', async () => {

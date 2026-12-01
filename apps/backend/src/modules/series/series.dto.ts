@@ -1,3 +1,4 @@
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { z } from 'zod';
 
 export const SERIES_STATUSES = [
@@ -23,13 +24,13 @@ export const updateSeriesStatusSchema = z.object({
 });
 
 export const putSeasonRatingSchema = z.object({
-  rating: z.number().int().min(1).max(5).nullable(),
+  rating: z.number().int().min(1).max(MAX_RATING_BUCKETS).nullable(),
 });
 
 export const putEpisodeProgressSchema = z
   .object({
     watched: z.boolean().optional(),
-    rating: z.number().int().min(1).max(5).nullable().optional(),
+    rating: z.number().int().min(1).max(MAX_RATING_BUCKETS).nullable().optional(),
     comment: z.string().trim().max(2000).nullable().optional(),
     watchedAt: z
       .string()

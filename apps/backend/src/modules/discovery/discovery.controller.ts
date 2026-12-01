@@ -12,6 +12,7 @@ import { Throttle } from '@nestjs/throttler';
 import { RATE_LIMIT_POLICIES } from '@cinematch/shared';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../common/optional-jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
   discoveryQuerySchema,
@@ -24,19 +25,20 @@ import {
 import { DiscoveryService } from './discovery.service';
 
 @Controller('discovery')
-@UseGuards(JwtAuthGuard)
 export class DiscoveryController {
   constructor(private readonly discoveryService: DiscoveryService) {}
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   async getCards(
-    @CurrentUser() user: AuthenticatedUser,
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Query(new ZodValidationPipe(discoveryQuerySchema)) query: DiscoveryQueryDto,
   ) {
-    return this.discoveryService.getDiscoveryCards(user.id, query);
+    return this.discoveryService.getDiscoveryCards(user?.id ?? null, query);
   }
 
   @Post('swipe')
+  @UseGuards(JwtAuthGuard)
   @Throttle({
     default: {
       limit: RATE_LIMIT_POLICIES.swipe.limit,
@@ -51,6 +53,7 @@ export class DiscoveryController {
   }
 
   @Post('undo')
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async undo(
     @CurrentUser() user: AuthenticatedUser,

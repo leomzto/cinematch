@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { type ExportFormat, type ExportKind, Prisma } from '@cinematch/database';
-import { computeEffectiveRating } from '@cinematch/shared';
+import { computeEffectiveRating, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -331,7 +331,7 @@ export class StatsService {
           ratingsByContent.set(contentId, effectiveRating);
         }
       } else {
-        if (typeof uc?.rating === 'number' && uc.rating >= 1 && uc.rating <= 5) {
+        if (typeof uc?.rating === 'number' && uc.rating >= 1 && uc.rating <= MAX_RATING_BUCKETS) {
           ratingsByContent.set(contentId, uc.rating);
           continue;
         }
@@ -585,24 +585,19 @@ export class StatsService {
     const ratingMap = this.computeEffectiveRatingMap(data);
 
     // Ratings aggregation (N2)
-    const distCounts = new Map<number, number>([
-      [1, 0],
-      [2, 0],
-      [3, 0],
-      [4, 0],
-      [5, 0],
-    ]);
+    const ratingBuckets = Array.from({ length: MAX_RATING_BUCKETS }, (_, idx) => idx + 1);
+    const distCounts = new Map<number, number>(ratingBuckets.map((r) => [r, 0]));
     let ratingSum = 0;
     let ratedCount = 0;
     for (const eff of ratingMap.values()) {
       ratingSum += eff;
       ratedCount += 1;
-      const bucket = Math.min(5, Math.max(1, Math.round(eff)));
+      const bucket = Math.min(MAX_RATING_BUCKETS, Math.max(1, Math.round(eff)));
       distCounts.set(bucket, (distCounts.get(bucket) ?? 0) + 1);
     }
     const averageEffectiveRating =
       ratedCount > 0 ? Number((ratingSum / ratedCount).toFixed(2)) : null;
-    const distribution = [1, 2, 3, 4, 5].map((rating) => ({
+    const distribution = ratingBuckets.map((rating) => ({
       rating,
       count: distCounts.get(rating) ?? 0,
     }));
@@ -847,7 +842,10 @@ export class StatsService {
         heading: 'Top 5 Títulos',
         lines: snapshot.topTitles.map((t, i) => {
           const yr = t.releaseYear ? ` (${t.releaseYear})` : '';
-          const rt = t.effectiveRating !== null ? ` - Nota ${t.effectiveRating.toFixed(1)}/5` : '';
+          const rt =
+            t.effectiveRating !== null
+              ? ` - Nota ${t.effectiveRating.toFixed(1)}/${MAX_RATING_BUCKETS}`
+              : '';
           return `${i + 1}. ${t.title}${yr} [${t.type}]${rt}`;
         }),
       },

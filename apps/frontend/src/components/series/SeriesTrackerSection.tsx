@@ -19,6 +19,7 @@ import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { PopcornRating } from '@/components/ui/PopcornRating';
 import {
   ApiError,
@@ -239,7 +240,7 @@ export function SeriesTrackerSection({
               <span>
                 Nota efetiva da série:{' '}
                 <strong className="text-[var(--primary)]">
-                  {progress.effectiveSeriesRating.toFixed(1)}/5
+                  {progress.effectiveSeriesRating.toFixed(1)}/{MAX_RATING_BUCKETS}
                 </strong>
               </span>
             ) : null}
@@ -397,14 +398,14 @@ export function SeriesTrackerSection({
                             `season-rate-${season.seasonNumber}`,
                             () => rateSeriesSeason(contentId, season.seasonNumber, next),
                             next
-                              ? `Nota da ${seasonLabel} salva (${next}/5).`
+                              ? `Nota da ${seasonLabel} salva (${next}/${MAX_RATING_BUCKETS}).`
                               : `Nota manual da ${seasonLabel} removida.`,
                           )
                         }
                       />
                       {season.effectiveRating !== null ? (
                         <span className="text-[11px] text-[var(--text-muted)]">
-                          Efetiva: {season.effectiveRating.toFixed(1)}/5
+                          Efetiva: {season.effectiveRating.toFixed(1)}/{MAX_RATING_BUCKETS}
                           {season.userRating === null ? ' (média dos eps)' : ''}
                         </span>
                       ) : null}
@@ -564,7 +565,7 @@ export function SeriesTrackerSection({
                                             rating: next,
                                           }),
                                         next
-                                          ? `Episódio ${ep.episodeNumber} avaliado com ${next}/5.`
+                                          ? `Episódio ${ep.episodeNumber} avaliado com ${next}/${MAX_RATING_BUCKETS}.`
                                           : `Nota do episódio ${ep.episodeNumber} removida.`,
                                       )
                                     }

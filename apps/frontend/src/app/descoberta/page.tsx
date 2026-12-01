@@ -16,7 +16,7 @@ import {
   ThumbsUp,
   Tv,
 } from 'lucide-react';
-import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
+import { BR_AGE_SCALE, classifyRatingBucket, formatBrAgeLabel, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
@@ -105,6 +105,9 @@ export default function DescobertaPage() {
   const [promptRatingValue, setPromptRatingValue] = useState<number | null>(null);
   const [savingPromptRating, setSavingPromptRating] = useState(false);
 
+  // Visitor login prompt modal for protected actions in public preview
+  const [loginPromptAction, setLoginPromptAction] = useState<string | null>(null);
+
   // SMART fast-config persistence state
   const [savingSmartConfig, setSavingSmartConfig] = useState(false);
   const [smartStatusMessage, setSmartStatusMessage] = useState<string | null>(null);
@@ -190,7 +193,6 @@ export default function DescobertaPage() {
   );
 
   useEffect(() => {
-    if (!isAuthenticated) return;
     let active = true;
     void getGenres()
       .then((list) => {
@@ -202,7 +204,7 @@ export default function DescobertaPage() {
     return () => {
       active = false;
     };
-  }, [isAuthenticated]);
+  }, []);
 
   const buildDiscoveryParams = useCallback(() => {
     const yearFromNum = filters.yearFrom.trim() ? Number(filters.yearFrom) : undefined;
@@ -216,13 +218,13 @@ export default function DescobertaPage() {
       yearTo: Number.isFinite(yearToNum) ? yearToNum : undefined,
       minRating: Number.isFinite(minRatingNum) ? minRatingNum : undefined,
       maxAge: filters.maxAge,
-      smart: filters.smart,
+      smart: isAuthenticated ? filters.smart : false,
       limit: 20,
     };
-  }, [activeType, filters]);
+  }, [activeType, filters, isAuthenticated]);
 
   const loadDeck = useCallback(async () => {
-    if (authLoading || !isAuthenticated) return;
+    if (authLoading) return;
     const epoch = filtersEpochRef.current;
     setLoadingDeck(true);
     setError(null);
@@ -233,12 +235,14 @@ export default function DescobertaPage() {
       setDeck(res.items);
       setSuggestions(res.suggestions ?? []);
       setHasLoadedOnce(true);
-      setHasMore(res.items.length > 0);
+      setHasMore(isAuthenticated ? res.items.length > 0 : false);
       if (res.items.length > 0) {
         deckEmptyRetriesRef.current = 0;
       }
-      if (typeof res.canUndo === 'boolean') {
+      if (isAuthenticated && typeof res.canUndo === 'boolean') {
         setUndoCount((prev) => (res.canUndo ? Math.max(prev, 1) : 0));
+      } else if (!isAuthenticated) {
+        setUndoCount(0);
       }
     } catch (err) {
       if (epoch !== filtersEpochRef.current) return;
@@ -289,12 +293,12 @@ export default function DescobertaPage() {
   }, [deck]);
 
   useEffect(() => {
-    if (authLoading || !isAuthenticated) return;
+    if (authLoading) return;
     void smartReloadNonce;
     filtersEpochRef.current += 1;
     deckEmptyRetriesRef.current = 0;
     setHasLoadedOnce(false);
-    setHasMore(true);
+    setHasMore(isAuthenticated);
     void loadDeck();
   }, [authLoading, isAuthenticated, loadDeck, smartReloadNonce]);
 
@@ -363,6 +367,19 @@ export default function DescobertaPage() {
   const handleSwipe = useCallback(
     async (action: SwipeAction) => {
       if (!topCard || swiping) return;
+      if (!isAuthenticated) {
+        if (action === 'SKIP') {
+          const skipped = topCard;
+          setDeck((prev) => prev.slice(1));
+          setFeedback(`"${skipped.title}" pulado na prévia pública.`);
+          resetDragState(false);
+        } else {
+          resetDragState(true);
+          setLoginPromptAction(`marcar "${topCard.title}" como ${SWIPE_LABELS[action]}`);
+        }
+        return;
+      }
+
       const current = topCard;
       setSwiping(true);
       setError(null);
@@ -392,7 +409,42 @@ export default function DescobertaPage() {
         resetDragState(false);
       }
     },
-    [topCard, swiping, settings?.promptRatingAfterWatched, resetDragState],
+    [topCard, swiping, isAuthenticated, settings?.promptRatingAfterWatched, resetDragState],
+  );
+
+  const handleDirectBucketRate = useCallback(
+    async (score: number) => {
+      if (!topCard || swiping) return;
+      if (!isAuthenticated) {
+        setLoginPromptAction(`avaliar "${topCard.title}"`);
+        return;
+      }
+
+      const current = topCard;
+      const liked = classifyRatingBucket(score);
+      setSwiping(true);
+      setError(null);
+      setFeedback(null);
+      setDeck((prev) => prev.slice(1));
+      resetDragState(false);
+
+      try {
+        await updateLibraryItem(current.id, { rating: score });
+        setFeedback(
+          `"${current.title}" avaliado com ${score}/${MAX_RATING_BUCKETS} ${score === 1 ? 'balde' : 'baldes'} (${liked ? 'Assistido + Gostou' : 'Assistido + Não gostou'}).`,
+        );
+      } catch (err) {
+        setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'Não foi possível salvar sua avaliação. Tente novamente.',
+        );
+      } finally {
+        setSwiping(false);
+      }
+    },
+    [topCard, swiping, isAuthenticated, resetDragState],
   );
 
   const handleUndo = useCallback(async () => {
@@ -422,6 +474,10 @@ export default function DescobertaPage() {
 
   const handleQuickBlock = useCallback(async () => {
     if (!topCard || swiping) return;
+    if (!isAuthenticated) {
+      setLoginPromptAction(`bloquear "${topCard.title}"`);
+      return;
+    }
     const current = topCard;
     setSwiping(true);
     setError(null);
@@ -437,11 +493,11 @@ export default function DescobertaPage() {
     } finally {
       setSwiping(false);
     }
-  }, [topCard, swiping]);
+  }, [topCard, swiping, isAuthenticated]);
 
   // Keyboard shortcuts
   useEffect(() => {
-    if (!isAuthenticated || ratingPromptItem) return;
+    if (ratingPromptItem || loginPromptAction) return;
 
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -460,7 +516,11 @@ export default function DescobertaPage() {
       } else if (event.key === 'ArrowDown') {
         event.preventDefault();
         void handleSwipe('SKIP');
-      } else if ((event.key === 'z' || event.key === 'Z') && (event.ctrlKey || event.metaKey)) {
+      } else if (
+        isAuthenticated &&
+        (event.key === 'z' || event.key === 'Z') &&
+        (event.ctrlKey || event.metaKey)
+      ) {
         event.preventDefault();
         void handleUndo();
       }
@@ -468,7 +528,7 @@ export default function DescobertaPage() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isAuthenticated, ratingPromptItem, handleSwipe, handleUndo]);
+  }, [isAuthenticated, ratingPromptItem, loginPromptAction, handleSwipe, handleUndo]);
 
   async function handleSavePromptRating() {
     if (!ratingPromptItem) return;
@@ -477,7 +537,7 @@ export default function DescobertaPage() {
       await updateLibraryItem(ratingPromptItem.id, { rating: promptRatingValue });
       setFeedback(
         promptRatingValue
-          ? `Nota ${promptRatingValue}/5 pipocas salva para "${ratingPromptItem.title}".`
+          ? `Nota ${promptRatingValue}/${MAX_RATING_BUCKETS} ${promptRatingValue === 1 ? 'balde' : 'baldes'} salva para "${ratingPromptItem.title}" (${classifyRatingBucket(promptRatingValue) ? 'Assistido + Gostou' : 'Assistido + Não gostou'}).`
           : `Avaliação de "${ratingPromptItem.title}" limpa.`,
       );
       setRatingPromptItem(null);
@@ -573,32 +633,6 @@ export default function DescobertaPage() {
     );
   }
 
-  if (!isAuthenticated) {
-    return (
-      <Card className="mx-auto max-w-lg space-y-4 text-center">
-        <h1 className="text-2xl font-bold text-[var(--text)]">Entre para descobrir títulos</h1>
-        <p className="text-sm text-[var(--text-muted)]">
-          A fila de descoberta salva seus swipes, respeita sua faixa etária e personaliza suas
-          recomendações com o modo SMART.
-        </p>
-        <div className="flex flex-wrap justify-center gap-3 pt-2">
-          <Link
-            href="/login"
-            className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
-          >
-            Entrar
-          </Link>
-          <Link
-            href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
-          >
-            Criar conta
-          </Link>
-        </div>
-      </Card>
-    );
-  }
-
   const compatibilityValue =
     topCard?.compatibilityPercent ?? topCard?.compatibilityScore ?? null;
 
@@ -659,36 +693,64 @@ export default function DescobertaPage() {
         </div>
       </div>
 
-      {/* SMART Toggle Switch + Holder Descritivo + Fast Config */}
-      <SmartModeControl
-        enabled={filters.smart}
-        onToggle={(next) => void handleToggleSmart(next)}
-        settings={settings}
-        activeType={activeType}
-        onUpdateSmartSettings={handleFastConfigSmart}
-        saving={savingSmartConfig}
-        statusMessage={smartStatusMessage}
-        errorMessage={smartErrorMessage}
-        rightSlot={
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-            <span>
-              Classificação máxima:{' '}
-              <strong className="text-[var(--text)]">
-                {effectiveUiMaxAge === null ? 'Desativado' : formatBrAgeLabel(effectiveUiMaxAge)}
-              </strong>
-            </span>
-            <Button
-              variant="ghost"
-              onClick={() => void handleUndo()}
-              disabled={undoCount === 0 || swiping}
-              className="px-2.5 py-1.5 text-xs"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Desfazer
-            </Button>
+      {/* Public preview subtle banner or SMART Toggle Switch */}
+      {!isAuthenticated ? (
+        <Card className="flex flex-col gap-3 border-[var(--primary)]/30 bg-[var(--primary)]/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-0.5">
+            <p className="text-sm font-semibold text-[var(--text)]">
+              Modo visitante — prévia pública de descoberta
+            </p>
+            <p className="text-xs text-[var(--text-muted)]">
+              Explore e pule títulos livremente. Entre ou crie sua conta para avaliar em baldes,
+              salvar listas e ativar o Modo SMART.
+            </p>
           </div>
-        }
-      />
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Link
+              href="/login"
+              className="rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+            >
+              Entrar
+            </Link>
+            <Link
+              href="/cadastro"
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text)]"
+            >
+              Criar conta
+            </Link>
+          </div>
+        </Card>
+      ) : (
+        <SmartModeControl
+          enabled={filters.smart}
+          onToggle={(next) => void handleToggleSmart(next)}
+          settings={settings}
+          activeType={activeType}
+          onUpdateSmartSettings={handleFastConfigSmart}
+          saving={savingSmartConfig}
+          statusMessage={smartStatusMessage}
+          errorMessage={smartErrorMessage}
+          rightSlot={
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+              <span>
+                Classificação máxima:{' '}
+                <strong className="text-[var(--text)]">
+                  {effectiveUiMaxAge === null ? 'Desativado' : formatBrAgeLabel(effectiveUiMaxAge)}
+                </strong>
+              </span>
+              <Button
+                variant="ghost"
+                onClick={() => void handleUndo()}
+                disabled={undoCount === 0 || swiping}
+                className="px-2.5 py-1.5 text-xs"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Desfazer
+              </Button>
+            </div>
+          }
+        />
+      )}
 
       {/* Filters Drawer/Panel */}
       {filtersOpen ? (
@@ -1031,6 +1093,31 @@ export default function DescobertaPage() {
             </article>
           </div>
 
+          {/* Direct 6-bucket rating row above swipe buttons */}
+          <div
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-center"
+            aria-label={`Avalie de 1 a ${MAX_RATING_BUCKETS} baldes`}
+          >
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--text)]">
+                Avalie de 1 a {MAX_RATING_BUCKETS} baldes
+              </span>
+              <span className="text-[11px] text-[var(--text-muted)]">
+                1–3: Não gostou • 4–6: Gostou
+              </span>
+            </div>
+            <PopcornRating
+              value={null}
+              disabled={swiping}
+              label={`Avaliar ${topCard.title} de 1 a ${MAX_RATING_BUCKETS} baldes`}
+              onChange={(score) => {
+                if (score !== null) {
+                  void handleDirectBucketRate(score);
+                }
+              }}
+            />
+          </div>
+
           {/* Equivalent accessible action buttons */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" aria-label="Ações de descoberta">
             <Button
@@ -1086,7 +1173,8 @@ export default function DescobertaPage() {
       >
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-muted)]">
-            Você marcou este título como assistido. Deseja atribuir uma nota de 1 a 5 pipocas agora?
+            Você marcou este título como assistido. Deseja atribuir uma nota de 1 a{' '}
+            {MAX_RATING_BUCKETS} baldes agora?
           </p>
           <div className="flex justify-center py-2">
             <PopcornRating
@@ -1110,6 +1198,43 @@ export default function DescobertaPage() {
             >
               {savingPromptRating ? 'Salvando...' : 'Salvar nota'}
             </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Public preview login prompt modal */}
+      <Modal
+        open={Boolean(loginPromptAction)}
+        onClose={() => setLoginPromptAction(null)}
+        title="Entre para salvar suas ações"
+        description={
+          loginPromptAction
+            ? `Para ${loginPromptAction}, acesse sua conta CineMatch.`
+            : undefined
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-muted)]">
+            No modo visitante você pode explorar e pular cartões da prévia pública. Faça login ou
+            crie uma conta gratuita para avaliar em baldes, montar sua Watchlist e personalizar
+            suas recomendações.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={() => setLoginPromptAction(null)}>
+              Continuar navegando
+            </Button>
+            <Link
+              href="/cadastro"
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            >
+              Criar conta
+            </Link>
+            <Link
+              href="/login"
+              className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+            >
+              Entrar
+            </Link>
           </div>
         </div>
       </Modal>

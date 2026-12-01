@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { Popcorn, X } from 'lucide-react';
 
 export interface PopcornRatingProps {
@@ -11,28 +12,31 @@ export interface PopcornRatingProps {
   label?: string;
 }
 
+const RATING_BUCKETS = Array.from({ length: MAX_RATING_BUCKETS }, (_, idx) => idx + 1);
+
 export function PopcornRating({
   value,
   onChange,
   disabled = false,
   readOnly = false,
   size = 'md',
-  label = 'Avaliação em pipocas',
+  label = 'Avaliação em baldes',
 }: PopcornRatingProps) {
-  const current = typeof value === 'number' && value >= 1 && value <= 5 ? value : null;
+  const current =
+    typeof value === 'number' && value >= 1 && value <= MAX_RATING_BUCKETS ? value : null;
   const iconSize = size === 'sm' ? 'h-4 w-4' : 'h-5 w-5';
   const btnPadding = size === 'sm' ? 'p-1' : 'p-1.5';
 
   return (
     <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label={label}>
-      {[1, 2, 3, 4, 5].map((score) => {
+      {RATING_BUCKETS.map((score) => {
         const active = current !== null && score <= current;
         return (
           <button
             key={score}
             type="button"
             disabled={disabled || readOnly}
-            aria-label={`${score} ${score === 1 ? 'pipoca' : 'pipocas'}`}
+            aria-label={`${score} ${score === 1 ? 'balde' : 'baldes'}`}
             aria-pressed={current === score}
             onClick={() => {
               if (readOnly || disabled || !onChange) return;

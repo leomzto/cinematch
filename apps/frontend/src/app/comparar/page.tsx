@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
@@ -470,7 +471,9 @@ function CompararContent() {
                       <p className="text-[var(--text-muted)]">
                         Nota efetiva:{' '}
                         <strong className="text-[var(--primary)]">
-                          {st.effectiveRating !== null ? `${st.effectiveRating.toFixed(1)}/5` : '—'}
+                          {st.effectiveRating !== null
+                            ? `${st.effectiveRating.toFixed(1)}/${MAX_RATING_BUCKETS}`
+                            : '—'}
                         </strong>
                       </p>
                     </td>
