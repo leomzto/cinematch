@@ -17,6 +17,7 @@ import {
   Play,
   RefreshCw,
   Shield,
+  SkipForward,
   Sparkles,
   Star,
   StopCircle,
@@ -52,9 +53,14 @@ import {
   transferCoopOwner,
   voteCoopRound,
 } from '@/lib/api';
+import {
+  computeRemainingAutoCloseMs,
+  formatCountdownMmSs,
+  skipCoopRound,
+  type CoopRoomDetailWithAutoClose,
+} from '@/lib/coop-api';
 import type {
   CoopChoiceMethod,
-  CoopRoomDetailDto,
   GenreDto,
 } from '@/lib/types';
 
@@ -74,8 +80,10 @@ const COOP_SOCKET_EVENTS = [
   'owner_transferred',
   'round_started',
   'vote_recorded',
+  'pool_candidate_added',
   'match_found',
   'round_ended',
+  'room_auto_close_scheduled',
   'choice_made',
   'room_closed',
 ] as const;
@@ -86,12 +94,15 @@ export default function CoopRoomPage() {
   const code = decodeURIComponent(params?.code ?? '').toUpperCase();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
-  const [room, setRoom] = useState<CoopRoomDetailDto | null>(null);
+  const [room, setRoom] = useState<CoopRoomDetailWithAutoClose | null>(null);
   const [genres, setGenres] = useState<GenreDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [socketStatus, setSocketStatus] = useState<'connected' | 'connecting' | 'disconnected'>('disconnected');
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const autoCloseRefreshTriggeredRef = useRef(false);
 
   // Join prompt if user visits invite link directly without being in room
   const [joinAlias, setJoinAlias] = useState('');
@@ -113,13 +124,24 @@ export default function CoopRoomPage() {
 
   const socketRef = useRef<Socket | null>(null);
 
+  const applyRoomSnapshot = useCallback((data: CoopRoomDetailWithAutoClose) => {
+    setRoom(data);
+    if (data.serverNow) {
+      const parsedServer = Date.parse(data.serverNow);
+      if (Number.isFinite(parsedServer)) {
+        setServerClockOffsetMs(parsedServer - Date.now());
+      }
+    }
+    autoCloseRefreshTriggeredRef.current = false;
+  }, []);
+
   const loadRoom = useCallback(
     async (silent = false) => {
       if (!isAuthenticated || !code) return;
       if (!silent) setLoading(true);
       try {
-        const data = await getCoopRoom(code);
-        setRoom(data);
+        const data = (await getCoopRoom(code)) as CoopRoomDetailWithAutoClose;
+        applyRoomSnapshot(data);
         setError(null);
       } catch (err) {
         setError(
@@ -129,7 +151,7 @@ export default function CoopRoomPage() {
         if (!silent) setLoading(false);
       }
     },
-    [isAuthenticated, code],
+    [isAuthenticated, code, applyRoomSnapshot],
   );
 
   useEffect(() => {
@@ -161,13 +183,29 @@ export default function CoopRoomPage() {
       setSocketStatus('disconnected');
     };
 
-    const handleEvent = (eventName: string) => {
+    const handleEvent = (
+      eventName: string,
+      payload?: { autoCloseAt?: string; reason?: string },
+    ) => {
       if (eventName === 'match_found') {
         setFeedback('Novo match encontrado pelo grupo!');
+      } else if (eventName === 'pool_candidate_added') {
+        setFeedback('Novo título adicionado ao baralho compartilhado!');
+      } else if (eventName === 'room_auto_close_scheduled') {
+        if (payload?.autoCloseAt) {
+          setRoom((prev) => (prev ? { ...prev, autoCloseAt: payload.autoCloseAt } : prev));
+        }
+        setFeedback(
+          'Meta atingida! A sala será encerrada automaticamente em 10 minutos se nenhuma nova rodada for iniciada.',
+        );
       } else if (eventName === 'choice_made') {
         setFeedback('Título escolhido para a rodada!');
       } else if (eventName === 'room_closed') {
-        setFeedback('A sala foi encerrada pelo anfitrião.');
+        setFeedback(
+          payload?.reason === 'AUTO_CLOSE'
+            ? 'A sala foi encerrada automaticamente após o tempo limite.'
+            : 'A sala foi encerrada pelo anfitrião.',
+        );
       }
       void loadRoom(true);
     };
@@ -176,7 +214,9 @@ export default function CoopRoomPage() {
     socket.on('disconnect', handleDisconnect);
     socket.on('connect_error', handleDisconnect);
     for (const ev of COOP_SOCKET_EVENTS) {
-      socket.on(ev, () => handleEvent(ev));
+      socket.on(ev, (payload?: { autoCloseAt?: string; reason?: string }) =>
+        handleEvent(ev, payload),
+      );
     }
 
     if (socket.connected) {
@@ -194,6 +234,33 @@ export default function CoopRoomPage() {
       socketRef.current = null;
     };
   }, [isAuthenticated, code, loadRoom]);
+
+  useEffect(() => {
+    if (room?.status !== 'OPEN' || !room?.autoCloseAt) {
+      return;
+    }
+    setNowMs(Date.now());
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [room?.status, room?.autoCloseAt]);
+
+  const autoCloseRemainingMs = useMemo(() => {
+    if (room?.status !== 'OPEN') return null;
+    return computeRemainingAutoCloseMs(room?.autoCloseAt, serverClockOffsetMs, nowMs);
+  }, [room?.status, room?.autoCloseAt, serverClockOffsetMs, nowMs]);
+
+  useEffect(() => {
+    if (
+      room?.status === 'OPEN' &&
+      autoCloseRemainingMs === 0 &&
+      !autoCloseRefreshTriggeredRef.current
+    ) {
+      autoCloseRefreshTriggeredRef.current = true;
+      void loadRoom(true);
+    }
+  }, [room?.status, autoCloseRemainingMs, loadRoom]);
 
   const activeParticipants = useMemo(
     () => (room?.participants ?? []).filter((p) => !p.leftAt),
@@ -276,6 +343,26 @@ export default function CoopRoomPage() {
     [room, activeRound, nextDeckItem, votingContentId, loadRoom],
   );
 
+  const handleSkip = useCallback(async () => {
+    if (!room || !activeRound || !nextDeckItem || votingContentId !== null) return;
+    const contentId = nextDeckItem.content.id;
+    setVotingContentId(contentId);
+    setError(null);
+    try {
+      const res = await skipCoopRound(room.code, activeRound.id, { contentId });
+      setFeedback(
+        res.replacement
+          ? 'Título pulado. Novo título adicionado ao baralho compartilhado!'
+          : 'Título pulado.',
+      );
+      await loadRoom(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Não foi possível pular este título.');
+    } finally {
+      setVotingContentId(null);
+    }
+  }, [room, activeRound, nextDeckItem, votingContentId, loadRoom]);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (!nextDeckItem || room?.status !== 'OPEN' || activeRound?.status !== 'ACTIVE') return;
@@ -289,22 +376,25 @@ export default function CoopRoomPage() {
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         void handleVote(false);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        void handleSkip();
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [nextDeckItem, room?.status, activeRound?.status, handleVote]);
+  }, [nextDeckItem, room?.status, activeRound?.status, handleVote, handleSkip]);
 
   async function handleJoinCurrentRoom(event: React.FormEvent) {
     event.preventDefault();
     setJoining(true);
     setError(null);
     try {
-      const updated = await joinCoopRoom({
+      const updated = (await joinCoopRoom({
         code,
         alias: joinAlias.trim() || undefined,
-      });
-      setRoom(updated);
+      })) as CoopRoomDetailWithAutoClose;
+      applyRoomSnapshot(updated);
       socketRef.current?.emit('join_room', { code });
       setFeedback('Você entrou na sala!');
     } catch (err) {
@@ -326,7 +416,7 @@ export default function CoopRoomPage() {
       const parsedYearTo = Number(yearTo);
       const parsedLimit = Number(deckLimit);
 
-      const updated = await startCoopRound(room.code, {
+      const updated = (await startCoopRound(room.code, {
         targetMatches: Number.isInteger(parsedTarget) && parsedTarget > 0 ? parsedTarget : 3,
         filters: {
           type: filterType,
@@ -336,8 +426,8 @@ export default function CoopRoomPage() {
           ...(maxBrAge !== '' ? { maxBrAge: Number(maxBrAge) } : {}),
           ...(Number.isInteger(parsedLimit) && parsedLimit > 0 ? { limit: parsedLimit } : {}),
         },
-      });
-      setRoom(updated);
+      })) as CoopRoomDetailWithAutoClose;
+      applyRoomSnapshot(updated);
       setFeedback(`Rodada #${updated.activeRound?.number ?? ''} iniciada!`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível iniciar a rodada.');
@@ -556,6 +646,15 @@ export default function CoopRoomPage() {
                     ? 'Conectando tempo real...'
                     : 'Sincronização manual'}
               </Badge>
+              {autoCloseRemainingMs !== null ? (
+                <Badge
+                  data-testid="coop-auto-close-timer"
+                  className="border-amber-500/40 bg-amber-500/10 text-amber-300"
+                >
+                  <Clock className="mr-1 h-3 w-3" aria-hidden="true" />
+                  Encerra em {formatCountdownMmSs(autoCloseRemainingMs)}
+                </Badge>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -802,13 +901,19 @@ export default function CoopRoomPage() {
               {displayRound.status === 'ACTIVE' && room.status === 'OPEN' ? (
                 nextDeckItem ? (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
                       <span>
                         Seus votos:{' '}
                         <strong className="text-[var(--text)]">
                           {displayRound.myVotesCount ?? 0}
                         </strong>{' '}
                         / {(displayRound.myVotesCount ?? 0) + (displayRound.deck?.length ?? 0)}
+                      </span>
+                      <span>
+                        Necessário para match:{' '}
+                        <strong className="text-[var(--text)]">
+                          {displayRound.requiredVotes}/{displayRound.participantCount} curtida(s)
+                        </strong>
                       </span>
                       <span>Escolhas privadas até encerrar a rodada</span>
                     </div>
@@ -829,6 +934,11 @@ export default function CoopRoomPage() {
                                 <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
                                 {nextDeckItem.content.tmdbRating.toFixed(1)}
                               </span>
+                            ) : null}
+                            {typeof nextDeckItem.likeCount === 'number' ? (
+                              <Badge>
+                                {nextDeckItem.likeCount}/{displayRound.requiredVotes} curtidas
+                              </Badge>
                             ) : null}
                           </div>
 
@@ -863,24 +973,39 @@ export default function CoopRoomPage() {
                           ) : null}
                         </div>
 
-                        <div className="flex flex-wrap gap-3 pt-2">
-                          <Button
-                            variant="secondary"
-                            disabled={votingContentId !== null}
-                            onClick={() => void handleVote(false)}
-                            className="flex-1 border-rose-500/40 hover:bg-rose-500/10"
-                          >
-                            <ThumbsDown className="h-4 w-4 text-rose-400" aria-hidden="true" />
-                            Passar (←)
-                          </Button>
-                          <Button
-                            disabled={votingContentId !== null}
-                            onClick={() => void handleVote(true)}
-                            className="flex-1"
-                          >
-                            <ThumbsUp className="h-4 w-4" aria-hidden="true" />
-                            Curtir (→)
-                          </Button>
+                        <div className="space-y-2 pt-2">
+                          <div className="flex flex-wrap gap-2.5">
+                            <Button
+                              variant="secondary"
+                              disabled={votingContentId !== null}
+                              onClick={() => void handleVote(false)}
+                              className="flex-1 border-rose-500/40 hover:bg-rose-500/10"
+                            >
+                              <ThumbsDown className="h-4 w-4 text-rose-400" aria-hidden="true" />
+                              Não gostei (←)
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              disabled={votingContentId !== null}
+                              onClick={() => void handleSkip()}
+                              className="flex-1 border-amber-500/40 hover:bg-amber-500/10"
+                            >
+                              <SkipForward className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                              Pular (↓)
+                            </Button>
+                            <Button
+                              disabled={votingContentId !== null}
+                              onClick={() => void handleVote(true)}
+                              className="flex-1"
+                            >
+                              <ThumbsUp className="h-4 w-4" aria-hidden="true" />
+                              Curtir (→)
+                            </Button>
+                          </div>
+                          <p className="text-[11px] text-[var(--text-muted)]">
+                            <strong>Não gostei</strong> vota contra mantendo o baralho atual;{' '}
+                            <strong>Pular</strong> oculta para você e busca reposição no baralho compartilhado.
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -990,7 +1115,8 @@ export default function CoopRoomPage() {
                                 {match.content.title}
                               </Link>
                               <p className="text-xs text-[var(--text-muted)]">
-                                {match.likeCount} curtida(s) • {match.content.releaseYear ?? ''}
+                                {match.likeCount}/{displayRound.participantCount} curtida(s) (mín.{' '}
+                                {displayRound.requiredVotes}) • {match.content.releaseYear ?? ''}
                               </p>
                             </div>
 

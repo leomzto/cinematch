@@ -17,11 +17,13 @@ import {
   createCoopRoomSchema,
   joinCoopRoomSchema,
   roomCodeParamSchema,
+  skipCoopRoundSchema,
   startCoopRoundSchema,
   voteCoopRoundSchema,
   type ChooseCoopRoundDto,
   type CreateCoopRoomDto,
   type JoinCoopRoomDto,
+  type SkipCoopRoundDto,
   type StartCoopRoundDto,
   type VoteCoopRoundDto,
 } from './coop.dto';
@@ -118,6 +120,17 @@ export class CoopController {
     @Body(new ZodValidationPipe(voteCoopRoundSchema)) dto: VoteCoopRoundDto,
   ) {
     return this.coopService.vote(user.id, code, roundId, dto);
+  }
+
+  @Post(':code/rounds/:roundId/skip')
+  @HttpCode(HttpStatus.OK)
+  async skip(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('code', new ZodValidationPipe(roomCodeParamSchema)) code: string,
+    @Param('roundId', new ZodValidationPipe(coopUuidParamSchema)) roundId: string,
+    @Body(new ZodValidationPipe(skipCoopRoundSchema)) dto: SkipCoopRoundDto,
+  ) {
+    return this.coopService.skip(user.id, code, roundId, dto);
   }
 
   @Post(':code/rounds/:roundId/end')

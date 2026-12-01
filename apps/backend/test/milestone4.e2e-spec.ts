@@ -431,10 +431,12 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
           .send({ contentId: target, liked: true }),
       ]);
       expect([v1.status, v2.status].filter((s) => s === 200).length).toBeGreaterThanOrEqual(1);
-      const votesA = await prisma.coopVote.count({
+      const votesA = await prisma.coopVote.findMany({
         where: { roundId, contentId: target, roundParticipant: { participant: { userId: userAId } } },
       });
-      expect(votesA).toBe(1);
+      expect(votesA).toHaveLength(1);
+      expect(votesA[0].liked).toBe(true);
+      expect(votesA[0].action).toBe('LIKE');
 
       await http()
         .post(`/api/v1/coop/rooms/${code}/rounds/${roundId}/vote`)
@@ -452,6 +454,27 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
       expect(last.body.matchCount).toBe(1);
       expect(last.body.roundStatus).toBe('FINISHED');
       expect(last.body.endReason).toBe('TARGET_REACHED');
+
+      // TARGET_REACHED schedules 10-minute autoCloseAt while keeping room OPEN
+      const roomAfterMatch = await prisma.coopRoom.findUniqueOrThrow({ where: { id: roomId } });
+      expect(roomAfterMatch.status).toBe('OPEN');
+      expect(roomAfterMatch.autoCloseAt).not.toBeNull();
+      const detailAfterMatch = await http()
+        .get(`/api/v1/coop/rooms/${code}`)
+        .set(auth(tokenA))
+        .expect(200);
+      expect(detailAfterMatch.body.autoCloseAt).toBe(roomAfterMatch.autoCloseAt!.toISOString());
+      expect(typeof detailAfterMatch.body.serverNow).toBe('string');
+
+      const listAfterMatch = await http()
+        .get('/api/v1/coop/rooms')
+        .set(auth(tokenA))
+        .expect(200);
+      expect(typeof listAfterMatch.body.serverNow).toBe('string');
+      const listedRoom = (listAfterMatch.body.items as Array<{ code: string; autoCloseAt: string | null }>).find(
+        (r) => r.code === code,
+      );
+      expect(listedRoom?.autoCloseAt).toBe(roomAfterMatch.autoCloseAt!.toISOString());
 
       // Voting after the round ended is rejected
       await http()
@@ -496,6 +519,8 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
         .send({ targetMatches: 2, filters: { type: 'MOVIE', limit: 10 } })
         .expect(201);
       const round2Id = started.body.activeRound.id as string;
+      const roomClearedAutoClose = await prisma.coopRoom.findUniqueOrThrow({ where: { id: roomId } });
+      expect(roomClearedAutoClose.autoCloseAt).toBeNull();
 
       // With n=3, requiredVotes=3; when C leaves, active=2 < requiredVotes=3 -> QUORUM_UNREACHABLE immediately
       await http().post(`/api/v1/coop/rooms/${code}/leave`).set(auth(tokenC)).expect(200);
@@ -566,6 +591,169 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
         .set(auth(tokenC))
         .send({ code })
         .expect((res) => expect(res.status).toBeGreaterThanOrEqual(400));
+    });
+
+    it('supports POST .../skip hiding only for skipper, replacing pool item without duplicates, and recording action = SKIP', async () => {
+      const created = await http().post('/api/v1/coop/rooms').set(auth(tokenA)).send({}).expect(201);
+      const skipCode = created.body.code as string;
+
+      await http().post('/api/v1/coop/rooms/join').set(auth(tokenB)).send({ code: skipCode }).expect(200);
+
+      const started = await http()
+        .post(`/api/v1/coop/rooms/${skipCode}/rounds`)
+        .set(auth(tokenA))
+        .send({
+          targetMatches: 2,
+          filters: { type: 'MOVIE', genreIds: [TEST_GENRE_ID], maxBrAge: 14, limit: 2 },
+        })
+        .expect(201);
+
+      const skipRoundId = started.body.activeRound.id as string;
+      const initialIds = (started.body.activeRound.deck as Array<{ contentId: number }>).map(
+        (d) => d.contentId,
+      );
+      expect(initialIds).toHaveLength(2);
+      const skippedId = initialIds[0];
+
+      const skipRes = await http()
+        .post(`/api/v1/coop/rooms/${skipCode}/rounds/${skipRoundId}/skip`)
+        .set(auth(tokenA))
+        .send({ contentId: skippedId })
+        .expect(200);
+
+      expect(skipRes.body.alreadyVoted).toBe(false);
+      expect(skipRes.body.vote.action).toBe('SKIP');
+      expect(skipRes.body.vote.liked).toBe(false);
+      expect(skipRes.body.replacement).not.toBeNull();
+      const replacementId = skipRes.body.replacement.contentId as number;
+      expect(initialIds).not.toContain(replacementId);
+      expect(replacementId).toBe(contentIds[2]);
+
+      const poolRows = await prisma.coopRoundContent.findMany({
+        where: { roundId: skipRoundId },
+      });
+      expect(poolRows).toHaveLength(3);
+      const addedRow = poolRows.find((r) => r.contentId === replacementId);
+      expect(addedRow?.addedBySkip).toBe(true);
+
+      // Idempotent retry on skip returns alreadyVoted: true without replacement
+      const retrySkip = await http()
+        .post(`/api/v1/coop/rooms/${skipCode}/rounds/${skipRoundId}/skip`)
+        .set(auth(tokenA))
+        .send({ contentId: skippedId })
+        .expect(200);
+      expect(retrySkip.body.alreadyVoted).toBe(true);
+      expect(retrySkip.body.replacement).toBeNull();
+
+      // Hidden for skipper (A), still visible for B, and both receive replacement
+      const detailA = await http().get(`/api/v1/coop/rooms/${skipCode}`).set(auth(tokenA)).expect(200);
+      const deckAIds = (detailA.body.activeRound.deck as Array<{ contentId: number }>).map(
+        (d) => d.contentId,
+      );
+      expect(deckAIds).not.toContain(skippedId);
+      expect(deckAIds).toContain(replacementId);
+
+      const detailB = await http().get(`/api/v1/coop/rooms/${skipCode}`).set(auth(tokenB)).expect(200);
+      const deckBIds = (detailB.body.activeRound.deck as Array<{ contentId: number }>).map(
+        (d) => d.contentId,
+      );
+      expect(deckBIds).toContain(skippedId);
+      expect(deckBIds).toContain(replacementId);
+
+      // Dislike vote records action = DISLIKE
+      await http()
+        .post(`/api/v1/coop/rooms/${skipCode}/rounds/${skipRoundId}/vote`)
+        .set(auth(tokenB))
+        .send({ contentId: initialIds[1], liked: false })
+        .expect(200);
+
+      const skipVoteRow = await prisma.coopVote.findFirstOrThrow({
+        where: { roundId: skipRoundId, contentId: skippedId },
+      });
+      expect(skipVoteRow.action).toBe('SKIP');
+      const dislikeVoteRow = await prisma.coopVote.findFirstOrThrow({
+        where: { roundId: skipRoundId, contentId: initialIds[1] },
+      });
+      expect(dislikeVoteRow.action).toBe('DISLIKE');
+    });
+
+    it('executes idempotent auto-close preserving history (participants, rounds, votes, matches, activities)', async () => {
+      const created = await http().post('/api/v1/coop/rooms').set(auth(tokenA)).send({}).expect(201);
+      const autoCode = created.body.code as string;
+      const autoRoomId = created.body.id as string;
+
+      await http().post('/api/v1/coop/rooms/join').set(auth(tokenB)).send({ code: autoCode }).expect(200);
+      const started = await http()
+        .post(`/api/v1/coop/rooms/${autoCode}/rounds`)
+        .set(auth(tokenA))
+        .send({
+          targetMatches: 1,
+          filters: { type: 'MOVIE', genreIds: [TEST_GENRE_ID], maxBrAge: 14, limit: 10 },
+        })
+        .expect(201);
+      const autoRoundId = started.body.activeRound.id as string;
+
+      await http()
+        .post(`/api/v1/coop/rooms/${autoCode}/rounds/${autoRoundId}/vote`)
+        .set(auth(tokenA))
+        .send({ contentId: contentIds[0], liked: true })
+        .expect(200);
+      const finishRes = await http()
+        .post(`/api/v1/coop/rooms/${autoCode}/rounds/${autoRoundId}/vote`)
+        .set(auth(tokenB))
+        .send({ contentId: contentIds[0], liked: true })
+        .expect(200);
+      expect(finishRes.body.endReason).toBe('TARGET_REACHED');
+
+      await http()
+        .post(`/api/v1/coop/rooms/${autoCode}/rounds/${autoRoundId}/choose`)
+        .set(auth(tokenA))
+        .send({ method: 'MANUAL', contentId: contentIds[0] })
+        .expect(200);
+
+      // Simulate 10-minute deadline elapsed
+      await prisma.coopRoom.update({
+        where: { id: autoRoomId },
+        data: { autoCloseAt: new Date(Date.now() - 5_000) },
+      });
+
+      const firstRead = await http().get(`/api/v1/coop/rooms/${autoCode}`).set(auth(tokenA)).expect(200);
+      expect(firstRead.body.status).toBe('CLOSED');
+      expect(firstRead.body.closedAt).not.toBeNull();
+
+      // Idempotent second read preserves closedAt
+      const secondRead = await http().get(`/api/v1/coop/rooms/${autoCode}`).set(auth(tokenA)).expect(200);
+      expect(secondRead.body.status).toBe('CLOSED');
+      expect(secondRead.body.closedAt).toBe(firstRead.body.closedAt);
+
+      // Mutations on auto-closed room are rejected with 409
+      await http()
+        .post(`/api/v1/coop/rooms/${autoCode}/rounds`)
+        .set(auth(tokenA))
+        .send({ targetMatches: 1 })
+        .expect(409);
+
+      // History preserved in DB
+      const [participantsCount, roundsCount, votesCount, matchesCount, activitiesCount] =
+        await Promise.all([
+          prisma.coopParticipant.count({ where: { roomId: autoRoomId } }),
+          prisma.coopRound.count({ where: { roomId: autoRoomId } }),
+          prisma.coopVote.count({ where: { roundId: autoRoundId } }),
+          prisma.coopRoundContent.count({ where: { roundId: autoRoundId, matchedAt: { not: null } } }),
+          prisma.activity.count({
+            where: {
+              userId: userAId,
+              type: 'COOP_CHOICE',
+              contentId: contentIds[0],
+            },
+          }),
+        ]);
+
+      expect(participantsCount).toBe(2);
+      expect(roundsCount).toBe(1);
+      expect(votesCount).toBe(2);
+      expect(matchesCount).toBe(1);
+      expect(activitiesCount).toBeGreaterThanOrEqual(1);
     });
   });
 

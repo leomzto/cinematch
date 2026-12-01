@@ -12,6 +12,7 @@ import {
 } from '@nestjs/websockets';
 import jwt from 'jsonwebtoken';
 import type { Namespace, Socket } from 'socket.io';
+import { createCorsOriginValidator } from '../../common/cors.util';
 import { extractBearerToken, type AccessTokenPayload } from '../../common/jwt-auth.guard';
 import type { AppEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -23,24 +24,11 @@ import { PrismaService } from '../../prisma/prisma.service';
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-      const raw = process.env.CORS_ORIGIN ?? 'http://localhost:3000';
-      const allowed = raw
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (process.env.NODE_ENV !== 'production' && allowed.length === 0) {
-        callback(null, true);
-        return;
-      }
-      if (allowed.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error('CORS origin not allowed'), false);
-      }
+      const validator = createCorsOriginValidator(
+        process.env.CORS_ORIGIN ?? 'http://localhost:3000',
+        process.env.NODE_ENV === 'production',
+      );
+      validator(origin, callback);
     },
     credentials: true,
   },

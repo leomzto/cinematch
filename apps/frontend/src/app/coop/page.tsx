@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Crown, DoorOpen, Loader2, Plus, RefreshCw, Users } from 'lucide-react';
+import { ArrowRight, Clock, Crown, DoorOpen, Loader2, Plus, RefreshCw, Users } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -11,13 +11,18 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, createCoopRoom, getCoopRooms, joinCoopRoom } from '@/lib/api';
-import type { CoopRoomSummaryDto } from '@/lib/types';
+import {
+  computeRemainingAutoCloseMs,
+  formatCountdownMmSs,
+  type CoopRoomSummaryWithAutoClose,
+} from '@/lib/coop-api';
 
 export default function CoopLobbyPage() {
   const router = useRouter();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
-  const [rooms, setRooms] = useState<CoopRoomSummaryDto[]>([]);
+  const [rooms, setRooms] = useState<CoopRoomSummaryWithAutoClose[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -46,6 +51,16 @@ export default function CoopLobbyPage() {
       void loadRooms();
     }
   }, [isAuthenticated, loadRooms]);
+
+  useEffect(() => {
+    const hasAutoClose = rooms.some((r) => r.status === 'OPEN' && Boolean(r.autoCloseAt));
+    if (!hasAutoClose) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [rooms]);
 
   async function handleCreateRoom() {
     setCreating(true);
@@ -222,6 +237,10 @@ export default function CoopLobbyPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {rooms.map((room) => {
               const isOwner = room.isOwner ?? (user?.id ? room.ownerId === user.id : false);
+              const autoCloseRemainingMs =
+                room.status === 'OPEN'
+                  ? computeRemainingAutoCloseMs(room.autoCloseAt, 0, nowMs)
+                  : null;
               return (
                 <Card key={room.id} className="flex flex-col justify-between space-y-4 p-5">
                   <div className="space-y-2">
@@ -229,7 +248,7 @@ export default function CoopLobbyPage() {
                       <span className="font-mono text-lg font-bold tracking-wider text-[var(--primary)]">
                         {room.code}
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {isOwner ? (
                           <Badge className="border-amber-500/40 text-amber-400">
                             <Crown className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -245,6 +264,12 @@ export default function CoopLobbyPage() {
                         >
                           {room.status === 'OPEN' ? 'Aberta' : 'Encerrada'}
                         </Badge>
+                        {autoCloseRemainingMs !== null ? (
+                          <Badge className="border-amber-500/40 text-amber-400">
+                            <Clock className="mr-1 h-3 w-3" aria-hidden="true" />
+                            Encerra em {formatCountdownMmSs(autoCloseRemainingMs)}
+                          </Badge>
+                        ) : null}
                       </div>
                     </div>
 

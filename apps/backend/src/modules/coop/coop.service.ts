@@ -3,22 +3,31 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
 import {
   type CoopChoiceMethod,
   type CoopRoundEndReason,
+  CoopVoteAction,
   Prisma,
 } from '@cinematch/database';
 import { randomInt } from 'node:crypto';
 import { loadContentCardMap } from '../../common/content-card-loader';
 import { PrismaService } from '../../prisma/prisma.service';
-import type {
-  ChooseCoopRoundDto,
-  CreateCoopRoomDto,
-  JoinCoopRoomDto,
-  StartCoopRoundDto,
-  VoteCoopRoundDto,
+import { CatalogService } from '../catalog/catalog.service';
+import { TmdbClient } from '../catalog/tmdb.client';
+import {
+  coopRoundFiltersSchema,
+  type ChooseCoopRoundDto,
+  type CoopRoundFilters,
+  type CreateCoopRoomDto,
+  type JoinCoopRoomDto,
+  type SkipCoopRoundDto,
+  type StartCoopRoundDto,
+  type VoteCoopRoundDto,
 } from './coop.dto';
 import { CoopGateway } from './coop.gateway';
 import {
@@ -29,12 +38,17 @@ import {
   orderDeckForParticipant,
 } from './coop.rules';
 
+export const COOP_AUTO_CLOSE_DELAY_MS = 10 * 60 * 1000;
+const AUTO_CLOSE_SWEEP_INTERVAL_MS = 15_000;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 interface LockedCoopRoomRow {
   id: string;
   code: string;
   ownerId: string | null;
   status: 'OPEN' | 'CLOSED';
   inviteExpiresAt: Date | null;
+  autoCloseAt: Date | null;
 }
 
 interface LockedCoopRoundRow {
@@ -49,12 +63,69 @@ interface LockedCoopRoundRow {
   matchCount: number;
 }
 
+interface AutoCloseEventOutcome {
+  roomCode: string;
+  closedAt: string;
+  activeRoundId: string | null;
+  activeRoundMatchCount: number;
+  roundEndedReason: CoopRoundEndReason | null;
+}
+
+interface AutoCloseScheduledPayload {
+  roomCode: string;
+  roundId: string;
+  autoCloseAt: string;
+  delayMs: number;
+}
+
+type CandidateQueryClient = Pick<
+  PrismaService,
+  'userSettings' | 'blockedEntity' | 'content'
+>;
+
 @Injectable()
-export class CoopService {
+export class CoopService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(CoopService.name);
+  private autoCloseInterval: NodeJS.Timeout | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: CoopGateway,
+    private readonly tmdb: TmdbClient,
+    private readonly catalogService: CatalogService,
   ) {}
+
+  onModuleInit(): void {
+    if (this.autoCloseInterval) return;
+    this.autoCloseInterval = setInterval(() => {
+      void this.closeExpiredRooms().catch((err) => {
+        this.logger.warn(
+          `Falha ao executar sweeper de encerramento automático Coop: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      });
+    }, AUTO_CLOSE_SWEEP_INTERVAL_MS);
+    this.autoCloseInterval.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.autoCloseInterval) {
+      clearInterval(this.autoCloseInterval);
+      this.autoCloseInterval = null;
+    }
+  }
+
+  private getAutoCloseDelayMs(): number {
+    const raw = process.env.COOP_AUTO_CLOSE_DELAY_MS;
+    if (raw !== undefined) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return parsed;
+      }
+    }
+    return COOP_AUTO_CLOSE_DELAY_MS;
+  }
 
   private async lockRoomByCode(
     tx: Prisma.TransactionClient,
@@ -66,7 +137,8 @@ export class CoopService {
         "code",
         "ownerId"::text AS "ownerId",
         "status"::text AS "status",
-        "inviteExpiresAt"
+        "inviteExpiresAt",
+        "autoCloseAt"
       FROM "CoopRoom"
       WHERE "code" = ${code}
       FOR UPDATE
@@ -75,6 +147,41 @@ export class CoopService {
       throw new NotFoundException('Sala Coop não encontrada.');
     }
     return rows[0];
+  }
+
+  private async lockRoomByCodeOrIdOptional(
+    tx: Prisma.TransactionClient,
+    roomCodeOrId: string,
+  ): Promise<LockedCoopRoomRow | null> {
+    const normalized = roomCodeOrId.trim();
+    if (!normalized) return null;
+
+    const rows = UUID_REGEX.test(normalized)
+      ? await tx.$queryRaw<LockedCoopRoomRow[]>`
+          SELECT
+            "id"::text AS "id",
+            "code",
+            "ownerId"::text AS "ownerId",
+            "status"::text AS "status",
+            "inviteExpiresAt",
+            "autoCloseAt"
+          FROM "CoopRoom"
+          WHERE "id" = ${normalized}::uuid
+          FOR UPDATE
+        `
+      : await tx.$queryRaw<LockedCoopRoomRow[]>`
+          SELECT
+            "id"::text AS "id",
+            "code",
+            "ownerId"::text AS "ownerId",
+            "status"::text AS "status",
+            "inviteExpiresAt",
+            "autoCloseAt"
+          FROM "CoopRoom"
+          WHERE "code" = ${normalized.toUpperCase()}
+          FOR UPDATE
+        `;
+    return rows[0] ?? null;
   }
 
   private async lockActiveRound(
@@ -203,7 +310,222 @@ export class CoopService {
     return endReason;
   }
 
+  private async scheduleAutoCloseIfTargetReached(
+    tx: Prisma.TransactionClient,
+    room: { id: string; code: string; status: 'OPEN' | 'CLOSED'; autoCloseAt: Date | null },
+    roundId: string,
+    endReason: CoopRoundEndReason | null,
+    now: Date,
+  ): Promise<AutoCloseScheduledPayload | null> {
+    if (endReason !== 'TARGET_REACHED' || room.status !== 'OPEN') {
+      return null;
+    }
+    const delayMs = this.getAutoCloseDelayMs();
+    const autoCloseAt = room.autoCloseAt ?? new Date(now.getTime() + delayMs);
+    if (room.autoCloseAt === null) {
+      await tx.coopRoom.update({
+        where: { id: room.id },
+        data: { autoCloseAt },
+      });
+    }
+    return {
+      roomCode: room.code,
+      roundId,
+      autoCloseAt: autoCloseAt.toISOString(),
+      delayMs,
+    };
+  }
+
+  private async autoCloseRoomInTx(
+    tx: Prisma.TransactionClient,
+    room: LockedCoopRoomRow,
+    activeRound: LockedCoopRoundRow | null,
+    now: Date,
+  ): Promise<AutoCloseEventOutcome> {
+    await tx.coopRoom.update({
+      where: { id: room.id },
+      data: { status: 'CLOSED', closedAt: now },
+    });
+
+    let roundEndedReason: CoopRoundEndReason | null = null;
+    if (activeRound) {
+      roundEndedReason = await this.evaluateAndFinalizeActiveRound(
+        tx,
+        activeRound,
+        'CLOSED',
+        now,
+      );
+    }
+
+    return {
+      roomCode: room.code,
+      closedAt: now.toISOString(),
+      activeRoundId: activeRound?.id ?? null,
+      activeRoundMatchCount: activeRound?.matchCount ?? 0,
+      roundEndedReason,
+    };
+  }
+
+  private emitAutoCloseOutcome(outcome: AutoCloseEventOutcome): void {
+    if (outcome.roundEndedReason && outcome.activeRoundId) {
+      this.gateway.emitToRoom(outcome.roomCode, 'round_ended', {
+        roomCode: outcome.roomCode,
+        roundId: outcome.activeRoundId,
+        endReason: outcome.roundEndedReason,
+        matchCount: outcome.activeRoundMatchCount,
+      });
+    }
+    this.gateway.emitToRoom(outcome.roomCode, 'room_closed', {
+      roomCode: outcome.roomCode,
+      reason: 'AUTO_CLOSE',
+      closedAt: outcome.closedAt,
+    });
+  }
+
+  async closeRoomIfAutoCloseDue(roomCodeOrId: string, now = new Date()): Promise<boolean> {
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const room = await this.lockRoomByCodeOrIdOptional(tx, roomCodeOrId);
+      if (!room) {
+        return null;
+      }
+      const activeRound = await this.lockActiveRound(tx, room.id);
+      if (room.status !== 'OPEN' || !room.autoCloseAt || room.autoCloseAt > now) {
+        return null;
+      }
+      return this.autoCloseRoomInTx(tx, room, activeRound, now);
+    });
+
+    if (!outcome) {
+      return false;
+    }
+
+    this.emitAutoCloseOutcome(outcome);
+    return true;
+  }
+
+  async closeExpiredRooms(now = new Date()): Promise<number> {
+    const dueRooms = await this.prisma.coopRoom.findMany({
+      where: {
+        status: 'OPEN',
+        autoCloseAt: { lte: now },
+      },
+      select: { id: true },
+      take: 50,
+    });
+
+    let closedCount = 0;
+    for (const room of dueRooms) {
+      const closed = await this.closeRoomIfAutoCloseDue(room.id, now);
+      if (closed) {
+        closedCount += 1;
+      }
+    }
+    return closedCount;
+  }
+
+  private async buildRoundCandidateContext(
+    client: CandidateQueryClient,
+    participantUserIds: string[],
+    filters: CoopRoundFilters,
+    excludedContentIds: number[] = [],
+  ) {
+    const [participantSettings, blocks] = await Promise.all([
+      participantUserIds.length > 0
+        ? client.userSettings.findMany({
+            where: { userId: { in: participantUserIds } },
+            select: { maxCertificationMovie: true, maxCertificationSeries: true },
+          })
+        : Promise.resolve([]),
+      participantUserIds.length > 0
+        ? client.blockedEntity.findMany({
+            where: { userId: { in: participantUserIds } },
+            select: { contentId: true, personId: true, franchiseId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const tightestMovieAge = computeTightestBrAge([
+      filters.maxBrAge,
+      ...participantSettings.map((s) => s.maxCertificationMovie),
+    ]);
+    const tightestSeriesAge = computeTightestBrAge([
+      filters.maxBrAge,
+      ...participantSettings.map((s) => s.maxCertificationSeries),
+    ]);
+
+    const blockedContentIds = [
+      ...new Set(blocks.map((b) => b.contentId).filter((v): v is number => v !== null)),
+    ];
+    const blockedPersonIds = [
+      ...new Set(blocks.map((b) => b.personId).filter((v): v is number => v !== null)),
+    ];
+    const blockedFranchiseIds = [
+      ...new Set(blocks.map((b) => b.franchiseId).filter((v): v is number => v !== null)),
+    ];
+
+    const allExcludedIds = [...new Set([...blockedContentIds, ...excludedContentIds])];
+    const andClauses: Prisma.ContentWhereInput[] = [];
+
+    if (filters.type === 'MOVIE') {
+      andClauses.push({ type: 'MOVIE' });
+      if (tightestMovieAge !== null) {
+        andClauses.push({ effectiveBrAge: { not: null, lte: tightestMovieAge } });
+      }
+    } else if (filters.type === 'SERIES') {
+      andClauses.push({ type: 'SERIES' });
+      if (tightestSeriesAge !== null) {
+        andClauses.push({ effectiveBrAge: { not: null, lte: tightestSeriesAge } });
+      }
+    } else {
+      const movieBranch: Prisma.ContentWhereInput =
+        tightestMovieAge !== null
+          ? { type: 'MOVIE', effectiveBrAge: { not: null, lte: tightestMovieAge } }
+          : { type: 'MOVIE' };
+      const seriesBranch: Prisma.ContentWhereInput =
+        tightestSeriesAge !== null
+          ? { type: 'SERIES', effectiveBrAge: { not: null, lte: tightestSeriesAge } }
+          : { type: 'SERIES' };
+      andClauses.push({ OR: [movieBranch, seriesBranch] });
+    }
+
+    if (allExcludedIds.length > 0) {
+      andClauses.push({ id: { notIn: allExcludedIds } });
+    }
+    if (blockedPersonIds.length > 0) {
+      andClauses.push({ credits: { none: { personId: { in: blockedPersonIds } } } });
+    }
+    if (blockedFranchiseIds.length > 0) {
+      andClauses.push({ franchises: { none: { franchiseId: { in: blockedFranchiseIds } } } });
+    }
+    if (filters.genreIds && filters.genreIds.length > 0) {
+      andClauses.push({ genres: { some: { genreId: { in: filters.genreIds } } } });
+    }
+    if (filters.yearFrom !== undefined || filters.yearTo !== undefined) {
+      andClauses.push({
+        releaseYear: {
+          ...(filters.yearFrom !== undefined ? { gte: filters.yearFrom } : {}),
+          ...(filters.yearTo !== undefined ? { lte: filters.yearTo } : {}),
+        },
+      });
+    }
+
+    const where: Prisma.ContentWhereInput =
+      andClauses.length > 0 ? { AND: andClauses } : {};
+
+    return {
+      where,
+      tightestMovieAge,
+      tightestSeriesAge,
+      blockedContentIds,
+      blockedPersonIds,
+      blockedFranchiseIds,
+    };
+  }
+
   async listRooms(userId: string) {
+    await this.closeExpiredRooms();
+    const serverNow = new Date().toISOString();
+
     const rooms = await this.prisma.coopRoom.findMany({
       where: {
         OR: [
@@ -234,12 +556,14 @@ export class CoopService {
     });
 
     return {
+      serverNow,
       items: rooms.map((r) => ({
         id: r.id,
         code: r.code,
         status: r.status,
         ownerId: r.ownerId,
         inviteExpiresAt: r.inviteExpiresAt ? r.inviteExpiresAt.toISOString() : null,
+        autoCloseAt: r.autoCloseAt ? r.autoCloseAt.toISOString() : null,
         createdAt: r.createdAt.toISOString(),
         closedAt: r.closedAt ? r.closedAt.toISOString() : null,
         activeParticipantsCount: r.participants.length,
@@ -306,6 +630,8 @@ export class CoopService {
 
   async joinRoom(userId: string, dto: JoinCoopRoomDto) {
     const now = new Date();
+    await this.closeRoomIfAutoCloseDue(dto.code, now);
+
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { displayName: true },
@@ -313,7 +639,12 @@ export class CoopService {
 
     const result = await this.prisma.$transaction(async (tx) => {
       const room = await this.lockRoomByCode(tx, dto.code);
-      await this.lockActiveRound(tx, room.id);
+      const activeRound = await this.lockActiveRound(tx, room.id);
+
+      if (room.status === 'OPEN' && room.autoCloseAt && room.autoCloseAt <= now) {
+        const autoClosedOutcome = await this.autoCloseRoomInTx(tx, room, activeRound, now);
+        return { autoClosedOutcome, joined: null };
+      }
 
       if (room.status !== 'OPEN') {
         throw new ConflictException('Esta sala Coop já foi encerrada.');
@@ -356,20 +687,32 @@ export class CoopService {
         participantId = created.id;
       }
 
-      return { roomCode: room.code, participantId, alias: resolvedAlias };
+      return {
+        autoClosedOutcome: null,
+        joined: { roomCode: room.code, participantId, alias: resolvedAlias },
+      };
     });
 
-    this.gateway.emitToRoom(result.roomCode, 'participant_joined', {
-      roomCode: result.roomCode,
-      participantId: result.participantId,
+    if (result.autoClosedOutcome) {
+      this.emitAutoCloseOutcome(result.autoClosedOutcome);
+      throw new ConflictException('Esta sala Coop já foi encerrada.');
+    }
+
+    const joined = result.joined!;
+    this.gateway.emitToRoom(joined.roomCode, 'participant_joined', {
+      roomCode: joined.roomCode,
+      participantId: joined.participantId,
       userId,
-      alias: result.alias,
+      alias: joined.alias,
     });
 
-    return this.getRoomDetail(userId, result.roomCode);
+    return this.getRoomDetail(userId, joined.roomCode);
   }
 
   async getRoomDetail(userId: string, code: string) {
+    await this.closeRoomIfAutoCloseDue(code);
+    const serverNow = new Date().toISOString();
+
     const room = await this.prisma.coopRoom.findUnique({
       where: { code },
       include: {
@@ -518,6 +861,8 @@ export class CoopService {
       status: room.status,
       ownerId: room.ownerId,
       inviteExpiresAt: room.inviteExpiresAt ? room.inviteExpiresAt.toISOString() : null,
+      autoCloseAt: room.autoCloseAt ? room.autoCloseAt.toISOString() : null,
+      serverNow,
       createdAt: room.createdAt.toISOString(),
       closedAt: room.closedAt ? room.closedAt.toISOString() : null,
       myParticipantId: myParticipant?.id ?? null,
@@ -735,8 +1080,18 @@ export class CoopService {
   }
 
   async transferOwner(userId: string, code: string, participantId: string) {
+    const now = new Date();
+    await this.closeRoomIfAutoCloseDue(code, now);
+
     const outcome = await this.prisma.$transaction(async (tx) => {
       const room = await this.lockRoomByCode(tx, code);
+      const activeRound = await this.lockActiveRound(tx, room.id);
+
+      if (room.status === 'OPEN' && room.autoCloseAt && room.autoCloseAt <= now) {
+        const autoClosedOutcome = await this.autoCloseRoomInTx(tx, room, activeRound, now);
+        return { autoClosedOutcome, transferred: null };
+      }
+
       if (room.ownerId !== userId) {
         throw new ForbiddenException('Apenas o dono da sala pode transferir a liderança.');
       }
@@ -763,15 +1118,24 @@ export class CoopService {
         data: { ownerId: target.userId },
       });
 
-      return { roomCode: room.code, newOwnerId: target.userId };
+      return {
+        autoClosedOutcome: null,
+        transferred: { roomCode: room.code, newOwnerId: target.userId },
+      };
     });
 
-    this.gateway.emitToRoom(outcome.roomCode, 'owner_transferred', {
-      roomCode: outcome.roomCode,
-      newOwnerId: outcome.newOwnerId,
+    if (outcome.autoClosedOutcome) {
+      this.emitAutoCloseOutcome(outcome.autoClosedOutcome);
+      throw new ConflictException('Sala Coop encerrada.');
+    }
+
+    const transferred = outcome.transferred!;
+    this.gateway.emitToRoom(transferred.roomCode, 'owner_transferred', {
+      roomCode: transferred.roomCode,
+      newOwnerId: transferred.newOwnerId,
     });
 
-    return this.getRoomDetail(userId, outcome.roomCode);
+    return this.getRoomDetail(userId, transferred.roomCode);
   }
 
   async closeRoom(userId: string, code: string) {
@@ -829,11 +1193,19 @@ export class CoopService {
   }
 
   async startRound(userId: string, code: string, dto: StartCoopRoundDto) {
+    const now = new Date();
+    await this.closeRoomIfAutoCloseDue(code, now);
+
     const filters = dto.filters ?? { type: 'ALL' as const, limit: 30 };
 
-    const createdRound = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const room = await this.lockRoomByCode(tx, code);
       const existingActive = await this.lockActiveRound(tx, room.id);
+
+      if (room.status === 'OPEN' && room.autoCloseAt && room.autoCloseAt <= now) {
+        const autoClosedOutcome = await this.autoCloseRoomInTx(tx, room, existingActive, now);
+        return { autoClosedOutcome, createdRound: null };
+      }
 
       if (room.ownerId !== userId) {
         throw new ForbiddenException('Apenas o dono da sala pode iniciar uma rodada.');
@@ -866,87 +1238,16 @@ export class CoopService {
         .map((p) => p.userId)
         .filter((id): id is string => Boolean(id));
 
-      const [participantSettings, blocks, maxRoundAgg] = await Promise.all([
-        tx.userSettings.findMany({
-          where: { userId: { in: participantUserIds } },
-          select: { maxCertificationMovie: true, maxCertificationSeries: true },
-        }),
-        tx.blockedEntity.findMany({
-          where: { userId: { in: participantUserIds } },
-          select: { contentId: true, personId: true, franchiseId: true },
-        }),
+      const [candidateContext, maxRoundAgg] = await Promise.all([
+        this.buildRoundCandidateContext(tx, participantUserIds, filters),
         tx.coopRound.aggregate({
           where: { roomId: room.id },
           _max: { number: true },
         }),
       ]);
 
-      // Conservative N7 BR age limits across all active participants + explicit filter
-      const tightestMovieAge = computeTightestBrAge([
-        filters.maxBrAge,
-        ...participantSettings.map((s) => s.maxCertificationMovie),
-      ]);
-      const tightestSeriesAge = computeTightestBrAge([
-        filters.maxBrAge,
-        ...participantSettings.map((s) => s.maxCertificationSeries),
-      ]);
-
-      const blockedContentIds = [
-        ...new Set(blocks.map((b) => b.contentId).filter((v): v is number => v !== null)),
-      ];
-      const blockedPersonIds = [
-        ...new Set(blocks.map((b) => b.personId).filter((v): v is number => v !== null)),
-      ];
-      const blockedFranchiseIds = [
-        ...new Set(blocks.map((b) => b.franchiseId).filter((v): v is number => v !== null)),
-      ];
-
-      const andClauses: Prisma.ContentWhereInput[] = [];
-      if (filters.type === 'MOVIE') {
-        andClauses.push({ type: 'MOVIE' });
-        if (tightestMovieAge !== null) {
-          andClauses.push({ effectiveBrAge: { not: null, lte: tightestMovieAge } });
-        }
-      } else if (filters.type === 'SERIES') {
-        andClauses.push({ type: 'SERIES' });
-        if (tightestSeriesAge !== null) {
-          andClauses.push({ effectiveBrAge: { not: null, lte: tightestSeriesAge } });
-        }
-      } else {
-        const movieBranch: Prisma.ContentWhereInput =
-          tightestMovieAge !== null
-            ? { type: 'MOVIE', effectiveBrAge: { not: null, lte: tightestMovieAge } }
-            : { type: 'MOVIE' };
-        const seriesBranch: Prisma.ContentWhereInput =
-          tightestSeriesAge !== null
-            ? { type: 'SERIES', effectiveBrAge: { not: null, lte: tightestSeriesAge } }
-            : { type: 'SERIES' };
-        andClauses.push({ OR: [movieBranch, seriesBranch] });
-      }
-
-      if (blockedContentIds.length > 0) {
-        andClauses.push({ id: { notIn: blockedContentIds } });
-      }
-      if (blockedPersonIds.length > 0) {
-        andClauses.push({ credits: { none: { personId: { in: blockedPersonIds } } } });
-      }
-      if (blockedFranchiseIds.length > 0) {
-        andClauses.push({ franchises: { none: { franchiseId: { in: blockedFranchiseIds } } } });
-      }
-      if (filters.genreIds && filters.genreIds.length > 0) {
-        andClauses.push({ genres: { some: { genreId: { in: filters.genreIds } } } });
-      }
-      if (filters.yearFrom !== undefined || filters.yearTo !== undefined) {
-        andClauses.push({
-          releaseYear: {
-            ...(filters.yearFrom !== undefined ? { gte: filters.yearFrom } : {}),
-            ...(filters.yearTo !== undefined ? { lte: filters.yearTo } : {}),
-          },
-        });
-      }
-
       const candidates = await tx.content.findMany({
-        where: andClauses.length > 0 ? { AND: andClauses } : {},
+        where: candidateContext.where,
         select: { id: true },
         orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
         take: filters.limit ?? 30,
@@ -956,6 +1257,13 @@ export class CoopService {
         throw new BadRequestException(
           'Nenhum conteúdo disponível com os filtros e limites de classificação atuais.',
         );
+      }
+
+      if (room.autoCloseAt !== null) {
+        await tx.coopRoom.update({
+          where: { id: room.id },
+          data: { autoCloseAt: null },
+        });
       }
 
       const n = activeParticipants.length;
@@ -992,19 +1300,189 @@ export class CoopService {
       });
 
       return {
-        roomCode: room.code,
-        roundId: round.id,
-        number: round.number,
-        participantCount: n,
-        requiredVotes,
-        targetMatches: round.targetMatches,
-        contentCount: candidates.length,
+        autoClosedOutcome: null,
+        createdRound: {
+          roomCode: room.code,
+          roundId: round.id,
+          number: round.number,
+          participantCount: n,
+          requiredVotes,
+          targetMatches: round.targetMatches,
+          contentCount: candidates.length,
+        },
       };
     });
 
+    if (outcome.autoClosedOutcome) {
+      this.emitAutoCloseOutcome(outcome.autoClosedOutcome);
+      throw new ConflictException('Sala Coop encerrada.');
+    }
+
+    const createdRound = outcome.createdRound!;
     this.gateway.emitToRoom(createdRound.roomCode, 'round_started', createdRound);
 
     return this.getRoomDetail(userId, createdRound.roomCode);
+  }
+
+  private parseRoundFilters(raw: Prisma.JsonValue | null): CoopRoundFilters {
+    const parsed = coopRoundFiltersSchema.safeParse(raw ?? {});
+    if (parsed.success) {
+      return parsed.data;
+    }
+    return { type: 'ALL', limit: 30 };
+  }
+
+  private async validateActiveRoundVoterInTx(
+    tx: Prisma.TransactionClient,
+    code: string,
+    roundId: string,
+    userId: string,
+    contentId: number,
+    now: Date,
+  ) {
+    const room = await this.lockRoomByCode(tx, code);
+    const activeRound = await this.lockActiveRound(tx, room.id);
+
+    if (room.status === 'OPEN' && room.autoCloseAt && room.autoCloseAt <= now) {
+      const autoClosedOutcome = await this.autoCloseRoomInTx(tx, room, activeRound, now);
+      return { autoClosedOutcome, context: null };
+    }
+
+    if (room.status !== 'OPEN') {
+      throw new ConflictException('Sala Coop já foi encerrada.');
+    }
+    if (!activeRound || activeRound.id !== roundId) {
+      const target = await tx.coopRound.findFirst({
+        where: { id: roundId, roomId: room.id },
+        select: { status: true },
+      });
+      if (!target) {
+        throw new NotFoundException('Rodada não encontrada.');
+      }
+      throw new ConflictException('Esta rodada já foi finalizada.');
+    }
+
+    const participant = await tx.coopParticipant.findFirst({
+      where: { roomId: room.id, userId, leftAt: null, anonymizedAt: null },
+      select: { id: true },
+    });
+    if (!participant) {
+      throw new ForbiddenException('Você não é participante ativo desta sala.');
+    }
+
+    const frozen = await tx.coopRoundParticipant.findUnique({
+      where: {
+        roundId_participantId: { roundId: activeRound.id, participantId: participant.id },
+      },
+      select: { exitedAt: true },
+    });
+    if (!frozen || frozen.exitedAt !== null) {
+      throw new ForbiddenException(
+        'Você não está habilitado para votar nesta rodada em andamento.',
+      );
+    }
+
+    const roundContent = await tx.coopRoundContent.findUnique({
+      where: { roundId_contentId: { roundId: activeRound.id, contentId } },
+    });
+    if (!roundContent) {
+      throw new NotFoundException('Conteúdo não pertence a esta rodada.');
+    }
+
+    return {
+      autoClosedOutcome: null,
+      context: { room, activeRound, participant, roundContent },
+    };
+  }
+
+  private async discoverAndSyncReplacementFromTmdb(params: {
+    filters: CoopRoundFilters;
+    existingPoolIds: number[];
+    blockedContentIds: number[];
+    candidateWhere: Prisma.ContentWhereInput;
+  }): Promise<number | null> {
+    if (!this.tmdb.isConfigured()) {
+      return null;
+    }
+
+    const types: Array<'MOVIE' | 'SERIES'> =
+      params.filters.type === 'ALL' ? ['MOVIE', 'SERIES'] : [params.filters.type];
+    const existingPoolSet = new Set(params.existingPoolIds);
+    const blockedContentSet = new Set(params.blockedContentIds);
+    const basePage = Math.max(1, Math.floor(params.existingPoolIds.length / 20) + 1);
+    const pagesToTry = [...new Set([basePage, basePage + 1, 1])];
+
+    for (const type of types) {
+      for (const page of pagesToTry) {
+        const query: Record<string, string | number | undefined> = {
+          sort_by: 'popularity.desc',
+          include_adult: 'false',
+          page,
+        };
+        if (params.filters.genreIds && params.filters.genreIds.length > 0) {
+          query.with_genres = params.filters.genreIds.join('|');
+        }
+        if (params.filters.yearFrom !== undefined) {
+          if (type === 'MOVIE') {
+            query['primary_release_date.gte'] = `${params.filters.yearFrom}-01-01`;
+          } else {
+            query['first_air_date.gte'] = `${params.filters.yearFrom}-01-01`;
+          }
+        }
+        if (params.filters.yearTo !== undefined) {
+          if (type === 'MOVIE') {
+            query['primary_release_date.lte'] = `${params.filters.yearTo}-12-31`;
+          } else {
+            query['first_air_date.lte'] = `${params.filters.yearTo}-12-31`;
+          }
+        }
+
+        const discoverRes = await this.tmdb.discover(type, query);
+        if (!discoverRes || !Array.isArray(discoverRes.results) || discoverRes.results.length === 0) {
+          if (page === 1) break;
+          continue;
+        }
+
+        for (const item of discoverRes.results) {
+          const existingLocal = await this.prisma.content.findUnique({
+            where: { type_tmdbId: { type, tmdbId: item.id } },
+            select: { id: true },
+          });
+          if (
+            existingLocal &&
+            (existingPoolSet.has(existingLocal.id) || blockedContentSet.has(existingLocal.id))
+          ) {
+            continue;
+          }
+
+          try {
+            const synced = await this.catalogService.syncFromTmdb(type, item.id, {
+              skipEpisodes: true,
+              skipOmdb: true,
+            });
+            const syncedId = synced?.id;
+            if (!syncedId || existingPoolSet.has(syncedId)) {
+              continue;
+            }
+            const eligible = await this.prisma.content.findFirst({
+              where: { AND: [{ id: syncedId }, params.candidateWhere] },
+              select: { id: true },
+            });
+            if (eligible) {
+              return eligible.id;
+            }
+          } catch {
+            // Skip failed TMDB item and continue searching
+          }
+        }
+
+        if (typeof discoverRes.total_pages === 'number' && page >= discoverRes.total_pages) {
+          break;
+        }
+      }
+    }
+
+    return null;
   }
 
   async vote(
@@ -1014,50 +1492,22 @@ export class CoopService {
     dto: VoteCoopRoundDto,
   ) {
     const now = new Date();
+    await this.closeRoomIfAutoCloseDue(code, now);
+
     const outcome = await this.prisma.$transaction(async (tx) => {
-      const room = await this.lockRoomByCode(tx, code);
-      const activeRound = await this.lockActiveRound(tx, room.id);
-
-      if (room.status !== 'OPEN') {
-        throw new ConflictException('Sala Coop já foi encerrada.');
-      }
-      if (!activeRound || activeRound.id !== roundId) {
-        const target = await tx.coopRound.findFirst({
-          where: { id: roundId, roomId: room.id },
-          select: { status: true },
-        });
-        if (!target) {
-          throw new NotFoundException('Rodada não encontrada.');
-        }
-        throw new ConflictException('Esta rodada já foi finalizada.');
+      const validation = await this.validateActiveRoundVoterInTx(
+        tx,
+        code,
+        roundId,
+        userId,
+        dto.contentId,
+        now,
+      );
+      if (validation.autoClosedOutcome) {
+        return { autoClosedOutcome: validation.autoClosedOutcome, result: null };
       }
 
-      const participant = await tx.coopParticipant.findFirst({
-        where: { roomId: room.id, userId, leftAt: null, anonymizedAt: null },
-        select: { id: true },
-      });
-      if (!participant) {
-        throw new ForbiddenException('Você não é participante ativo desta sala.');
-      }
-
-      const frozen = await tx.coopRoundParticipant.findUnique({
-        where: {
-          roundId_participantId: { roundId: activeRound.id, participantId: participant.id },
-        },
-        select: { exitedAt: true },
-      });
-      if (!frozen || frozen.exitedAt !== null) {
-        throw new ForbiddenException(
-          'Você não está habilitado para votar nesta rodada em andamento.',
-        );
-      }
-
-      const roundContent = await tx.coopRoundContent.findUnique({
-        where: { roundId_contentId: { roundId: activeRound.id, contentId: dto.contentId } },
-      });
-      if (!roundContent) {
-        throw new NotFoundException('Conteúdo não pertence a esta rodada.');
-      }
+      const { room, activeRound, participant, roundContent } = validation.context!;
 
       const existingVote = await tx.coopVote.findUnique({
         where: {
@@ -1071,22 +1521,27 @@ export class CoopService {
 
       if (existingVote) {
         return {
-          roomCode: room.code,
-          roundId: activeRound.id,
-          participantId: participant.id,
-          alreadyVoted: true,
-          vote: {
-            roundId: existingVote.roundId,
-            participantId: existingVote.participantId,
-            contentId: existingVote.contentId,
-            liked: existingVote.liked,
-            votedAt: existingVote.votedAt.toISOString(),
+          autoClosedOutcome: null,
+          result: {
+            roomCode: room.code,
+            roundId: activeRound.id,
+            participantId: participant.id,
+            alreadyVoted: true,
+            vote: {
+              roundId: existingVote.roundId,
+              participantId: existingVote.participantId,
+              contentId: existingVote.contentId,
+              liked: existingVote.liked,
+              action: existingVote.action,
+              votedAt: existingVote.votedAt.toISOString(),
+            },
+            likeCount: roundContent.likeCount,
+            matchCreated: false,
+            roundStatus: activeRound.status,
+            endReason: activeRound.endReason,
+            matchCount: activeRound.matchCount,
+            autoCloseScheduled: null,
           },
-          likeCount: roundContent.likeCount,
-          matchCreated: false,
-          roundStatus: activeRound.status,
-          endReason: activeRound.endReason,
-          matchCount: activeRound.matchCount,
         };
       }
 
@@ -1096,6 +1551,7 @@ export class CoopService {
           participantId: participant.id,
           contentId: dto.contentId,
           liked: dto.liked,
+          action: dto.liked ? CoopVoteAction.LIKE : CoopVoteAction.DISLIKE,
           votedAt: now,
         },
       });
@@ -1148,57 +1604,522 @@ export class CoopService {
         now,
       );
 
+      const autoCloseScheduled = await this.scheduleAutoCloseIfTargetReached(
+        tx,
+        room,
+        activeRound.id,
+        endReason,
+        now,
+      );
+
       return {
+        autoClosedOutcome: null,
+        result: {
+          roomCode: room.code,
+          roundId: activeRound.id,
+          participantId: participant.id,
+          alreadyVoted: false,
+          vote: {
+            roundId: createdVote.roundId,
+            participantId: createdVote.participantId,
+            contentId: createdVote.contentId,
+            liked: createdVote.liked,
+            action: createdVote.action,
+            votedAt: createdVote.votedAt.toISOString(),
+          },
+          likeCount: updatedLikeCount,
+          matchCreated,
+          roundStatus: endReason ? ('FINISHED' as const) : ('ACTIVE' as const),
+          endReason,
+          matchCount: updatedMatchCount,
+          autoCloseScheduled,
+        },
+      };
+    });
+
+    if (outcome.autoClosedOutcome) {
+      this.emitAutoCloseOutcome(outcome.autoClosedOutcome);
+      throw new ConflictException('Sala Coop já foi encerrada.');
+    }
+
+    const res = outcome.result!;
+    if (!res.alreadyVoted) {
+      // RF155: Never leak individual votes, contentId, or likeCount during an active round
+      this.gateway.emitToRoom(res.roomCode, 'vote_recorded', {
+        roomCode: res.roomCode,
+        roundId: res.roundId,
+      });
+      if (res.matchCreated) {
+        this.gateway.emitToRoom(res.roomCode, 'match_found', {
+          roomCode: res.roomCode,
+          roundId: res.roundId,
+          contentId: res.vote.contentId,
+          matchCount: res.matchCount,
+        });
+      }
+      if (res.endReason) {
+        this.gateway.emitToRoom(res.roomCode, 'round_ended', {
+          roomCode: res.roomCode,
+          roundId: res.roundId,
+          endReason: res.endReason,
+          matchCount: res.matchCount,
+        });
+      }
+      if (res.autoCloseScheduled) {
+        this.gateway.emitToRoom(
+          res.roomCode,
+          'room_auto_close_scheduled',
+          res.autoCloseScheduled,
+        );
+      }
+    }
+
+    return {
+      vote: res.vote,
+      alreadyVoted: res.alreadyVoted,
+      matchCreated: res.matchCreated,
+      roundStatus: res.roundStatus,
+      endReason: res.endReason,
+      matchCount: res.matchCount,
+    };
+  }
+
+  async skip(
+    userId: string,
+    code: string,
+    roundId: string,
+    dto: SkipCoopRoundDto,
+  ) {
+    const now = new Date();
+    await this.closeRoomIfAutoCloseDue(code, now);
+
+    // Phase 1: Short TX (CoopRoom -> CoopRound FOR UPDATE) checking state & local catalog candidate
+    const phase1 = await this.prisma.$transaction(async (tx) => {
+      const validation = await this.validateActiveRoundVoterInTx(
+        tx,
+        code,
+        roundId,
+        userId,
+        dto.contentId,
+        now,
+      );
+      if (validation.autoClosedOutcome) {
+        return { kind: 'auto_closed' as const, autoClosedOutcome: validation.autoClosedOutcome };
+      }
+
+      const { room, activeRound, participant } = validation.context!;
+
+      const existingVote = await tx.coopVote.findUnique({
+        where: {
+          roundId_participantId_contentId: {
+            roundId: activeRound.id,
+            participantId: participant.id,
+            contentId: dto.contentId,
+          },
+        },
+      });
+      if (existingVote) {
+        return {
+          kind: 'committed' as const,
+          roomCode: room.code,
+          roundId: activeRound.id,
+          alreadyVoted: true,
+          vote: {
+            roundId: existingVote.roundId,
+            participantId: existingVote.participantId,
+            contentId: existingVote.contentId,
+            liked: existingVote.liked,
+            action: existingVote.action,
+            votedAt: existingVote.votedAt.toISOString(),
+          },
+          replacement: null as { contentId: number; position: number } | null,
+          roundStatus: activeRound.status,
+          endReason: activeRound.endReason,
+          matchCount: activeRound.matchCount,
+          autoCloseScheduled: null as AutoCloseScheduledPayload | null,
+        };
+      }
+
+      const [activeRoundParticipants, existingPool, roundMeta] = await Promise.all([
+        tx.coopRoundParticipant.findMany({
+          where: {
+            roundId: activeRound.id,
+            exitedAt: null,
+            participant: { leftAt: null, anonymizedAt: null },
+          },
+          include: { participant: { select: { userId: true } } },
+        }),
+        tx.coopRoundContent.findMany({
+          where: { roundId: activeRound.id },
+          select: { contentId: true, position: true },
+        }),
+        tx.coopRound.findUnique({
+          where: { id: activeRound.id },
+          select: { filters: true },
+        }),
+      ]);
+
+      const participantUserIds = [
+        ...new Set(
+          activeRoundParticipants
+            .map((rp) => rp.participant.userId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const existingPoolIds = existingPool.map((p) => p.contentId);
+      const maxPosition = existingPool.reduce((max, p) => Math.max(max, p.position), -1);
+      const filters = this.parseRoundFilters(roundMeta?.filters ?? null);
+
+      const candidateContext = await this.buildRoundCandidateContext(
+        tx,
+        participantUserIds,
+        filters,
+        existingPoolIds,
+      );
+
+      const localCandidate = await tx.content.findFirst({
+        where: candidateContext.where,
+        select: { id: true },
+        orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
+      });
+
+      if (!localCandidate) {
+        return {
+          kind: 'needs_tmdb' as const,
+          filters,
+          existingPoolIds,
+          blockedContentIds: candidateContext.blockedContentIds,
+          candidateWhere: candidateContext.where,
+        };
+      }
+
+      const createdVote = await tx.coopVote.create({
+        data: {
+          roundId: activeRound.id,
+          participantId: participant.id,
+          contentId: dto.contentId,
+          liked: false,
+          action: CoopVoteAction.SKIP,
+          votedAt: now,
+        },
+      });
+
+      const replacementPosition = maxPosition + 1;
+      await tx.coopRoundContent.create({
+        data: {
+          roundId: activeRound.id,
+          contentId: localCandidate.id,
+          position: replacementPosition,
+          addedBySkip: true,
+        },
+      });
+
+      const endReason = await this.evaluateAndFinalizeActiveRound(
+        tx,
+        {
+          id: activeRound.id,
+          requiredVotes: activeRound.requiredVotes,
+          targetMatches: activeRound.targetMatches,
+          matchCount: activeRound.matchCount,
+        },
+        room.status,
+        now,
+      );
+
+      const autoCloseScheduled = await this.scheduleAutoCloseIfTargetReached(
+        tx,
+        room,
+        activeRound.id,
+        endReason,
+        now,
+      );
+
+      return {
+        kind: 'committed' as const,
         roomCode: room.code,
         roundId: activeRound.id,
-        participantId: participant.id,
         alreadyVoted: false,
         vote: {
           roundId: createdVote.roundId,
           participantId: createdVote.participantId,
           contentId: createdVote.contentId,
           liked: createdVote.liked,
+          action: createdVote.action,
           votedAt: createdVote.votedAt.toISOString(),
         },
-        likeCount: updatedLikeCount,
-        matchCreated,
+        replacement: { contentId: localCandidate.id, position: replacementPosition },
         roundStatus: endReason ? ('FINISHED' as const) : ('ACTIVE' as const),
         endReason,
-        matchCount: updatedMatchCount,
+        matchCount: activeRound.matchCount,
+        autoCloseScheduled,
       };
     });
 
-    if (!outcome.alreadyVoted) {
-      // RF155: Never leak individual votes, contentId, or likeCount during an active round
-      this.gateway.emitToRoom(outcome.roomCode, 'vote_recorded', {
-        roomCode: outcome.roomCode,
-        roundId: outcome.roundId,
+    if (phase1.kind === 'auto_closed') {
+      this.emitAutoCloseOutcome(phase1.autoClosedOutcome);
+      throw new ConflictException('Sala Coop já foi encerrada.');
+    }
+
+    let finalOutcome = phase1.kind === 'committed' ? phase1 : null;
+
+    if (phase1.kind === 'needs_tmdb') {
+      // Phase 2: External TMDB discovery & sync WITHOUT holding any DB locks
+      const tmdbCandidateId = await this.discoverAndSyncReplacementFromTmdb({
+        filters: phase1.filters,
+        existingPoolIds: phase1.existingPoolIds,
+        blockedContentIds: phase1.blockedContentIds,
+        candidateWhere: phase1.candidateWhere,
       });
-      if (outcome.matchCreated) {
-        this.gateway.emitToRoom(outcome.roomCode, 'match_found', {
-          roomCode: outcome.roomCode,
-          roundId: outcome.roundId,
-          contentId: outcome.vote.contentId,
-          matchCount: outcome.matchCount,
+
+      // Phase 3: Re-lock (CoopRoom -> CoopRound FOR UPDATE), revalidate & commit atomically
+      const phase3Now = new Date();
+      const phase3 = await this.prisma.$transaction(async (tx) => {
+        const validation = await this.validateActiveRoundVoterInTx(
+          tx,
+          code,
+          roundId,
+          userId,
+          dto.contentId,
+          phase3Now,
+        );
+        if (validation.autoClosedOutcome) {
+          return {
+            kind: 'auto_closed' as const,
+            autoClosedOutcome: validation.autoClosedOutcome,
+          };
+        }
+
+        const { room, activeRound, participant } = validation.context!;
+
+        const existingVote = await tx.coopVote.findUnique({
+          where: {
+            roundId_participantId_contentId: {
+              roundId: activeRound.id,
+              participantId: participant.id,
+              contentId: dto.contentId,
+            },
+          },
+        });
+        if (existingVote) {
+          return {
+            kind: 'committed' as const,
+            roomCode: room.code,
+            roundId: activeRound.id,
+            alreadyVoted: true,
+            vote: {
+              roundId: existingVote.roundId,
+              participantId: existingVote.participantId,
+              contentId: existingVote.contentId,
+              liked: existingVote.liked,
+              action: existingVote.action,
+              votedAt: existingVote.votedAt.toISOString(),
+            },
+            replacement: null as { contentId: number; position: number } | null,
+            roundStatus: activeRound.status,
+            endReason: activeRound.endReason,
+            matchCount: activeRound.matchCount,
+            autoCloseScheduled: null as AutoCloseScheduledPayload | null,
+          };
+        }
+
+        const [activeRoundParticipants, existingPool, roundMeta] = await Promise.all([
+          tx.coopRoundParticipant.findMany({
+            where: {
+              roundId: activeRound.id,
+              exitedAt: null,
+              participant: { leftAt: null, anonymizedAt: null },
+            },
+            include: { participant: { select: { userId: true } } },
+          }),
+          tx.coopRoundContent.findMany({
+            where: { roundId: activeRound.id },
+            select: { contentId: true, position: true },
+          }),
+          tx.coopRound.findUnique({
+            where: { id: activeRound.id },
+            select: { filters: true },
+          }),
+        ]);
+
+        const participantUserIds = [
+          ...new Set(
+            activeRoundParticipants
+              .map((rp) => rp.participant.userId)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ];
+        const existingPoolIds = existingPool.map((p) => p.contentId);
+        const existingPoolSet = new Set(existingPoolIds);
+        const maxPosition = existingPool.reduce((max, p) => Math.max(max, p.position), -1);
+        const filters = this.parseRoundFilters(roundMeta?.filters ?? null);
+
+        const candidateContext = await this.buildRoundCandidateContext(
+          tx,
+          participantUserIds,
+          filters,
+          existingPoolIds,
+        );
+
+        let replacementId: number | null = null;
+        if (tmdbCandidateId !== null && !existingPoolSet.has(tmdbCandidateId)) {
+          const verified = await tx.content.findFirst({
+            where: { AND: [{ id: tmdbCandidateId }, candidateContext.where] },
+            select: { id: true },
+          });
+          if (verified) {
+            replacementId = verified.id;
+          }
+        }
+        if (replacementId === null) {
+          const localFallback = await tx.content.findFirst({
+            where: candidateContext.where,
+            select: { id: true },
+            orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
+          });
+          if (localFallback && !existingPoolSet.has(localFallback.id)) {
+            replacementId = localFallback.id;
+          }
+        }
+
+        const createdVote = await tx.coopVote.create({
+          data: {
+            roundId: activeRound.id,
+            participantId: participant.id,
+            contentId: dto.contentId,
+            liked: false,
+            action: CoopVoteAction.SKIP,
+            votedAt: phase3Now,
+          },
+        });
+
+        let replacement: { contentId: number; position: number } | null = null;
+        if (replacementId !== null) {
+          const replacementPosition = maxPosition + 1;
+          await tx.coopRoundContent.create({
+            data: {
+              roundId: activeRound.id,
+              contentId: replacementId,
+              position: replacementPosition,
+              addedBySkip: true,
+            },
+          });
+          replacement = { contentId: replacementId, position: replacementPosition };
+        }
+
+        const endReason = await this.evaluateAndFinalizeActiveRound(
+          tx,
+          {
+            id: activeRound.id,
+            requiredVotes: activeRound.requiredVotes,
+            targetMatches: activeRound.targetMatches,
+            matchCount: activeRound.matchCount,
+          },
+          room.status,
+          phase3Now,
+        );
+
+        const autoCloseScheduled = await this.scheduleAutoCloseIfTargetReached(
+          tx,
+          room,
+          activeRound.id,
+          endReason,
+          phase3Now,
+        );
+
+        return {
+          kind: 'committed' as const,
+          roomCode: room.code,
+          roundId: activeRound.id,
+          alreadyVoted: false,
+          vote: {
+            roundId: createdVote.roundId,
+            participantId: createdVote.participantId,
+            contentId: createdVote.contentId,
+            liked: createdVote.liked,
+            action: createdVote.action,
+            votedAt: createdVote.votedAt.toISOString(),
+          },
+          replacement,
+          roundStatus: endReason ? ('FINISHED' as const) : ('ACTIVE' as const),
+          endReason,
+          matchCount: activeRound.matchCount,
+          autoCloseScheduled,
+        };
+      });
+
+      if (phase3.kind === 'auto_closed') {
+        this.emitAutoCloseOutcome(phase3.autoClosedOutcome);
+        throw new ConflictException('Sala Coop já foi encerrada.');
+      }
+      finalOutcome = phase3;
+    }
+
+    const committed = finalOutcome!;
+    if (!committed.alreadyVoted) {
+      // RF155: Never reveal who skipped or which title was skipped
+      this.gateway.emitToRoom(committed.roomCode, 'vote_recorded', {
+        roomCode: committed.roomCode,
+        roundId: committed.roundId,
+      });
+      if (committed.replacement) {
+        this.gateway.emitToRoom(committed.roomCode, 'pool_candidate_added', {
+          roomCode: committed.roomCode,
+          roundId: committed.roundId,
+          contentId: committed.replacement.contentId,
+          position: committed.replacement.position,
         });
       }
-      if (outcome.endReason) {
-        this.gateway.emitToRoom(outcome.roomCode, 'round_ended', {
-          roomCode: outcome.roomCode,
-          roundId: outcome.roundId,
-          endReason: outcome.endReason,
-          matchCount: outcome.matchCount,
+      if (committed.endReason) {
+        this.gateway.emitToRoom(committed.roomCode, 'round_ended', {
+          roomCode: committed.roomCode,
+          roundId: committed.roundId,
+          endReason: committed.endReason,
+          matchCount: committed.matchCount,
         });
+      }
+      if (committed.autoCloseScheduled) {
+        this.gateway.emitToRoom(
+          committed.roomCode,
+          'room_auto_close_scheduled',
+          committed.autoCloseScheduled,
+        );
       }
     }
 
+    let replacementDto: {
+      contentId: number;
+      position: number;
+      matchedAt: null;
+      content: unknown;
+    } | null = null;
+    if (committed.replacement) {
+      const settings = await this.prisma.userSettings.findUnique({
+        where: { userId },
+        select: { languageContent: true },
+      });
+      const lang = settings?.languageContent ?? 'pt-BR';
+      const cardMap = await loadContentCardMap(
+        this.prisma,
+        [committed.replacement.contentId],
+        userId,
+        lang,
+      );
+      replacementDto = {
+        contentId: committed.replacement.contentId,
+        position: committed.replacement.position,
+        matchedAt: null,
+        content: cardMap.get(committed.replacement.contentId) ?? null,
+      };
+    }
+
     return {
-      vote: outcome.vote,
-      alreadyVoted: outcome.alreadyVoted,
-      matchCreated: outcome.matchCreated,
-      roundStatus: outcome.roundStatus,
-      endReason: outcome.endReason,
-      matchCount: outcome.matchCount,
+      vote: committed.vote,
+      alreadyVoted: committed.alreadyVoted,
+      replacement: replacementDto,
+      matchCreated: false,
+      roundStatus: committed.roundStatus,
+      endReason: committed.endReason,
+      matchCount: committed.matchCount,
     };
   }
 
@@ -1219,6 +2140,7 @@ export class CoopService {
           endedNow: false,
           endReason: round.endReason,
           matchCount: round.matchCount,
+          autoCloseScheduled: null as AutoCloseScheduledPayload | null,
         };
       }
 
@@ -1240,12 +2162,21 @@ export class CoopService {
         },
       });
 
+      const autoCloseScheduled = await this.scheduleAutoCloseIfTargetReached(
+        tx,
+        room,
+        round.id,
+        endReason,
+        now,
+      );
+
       return {
         roomCode: room.code,
         roundId: round.id,
         endedNow: true,
         endReason,
         matchCount: round.matchCount,
+        autoCloseScheduled,
       };
     });
 
@@ -1256,6 +2187,13 @@ export class CoopService {
         endReason: outcome.endReason,
         matchCount: outcome.matchCount,
       });
+      if (outcome.autoCloseScheduled) {
+        this.gateway.emitToRoom(
+          outcome.roomCode,
+          'room_auto_close_scheduled',
+          outcome.autoCloseScheduled,
+        );
+      }
     }
 
     return this.getRoomDetail(userId, outcome.roomCode);
@@ -1268,9 +2206,21 @@ export class CoopService {
     dto: ChooseCoopRoundDto,
   ) {
     const now = new Date();
+    await this.closeRoomIfAutoCloseDue(code, now);
+
     const outcome = await this.prisma.$transaction(async (tx) => {
       const room = await this.lockRoomByCode(tx, code);
       const round = await this.lockRoundById(tx, room.id, roundId);
+
+      if (room.status === 'OPEN' && room.autoCloseAt && room.autoCloseAt <= now) {
+        const activeRound = round.status === 'ACTIVE' ? round : await this.lockActiveRound(tx, room.id);
+        const autoClosedOutcome = await this.autoCloseRoomInTx(tx, room, activeRound, now);
+        return { autoClosedOutcome, chosen: null };
+      }
+
+      if (room.status !== 'OPEN') {
+        throw new ConflictException('Sala Coop encerrada.');
+      }
 
       if (room.ownerId !== userId) {
         throw new ForbiddenException('Apenas o dono da sala pode registrar a escolha final.');
@@ -1305,10 +2255,8 @@ export class CoopService {
         finalEndReason =
           round.matchCount >= round.targetMatches
             ? 'TARGET_REACHED'
-            : room.status === 'CLOSED'
-              ? 'ROOM_CLOSED'
-              : ((await this.computeRoundEndReasonInTx(tx, round, room.status)) ??
-                'QUORUM_UNREACHABLE');
+            : ((await this.computeRoundEndReasonInTx(tx, round, room.status)) ??
+              'QUORUM_UNREACHABLE');
       }
 
       await tx.coopRound.update({
@@ -1326,6 +2274,16 @@ export class CoopService {
           chosenAt: now,
         },
       });
+
+      const autoCloseScheduled = transitionedToFinished
+        ? await this.scheduleAutoCloseIfTargetReached(
+            tx,
+            room,
+            round.id,
+            finalEndReason,
+            now,
+          )
+        : null;
 
       const roundParticipants = await tx.coopRoundParticipant.findMany({
         where: { roundId: round.id },
@@ -1362,33 +2320,50 @@ export class CoopService {
       }
 
       return {
-        roomCode: room.code,
-        roundId: round.id,
-        chosenContentId,
-        chosenMethod: dto.method,
-        chosenAt: now.toISOString(),
-        transitionedToFinished,
-        finalEndReason,
-        matchCount: round.matchCount,
+        autoClosedOutcome: null,
+        chosen: {
+          roomCode: room.code,
+          roundId: round.id,
+          chosenContentId,
+          chosenMethod: dto.method,
+          chosenAt: now.toISOString(),
+          transitionedToFinished,
+          finalEndReason,
+          matchCount: round.matchCount,
+          autoCloseScheduled,
+        },
       };
     });
 
-    if (outcome.transitionedToFinished) {
-      this.gateway.emitToRoom(outcome.roomCode, 'round_ended', {
-        roomCode: outcome.roomCode,
-        roundId: outcome.roundId,
-        endReason: outcome.finalEndReason,
-        matchCount: outcome.matchCount,
-      });
+    if (outcome.autoClosedOutcome) {
+      this.emitAutoCloseOutcome(outcome.autoClosedOutcome);
+      throw new ConflictException('Sala Coop encerrada.');
     }
-    this.gateway.emitToRoom(outcome.roomCode, 'choice_made', {
-      roomCode: outcome.roomCode,
-      roundId: outcome.roundId,
-      chosenContentId: outcome.chosenContentId,
-      chosenMethod: outcome.chosenMethod,
-      chosenAt: outcome.chosenAt,
+
+    const chosen = outcome.chosen!;
+    if (chosen.transitionedToFinished) {
+      this.gateway.emitToRoom(chosen.roomCode, 'round_ended', {
+        roomCode: chosen.roomCode,
+        roundId: chosen.roundId,
+        endReason: chosen.finalEndReason,
+        matchCount: chosen.matchCount,
+      });
+      if (chosen.autoCloseScheduled) {
+        this.gateway.emitToRoom(
+          chosen.roomCode,
+          'room_auto_close_scheduled',
+          chosen.autoCloseScheduled,
+        );
+      }
+    }
+    this.gateway.emitToRoom(chosen.roomCode, 'choice_made', {
+      roomCode: chosen.roomCode,
+      roundId: chosen.roundId,
+      chosenContentId: chosen.chosenContentId,
+      chosenMethod: chosen.chosenMethod,
+      chosenAt: chosen.chosenAt,
     });
 
-    return this.getRoomDetail(userId, outcome.roomCode);
+    return this.getRoomDetail(userId, chosen.roomCode);
   }
 }

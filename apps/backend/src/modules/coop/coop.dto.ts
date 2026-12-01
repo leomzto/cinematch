@@ -40,19 +40,21 @@ const brAgeSchema = z.union([
   z.literal(18),
 ]);
 
+export const coopRoundFiltersSchema = z.object({
+  type: z.enum(['ALL', 'MOVIE', 'SERIES']).default('ALL'),
+  genreIds: z.array(z.coerce.number().int().positive()).max(20).optional(),
+  yearFrom: z.coerce.number().int().min(1880).max(2100).optional(),
+  yearTo: z.coerce.number().int().min(1880).max(2100).optional(),
+  maxBrAge: brAgeSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+export type CoopRoundFilters = z.infer<typeof coopRoundFiltersSchema>;
+
 export const startCoopRoundSchema = z
   .object({
     targetMatches: z.coerce.number().int().min(1).max(10).default(3),
-    filters: z
-      .object({
-        type: z.enum(['ALL', 'MOVIE', 'SERIES']).default('ALL'),
-        genreIds: z.array(z.coerce.number().int().positive()).max(20).optional(),
-        yearFrom: z.coerce.number().int().min(1880).max(2100).optional(),
-        yearTo: z.coerce.number().int().min(1880).max(2100).optional(),
-        maxBrAge: brAgeSchema.optional(),
-        limit: z.coerce.number().int().min(1).max(100).default(30),
-      })
-      .optional(),
+    filters: coopRoundFiltersSchema.optional(),
   })
   .default({ targetMatches: 3 });
 
@@ -64,6 +66,12 @@ export const voteCoopRoundSchema = z.object({
 });
 
 export type VoteCoopRoundDto = z.infer<typeof voteCoopRoundSchema>;
+
+export const skipCoopRoundSchema = z.object({
+  contentId: z.coerce.number().int().positive(),
+});
+
+export type SkipCoopRoundDto = z.infer<typeof skipCoopRoundSchema>;
 
 export const chooseCoopRoundSchema = z
   .object({
