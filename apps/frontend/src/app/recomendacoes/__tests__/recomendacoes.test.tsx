@@ -119,13 +119,13 @@ describe('RecomendacoesPage', () => {
 
     render(<RecomendacoesPage />);
 
-    expect(await screen.findByText('Blade Runner 2049')).toBeInTheDocument();
+    expect((await screen.findAllByText('Blade Runner 2049')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('88% compatível (estimativa)')).toBeInTheDocument();
     expect(screen.getByText('Nível Alta')).toBeInTheDocument();
     expect(screen.getByText('Na Watchlist')).toBeInTheDocument();
 
     // Expand "Ver por quê"
-    fireEvent.click(screen.getByRole('button', { name: /Ver por quê/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Ver por quê/i })[0]);
     expect(screen.getByText(/Peso positivo elevado no seu perfil/i)).toBeInTheDocument();
 
     // Mark Relevant and then toggle off

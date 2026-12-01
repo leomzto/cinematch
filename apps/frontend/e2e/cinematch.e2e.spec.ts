@@ -533,7 +533,7 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await expect(
       pageA.getByRole('heading', {
         level: 1,
-        name: /Descubra, avalie e organize seus filmes e séries/i,
+        name: /Boas histórias merecem ficar com você/i,
       }),
     ).toBeVisible();
 
@@ -548,7 +548,9 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
 
     await pageA.locator('form button[type="submit"]').click();
     await expect(pageA).toHaveURL(/\/descoberta$/);
-    await expect(pageA.getByRole('heading', { level: 1, name: 'Descoberta' })).toBeVisible();
+    await expect(
+      pageA.getByRole('heading', { level: 1, name: /Qual história fica com você/i }),
+    ).toBeVisible();
   });
 
   test('2. /descoberta exibe cartão, faz swipe (Assistiu e gostou e Watchlist) e testa Desfazer', async () => {
@@ -580,7 +582,7 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
 
   test('3. /biblioteca confere itens salvos, avalia com baldes, não exibe CSV, altera status e persiste após reload', async () => {
     await pageA.goto('/biblioteca');
-    await expect(pageA.getByRole('heading', { level: 1, name: 'Minha Biblioteca' })).toBeVisible();
+    await expect(pageA.getByRole('heading', { level: 1, name: 'Minha coleção' })).toBeVisible();
     await expect(pageA.getByRole('button', { name: /Exportar CSV/i })).not.toBeVisible();
 
     await expect(pageA.getByRole('link', { name: 'Horizonte E2E Alpha' }).first()).toBeVisible();

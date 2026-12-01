@@ -652,14 +652,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       {/* Coluna principal */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topbar Desktop (88px) */}
-        <header className="sticky top-0 z-20 hidden h-[88px] items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)]/95 px-8 backdrop-blur md:flex lg:px-12">
-          <p className="text-[11px] text-[var(--text-muted)]">
+        <header className="sticky top-0 z-20 hidden h-[88px] items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)]/95 px-6 backdrop-blur md:flex lg:px-12">
+          <p className="min-w-0 shrink-0 whitespace-nowrap text-[11px] text-[var(--text-muted)]">
             <span>{breadcrumb.group}</span>
             <span className="mx-2">/</span>
             <span className="text-[var(--text)]">{breadcrumb.label}</span>
           </p>
 
-          <div className="flex items-center gap-5">
+          <div className="flex shrink-0 items-center gap-4 lg:gap-5">
             <form onSubmit={handleQuickSearchSubmit} className="relative">
               <Search
                 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
@@ -671,7 +671,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 onChange={(e) => setQuickSearch(e.target.value)}
                 placeholder="Buscar filmes, séries ou listas"
                 aria-label="Buscar filmes, séries ou listas"
-                className="h-[42px] w-[260px] rounded-[6px] border border-[var(--border)]/60 bg-[var(--bg-elevated)] pl-10 pr-4 text-[11px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--gold)]/60 focus:outline-none lg:w-[366px]"
+                className="h-[42px] w-[200px] rounded-[6px] border border-[var(--border)]/60 bg-[var(--bg-elevated)] pl-10 pr-4 text-[11px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--gold)]/60 focus:outline-none lg:w-[366px]"
               />
             </form>
 

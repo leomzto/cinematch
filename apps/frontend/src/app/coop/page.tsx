@@ -159,7 +159,7 @@ export default function CoopLobbyPage() {
               className="h-[42px] px-4 text-[12px]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              {creating ? 'Criando...' : '+ Nova sessão'}
+              {creating ? 'Criando...' : 'Nova sessão'}
             </Button>
           </>
         }

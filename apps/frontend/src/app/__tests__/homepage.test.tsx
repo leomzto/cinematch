@@ -104,23 +104,21 @@ describe('HomePage & Navegação Pública', () => {
     render(<HomePage />);
 
     expect(
-      screen.getByRole('heading', { name: /Descubra, avalie e decida o que assistir juntos/i }),
+      screen.getByRole('heading', { name: /Boas histórias merecem ficar com você/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Explorar Descoberta/i })).toHaveAttribute(
       'href',
       '/descoberta',
     );
-    expect(screen.getByRole('link', { name: 'Criar conta grátis' })).toHaveAttribute(
-      'href',
-      '/cadastro',
-    );
-    expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/login');
+    expect(
+      screen.getByRole('link', { name: /Começar minha história/i }),
+    ).toHaveAttribute('href', '/cadastro');
+    expect(
+      screen.getByRole('link', { name: /Criar minha conta grátis/i }),
+    ).toHaveAttribute('href', '/cadastro');
 
     expect(
-      screen.getByRole('heading', { name: /Recomendações Inteligentes \(Modo SMART\)/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: /Modo Coop em Tempo Real/i }),
+      screen.getByRole('heading', { name: /Duas pessoas\.\s*Um próximo favorito\./i }),
     ).toBeInTheDocument();
 
     // Escala de 1 a 6 baldes e zero menções antigas a "1 a 5 pipocas"
@@ -189,23 +187,25 @@ describe('HomePage & Navegação Pública', () => {
 
     render(<HomePage />);
 
-    expect(screen.getByRole('link', { name: 'Minha Biblioteca' })).toHaveAttribute(
-      'href',
-      '/biblioteca',
-    );
-    expect(screen.getByRole('link', { name: 'Recomendações' })).toHaveAttribute(
+    expect(
+      await screen.findByRole('heading', { name: /Bom te ver, Léo/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ver recomendações/i })).toHaveAttribute(
       'href',
       '/recomendacoes',
     );
-    expect(screen.getByRole('link', { name: 'Coop' })).toHaveAttribute('href', '/coop');
     expect(screen.getByRole('link', { name: /Personalizar agora/i })).toHaveAttribute(
       'href',
       '/onboarding',
     );
-
-    await waitFor(() => {
-      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'ALL', limit: 12 });
-    });
+    expect(screen.getByRole('link', { name: /filmes assistidos/i })).toHaveAttribute(
+      'href',
+      '/biblioteca',
+    );
+    expect(screen.getByRole('link', { name: /séries assistidas/i })).toHaveAttribute(
+      'href',
+      '/series',
+    );
   });
 
   it('AppShell exibe apenas links públicos para visitantes e navegação completa quando autenticado', () => {
@@ -219,11 +219,17 @@ describe('HomePage & Navegação Pública', () => {
     expect(nav).toHaveTextContent('Início');
     expect(nav).toHaveTextContent('Descoberta');
     expect(nav).toHaveTextContent('Busca');
-    expect(nav).not.toHaveTextContent('Minha Biblioteca');
-    expect(nav).not.toHaveTextContent('Séries');
-    expect(nav).not.toHaveTextContent('Mais');
-    expect(screen.getByRole('link', { name: 'Entrar' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Criar conta' })).toBeInTheDocument();
+    expect(nav).not.toHaveTextContent('Minha coleção');
+    expect(nav).not.toHaveTextContent('Watchlist');
+    expect(nav).not.toHaveTextContent('Mais recursos');
+    expect(
+      screen.getAllByRole('link', { name: 'Entrar' }).some((el) => el.getAttribute('href') === '/login'),
+    ).toBe(true);
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Criar conta' })
+        .some((el) => el.getAttribute('href') === '/cadastro'),
+    ).toBe(true);
 
     mockIsAuthenticated = true;
     mockUser = { id: 'u1', email: 'leo@cinematch.dev', displayName: 'Léo' };
@@ -233,10 +239,12 @@ describe('HomePage & Navegação Pública', () => {
       </AppShell>,
     );
 
-    expect(nav).toHaveTextContent('Minha Biblioteca');
-    expect(nav).toHaveTextContent('Séries');
-    expect(nav).toHaveTextContent('Coleções');
-    expect(nav).toHaveTextContent('Coop');
-    expect(nav).toHaveTextContent('Mais');
+    const authNav = screen.getByRole('navigation', { name: 'Navegação principal' });
+    expect(authNav).toHaveTextContent('Meu cinema');
+    expect(authNav).toHaveTextContent('Descoberta');
+    expect(authNav).toHaveTextContent('Minha coleção');
+    expect(authNav).toHaveTextContent('Watchlist');
+    expect(authNav).toHaveTextContent('Coop');
+    expect(authNav).toHaveTextContent('Mais recursos');
   });
 });

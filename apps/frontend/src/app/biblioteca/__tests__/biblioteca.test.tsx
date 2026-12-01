@@ -156,7 +156,7 @@ describe('BibliotecaPage', () => {
     });
 
     render(<BibliotecaPage />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Minha Biblioteca' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Minha coleção' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Watchlist' })).toBeInTheDocument();
     expect(screen.getByText('Matrix')).toBeInTheDocument();
     expect(screen.getByText('Filme Ruim')).toBeInTheDocument();

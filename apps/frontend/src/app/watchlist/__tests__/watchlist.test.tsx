@@ -1,0 +1,96 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import WatchlistPage from '../page';
+
+const getLibraryMock = vi.fn();
+const updateLibraryItemMock = vi.fn();
+
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({
+    isAuthenticated: true,
+    isLoading: false,
+  }),
+}));
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>();
+  return {
+    ...actual,
+    getLibrary: (...args: unknown[]) => getLibraryMock(...args),
+    updateLibraryItem: (...args: unknown[]) => updateLibraryItemMock(...args),
+  };
+});
+
+const SAMPLE_WATCHLIST_ITEM = {
+  id: 'lib-w1',
+  userId: 'u1',
+  contentId: 301,
+  isWatched: false,
+  inWishlist: true,
+  isFavorite: false,
+  liked: null,
+  rating: null,
+  watchedAddedAt: null,
+  wishlistAddedAt: '2026-11-20T12:00:00Z',
+  favoriteAddedAt: null,
+  notes: null,
+  updatedAt: '2026-11-20T12:00:00Z',
+  content: {
+    id: 301,
+    tmdbId: 3010,
+    type: 'MOVIE' as const,
+    title: 'Duna: Parte Dois',
+    releaseYear: 2024,
+    posterPath: '/duna2.jpg',
+    backdropPath: '/duna2-bg.jpg',
+    tmdbRating: 8.3,
+    imdbRating: null,
+    effectiveBrAge: 14,
+    genres: [{ id: 1, name: 'Ficção científica' }],
+  },
+};
+
+describe('WatchlistPage', () => {
+  beforeEach(() => {
+    getLibraryMock.mockReset();
+    updateLibraryItemMock.mockReset();
+  });
+
+  it('renderiza itens da Watchlist e exige Gostei/Não gostei ao marcar como Já assisti', async () => {
+    getLibraryMock.mockResolvedValue({
+      items: [SAMPLE_WATCHLIST_ITEM],
+      total: 1,
+    });
+    updateLibraryItemMock.mockResolvedValue({});
+
+    render(<WatchlistPage />);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Watchlist' })).toBeInTheDocument();
+    expect(await screen.findByText('Duna: Parte Dois')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Já assisti/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Você gostou deste título?');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gostei' }));
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(301, {
+        isWatched: true,
+        liked: true,
+        inWishlist: false,
+      });
+    });
+  });
+
+  it('exibe estado vazio quando não há títulos salvos', async () => {
+    getLibraryMock.mockResolvedValue({ items: [], total: 0 });
+
+    render(<WatchlistPage />);
+
+    expect(await screen.findByText('Sua Watchlist está livre')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Explorar Descoberta/i })).toHaveAttribute(
+      'href',
+      '/descoberta',
+    );
+  });
+});

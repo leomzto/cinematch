@@ -121,7 +121,8 @@ describe('DescobertaPage', () => {
     render(<DescobertaPage />);
 
     expect(await screen.findByText('Clube da Luta')).toBeInTheDocument();
-    expect(screen.getByText('Compatibilidade estimada: 89%')).toBeInTheDocument();
+    expect(screen.getByText(/Compatibilidade estimada:/i)).toBeInTheDocument();
+    expect(screen.getByText(/89% a sua cara/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Assistiu e gostou/i }));
 
