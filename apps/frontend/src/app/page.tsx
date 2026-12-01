@@ -2,33 +2,41 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookmarkCheck,
-  BookmarkPlus,
   Compass,
-  Film,
-  Flame,
-  Popcorn,
+  Heart,
   RefreshCw,
   Search,
   SkipForward,
   Sparkles,
-  Star,
   ThumbsUp,
-  Tv,
-  Users,
 } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
-import { Badge } from '@/components/ui/Badge';
-import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { PopcornRating } from '@/components/ui/PopcornRating';
 import { useAuth } from '@/context/AuthContext';
-import { getDiscovery, getPopularContents, getTmdbPosterUrl } from '@/lib/api';
-import type { ContentCardDto, ContentType } from '@/lib/types';
+import {
+  getCollections,
+  getDiscovery,
+  getPopularContents,
+  getRecommendations,
+  getReleaseAlerts,
+  getStatsOverview,
+  getTimeline,
+  getTmdbBackdropUrl,
+  getTmdbPosterUrl,
+} from '@/lib/api';
+import type {
+  ContentCardDto,
+  ContentType,
+  RecommendationItemDto,
+  ReleaseAlertItemDto,
+  StatsOverviewDto,
+  TimelineItemDto,
+} from '@/lib/types';
 
 type PopularFilterType = 'ALL' | ContentType;
 
@@ -38,10 +46,57 @@ const POPULAR_FILTERS: Array<{ value: PopularFilterType; label: string }> = [
   { value: 'SERIES', label: 'Séries' },
 ];
 
+function formatEditorialDatePt(date = new Date()): string {
+  const formatted = new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(date);
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
+function tmdbScoreToBucket(tmdbRating: number | null | undefined): number {
+  if (typeof tmdbRating !== 'number' || tmdbRating <= 0) return 5;
+  return Math.max(1, Math.min(6, Math.round((tmdbRating / 10) * 6)));
+}
+
+function formatActivityTitle(item: TimelineItemDto): string {
+  const title = item.content?.title ?? 'um título';
+  switch (item.type) {
+    case 'RATING_CHANGED':
+      return `Você avaliou ${title}`;
+    case 'WISHLIST_ADDED':
+      return `${title} entrou na sua watchlist`;
+    case 'MOVIE_WATCHED':
+    case 'SERIES_COMPLETED':
+    case 'EPISODE_WATCHED':
+      return `Você assistiu ${title}`;
+    case 'FAVORITE_ADDED':
+      return `${title} entrou nos favoritos`;
+    default:
+      return item.content ? `Atividade em ${title}` : 'Atividade recente';
+  }
+}
+
+function formatActivitySubtitle(item: TimelineItemDto): string {
+  const date = new Date(item.occurredAt);
+  const dateLabel = Number.isNaN(date.getTime())
+    ? ''
+    : new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(date);
+  if (typeof item.rating === 'number' && item.rating >= 1) {
+    return `${item.rating} de 6 baldes${dateLabel ? ` · ${dateLabel}` : ''}`;
+  }
+  if (item.type === 'WISHLIST_ADDED') {
+    return `Watchlist${dateLabel ? ` · ${dateLabel}` : ''}`;
+  }
+  return dateLabel || 'No seu histórico';
+}
+
 export default function HomePage() {
   const router = useRouter();
-  const { isAuthenticated, settings } = useAuth();
+  const { isAuthenticated, user, settings } = useAuth();
 
+  // Público & Descoberta prévia
   const [searchQuery, setSearchQuery] = useState('');
   const [popularType, setPopularType] = useState<PopularFilterType>('ALL');
   const [popularItems, setPopularItems] = useState<ContentCardDto[]>([]);
@@ -52,6 +107,13 @@ export default function HomePage() {
   const [previewIndex, setPreviewIndex] = useState(0);
   const [previewBucket, setPreviewBucket] = useState<number | null>(5);
   const [previewHint, setPreviewHint] = useState<string | null>(null);
+
+  // Dashboard autenticado ("02 · Meu cinema")
+  const [stats, setStats] = useState<StatsOverviewDto | null>(null);
+  const [recommendations, setRecommendations] = useState<RecommendationItemDto[]>([]);
+  const [timeline, setTimeline] = useState<TimelineItemDto[]>([]);
+  const [collectionsCount, setCollectionsCount] = useState<number | null>(null);
+  const [nextAlert, setNextAlert] = useState<ReleaseAlertItemDto | null>(null);
 
   const loadPopular = useCallback(async (type: PopularFilterType) => {
     setPopularLoading(true);
@@ -83,7 +145,7 @@ export default function HomePage() {
           return;
         }
       } catch {
-        // Fallback silently to popular items below
+        // Fallback silencioso para populares
       }
       if (!cancelled) {
         try {
@@ -93,7 +155,7 @@ export default function HomePage() {
             setPreviewIndex(0);
           }
         } catch {
-          // Keep preview empty gracefully if offline
+          // Offline fallback silencioso
         }
       }
     }
@@ -102,6 +164,46 @@ export default function HomePage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+
+    async function loadDashboardData() {
+      const [statsRes, recsRes, timelineRes, colsRes, alertsRes] = await Promise.all([
+        typeof getStatsOverview === 'function' ? getStatsOverview().catch(() => null) : null,
+        typeof getRecommendations === 'function' ? getRecommendations().catch(() => null) : null,
+        typeof getTimeline === 'function'
+          ? getTimeline({ page: 1, limit: 4 }).catch(() => null)
+          : null,
+        typeof getCollections === 'function'
+          ? getCollections({ includeDeleted: false }).catch(() => null)
+          : null,
+        typeof getReleaseAlerts === 'function' ? getReleaseAlerts().catch(() => []) : [],
+      ]);
+
+      if (cancelled) return;
+      if (statsRes) setStats(statsRes);
+      if (recsRes?.sections) {
+        const flattened = recsRes.sections.flatMap((section) => section.items);
+        setRecommendations(flattened);
+      }
+      if (timelineRes?.items) {
+        setTimeline(timelineRes.items);
+      }
+      if (Array.isArray(colsRes)) {
+        setCollectionsCount(colsRes.length);
+      }
+      if (Array.isArray(alertsRes) && alertsRes.length > 0) {
+        setNextAlert(alertsRes[0]);
+      }
+    }
+
+    void loadDashboardData();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -127,524 +229,728 @@ export default function HomePage() {
     setPreviewIndex((prev) => (prev + 1) % effectivePreviewList.length);
   }
 
-  return (
-    <div className="space-y-12 sm:space-y-16">
-      {/* Hero principal */}
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-gradient-to-br from-[var(--bg-elevated)] via-[var(--bg-elevated)] to-[var(--bg-muted)] p-6 sm:p-10 lg:p-12">
-        <div className="relative z-10 max-w-3xl space-y-6">
-          <Badge className="border-[var(--primary)]/40 bg-[var(--primary)]/10 text-[var(--primary)]">
-            <Popcorn className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            Avaliações de 1 a 6 baldes · Descoberta &amp; Modo Coop
-          </Badge>
+  const featuredPublicItem = popularItems[0] ?? activePreview;
+  const coopPreviewItem = popularItems[1] ?? popularItems[0] ?? activePreview;
+  const curatedPublicGrid = useMemo(() => popularItems.slice(0, 5), [popularItems]);
 
-          <h1 className="text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl lg:text-5xl">
-            Descubra, avalie e decida o que assistir juntos
-          </h1>
+  // =========================================================================
+  // 02 · MEU CINEMA (Dashboard Autenticado — Figma Frames 2:3 e 2:13)
+  // =========================================================================
+  if (isAuthenticated) {
+    const firstName =
+      user?.displayName?.trim().split(/\s+/)[0] ||
+      user?.email?.split('@')[0] ||
+      'cinéfilo';
+    const featuredRec = recommendations[0] ?? null;
+    const featuredItem = featuredRec?.content ?? featuredPublicItem;
+    const featuredBackdrop = featuredItem
+      ? getTmdbBackdropUrl(featuredItem.backdropPath, 'w1280') ||
+        getTmdbPosterUrl(featuredItem.posterPath, 'w780')
+      : null;
 
-          <p className="max-w-2xl text-base leading-relaxed text-[var(--text-muted)] sm:text-lg">
-            Explore filmes e séries com swipe inteligente, dê notas de 1 a 6 baldes, acompanhe
-            suas temporadas sem spoilers e vote em tempo real com amigos no Modo Coop.
-          </p>
+    const chosenForYou =
+      recommendations.length > 1
+        ? recommendations.slice(1, 4).map((r) => ({
+            content: r.content,
+            reason: r.factors?.simple || 'Alinhado ao seu olhar',
+          }))
+        : popularItems.slice(0, 3).map((item) => ({
+            content: item,
+            reason:
+              item.genres[0]?.name
+                ? `Para quem explora ${item.genres[0].name}`
+                : 'Em alta no catálogo',
+          }));
 
-          {/* Barra de busca pública integrada */}
-          <form
-            onSubmit={handleSearchSubmit}
-            role="search"
-            aria-label="Buscar no catálogo CineMatch"
-            className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
-          >
-            <div className="relative flex-1">
-              <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Buscar filmes, séries, atores ou franquias..."
-                aria-label="Buscar filmes, séries, atores ou franquias"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] py-3 pl-10 pr-4 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:border-[var(--primary)] focus:outline-none"
-              />
+    const currentMonthName = new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(
+      new Date(),
+    );
+
+    return (
+      <div className="space-y-10" data-testid="meu-cinema-dashboard">
+        {/* Banner de onboarding pendente */}
+        {settings?.onboardingStatus === 'PENDING' ? (
+          <div className="flex flex-col justify-between gap-4 rounded-[8px] border border-[var(--gold)]/35 bg-[var(--gold-tint)] p-4 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <p className="text-[13px] font-semibold text-[var(--text)]">
+                Complete sua personalização inicial em menos de 1 minuto
+              </p>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                Marque alguns filmes e séries populares para calibrar seu Modo SMART logo no início.
+              </p>
             </div>
-            <Button type="submit" className="shrink-0 py-3 sm:px-6">
-              Buscar
-            </Button>
-          </form>
-
-          {/* CTAs principais */}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
-              href="/descoberta"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+              href="/onboarding"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
             >
-              <Compass className="h-4 w-4" aria-hidden="true" />
-              Explorar Descoberta
+              Personalizar agora
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
+          </div>
+        ) : null}
 
-            {isAuthenticated ? (
-              <>
-                <Link
-                  href="/biblioteca"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-3 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60"
-                >
-                  <BookmarkCheck className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                  Minha Biblioteca
-                </Link>
-                <Link
-                  href="/recomendacoes"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-3 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60"
-                >
-                  <Sparkles className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                  Recomendações
-                </Link>
-                <Link
-                  href="/coop"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-3 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60"
-                >
-                  <Users className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                  Coop
-                </Link>
-              </>
+        {/* Cabeçalho editorial */}
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-2">
+            <p className="eyebrow">SEU REPERTÓRIO, EM MOVIMENTO</p>
+            <h1 className="font-display text-[37px] font-medium leading-[1.12] text-[var(--text)] sm:text-[43px]">
+              Bom te ver, {firstName}.
+            </h1>
+            <p className="text-[13px] text-[var(--text-muted)]">
+              Tem uma boa história esperando por você hoje.
+            </p>
+          </div>
+
+          <div className="hidden h-[34px] shrink-0 items-center rounded-[5px] bg-[var(--bg-muted)] px-3.5 text-[11px] text-[var(--text-muted)] sm:inline-flex">
+            {formatEditorialDatePt()}
+          </div>
+        </section>
+
+        {/* Bento 1: História para hoje + Seu repertório */}
+        <section className="grid gap-6 lg:grid-cols-[1.65fr_1fr]">
+          <div className="relative flex min-h-[286px] flex-col justify-between overflow-hidden rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-6 sm:min-h-[330px] sm:p-8">
+            {featuredBackdrop ? (
+              <img
+                src={featuredBackdrop}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+              />
+            ) : null}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0b0e]/95 via-[#0b0b0e]/75 to-[#0b0b0e]/20"
+            />
+
+            <div className="relative z-10 max-w-md space-y-3">
+              <p className="eyebrow">UMA HISTÓRIA PARA HOJE</p>
+              <h2 className="font-display text-[38px] font-medium leading-[1.02] text-[#f3f0ec] sm:text-[50px]">
+                {featuredItem ? featuredItem.title : 'Sua próxima descoberta'}
+              </h2>
+              <p className="text-[11px] text-[#d9d4cd] sm:text-[12px]">
+                {featuredItem
+                  ? [
+                      featuredItem.genres.slice(0, 2).map((g) => g.name).join(', '),
+                      featuredItem.releaseYear,
+                      featuredItem.runtimeMinutes ? `${featuredItem.runtimeMinutes} min` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : 'Curadoria personalizada pronta para explorar'}
+              </p>
+            </div>
+
+            <div className="relative z-10 mt-6">
+              <Link
+                href={featuredItem ? `/conteudo/${featuredItem.id}` : '/descoberta'}
+                className="inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-[6px] bg-[var(--primary)] px-5 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)] sm:w-auto"
+              >
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <span>{featuredItem ? 'Descobrir este filme' : 'Explorar Descoberta'}</span>
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-6">
+            <div className="space-y-1.5">
+              <p className="eyebrow">SEU REPERTÓRIO</p>
+              <h2 className="font-display text-[26px] font-medium leading-tight text-[var(--text)]">
+                Cada história conta.
+              </h2>
+            </div>
+
+            <div className="mt-6 grid grid-cols-3 gap-4 sm:grid-cols-2 sm:gap-y-6">
+              <Link href="/biblioteca" className="group space-y-1">
+                <p className="text-[30px] font-normal leading-none text-[var(--text)] transition-colors group-hover:text-[var(--gold)]">
+                  {stats?.totals.watchedMovies ?? 0}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">filmes assistidos</p>
+              </Link>
+              <Link href="/series" className="group space-y-1">
+                <p className="text-[30px] font-normal leading-none text-[var(--text)] transition-colors group-hover:text-[var(--gold)]">
+                  {stats?.totals.watchedSeries ?? 0}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">séries assistidas</p>
+              </Link>
+              <Link href="/estatisticas" className="group hidden space-y-1 sm:block">
+                <p className="text-[30px] font-normal leading-none text-[var(--text)] transition-colors group-hover:text-[var(--gold)]">
+                  {stats?.topGenres.length ?? 0}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">gêneros explorados</p>
+              </Link>
+              <Link href="/colecoes" className="group space-y-1">
+                <p className="text-[30px] font-normal leading-none text-[var(--text)] transition-colors group-hover:text-[var(--gold)]">
+                  {collectionsCount ?? 0}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">listas criadas</p>
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* Bento 2: Escolhidos para você + Sua atividade */}
+        <section className="grid gap-8 lg:grid-cols-[1.65fr_1fr]">
+          <div className="space-y-5">
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="font-display text-[29px] font-medium leading-tight text-[var(--text)] sm:text-[32px]">
+                Escolhidos para você
+              </h2>
+              <Link
+                href="/recomendacoes"
+                className="text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--gold)]"
+              >
+                Ver recomendações →
+              </Link>
+            </div>
+
+            {chosenForYou.length > 0 ? (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
+                {chosenForYou.map(({ content, reason }) => (
+                  <Link
+                    key={content.id}
+                    href={`/conteudo/${content.id}`}
+                    className="group space-y-2.5"
+                  >
+                    <div className="overflow-hidden rounded-[6px] border border-[var(--border)]/60 bg-[var(--bg-muted)]">
+                      <img
+                        src={getTmdbPosterUrl(content.posterPath, 'w500')}
+                        alt={`Pôster de ${content.title}`}
+                        className="aspect-[2/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="line-clamp-1 text-[14px] font-semibold text-[var(--text)] group-hover:text-[var(--gold)] sm:text-[16px]">
+                        {content.title}
+                      </h3>
+                      <p className="line-clamp-1 text-[11px] text-[var(--text-muted)]">{reason}</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
             ) : (
-              <>
-                <Link
-                  href="/cadastro"
-                  className="inline-flex items-center justify-center rounded-xl border border-[var(--primary)]/50 bg-[var(--primary)]/10 px-5 py-3 text-sm font-semibold text-[var(--primary)] transition-colors hover:bg-[var(--primary)]/20"
-                >
-                  Criar conta grátis
-                </Link>
-                <Link
-                  href="/login"
-                  className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-3 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60"
-                >
-                  Entrar
-                </Link>
-              </>
+              <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-[13px] text-[var(--text-muted)]">
+                Avalie alguns títulos na Descoberta para liberar suas recomendações personalizadas.
+              </div>
             )}
           </div>
 
-          {isAuthenticated && settings?.onboardingStatus === 'PENDING' ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--primary)]/30 bg-[var(--primary)]/10 px-4 py-3 text-sm">
-              <span className="text-[var(--text)]">
-                Quer calibrar suas recomendações em segundos? Avalie alguns títulos no onboarding.
-              </span>
+          <div className="space-y-5">
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="font-display text-[29px] font-medium leading-tight text-[var(--text)] sm:text-[32px]">
+                Sua atividade
+              </h2>
               <Link
-                href="/onboarding"
-                className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline"
+                href="/historico"
+                className="text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--gold)]"
               >
-                Personalizar agora
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                Ver tudo →
               </Link>
             </div>
-          ) : null}
-        </div>
-      </section>
 
-      {/* Seção 1: Descoberta com 6 baldes & Swipe + prévia interativa ao vivo */}
-      <section
-        aria-labelledby="descoberta-preview-heading"
-        className="grid gap-6 rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 sm:p-8 lg:grid-cols-12 lg:items-center"
-      >
-        <div className="space-y-4 lg:col-span-6">
-          <Badge className="border-[var(--primary)]/40 text-[var(--primary)]">
-            <Compass className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            Descoberta com 6 baldes &amp; Swipe
-          </Badge>
-          <h2
-            id="descoberta-preview-heading"
-            className="text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl"
-          >
-            Swipe rápido para encontrar o filme ou série ideal
-          </h2>
-          <p className="text-sm leading-relaxed text-[var(--text-muted)] sm:text-base">
-            Navegue por cartões inteligentes, salve na Watchlist com um toque e avalie na escala de{' '}
-            <strong className="text-[var(--text)]">1 a 6 baldes</strong> — de 1 a 3 marca como Não
-            Gostou e de 4 a 6 como Gostou automaticamente, alimentando seu gosto pessoal.
-          </p>
-
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-muted)]/60 p-4 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Escala oficial CineMatch (1 a 6 baldes)
-              </span>
-              {previewBucket ? (
-                <span className="text-xs font-medium text-[var(--primary)]">
-                  {previewBucket} {previewBucket === 1 ? 'balde' : 'baldes'} ·{' '}
-                  {previewBucket >= 4 ? 'Gostou' : 'Não gostou'}
-                </span>
-              ) : null}
-            </div>
-            <PopcornRating
-              value={previewBucket}
-              onChange={(next) => setPreviewBucket(next)}
-              label="Prévia da avaliação de 1 a 6 baldes"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href="/descoberta"
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
-            >
-              Abrir Descoberta
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            {!isAuthenticated ? (
-              <Link
-                href="/cadastro"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--primary)] hover:underline"
-              >
-                Criar conta para salvar seu deck
-              </Link>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Prévia interativa ao vivo */}
-        <div className="lg:col-span-6">
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
-                Prévia interativa ao vivo
-              </span>
-              {effectivePreviewList.length > 0 ? (
-                <span className="text-xs text-[var(--text-muted)]">
-                  {(previewIndex % effectivePreviewList.length) + 1} de {effectivePreviewList.length}
-                </span>
-              ) : null}
-            </div>
-
-            {activePreview ? (
-              <div className="space-y-4">
-                <div className="flex flex-col gap-4 sm:flex-row">
+            {timeline.length > 0 ? (
+              <div className="divide-y divide-[var(--border)]">
+                {timeline.slice(0, 3).map((item) => (
                   <Link
-                    href={`/conteudo/${activePreview.id}`}
-                    className="mx-auto block w-36 shrink-0 overflow-hidden rounded-xl border border-[var(--border)] sm:mx-0"
+                    key={item.id}
+                    href={item.content ? `/conteudo/${item.content.id}` : '/historico'}
+                    className="flex items-center gap-3.5 py-3.5 transition-colors hover:opacity-90 first:pt-0"
                   >
                     <img
-                      src={getTmdbPosterUrl(activePreview.posterPath, 'w342')}
-                      alt={`Pôster de ${activePreview.title}`}
-                      className="aspect-[2/3] h-full w-full object-cover"
+                      src={getTmdbPosterUrl(item.content?.posterPath, 'w342')}
+                      alt={item.content?.title ? `Pôster de ${item.content.title}` : ''}
+                      className="h-[67px] w-[46px] shrink-0 rounded-[4px] border border-[var(--border)]/60 object-cover"
                     />
-                  </Link>
-                  <div className="flex flex-1 flex-col justify-between space-y-2.5">
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge>
-                          {activePreview.type === 'MOVIE' ? 'Filme' : 'Série'}
-                        </Badge>
-                        <BrAgeBadge age={activePreview.effectiveBrAge} />
-                        {activePreview.tmdbRating !== null ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-400">
-                            <Star className="h-3.5 w-3.5 fill-amber-400" aria-hidden="true" />
-                            {activePreview.tmdbRating.toFixed(1)}
-                          </span>
-                        ) : null}
-                      </div>
-                      <Link
-                        href={`/conteudo/${activePreview.id}`}
-                        className="block text-lg font-bold text-[var(--text)] hover:text-[var(--primary)]"
-                      >
-                        {activePreview.title}
-                      </Link>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {activePreview.releaseYear ?? 'Ano N/I'}
-                        {activePreview.genres.length > 0
-                          ? ` · ${activePreview.genres
-                              .slice(0, 3)
-                              .map((g) => g.name)
-                              .join(', ')}`
-                          : ''}
+                    <div className="min-w-0 space-y-1">
+                      <p className="truncate text-[13px] font-semibold text-[var(--text)]">
+                        {formatActivityTitle(item)}
                       </p>
-                      {activePreview.overview ? (
-                        <p className="line-clamp-3 text-xs leading-relaxed text-[var(--text-muted)]">
-                          {activePreview.overview}
-                        </p>
-                      ) : null}
+                      <p className="truncate text-[11px] text-[var(--text-muted)]">
+                        {formatActivitySubtitle(item)}
+                      </p>
                     </div>
-
-                    <Link
-                      href={`/conteudo/${activePreview.id}`}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--primary)] hover:underline"
-                    >
-                      Ver detalhes completos
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </div>
-
-                {previewHint ? (
-                  <p className="rounded-xl bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-muted)]">
-                    {previewHint}{' '}
-                    {!isAuthenticated ? (
-                      <Link href="/cadastro" className="font-semibold text-[var(--primary)] hover:underline">
-                        Crie uma conta grátis
-                      </Link>
-                    ) : (
-                      <Link href="/descoberta" className="font-semibold text-[var(--primary)] hover:underline">
-                        Continuar na Descoberta
-                      </Link>
-                    )}
-                  </p>
-                ) : null}
-
-                <div className="grid grid-cols-3 gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="px-3 py-2 text-xs"
-                    onClick={() =>
-                      handlePreviewNext(`"${activePreview.title}" marcado na prévia como Gostei!`)
-                    }
-                  >
-                    <ThumbsUp className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                    Gostei
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="px-3 py-2 text-xs"
-                    onClick={() =>
-                      handlePreviewNext(`"${activePreview.title}" salvo na prévia de Watchlist!`)
-                    }
-                  >
-                    <BookmarkPlus className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
-                    Watchlist
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="px-3 py-2 text-xs"
-                    onClick={() => handlePreviewNext()}
-                  >
-                    <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                    Próximo
-                  </Button>
-                </div>
+                  </Link>
+                ))}
               </div>
             ) : (
-              <div className="space-y-3 py-6 text-center">
-                <p className="text-sm text-[var(--text-muted)]">
-                  Explore o deck completo de cartões na página de Descoberta.
-                </p>
-                <Link
-                  href="/descoberta"
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--primary)] hover:underline"
-                >
-                  Ir para Descoberta
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+              <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-[12px] text-[var(--text-muted)]">
+                Nenhuma atividade recente ainda. Comece explorando a fila de descoberta.
               </div>
             )}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Seção 2 & 3: Recomendações Inteligentes (Modo SMART) e Modo Coop em Tempo Real */}
-      <section aria-label="Recursos principais do CineMatch" className="grid gap-6 md:grid-cols-2">
-        <Card className="flex flex-col justify-between space-y-5 p-6 sm:p-7">
-          <div className="space-y-3">
-            <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--primary)]/15 text-[var(--primary)]">
-              <Sparkles className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <Badge className="border-[var(--primary)]/30 text-[var(--primary)]">Modo SMART</Badge>
-            <h2 className="text-xl font-bold text-[var(--text)]">
-              Recomendações Inteligentes (Modo SMART)
+        {/* Faixa inferior: Resumo do mês + No seu radar */}
+        <section className="grid gap-6 border-t border-[var(--border)] pt-7 lg:grid-cols-[1.65fr_1fr]">
+          <div className="space-y-1.5">
+            <p className="eyebrow">SEU MÊS EM CENA</p>
+            <h2 className="font-display text-[26px] font-medium text-[var(--text)] sm:text-[30px]">
+              {stats
+                ? `${stats.yearTotals.watchedMovies + stats.yearTotals.watchedSeries} histórias no seu radar em ${currentMonthName}.`
+                : `Seu repertório segue ganhando forma em ${currentMonthName}.`}
             </h2>
-            <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-              Compatibilidade transparente que explica exatamente por que cada título combina com o
-              seu perfil de gosto — ajustável por gêneros, diretores, franquias e notas em 1 a 6
-              baldes.
+            <p className="text-[12px] text-[var(--text-muted)]">
+              {stats?.totals.favoritesCount
+                ? `Você já reuniu ${stats.totals.favoritesCount} favoritos e ${stats.totals.wishlistCount} títulos na Watchlist.`
+                : 'Continue avaliando filmes e séries em 1 a 6 baldes para refinar seu perfil.'}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href={isAuthenticated ? '/recomendacoes' : '/cadastro'}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--bg-muted)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
-            >
-              {isAuthenticated ? 'Ver minhas recomendações' : 'Ativar meu Modo SMART'}
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            {isAuthenticated ? (
-              <Link
-                href="/perfil/gosto"
-                className="text-sm font-medium text-[var(--primary)] hover:underline"
-              >
-                Ajustar perfil de gosto
-              </Link>
+
+          <Link
+            href={nextAlert ? `/conteudo/${nextAlert.contentId}` : '/notificacoes'}
+            className="flex flex-col justify-between rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/45"
+          >
+            <p className="eyebrow">EM BREVE · NO SEU RADAR</p>
+            <p className="mt-2 font-display text-[22px] font-medium text-[var(--text)]">
+              {nextAlert ? nextAlert.content.title : 'Ative alertas para próximas estreias'}
+            </p>
+            <p className="mt-1 text-[11px] text-[var(--gold)]">
+              {nextAlert ? 'Ver detalhes do alerta →' : '+ Configurar alertas'}
+            </p>
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 01 · HOME PÚBLICA (Figma Frames 2:2 Desktop e 2:12 Mobile)
+  // =========================================================================
+  const heroBg = featuredPublicItem
+    ? getTmdbBackdropUrl(featuredPublicItem.backdropPath, 'w1280') ||
+      getTmdbPosterUrl(featuredPublicItem.posterPath, 'w780')
+    : null;
+  const coopPoster = coopPreviewItem
+    ? getTmdbPosterUrl(coopPreviewItem.posterPath, 'w500')
+    : null;
+
+  return (
+    <div className="bg-[var(--bg)] text-[var(--text)]">
+      {/* Hero full-bleed cinematográfico (690px desktop / 598px mobile) */}
+      <section className="relative overflow-hidden border-b border-[var(--border)]/60">
+        <div className="relative mx-auto min-h-[580px] max-w-[1440px] lg:h-[690px]">
+          {heroBg ? (
+            <img
+              src={heroBg}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            />
+          ) : null}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0b0b0e]/25 via-[#0b0b0e]/75 to-[#0b0b0e] lg:bg-gradient-to-r lg:from-[#0b0b0e]/98 lg:via-[#0b0b0e]/75 lg:to-[#0b0b0e]/10"
+          />
+
+          <div className="relative z-10 flex h-full flex-col justify-between px-6 py-12 sm:px-12 lg:px-20 lg:py-16">
+            <div className="max-w-[710px] space-y-6">
+              <p className="eyebrow">PARA QUEM VIVE O CINEMA</p>
+
+              <h1 className="font-display text-[52px] font-medium leading-[0.98] tracking-[-0.01em] text-[#f3f0ec] sm:text-[68px] lg:text-[82px]">
+                Boas histórias merecem ficar com você.
+              </h1>
+
+              <p className="max-w-[560px] text-[14px] leading-[1.7] text-[#f3f0ec]/90 sm:text-[16px]">
+                Descubra o próximo favorito. Guarde o que te marcou. Viva filmes e séries em
+                avaliações de 1 a 6 baldes, coleções e sessões compartilhadas.
+              </p>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+                <Link
+                  href="/cadastro"
+                  className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-6 text-[14px] font-bold text-[#f3f0ec] transition-colors hover:bg-[var(--primary-hover)]"
+                >
+                  <span>Começar minha história</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/descoberta"
+                  className="inline-flex h-[50px] items-center justify-center gap-2 rounded-[7px] border border-[#f3f0ec]/20 bg-[#0b0b0e]/60 px-5 text-[13px] font-semibold text-[#f3f0ec] backdrop-blur transition-colors hover:border-[var(--gold)]/60"
+                >
+                  <Compass className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                  <span>Explorar Descoberta</span>
+                </Link>
+              </div>
+
+              <p className="text-[12px] text-[#92929b]">
+                Seu repertório começa aqui. É grátis.
+              </p>
+
+              {/* Busca pública integrada mantendo acesso direto sem login */}
+              <form onSubmit={handleSearchSubmit} className="max-w-lg pt-1">
+                <div className="flex items-center gap-2 rounded-[7px] border border-[#292930] bg-[#111116]/90 p-1.5 backdrop-blur">
+                  <Search className="ml-2.5 h-4 w-4 shrink-0 text-[var(--gold)]" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Buscar filmes, séries, atores ou franquias..."
+                    aria-label="Buscar filmes, séries, atores ou franquias"
+                    className="w-full bg-transparent px-2 py-2 text-[13px] text-[#f3f0ec] placeholder:text-[#92929b] focus:outline-none"
+                  />
+                  <Button type="submit" variant="secondary" className="h-9 px-4 text-[12px]">
+                    Buscar
+                  </Button>
+                </div>
+              </form>
+            </div>
+
+            {featuredPublicItem ? (
+              <div className="mt-8 hidden self-end text-right lg:block">
+                <p className="eyebrow">EM CENA &nbsp;/&nbsp; 01</p>
+                <Link
+                  href={`/conteudo/${featuredPublicItem.id}`}
+                  className="font-display text-[22px] font-medium text-[#f3f0ec] hover:text-[var(--gold)]"
+                >
+                  {featuredPublicItem.title}
+                </Link>
+              </div>
             ) : null}
           </div>
-        </Card>
-
-        <Card className="flex flex-col justify-between space-y-5 p-6 sm:p-7">
-          <div className="space-y-3">
-            <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent)]">
-              <Users className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <Badge className="border-[var(--accent)]/30 text-[var(--accent)]">Tempo real</Badge>
-            <h2 className="text-xl font-bold text-[var(--text)]">
-              Modo Coop em Tempo Real
-            </h2>
-            <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-              Crie uma sala privada com amigos, família ou casal, vote ao vivo nos mesmos títulos e
-              chegue ao match perfeito por quórum ou sorteio instantâneo — sem discussão infinita.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href={isAuthenticated ? '/coop' : '/cadastro'}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--bg-muted)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
-            >
-              {isAuthenticated ? 'Abrir salas Coop' : 'Criar sala Coop grátis'}
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-        </Card>
+        </div>
       </section>
 
-      {/* Vitrine de Títulos Populares / Em Alta */}
-      <section aria-labelledby="populares-heading" className="space-y-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
-              <Flame className="h-4 w-4" aria-hidden="true" />
-              Catálogo público CineMatch
+      <div className="mx-auto max-w-[1440px] space-y-20 px-6 py-12 sm:px-12 lg:px-20 lg:py-16">
+        {/* 3 Pilares editoriais (01 · 02 · 03) */}
+        <section
+          id="experiencia"
+          className="grid gap-8 border-b border-[var(--border)] pb-14 md:grid-cols-3"
+        >
+          <div className="flex items-start gap-4">
+            <span className="mt-1 text-[12px] text-[var(--gold)]">01</span>
+            <div className="space-y-1.5">
+              <h2 className="text-[18px] font-semibold text-[var(--text)]">
+                Seu olhar, seu repertório
+              </h2>
+              <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+                Todos os filmes e séries que fizeram parte de você, com notas de 1 a 6 baldes.
+              </p>
             </div>
-            <h2 id="populares-heading" className="text-2xl font-bold text-[var(--text)]">
-              Títulos Populares e Em Alta
-            </h2>
-            <p className="text-sm text-[var(--text-muted)]">
-              Clique em qualquer filme ou série para ver sinopse, elenco, streamings e classificação.
-            </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Filtrar vitrine de populares"
-            className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
-          >
-            {POPULAR_FILTERS.map((filter) => {
-              const active = popularType === filter.value;
-              return (
-                <button
-                  key={filter.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setPopularType(filter.value)}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors sm:text-sm ${
-                    active
-                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  {filter.label}
-                </button>
-              );
-            })}
+          <div className="flex items-start gap-4">
+            <span className="mt-1 text-[12px] text-[var(--gold)]">02</span>
+            <div className="space-y-1.5">
+              <h2 className="text-[18px] font-semibold text-[var(--text)]">
+                Menos busca. Mais cinema.
+              </h2>
+              <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+                Descobertas inteligentes que conversam com o seu gosto e os seus streamings.
+              </p>
+            </div>
           </div>
-        </div>
 
-        {popularLoading ? (
-          <div
-            aria-label="Carregando títulos populares"
-            className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
-          >
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="h-72 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]"
-              />
-            ))}
+          <div className="flex items-start gap-4">
+            <span className="mt-1 text-[12px] text-[var(--gold)]">03</span>
+            <div className="space-y-1.5">
+              <h2 className="text-[18px] font-semibold text-[var(--text)]">
+                A próxima sessão é nossa
+              </h2>
+              <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+                Encontre uma história que combine com vocês em tempo real pelo Modo Coop.
+              </p>
+            </div>
           </div>
-        ) : popularError ? (
-          <Card className="space-y-4 p-6">
-            <AlertBanner variant="error" message={popularError} />
-            <div className="flex flex-wrap gap-3">
-              <Button
-                type="button"
-                variant="secondary"
-                className="px-3.5 py-2 text-xs"
-                onClick={() => void loadPopular(popularType)}
+        </section>
+
+        {/* Siga a sua curiosidade — Vitrine de Populares */}
+        <section className="space-y-8">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="space-y-2">
+              <p className="eyebrow">UM NOVO FAVORITO ESTÁ POR AQUI</p>
+              <h2 className="font-display text-[40px] font-medium leading-[1.08] text-[var(--text)] sm:text-[52px]">
+                Siga a sua curiosidade.
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
+                {POPULAR_FILTERS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={popularType === opt.value}
+                    onClick={() => setPopularType(opt.value)}
+                    className={`rounded-[5px] px-3 py-1.5 text-[12px] font-medium transition-colors ${
+                      popularType === opt.value
+                        ? 'bg-[var(--primary)] font-bold text-[var(--primary-foreground)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <Link
+                href="/descoberta"
+                className="text-[13px] font-semibold text-[var(--text)] transition-colors hover:text-[var(--gold)]"
               >
+                Explore além do óbvio →
+              </Link>
+            </div>
+          </div>
+
+          {popularError ? (
+            <div className="space-y-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
+              <AlertBanner variant="error" message={popularError} />
+              <Button variant="secondary" onClick={() => void loadPopular(popularType)}>
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 Tentar novamente
               </Button>
-              <Link
-                href="/busca"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] px-3.5 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
-              >
-                Ir para Busca
-              </Link>
             </div>
-          </Card>
-        ) : popularItems.length === 0 ? (
-          <Card className="space-y-3 p-6 text-center">
-            <p className="text-sm text-[var(--text-muted)]">
-              Nenhum título em alta disponível no momento para este filtro.
-            </p>
-            <div>
+          ) : popularLoading && popularItems.length === 0 ? (
+            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="aspect-[240/340] animate-pulse rounded-[6px] bg-[var(--bg-muted)]"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
+              {curatedPublicGrid.map((item) => {
+                const buckets = tmdbScoreToBucket(item.tmdbRating);
+                return (
+                  <Link
+                    key={item.id}
+                    href={`/conteudo/${item.id}`}
+                    className="group space-y-3"
+                  >
+                    <div className="relative aspect-[240/340] overflow-hidden rounded-[6px] border border-[var(--border)]/60 bg-[var(--bg-muted)]">
+                      <img
+                        src={getTmdbPosterUrl(item.posterPath, 'w500')}
+                        alt={`Pôster de ${item.title}`}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-[#0b0b0e]/95"
+                      />
+                      <h3 className="font-display absolute inset-x-4 bottom-3.5 line-clamp-2 text-[22px] font-medium leading-[1.1] text-[#f3f0ec] sm:text-[24px]">
+                        {item.title}
+                      </h3>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="truncate text-[var(--text-muted)]">
+                        {item.genres[0]?.name || (item.type === 'SERIES' ? 'Série' : 'Filme')} ·{' '}
+                        {item.releaseYear ?? '—'}
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-[var(--gold)]">
+                        <img
+                          src="/icons/popcorn-filled.svg"
+                          width={14}
+                          height={17}
+                          alt=""
+                          aria-hidden="true"
+                          className="h-[17px] w-[14px]"
+                        />
+                        {buckets}/6
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+
+          <p className="text-[13px] text-[var(--text-muted)]">
+            Histórias para todos os seus lados. Sem dar play no piloto automático.
+          </p>
+        </section>
+
+        {/* Prévia interativa da Descoberta (1 a 6 baldes sem login) */}
+        {activePreview ? (
+          <section className="rounded-[9px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 sm:p-8">
+            <div className="grid gap-6 lg:grid-cols-[200px_1fr] lg:items-center">
+              <img
+                src={getTmdbPosterUrl(activePreview.posterPath, 'w500')}
+                alt={`Pôster de ${activePreview.title}`}
+                className="mx-auto aspect-[2/3] w-44 rounded-[6px] border border-[var(--border)] object-cover lg:w-full"
+              />
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="eyebrow">PRÉVIA INTERATIVA · ESCALA DE 1 A 6 BALDES</p>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {(previewIndex % effectivePreviewList.length) + 1} de{' '}
+                    {effectivePreviewList.length}
+                  </span>
+                </div>
+
+                <div>
+                  <h3 className="font-display text-[32px] font-medium leading-tight text-[var(--text)]">
+                    {activePreview.title}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-[13px] text-[var(--text-muted)]">
+                    {activePreview.overview ||
+                      'Experimente os seis baldes ou deslize direto para a fila pública de descoberta.'}
+                  </p>
+                </div>
+
+                <PopcornRating
+                  value={previewBucket}
+                  onChange={(next) => {
+                    setPreviewBucket(next);
+                    if (next !== null) {
+                      setPreviewHint(
+                        `${activePreview.title}: ${next} ${next === 1 ? 'balde' : 'baldes'} (${next >= 4 ? 'Gostei' : 'Não gostei'}) na prévia.`,
+                      );
+                    }
+                  }}
+                />
+
+                {previewHint ? (
+                  <p className="text-[12px] text-[var(--gold)]">{previewHint}</p>
+                ) : null}
+
+                <div className="flex flex-wrap gap-2.5 pt-1">
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      handlePreviewNext(`"${activePreview.title}" marcado na prévia como Gostei.`)
+                    }
+                  >
+                    <ThumbsUp className="h-4 w-4" aria-hidden="true" />
+                    Gostei
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      handlePreviewNext(`"${activePreview.title}" guardado na Watchlist (prévia).`)
+                    }
+                  >
+                    <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
+                    Watchlist
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => handlePreviewNext(`"${activePreview.title}" pulado na prévia.`)}
+                  >
+                    <SkipForward className="h-4 w-4" aria-hidden="true" />
+                    Pular
+                  </Button>
+                  <Link
+                    href="/descoberta"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold text-[var(--gold)] hover:underline"
+                  >
+                    Abrir modo completo →
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        {/* Card CineMatch Coop (Figma 01 & 11) */}
+        <section className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 sm:p-10">
+          <div className="grid gap-8 lg:grid-cols-[1fr_1.05fr] lg:items-center">
+            <div className="space-y-6">
+              <p className="eyebrow">CINEMATCH COOP</p>
+              <h2 className="font-display text-[38px] font-medium leading-[1.06] text-[var(--text)] sm:text-[52px]">
+                Duas pessoas.
+                <br />
+                Um próximo favorito.
+              </h2>
+              <p className="max-w-md text-[14px] leading-relaxed text-[var(--text-muted)]">
+                Chega de passar a noite escolhendo. Conectem seus gostos e descubram o que vocês
+                vão amar assistir juntos, com match em tempo real.
+              </p>
               <Link
-                href="/busca"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+                href="/coop"
+                className="inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-6 text-[14px] font-bold text-[#f3f0ec] transition-colors hover:bg-[var(--primary-hover)] sm:w-auto"
               >
-                Explorar catálogo na Busca
+                <span>Conhecer o Coop</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {popularItems.map((item) => (
-              <Link
-                key={item.id}
-                href={`/conteudo/${item.id}`}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] transition-colors hover:border-[var(--primary)]/70"
-              >
-                <div className="relative aspect-[2/3] w-full overflow-hidden bg-[var(--bg-muted)]">
-                  <img
-                    src={getTmdbPosterUrl(item.posterPath, 'w342')}
-                    alt={`Pôster de ${item.title}`}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <div className="absolute left-2 top-2">
-                    <Badge className="bg-[var(--bg)]/85 backdrop-blur">
-                      {item.type === 'MOVIE' ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Film className="h-3 w-3" aria-hidden="true" />
-                          Filme
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1">
-                          <Tv className="h-3 w-3" aria-hidden="true" />
-                          Série
-                        </span>
-                      )}
-                    </Badge>
-                  </div>
-                  <div className="absolute right-2 top-2">
-                    <BrAgeBadge age={item.effectiveBrAge} />
-                  </div>
-                </div>
 
-                <div className="flex flex-1 flex-col justify-between gap-2 p-3">
-                  <h3 className="line-clamp-2 text-sm font-semibold text-[var(--text)] group-hover:text-[var(--primary)]">
-                    {item.title}
-                  </h3>
-                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                    <span>{item.releaseYear ?? '—'}</span>
-                    <span className="inline-flex items-center gap-1 font-medium text-amber-400">
-                      <Star className="h-3.5 w-3.5 fill-amber-400" aria-hidden="true" />
-                      {item.tmdbRating !== null ? item.tmdbRating.toFixed(1) : '—'}
+            <div className="rounded-[9px] border border-[var(--border)] bg-[var(--bg-muted)] p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex -space-x-2">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary)] text-[11px] font-bold text-[#f3f0ec] ring-2 ring-[var(--bg-muted)]">
+                      MC
+                    </span>
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--gold)] text-[11px] font-bold text-[#0b0b0e] ring-2 ring-[var(--bg-muted)]">
+                      RL
                     </span>
                   </div>
+                  <span className="text-[13px] font-semibold text-[var(--text)]">
+                    Marina + Rafael
+                  </span>
                 </div>
-              </Link>
-            ))}
+                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--gold)]">
+                  SESSÃO A DOIS
+                </span>
+              </div>
+
+              <div className="mt-5 grid gap-5 sm:grid-cols-[164px_1fr] sm:items-center">
+                {coopPoster ? (
+                  <img
+                    src={coopPoster}
+                    alt={coopPreviewItem ? `Pôster de ${coopPreviewItem.title}` : ''}
+                    className="mx-auto aspect-[2/3] w-36 rounded-[5px] border border-[var(--border)] object-cover sm:w-full"
+                  />
+                ) : (
+                  <div className="aspect-[2/3] rounded-[5px] bg-[var(--bg-elevated)]" />
+                )}
+
+                <div className="space-y-3">
+                  <p className="eyebrow">DEU MATCH!</p>
+                  <h3 className="font-display text-[32px] font-medium leading-[1.05] text-[var(--text)] sm:text-[38px]">
+                    {coopPreviewItem?.title || 'O verão de nós'}
+                  </h3>
+                  <p className="line-clamp-2 text-[12px] text-[var(--text-muted)]">
+                    {coopPreviewItem?.overview ||
+                      'Uma história para sair da rotina. E uma escolha a menos para fazer.'}
+                  </p>
+                  <div className="inline-flex items-center gap-2 rounded-[5px] border border-[var(--border)] bg-[var(--gold-tint)] px-3.5 py-2 text-[12px] font-semibold text-[var(--gold)]">
+                    <Heart className="h-4 w-4" aria-hidden="true" />
+                    <span>94% de sintonia com vocês</span>
+                  </div>
+                </div>
+              </div>
+
+              <p className="mt-4 text-[11px] text-[var(--text-muted)]">
+                Vocês curtiram. A noite já tem uma história.
+              </p>
+            </div>
           </div>
-        )}
-      </section>
+        </section>
+
+        {/* Manifesto editorial */}
+        <section className="space-y-2 border-b border-[var(--border)] pb-14">
+          <p className="font-display text-[32px] font-medium leading-[1.15] text-[var(--text)] sm:text-[50px]">
+            Não é sobre assistir mais.
+          </p>
+          <p className="font-display text-[26px] italic leading-[1.2] text-[var(--text-muted)] sm:text-[40px]">
+            É sobre se conectar melhor com o que você assiste.
+          </p>
+        </section>
+
+        {/* CTA Final */}
+        <section className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+          <div className="space-y-2">
+            <h2 className="font-display text-[36px] font-medium leading-[1.06] text-[var(--text)] sm:text-[54px]">
+              Seu próximo grande
+              <br />
+              encontro começa aqui.
+            </h2>
+            <p className="text-[13px] text-[var(--text-muted)]">
+              Sem ruído. Sem pressa. Só boas histórias.
+            </p>
+          </div>
+
+          <Link
+            href="/cadastro"
+            className="inline-flex h-[50px] shrink-0 items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-7 text-[14px] font-bold text-[#f3f0ec] transition-colors hover:bg-[var(--primary-hover)]"
+          >
+            <span>Criar minha conta grátis</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </section>
+      </div>
     </div>
   );
 }

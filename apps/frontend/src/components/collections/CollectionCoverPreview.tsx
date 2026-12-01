@@ -27,7 +27,7 @@ export function CollectionCoverPreview({
 
   if (resolvedCover) {
     return (
-      <div className={`overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] ${className}`}>
+      <div className={`overflow-hidden bg-[var(--bg-muted)] ${className}`}>
         <img
           src={resolvedCover}
           alt={`Capa da coleção ${name}`}
@@ -40,13 +40,17 @@ export function CollectionCoverPreview({
 
   const posters = previewPosters.filter(Boolean).slice(0, 4);
   if (posters.length > 0) {
+    const gridCols =
+      posters.length === 1
+        ? 'grid-cols-1'
+        : posters.length <= 3
+          ? 'grid-cols-2'
+          : 'grid-cols-4';
+    const displayPosters = posters.length === 3 ? posters.slice(0, 2) : posters;
+
     return (
-      <div
-        className={`grid overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] ${
-          posters.length === 1 ? 'grid-cols-1' : posters.length === 2 ? 'grid-cols-2' : 'grid-cols-4'
-        } gap-0.5 ${className}`}
-      >
-        {posters.map((poster, idx) => (
+      <div className={`grid overflow-hidden bg-[var(--bg-muted)] ${gridCols} gap-px ${className}`}>
+        {displayPosters.map((poster, idx) => (
           <img
             key={`${poster}-${idx}`}
             src={getTmdbPosterUrl(poster, 'w342')}
@@ -60,9 +64,9 @@ export function CollectionCoverPreview({
 
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] ${className}`}
+      className={`flex flex-col items-center justify-center gap-1.5 border border-dashed border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] ${className}`}
     >
-      <FolderHeart className="h-7 w-7 text-[var(--primary)]/80" aria-hidden="true" />
+      <FolderHeart className="h-6 w-6 text-[var(--gold)]/80" aria-hidden="true" />
       <span className="text-[11px] font-medium">Sem capa definida</span>
     </div>
   );

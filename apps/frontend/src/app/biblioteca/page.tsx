@@ -11,18 +11,22 @@ import {
   Heart,
   LayoutGrid,
   List as ListIcon,
+  Plus,
   Star,
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react';
 import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@cinematch/shared';
+import { CollectionCoverPreview } from '@/components/collections/CollectionCoverPreview';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { PopcornRating } from '@/components/ui/PopcornRating';
+import { RatingSegments } from '@/components/ui/RatingSegments';
 import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
 import { RemoveWatchedModal } from '@/components/content/RemoveWatchedModal';
 import { useAuth } from '@/context/AuthContext';
@@ -30,6 +34,7 @@ import {
   ApiError,
   drawWishlist,
   exportLibrary,
+  getCollections,
   getLibrary,
   getTmdbPosterUrl,
   removeWatchedFromLibrary,
@@ -37,6 +42,7 @@ import {
   updateSettings,
 } from '@/lib/api';
 import type {
+  CollectionSummaryDto,
   ContentCardDto,
   ContentType,
   LibraryItemDto,
@@ -106,8 +112,26 @@ export default function BibliotecaPage() {
   const [drawing, setDrawing] = useState(false);
   const [drawOpen, setDrawOpen] = useState(false);
 
-  // Export state
+  // Export state & Collections highlight
   const [exportingJson, setExportingJson] = useState(false);
+  const [collections, setCollections] = useState<CollectionSummaryDto[]>([]);
+
+  useEffect(() => {
+    if (!isAuthenticated || typeof getCollections !== 'function') return;
+    let cancelled = false;
+    getCollections({ includeDeleted: false })
+      .then((res) => {
+        if (!cancelled && Array.isArray(res)) {
+          setCollections(res.slice(0, 3));
+        }
+      })
+      .catch(() => {
+        // Silencioso caso coleções não carreguem
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (settings && !viewInitialized) {
@@ -384,199 +408,217 @@ export default function BibliotecaPage() {
       : items;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text)] sm:text-3xl">Minha Biblioteca</h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Assistidos (com tags Gostei e Não gostei), Watchlist e Favoritos independentes, com avaliação principal e sessões.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            disabled={drawing}
-            onClick={() => void handleDrawWishlist()}
-          >
-            <Dices className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-            {drawing ? 'Sorteando...' : 'Sortear da Watchlist'}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={exportingJson}
-            onClick={() => void handleExportJson()}
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            {exportingJson ? 'Exportando...' : 'Exportar JSON'}
-          </Button>
-        </div>
-      </div>
-
-      {/* Tabs + Controls */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div role="tablist" aria-label="Listas da biblioteca" className="flex flex-wrap gap-1.5">
-          {TAB_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === opt.id}
-              onClick={() => setTab(opt.id)}
-              className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
-                tab === opt.id
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="TUDO O QUE FICOU COM VOCÊ"
+        title="Minha coleção"
+        subtitle="Suas histórias, organizadas do seu jeito."
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              disabled={drawing}
+              onClick={() => void handleDrawWishlist()}
+              className="h-[42px] px-4 text-[12px]"
             >
-              {opt.label}
+              <Dices className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+              {drawing ? 'Sorteando...' : 'Sortear da Watchlist'}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={exportingJson}
+              onClick={() => void handleExportJson()}
+              className="h-[42px] px-4 text-[12px]"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {exportingJson ? 'Exportando...' : 'Exportar JSON'}
+            </Button>
+            <Link
+              href="/colecoes"
+              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Criar lista</span>
+            </Link>
+          </>
+        }
+      />
+
+      {/* Abas estilo Figma underline + controles */}
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3 border-b border-[var(--border)] lg:flex-row lg:items-end lg:justify-between">
+          <div role="tablist" aria-label="Listas da biblioteca" className="flex flex-wrap gap-8">
+            {TAB_OPTIONS.map((opt) => {
+              const active = tab === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(opt.id)}
+                  className={`relative pb-3.5 text-[12px] transition-colors ${
+                    active
+                      ? 'font-bold text-[var(--text)]'
+                      : 'font-normal text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {opt.label}
+                  {active ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--primary)]"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pb-2.5">
+            <div className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5">
+              {(
+                [
+                  { value: 'ALL', label: 'Todos' },
+                  { value: 'MOVIE', label: 'Filmes' },
+                  { value: 'SERIES', label: 'Séries' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={typeFilter === opt.value}
+                  onClick={() => setTypeFilter(opt.value)}
+                  className={`rounded-[5px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    typeFilter === opt.value
+                      ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <label className="sr-only" htmlFor="library-sort-by">
+              Ordenar por
+            </label>
+            <select
+              id="library-sort-by"
+              aria-label="Ordenar por"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value as LibrarySortBy)}
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-[11px] font-medium text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  Ordenar: {opt.label}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              aria-label={`Direção da ordenação: ${order === 'desc' ? 'Decrescente' : 'Crescente'}`}
+              title={order === 'desc' ? 'Decrescente' : 'Crescente'}
+              className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text)] hover:border-[var(--gold)]/45"
+            >
+              <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+              {order === 'desc' ? 'Desc' : 'Asc'}
             </button>
-          ))}
+
+            <div className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5">
+              <button
+                type="button"
+                aria-label="Visualização em grade"
+                aria-pressed={viewMode === 'GRID'}
+                onClick={() => void handleToggleViewMode('GRID')}
+                className={`rounded-[5px] p-1.5 ${
+                  viewMode === 'GRID'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Visualização em lista"
+                aria-pressed={viewMode === 'LIST'}
+                onClick={() => void handleToggleViewMode('LIST')}
+                className={`rounded-[5px] p-1.5 ${
+                  viewMode === 'LIST'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1">
+        {tab === 'watched' ? (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            aria-label="Filtrar assistidos por Gostei ou Não gostei"
+          >
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">Reação:</span>
             {(
               [
                 { value: 'ALL', label: 'Todos' },
-                { value: 'MOVIE', label: 'Filmes' },
-                { value: 'SERIES', label: 'Séries' },
+                { value: 'LIKED', label: 'Gostei' },
+                { value: 'DISLIKED', label: 'Não gostei' },
               ] as const
             ).map((opt) => (
               <button
                 key={opt.value}
                 type="button"
-                aria-pressed={typeFilter === opt.value}
-                onClick={() => setTypeFilter(opt.value)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                  typeFilter === opt.value
-                    ? 'bg-[var(--bg-muted)] text-[var(--text)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                aria-pressed={likedFilter === opt.value}
+                onClick={() => setLikedFilter(opt.value)}
+                className={`inline-flex items-center gap-1 rounded-[5px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                  likedFilter === opt.value
+                    ? opt.value === 'LIKED'
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
+                      : opt.value === 'DISLIKED'
+                        ? 'border-[var(--primary)]/60 bg-[var(--primary-tint)] text-[#f5a3b0]'
+                        : 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
+                    : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
+                {opt.value === 'LIKED' ? <ThumbsUp className="h-3 w-3" aria-hidden="true" /> : null}
+                {opt.value === 'DISLIKED' ? (
+                  <ThumbsDown className="h-3 w-3" aria-hidden="true" />
+                ) : null}
                 {opt.label}
               </button>
             ))}
           </div>
-
-          <label className="sr-only" htmlFor="library-sort-by">
-            Ordenar por
-          </label>
-          <select
-            id="library-sort-by"
-            aria-label="Ordenar por"
-            value={sortBy}
-            onChange={(event) => setSortBy(event.target.value as LibrarySortBy)}
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)]"
-          >
-            {SORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                Ordenar: {opt.label}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => setOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-            aria-label={`Direção da ordenação: ${order === 'desc' ? 'Decrescente' : 'Crescente'}`}
-            title={order === 'desc' ? 'Decrescente' : 'Crescente'}
-            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--bg-muted)]"
-          >
-            <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
-            {order === 'desc' ? 'Desc' : 'Asc'}
-          </button>
-
-          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1">
-            <button
-              type="button"
-              aria-label="Visualização em grade"
-              aria-pressed={viewMode === 'GRID'}
-              onClick={() => void handleToggleViewMode('GRID')}
-              className={`rounded-lg p-1.5 ${
-                viewMode === 'GRID'
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              aria-label="Visualização em lista"
-              aria-pressed={viewMode === 'LIST'}
-              onClick={() => void handleToggleViewMode('LIST')}
-              className={`rounded-lg p-1.5 ${
-                viewMode === 'LIST'
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <ListIcon className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
+        ) : null}
       </div>
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      {tab === 'watched' ? (
-        <div
-          className="flex flex-wrap items-center gap-2"
-          aria-label="Filtrar assistidos por Gostei ou Não gostei"
-        >
-          <span className="text-xs font-medium text-[var(--text-muted)]">Reação:</span>
-          {(
-            [
-              { value: 'ALL', label: 'Todos' },
-              { value: 'LIKED', label: 'Gostei' },
-              { value: 'DISLIKED', label: 'Não gostei' },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              aria-pressed={likedFilter === opt.value}
-              onClick={() => setLikedFilter(opt.value)}
-              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                likedFilter === opt.value
-                  ? opt.value === 'LIKED'
-                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
-                    : opt.value === 'DISLIKED'
-                      ? 'border-rose-500/50 bg-rose-500/15 text-rose-400'
-                      : 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
-                  : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              {opt.value === 'LIKED' ? <ThumbsUp className="h-3 w-3" aria-hidden="true" /> : null}
-              {opt.value === 'DISLIKED' ? (
-                <ThumbsDown className="h-3 w-3" aria-hidden="true" />
-              ) : null}
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       {loading ? (
-        <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
-          Carregando títulos da sua biblioteca...
+        <Card className="py-12 text-center text-[13px] text-[var(--text-muted)]">
+          Carregando títulos da sua coleção...
         </Card>
       ) : visibleItems.length === 0 ? (
         <Card className="space-y-3 py-10 text-center">
-          <h2 className="text-lg font-semibold text-[var(--text)]">
+          <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
             {items.length === 0
               ? 'Nenhum título nesta lista ainda'
               : 'Nenhum título assistido com esse filtro'}
           </h2>
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="text-[13px] text-[var(--text-muted)]">
             Explore a Descoberta para adicionar filmes e séries a Assistidos, Watchlist ou Favoritos.
           </p>
           <div className="pt-2">
             <Link
               href="/descoberta"
-              className="inline-flex rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+              className="inline-flex rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)]"
             >
               Ir para Descoberta
             </Link>
@@ -586,7 +628,7 @@ export default function BibliotecaPage() {
         <div
           className={
             viewMode === 'GRID'
-              ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
+              ? 'grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
               : 'flex flex-col gap-3'
           }
         >
@@ -603,20 +645,20 @@ export default function BibliotecaPage() {
                     : 'flex flex-col justify-between gap-4 p-4'
                 }
               >
-                <div className={viewMode === 'LIST' ? 'flex flex-1 gap-4' : 'flex gap-3.5'}>
-                  <Link href={`/conteudo/${content.id}`} className="shrink-0">
+                <div className={viewMode === 'LIST' ? 'flex flex-1 gap-4' : 'space-y-3'}>
+                  <Link href={`/conteudo/${content.id}`} className="block shrink-0 overflow-hidden rounded-[6px]">
                     <img
                       src={getTmdbPosterUrl(content.posterPath, 'w342')}
                       alt={`Pôster de ${content.title}`}
                       className={
                         viewMode === 'LIST'
-                          ? 'h-28 w-20 rounded-xl object-cover'
-                          : 'h-32 w-22 rounded-xl object-cover'
+                          ? 'h-28 w-20 rounded-[5px] object-cover'
+                          : 'aspect-[204/280] w-full rounded-[6px] object-cover transition-transform duration-300 hover:scale-[1.02]'
                       }
                     />
                   </Link>
 
-                  <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge>{content.type === 'MOVIE' ? 'Filme' : 'Série'}</Badge>
                       <BrAgeBadge age={content.effectiveBrAge} />
@@ -626,14 +668,14 @@ export default function BibliotecaPage() {
                           Gostei
                         </Badge>
                       ) : item.isWatched && item.liked === false ? (
-                        <Badge className="inline-flex items-center gap-1 border-rose-500/40 bg-rose-500/15 text-rose-400">
+                        <Badge className="inline-flex items-center gap-1 border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[#f5a3b0]">
                           <ThumbsDown className="h-3 w-3" aria-hidden="true" />
                           Não gostei
                         </Badge>
                       ) : null}
                       {content.tmdbRating ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-amber-400">
-                          <Star className="h-3 w-3 fill-amber-400" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--gold)]">
+                          <Star className="h-3 w-3 fill-[var(--gold)]" aria-hidden="true" />
                           {content.tmdbRating.toFixed(1)}
                         </span>
                       ) : null}
@@ -641,24 +683,27 @@ export default function BibliotecaPage() {
 
                     <Link
                       href={`/conteudo/${content.id}`}
-                      className="block truncate text-base font-bold text-[var(--text)] hover:text-[var(--primary)]"
+                      className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--gold)]"
                     >
                       {content.title}
                     </Link>
 
-                    <p className="text-xs text-[var(--text-muted)]">
+                    <p className="text-[11px] text-[var(--text-muted)]">
                       {[
                         content.releaseYear ?? null,
+                        content.genres?.[0]?.name ?? null,
                         content.runtimeMinutes ? `${content.runtimeMinutes} min` : null,
                       ]
                         .filter(Boolean)
-                        .join(' • ') || 'Detalhes na ficha'}
+                        .join(' · ') || 'Detalhes na ficha'}
                     </p>
+
+                    <RatingSegments value={item.rating ?? item.effectiveRating} />
 
                     {/* N2/T3: Nota principal separada da média das sessões */}
                     <div className="space-y-1 pt-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-medium text-[var(--text-muted)]">
+                        <span className="text-[11px] font-medium text-[var(--text-muted)]">
                           Sua nota:
                         </span>
                         <PopcornRating
@@ -697,13 +742,13 @@ export default function BibliotecaPage() {
                       disabled={isBusy}
                       aria-pressed={item.isWatched}
                       onClick={() => void handleToggleListFlag(item, 'isWatched')}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      className={`inline-flex items-center gap-1 rounded-[5px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                         item.isWatched
                           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
                           : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                       Assistido
                     </button>
                     <button
@@ -711,13 +756,13 @@ export default function BibliotecaPage() {
                       disabled={isBusy}
                       aria-pressed={item.inWishlist}
                       onClick={() => void handleToggleListFlag(item, 'inWishlist')}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      className={`inline-flex items-center gap-1 rounded-[5px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                         item.inWishlist
-                          ? 'border-sky-500/40 bg-sky-500/15 text-sky-400'
+                          ? 'border-[var(--gold)]/50 bg-[var(--gold-tint)] text-[var(--gold)]'
                           : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
                     >
-                      <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Bookmark className="h-3 w-3" aria-hidden="true" />
                       Watchlist
                     </button>
                     {item.isWatched ? (
@@ -727,13 +772,13 @@ export default function BibliotecaPage() {
                           disabled={isBusy}
                           aria-pressed={item.liked === true}
                           onClick={() => void handleToggleLiked(item, true)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition-colors ${
+                          className={`inline-flex items-center gap-1 rounded-[5px] border px-2 py-1 text-[11px] font-medium transition-colors ${
                             item.liked === true
                               ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
                               : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                           }`}
                         >
-                          <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ThumbsUp className="h-3 w-3" aria-hidden="true" />
                           Gostei
                         </button>
                         <button
@@ -741,13 +786,13 @@ export default function BibliotecaPage() {
                           disabled={isBusy}
                           aria-pressed={item.liked === false}
                           onClick={() => void handleToggleLiked(item, false)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition-colors ${
+                          className={`inline-flex items-center gap-1 rounded-[5px] border px-2 py-1 text-[11px] font-medium transition-colors ${
                             item.liked === false
-                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+                              ? 'border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[#f5a3b0]'
                               : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                           }`}
                         >
-                          <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ThumbsDown className="h-3 w-3" aria-hidden="true" />
                           Não gostei
                         </button>
                       </>
@@ -757,20 +802,20 @@ export default function BibliotecaPage() {
                       disabled={isBusy}
                       aria-pressed={item.isFavorite}
                       onClick={() => void handleToggleListFlag(item, 'isFavorite')}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      className={`inline-flex items-center gap-1 rounded-[5px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                         item.isFavorite
-                          ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+                          ? 'border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[#f5a3b0]'
                           : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
                     >
-                      <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Heart className="h-3 w-3" aria-hidden="true" />
                       Favorito
                     </button>
                   </div>
 
                   <Link
                     href={`/conteudo/${content.id}`}
-                    className="text-xs font-medium text-[var(--primary)] hover:underline"
+                    className="text-[11px] font-semibold text-[var(--gold)] hover:underline"
                   >
                     Detalhes →
                   </Link>
@@ -780,6 +825,49 @@ export default function BibliotecaPage() {
           })}
         </div>
       )}
+
+      {/* Coleções que contam uma história (Figma 04) */}
+      {collections.length > 0 ? (
+        <section className="space-y-5 pt-4">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="font-display text-[30px] font-medium text-[var(--text)]">
+              Coleções que contam uma história
+            </h2>
+            <Link
+              href="/colecoes"
+              className="text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--gold)]"
+            >
+              Ver todas as listas →
+            </Link>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-3">
+            {collections.map((col) => (
+              <Link
+                key={col.id}
+                href={`/colecoes/${col.id}`}
+                className="group overflow-hidden rounded-[8px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] transition-colors hover:border-[var(--gold)]/45"
+              >
+                <CollectionCoverPreview
+                  name={col.name}
+                  coverUrl={col.coverUrl}
+                  previewPosters={col.previewPosters}
+                  className="h-[154px] w-full"
+                />
+                <div className="space-y-1 p-4">
+                  <h3 className="font-display text-[22px] font-medium text-[var(--text)] group-hover:text-[var(--gold)]">
+                    {col.name}
+                  </h3>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {col.itemCount} {col.itemCount === 1 ? 'título' : 'títulos'} ·{' '}
+                    {col.shareToken ? 'Pública' : 'Privada'}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {total > 24 ? (
         <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm">

@@ -4,17 +4,19 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
-  BookmarkPlus,
+  Bookmark,
   Check,
   Clock,
   Film,
   Filter,
+  Heart,
   RotateCcw,
   SkipForward,
+  SlidersHorizontal,
+  Sparkles,
   Star,
-  ThumbsDown,
-  ThumbsUp,
   Tv,
+  X,
 } from 'lucide-react';
 import { BR_AGE_SCALE, classifyRatingBucket, formatBrAgeLabel, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
@@ -25,6 +27,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { PopcornRating } from '@/components/ui/PopcornRating';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -637,33 +640,50 @@ export default function DescobertaPage() {
     topCard?.compatibilityPercent ?? topCard?.compatibilityScore ?? null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text)] sm:text-3xl">Descoberta</h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Arraste o cartão, use os botões ou navegue com as setas do teclado.
-          </p>
-        </div>
+    <div className="space-y-7">
+      <PageHeader
+        eyebrow="SIGA A SUA CURIOSIDADE"
+        title="Qual história fica com você?"
+        subtitle="Descubra no seu ritmo. Arraste o cartão, use os botões ou navegue pelas setas do teclado."
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Barra de filtros Figma (Para você / Filmes / Séries / Filtros + Desfazer) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isAuthenticated ? (
+            <button
+              type="button"
+              aria-pressed={filters.smart}
+              onClick={() => void handleToggleSmart(!filters.smart)}
+              disabled={savingSmartConfig}
+              className={`inline-flex h-[38px] items-center gap-2 rounded-[6px] px-4 text-[12px] font-bold transition-colors ${
+                filters.smart
+                  ? 'bg-[var(--primary-tint)] text-[var(--text)] ring-1 ring-[var(--primary)]/50'
+                  : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+              <span>Para você</span>
+            </button>
+          ) : null}
+
           <div
             role="tablist"
             aria-label="Tipo de conteúdo na descoberta"
-            className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
+            className="inline-flex gap-2"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeType === 'MOVIE'}
               onClick={() => handleSwitchType('MOVIE')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${
+              className={`inline-flex h-[38px] items-center gap-1.5 rounded-[6px] px-4 text-[12px] font-bold transition-colors ${
                 activeType === 'MOVIE'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
               }`}
             >
-              <Film className="h-4 w-4" aria-hidden="true" />
+              <Film className="h-3.5 w-3.5" aria-hidden="true" />
               Filmes
             </button>
             <button
@@ -671,36 +691,65 @@ export default function DescobertaPage() {
               role="tab"
               aria-selected={activeType === 'SERIES'}
               onClick={() => handleSwitchType('SERIES')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${
+              className={`inline-flex h-[38px] items-center gap-1.5 rounded-[6px] px-4 text-[12px] font-bold transition-colors ${
                 activeType === 'SERIES'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
               }`}
             >
-              <Tv className="h-4 w-4" aria-hidden="true" />
+              <Tv className="h-3.5 w-3.5" aria-hidden="true" />
               Séries
             </button>
           </div>
+
+          {genres.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              className="hidden h-[38px] items-center gap-2 rounded-[6px] bg-[var(--bg-muted)] px-4 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] sm:inline-flex"
+            >
+              <span>
+                {filters.genreIds.length > 0
+                  ? `${filters.genreIds.length} gênero(s)`
+                  : 'Seus gêneros'}
+              </span>
+            </button>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isAuthenticated ? (
+            <Button
+              variant="secondary"
+              onClick={() => void handleUndo()}
+              disabled={undoCount === 0 || swiping}
+              className="h-[38px] px-3.5 text-[12px]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Desfazer
+            </Button>
+          ) : null}
 
           <Button
             variant="secondary"
             onClick={() => setFiltersOpen((prev) => !prev)}
             aria-expanded={filtersOpen}
+            className="h-[38px] px-4 text-[12px]"
           >
-            <Filter className="h-4 w-4" aria-hidden="true" />
+            <Filter className="h-3.5 w-3.5" aria-hidden="true" />
             Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           </Button>
         </div>
       </div>
 
-      {/* Public preview subtle banner or SMART Toggle Switch */}
+      {/* Visitor banner OR compact SmartModeControl */}
       {!isAuthenticated ? (
-        <Card className="flex flex-col gap-3 border-[var(--primary)]/30 bg-[var(--primary)]/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-[8px] border border-[var(--gold)]/30 bg-[var(--gold-tint)] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-0.5">
-            <p className="text-sm font-semibold text-[var(--text)]">
+            <p className="text-[13px] font-semibold text-[var(--text)]">
               Modo visitante — prévia pública de descoberta
             </p>
-            <p className="text-xs text-[var(--text-muted)]">
+            <p className="text-[12px] text-[var(--text-muted)]">
               Explore e pule títulos livremente. Entre ou crie sua conta para avaliar em baldes,
               salvar listas e ativar o Modo SMART.
             </p>
@@ -708,18 +757,18 @@ export default function DescobertaPage() {
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Link
               href="/login"
-              className="rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+              className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
             >
               Entrar
             </Link>
             <Link
               href="/cadastro"
-              className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text)]"
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-[12px] font-medium text-[var(--text)]"
             >
               Criar conta
             </Link>
           </div>
-        </Card>
+        </div>
       ) : (
         <SmartModeControl
           enabled={filters.smart}
@@ -731,23 +780,12 @@ export default function DescobertaPage() {
           statusMessage={smartStatusMessage}
           errorMessage={smartErrorMessage}
           rightSlot={
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-              <span>
-                Classificação máxima:{' '}
-                <strong className="text-[var(--text)]">
-                  {effectiveUiMaxAge === null ? 'Desativado' : formatBrAgeLabel(effectiveUiMaxAge)}
-                </strong>
-              </span>
-              <Button
-                variant="ghost"
-                onClick={() => void handleUndo()}
-                disabled={undoCount === 0 || swiping}
-                className="px-2.5 py-1.5 text-xs"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Desfazer
-              </Button>
-            </div>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              Classificação máxima:{' '}
+              <strong className="text-[var(--text)]">
+                {effectiveUiMaxAge === null ? 'Desativado' : formatBrAgeLabel(effectiveUiMaxAge)}
+              </strong>
+            </span>
           }
         />
       )}
@@ -756,7 +794,9 @@ export default function DescobertaPage() {
       {filtersOpen ? (
         <Card className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[var(--text)]">Filtros combináveis</h2>
+            <h2 className="font-display text-[22px] font-medium text-[var(--text)]">
+              Filtros combináveis
+            </h2>
             <Button variant="ghost" onClick={clearAllFilters} className="px-2.5 py-1 text-xs">
               Limpar filtros
             </Button>
@@ -764,7 +804,7 @@ export default function DescobertaPage() {
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
-              <label htmlFor="filter-max-age" className="block text-sm font-medium text-[var(--text)]">
+              <label htmlFor="filter-max-age" className="block text-[13px] font-medium text-[var(--text)]">
                 Classificação indicativa (BR)
               </label>
               <select
@@ -777,7 +817,7 @@ export default function DescobertaPage() {
                     maxAge: val === 'OFF' ? 'OFF' : Number(val),
                   }));
                 }}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-sm text-[var(--text)]"
+                className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2.5 text-[13px] text-[var(--text)]"
               >
                 <option value="OFF">
                   {settingsMaxAge !== null
@@ -831,7 +871,7 @@ export default function DescobertaPage() {
 
           {genres.length > 0 ? (
             <div className="space-y-2">
-              <span className="block text-sm font-medium text-[var(--text)]">Gêneros</span>
+              <span className="block text-[13px] font-medium text-[var(--text)]">Gêneros</span>
               <div className="flex flex-wrap gap-2">
                 {genres.map((genre) => {
                   const selected = filters.genreIds.includes(genre.id);
@@ -848,13 +888,13 @@ export default function DescobertaPage() {
                             : [...prev.genreIds, genre.id],
                         }))
                       }
-                      className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      className={`inline-flex items-center gap-1 rounded-[5px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
                         selected
-                          ? 'border-[var(--primary)] bg-[var(--primary)]/20 text-[var(--primary)]'
-                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                          ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
+                          : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
                     >
-                      {selected ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
+                      {selected ? <Check className="h-3 w-3 text-[var(--gold)]" aria-hidden="true" /> : null}
                       {genre.name}
                     </button>
                   );
@@ -868,25 +908,25 @@ export default function DescobertaPage() {
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      {/* Main Deck */}
+      {/* Main 2-column Discovery Stage (Figma 03 Desktop & 13 Mobile) */}
       {loadingDeck || (!topCard && hasMore) ? (
-        <Card className="mx-auto flex h-[520px] max-w-md items-center justify-center">
-          <p className="text-sm text-[var(--text-muted)]">Buscando títulos para sua fila...</p>
+        <Card className="flex h-[460px] items-center justify-center">
+          <p className="text-[13px] text-[var(--text-muted)]">Buscando títulos para sua fila...</p>
         </Card>
       ) : !topCard ? (
         <Card className="mx-auto max-w-xl space-y-5 text-center">
           <div className="space-y-2">
             <Badge>Fim da fila atual</Badge>
-            <h2 className="text-xl font-bold text-[var(--text)]">
+            <h2 className="font-display text-[28px] font-medium text-[var(--text)]">
               Nenhum título encontrado com os filtros atuais
             </h2>
-            <p className="text-sm text-[var(--text-muted)]">
+            <p className="text-[13px] text-[var(--text-muted)]">
               Experimente ampliar os filtros ou aguarde alguns instantes para sincronizar novos títulos.
             </p>
           </div>
 
           {suggestions.length > 0 ? (
-            <ul className="space-y-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] p-3 text-left text-xs text-[var(--text-muted)]">
+            <ul className="space-y-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--bg-muted)] p-3 text-left text-xs text-[var(--text-muted)]">
               {suggestions.map((suggestion) => (
                 <li key={suggestion}>• {suggestion}</li>
               ))}
@@ -912,255 +952,291 @@ export default function DescobertaPage() {
           </div>
         </Card>
       ) : (
-        <div className="mx-auto max-w-md space-y-5">
-          <div className="relative">
-            {nextCard ? (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-3 top-3 bottom-0 -z-10 rounded-3xl border border-[var(--border)] bg-[var(--bg-muted)] opacity-60"
-              />
-            ) : null}
-
-            <article
-              ref={cardRef}
-              aria-label={`Cartão de descoberta: ${topCard.title}`}
-              onPointerDown={(event) => {
-                if (swiping) return;
-                if ((event.target as HTMLElement).closest('a,button')) return;
-                dragStartRef.current = {
-                  x: event.clientX,
-                  y: event.clientY,
-                  pointerId: event.pointerId,
-                };
-                dragOffsetRef.current = { x: 0, y: 0 };
-                event.currentTarget.setPointerCapture?.(event.pointerId);
-                applyCardTransform(0, 0, { animate: false, opacity: 1 });
-              }}
-              onPointerMove={(event) => {
-                const start = dragStartRef.current;
-                if (!start || start.pointerId !== event.pointerId) return;
-                dragOffsetRef.current = {
-                  x: event.clientX - start.x,
-                  y: event.clientY - start.y,
-                };
-                if (rafIdRef.current !== null) return;
-                rafIdRef.current = requestAnimationFrame(() => {
-                  rafIdRef.current = null;
-                  const { x, y } = dragOffsetRef.current;
-                  applyCardTransform(x, y, { animate: false, opacity: 1 });
-                  const nextIntent = computeDragIntent(x, y);
-                  if (nextIntent !== dragIntentRef.current) {
-                    dragIntentRef.current = nextIntent;
-                    setDragIntent(nextIntent);
-                  }
-                });
-              }}
-              onPointerUp={(event) => {
-                const start = dragStartRef.current;
-                if (!start || start.pointerId !== event.pointerId) return;
-                if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-                  event.currentTarget.releasePointerCapture(event.pointerId);
+        <div className="space-y-8">
+          <article
+            ref={cardRef}
+            aria-label={`Cartão de descoberta: ${topCard.title}`}
+            onPointerDown={(event) => {
+              if (swiping) return;
+              if ((event.target as HTMLElement).closest('a,button')) return;
+              dragStartRef.current = {
+                x: event.clientX,
+                y: event.clientY,
+                pointerId: event.pointerId,
+              };
+              dragOffsetRef.current = { x: 0, y: 0 };
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+              applyCardTransform(0, 0, { animate: false, opacity: 1 });
+            }}
+            onPointerMove={(event) => {
+              const start = dragStartRef.current;
+              if (!start || start.pointerId !== event.pointerId) return;
+              dragOffsetRef.current = {
+                x: event.clientX - start.x,
+                y: event.clientY - start.y,
+              };
+              if (rafIdRef.current !== null) return;
+              rafIdRef.current = requestAnimationFrame(() => {
+                rafIdRef.current = null;
+                const { x, y } = dragOffsetRef.current;
+                applyCardTransform(x, y, { animate: false, opacity: 1 });
+                const nextIntent = computeDragIntent(x, y);
+                if (nextIntent !== dragIntentRef.current) {
+                  dragIntentRef.current = nextIntent;
+                  setDragIntent(nextIntent);
                 }
-                const dx = event.clientX - start.x;
-                const dy = event.clientY - start.y;
-                if (rafIdRef.current !== null) {
-                  cancelAnimationFrame(rafIdRef.current);
-                  rafIdRef.current = null;
-                }
-                dragStartRef.current = null;
-                const finalIntent = computeDragIntent(dx, dy);
-                if (finalIntent) {
-                  const targetX =
-                    finalIntent === 'WATCHED_LIKED'
-                      ? -320
-                      : finalIntent === 'WATCHED_DISLIKED'
-                        ? 320
-                        : dx * 0.4;
-                  const targetY =
-                    finalIntent === 'WISHLIST'
-                      ? -260
-                      : finalIntent === 'SKIP'
-                        ? 260
-                        : dy * 0.4;
-                  applyCardTransform(targetX, targetY, { animate: true, opacity: 0.25 });
-                  void handleSwipe(finalIntent);
-                } else {
-                  resetDragState(true);
-                }
-              }}
-              onPointerCancel={() => {
+              });
+            }}
+            onPointerUp={(event) => {
+              const start = dragStartRef.current;
+              if (!start || start.pointerId !== event.pointerId) return;
+              if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+                event.currentTarget.releasePointerCapture(event.pointerId);
+              }
+              const dx = event.clientX - start.x;
+              const dy = event.clientY - start.y;
+              if (rafIdRef.current !== null) {
+                cancelAnimationFrame(rafIdRef.current);
+                rafIdRef.current = null;
+              }
+              dragStartRef.current = null;
+              const finalIntent = computeDragIntent(dx, dy);
+              if (finalIntent) {
+                const targetX =
+                  finalIntent === 'WATCHED_LIKED'
+                    ? -320
+                    : finalIntent === 'WATCHED_DISLIKED'
+                      ? 320
+                      : dx * 0.4;
+                const targetY =
+                  finalIntent === 'WISHLIST'
+                    ? -260
+                    : finalIntent === 'SKIP'
+                      ? 260
+                      : dy * 0.4;
+                applyCardTransform(targetX, targetY, { animate: true, opacity: 0.25 });
+                void handleSwipe(finalIntent);
+              } else {
                 resetDragState(true);
-              }}
-              style={{ willChange: 'transform' }}
-              className="touch-none select-none cursor-grab active:cursor-grabbing overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] shadow-2xl"
-            >
-              <div className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-muted)]">
+              }
+            }}
+            onPointerCancel={() => {
+              resetDragState(true);
+            }}
+            style={{ willChange: 'transform' }}
+            className="touch-none select-none cursor-grab active:cursor-grabbing grid gap-7 lg:grid-cols-[310px_1fr] lg:items-start lg:gap-10"
+          >
+            {/* Coluna esquerda: Pôster cinematográfico + sintonia + nota */}
+            <div className="space-y-4">
+              <div className="relative mx-auto w-[232px] overflow-hidden rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-muted)] shadow-2xl sm:w-[270px] lg:w-full">
                 <img
                   src={getTmdbPosterUrl(topCard.posterPath, 'w500')}
                   alt={`Pôster de ${topCard.title}`}
                   draggable={false}
-                  className="pointer-events-none h-full w-full object-cover"
+                  className="pointer-events-none aspect-[310/455] w-full object-cover"
                 />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
 
                 {dragIntent ? (
                   <div
-                    className={`pointer-events-none absolute top-4 left-4 z-10 rounded-xl border-2 bg-black/80 px-3 py-1 text-sm font-bold ${
+                    className={`pointer-events-none absolute top-4 left-4 z-10 rounded-[6px] border bg-[#0b0b0e]/90 px-3 py-1 text-xs font-bold ${
                       dragIntent === 'WATCHED_LIKED'
                         ? 'border-emerald-400 text-emerald-400'
                         : dragIntent === 'WATCHED_DISLIKED'
-                          ? 'border-rose-400 text-rose-400'
+                          ? 'border-[var(--primary)] text-[#f5a3b0]'
                           : dragIntent === 'WISHLIST'
-                            ? 'border-sky-400 text-sky-400'
-                            : 'border-slate-300 text-slate-200'
+                            ? 'border-[var(--gold)] text-[var(--gold)]'
+                            : 'border-[var(--border)] text-[var(--text)]'
                     }`}
                   >
                     {SWIPE_LABELS[dragIntent]}
                   </div>
                 ) : null}
 
-                <div className="absolute top-3 right-3 flex items-center gap-2">
+                {filters.smart && compatibilityValue !== null && compatibilityValue !== undefined ? (
+                  <div
+                    title="Estimativa privada calculada a partir do seu perfil de gosto"
+                    className="absolute top-3.5 left-3.5 rounded-[5px] bg-[var(--bg-muted)]/95 px-3 py-1.5 text-[11px] font-bold text-[var(--gold)] shadow backdrop-blur"
+                  >
+                    <span className="sr-only">Compatibilidade estimada: </span>
+                    {Math.round(compatibilityValue)}% a sua cara
+                  </div>
+                ) : null}
+
+                <div className="absolute top-3.5 right-3.5 flex items-center gap-1.5">
                   <BrAgeBadge age={topCard.effectiveBrAge} />
                   {topCard.tmdbRating ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-black/75 px-2 py-1 text-xs font-semibold text-amber-300">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#0b0b0e]/85 px-2 py-1 text-[11px] font-bold text-[var(--gold)]">
+                      <Star className="h-3 w-3 fill-[var(--gold)] text-[var(--gold)]" aria-hidden="true" />
                       {topCard.tmdbRating.toFixed(1)}
                     </span>
                   ) : null}
                 </div>
-
-                {filters.smart && compatibilityValue !== null && compatibilityValue !== undefined ? (
-                  <div
-                    title="Estimativa privada calculada a partir do seu perfil de gosto"
-                    className="absolute top-3 left-3 rounded-full border border-amber-400/50 bg-black/75 px-2.5 py-1 text-xs font-semibold text-amber-300"
-                  >
-                    Compatibilidade estimada: {Math.round(compatibilityValue)}%
-                  </div>
-                ) : null}
-
-                <div className="absolute inset-x-0 bottom-0 space-y-2 p-5 text-white">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-                    <span>{topCard.type === 'MOVIE' ? 'Filme' : 'Série'}</span>
-                    {topCard.releaseYear ? <span>• {topCard.releaseYear}</span> : null}
-                    {topCard.runtimeMinutes ? (
-                      <span className="inline-flex items-center gap-1">
-                        • <Clock className="h-3 w-3" aria-hidden="true" /> {topCard.runtimeMinutes} min
-                      </span>
-                    ) : null}
-                  </div>
-                  <h2 className="text-2xl font-bold leading-tight">{topCard.title}</h2>
-                  {topCard.originalTitle && topCard.originalTitle !== topCard.title ? (
-                    <p className="text-xs text-slate-300">{topCard.originalTitle}</p>
-                  ) : null}
-                  {topCard.genres?.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {topCard.genres.slice(0, 4).map((g) => (
-                        <span
-                          key={g.id}
-                          className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs"
-                        >
-                          {g.name}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
               </div>
 
-              <div className="space-y-3 p-5">
-                <p className="line-clamp-3 text-sm leading-relaxed text-[var(--text-muted)]">
-                  {topCard.overview?.trim() || 'Sem sinopse disponível para este título.'}
+              <div className="text-center lg:text-left">
+                <p className="text-[13px] font-semibold text-[var(--gold)]">
+                  {nextCard
+                    ? `Fila ativa · ${deck.length} títulos prontos`
+                    : 'Último cartão do lote atual'}
                 </p>
-                <div className="flex items-center justify-between pt-1">
-                  <Link
-                    href={`/conteudo/${topCard.id}`}
-                    className="text-sm font-medium text-[var(--primary)] hover:underline"
-                  >
+                <div className="mt-1 flex items-center justify-center gap-4 text-[11px] text-[var(--text-muted)] lg:justify-start">
+                  <Link href={`/conteudo/${topCard.id}`} className="hover:text-[var(--gold)]">
                     Ver ficha completa →
                   </Link>
                   <button
                     type="button"
                     onClick={() => void handleQuickBlock()}
                     disabled={swiping}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
-                    title="Bloquear este título"
+                    className="inline-flex items-center gap-1 hover:text-[var(--danger-text)]"
                   >
-                    <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Ban className="h-3 w-3" aria-hidden="true" />
                     Bloquear
                   </button>
                 </div>
               </div>
-            </article>
-          </div>
-
-          {/* Direct 6-bucket rating row above swipe buttons */}
-          <div
-            className="flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-center"
-            aria-label={`Avalie de 1 a ${MAX_RATING_BUCKETS} baldes`}
-          >
-            <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--text)]">
-                Avalie de 1 a {MAX_RATING_BUCKETS} baldes
-              </span>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                1–3: Não gostou • 4–6: Gostou
-              </span>
             </div>
-            <PopcornRating
-              value={null}
-              disabled={swiping}
-              label={`Avaliar ${topCard.title} de 1 a ${MAX_RATING_BUCKETS} baldes`}
-              onChange={(score) => {
-                if (score !== null) {
-                  void handleDirectBucketRate(score);
-                }
-              }}
-            />
-          </div>
 
-          {/* Equivalent accessible action buttons */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" aria-label="Ações de descoberta">
-            <Button
-              variant="primary"
-              disabled={swiping}
-              onClick={() => void handleSwipe('WATCHED_LIKED')}
-              className="flex-col gap-1 py-3 text-xs"
-            >
-              <ThumbsUp className="h-5 w-5" aria-hidden="true" />
-              <span>Assistiu e gostou</span>
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={swiping}
-              onClick={() => void handleSwipe('WISHLIST')}
-              className="flex-col gap-1 py-3 text-xs"
-            >
-              <BookmarkPlus className="h-5 w-5 text-sky-400" aria-hidden="true" />
-              <span>Watchlist</span>
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={swiping}
-              onClick={() => void handleSwipe('SKIP')}
-              className="flex-col gap-1 py-3 text-xs"
-            >
-              <SkipForward className="h-5 w-5 text-[var(--text-muted)]" aria-hidden="true" />
-              <span>Pular</span>
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={swiping}
-              onClick={() => void handleSwipe('WATCHED_DISLIKED')}
-              className="flex-col gap-1 py-3 text-xs"
-            >
-              <ThumbsDown className="h-5 w-5 text-rose-400" aria-hidden="true" />
-              <span>Assistiu e não gostou</span>
-            </Button>
-          </div>
+            {/* Coluna direita: Detalhes, 6 baldes Figma, 4 botões de ação */}
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <p className="eyebrow">
+                  SELEÇÃO CINEMATCH &nbsp;/&nbsp; 01 DE {String(Math.max(1, deck.length)).padStart(2, '0')}
+                </p>
 
-          <p className="text-center text-[11px] text-[var(--text-muted)]">
-            Atalhos: ← Assistiu e gostou • → Assistiu e não gostou • ↑ Watchlist • ↓ Pular • Ctrl+Z Desfazer
-          </p>
+                <h2 className="font-display text-[37px] font-medium leading-[1.08] text-[var(--text)] sm:text-[50px]">
+                  {topCard.title}
+                </h2>
+
+                <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-muted)]">
+                  {topCard.releaseYear ? <span>{topCard.releaseYear}</span> : null}
+                  {topCard.genres?.length > 0 ? (
+                    <>
+                      <span>·</span>
+                      <span>{topCard.genres.slice(0, 3).map((g) => g.name).join(', ')}</span>
+                    </>
+                  ) : null}
+                  {topCard.runtimeMinutes ? (
+                    <>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3" aria-hidden="true" />
+                        {topCard.runtimeMinutes} min
+                      </span>
+                    </>
+                  ) : null}
+                  {topCard.effectiveBrAge !== null && topCard.effectiveBrAge !== undefined ? (
+                    <>
+                      <span>·</span>
+                      <span>{formatBrAgeLabel(topCard.effectiveBrAge)}</span>
+                    </>
+                  ) : null}
+                </div>
+
+                <p className="max-w-2xl text-[14px] leading-[1.68] text-[var(--text)]/90">
+                  {topCard.overview?.trim() || 'Sem sinopse disponível para este título.'}
+                </p>
+              </div>
+
+              {/* Card "Já assistiu? O que ficou com você?" com 6 baldes de pipoca Figma */}
+              <div
+                className="rounded-[8px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-5 space-y-4"
+                aria-label={`Avalie de 1 a ${MAX_RATING_BUCKETS} baldes`}
+              >
+                <div className="space-y-1">
+                  <h3 className="text-[15px] font-semibold text-[var(--text)]">
+                    Já assistiu? O que ficou com você?
+                  </h3>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Sua avaliação de 1 a {MAX_RATING_BUCKETS} baldes também marca este título como assistido.
+                  </p>
+                </div>
+
+                <PopcornRating
+                  variant="cards"
+                  value={null}
+                  disabled={swiping}
+                  label={`Avaliar ${topCard.title} de 1 a ${MAX_RATING_BUCKETS} baldes`}
+                  onChange={(score) => {
+                    if (score !== null) {
+                      void handleDirectBucketRate(score);
+                    }
+                  }}
+                />
+              </div>
+
+              {/* 4 botões principais de descoberta (Figma 03 Desktop & 13 Mobile) */}
+              <div
+                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+                aria-label="Ações de descoberta"
+              >
+                <button
+                  type="button"
+                  disabled={swiping}
+                  onClick={() => void handleSwipe('WATCHED_LIKED')}
+                  className="inline-flex h-[48px] items-center justify-center gap-2 rounded-[6px] bg-[var(--primary)] px-3 text-[13px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-50"
+                >
+                  <Heart className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Assistiu e gostou</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={swiping}
+                  onClick={() => void handleSwipe('WATCHED_DISLIKED')}
+                  className="inline-flex h-[48px] items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 disabled:opacity-50"
+                >
+                  <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Não gostei</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={swiping}
+                  onClick={() => void handleSwipe('WISHLIST')}
+                  className="inline-flex h-[48px] items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 text-[13px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/50 disabled:opacity-50"
+                >
+                  <Bookmark className="h-4 w-4 shrink-0 text-[var(--gold)]" aria-hidden="true" />
+                  <span>Watchlist</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={swiping}
+                  onClick={() => void handleSwipe('SKIP')}
+                  className="inline-flex h-[48px] items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 text-[13px] font-bold text-[var(--text)] transition-colors hover:border-[var(--border)] disabled:opacity-50"
+                >
+                  <span>Pular</span>
+                  <SkipForward className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Atalhos: ← Assistiu e gostou · → Não gostei · ↑ Watchlist · ↓ Pular · Ctrl+Z Desfazer
+              </p>
+            </div>
+          </article>
+
+          {/* Faixa inferior editorial: POR QUE ESTE FILME? */}
+          <section className="flex flex-col justify-between gap-4 border-t border-[var(--border)] pt-6 sm:flex-row sm:items-center">
+            <div className="space-y-1.5">
+              <p className="eyebrow">POR QUE ESTE TÍTULO?</p>
+              <p className="font-display text-[24px] font-medium text-[var(--text)] sm:text-[26px]">
+                {filters.smart
+                  ? 'Selecionado em sintonia com o que você mais aprecia.'
+                  : 'Destaque do catálogo público para sua descoberta.'}
+              </p>
+              {topCard.genres?.length > 0 ? (
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  {topCard.genres.map((g) => g.name).join(' · ')}
+                </p>
+              ) : null}
+            </div>
+
+            <Link
+              href="/perfil/gosto"
+              className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--gold)]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Ajustar preferências →</span>
+            </Link>
+          </section>
         </div>
       )}
 
