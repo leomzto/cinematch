@@ -73,6 +73,23 @@ interface LockedRoundRow {
   matchCount: number;
 }
 
+const LEGACY_AVATAR_PATHS = new Set([
+  '/avatars/clapperboard.svg',
+  '/avatars/popcorn-king.svg',
+  '/avatars/film-reel.svg',
+  '/avatars/projector-beam.svg',
+  '/avatars/neon-director.svg',
+  '/avatars/scifi-visor.svg',
+  '/avatars/noir-detective.svg',
+  '/avatars/space-astronaut.svg',
+  '/avatars/retro-vhs.svg',
+  '/avatars/cinema-glasses-3d.svg',
+  '/avatars/golden-ticket.svg',
+  '/avatars/anime-star.svg',
+]);
+
+const DEFAULT_LEGACY_AVATAR_FALLBACK = '/avatars/notionists-noir.svg';
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -87,6 +104,11 @@ export class AuthService {
     return createHash('sha256').update(raw).digest('hex');
   }
 
+  private normalizeAvatarUrl(avatarUrl?: string | null): string | null {
+    if (!avatarUrl) return null;
+    return LEGACY_AVATAR_PATHS.has(avatarUrl) ? DEFAULT_LEGACY_AVATAR_FALLBACK : avatarUrl;
+  }
+
   private toUserProfileDto(user: {
     id: string;
     email: string;
@@ -94,6 +116,8 @@ export class AuthService {
     displayName: string | null;
     avatarUrl?: string | null;
     coverUrl?: string | null;
+    coverPositionX?: number | null;
+    coverPositionY?: number | null;
     timeZone: string;
     createdAt: Date;
   }): UserProfileDto {
@@ -102,8 +126,10 @@ export class AuthService {
       email: user.email,
       username: user.username,
       displayName: user.displayName,
-      avatarUrl: user.avatarUrl ?? null,
+      avatarUrl: this.normalizeAvatarUrl(user.avatarUrl),
       coverUrl: user.coverUrl ?? null,
+      coverPositionX: user.coverPositionX ?? 50,
+      coverPositionY: user.coverPositionY ?? 50,
       timeZone: user.timeZone,
       createdAt: user.createdAt.toISOString(),
     };
@@ -174,6 +200,8 @@ export class AuthService {
             displayName: true,
             avatarUrl: true,
             coverUrl: true,
+            coverPositionX: true,
+            coverPositionY: true,
             timeZone: true,
             createdAt: true,
           },
@@ -244,6 +272,8 @@ export class AuthService {
         displayName: true,
         avatarUrl: true,
         coverUrl: true,
+        coverPositionX: true,
+        coverPositionY: true,
         timeZone: true,
         createdAt: true,
       },
@@ -335,6 +365,8 @@ export class AuthService {
           displayName: true,
           avatarUrl: true,
           coverUrl: true,
+          coverPositionX: true,
+          coverPositionY: true,
           timeZone: true,
           createdAt: true,
         },
@@ -617,6 +649,8 @@ export class AuthService {
         displayName: true,
         avatarUrl: true,
         coverUrl: true,
+        coverPositionX: true,
+        coverPositionY: true,
         timeZone: true,
         createdAt: true,
       },
@@ -673,14 +707,31 @@ export class AuthService {
       }
     }
 
+    const nextPositionX =
+      dto.coverPositionX !== undefined
+        ? dto.coverPositionX
+        : dto.coverUrl === null
+          ? 50
+          : undefined;
+    const nextPositionY =
+      dto.coverPositionY !== undefined
+        ? dto.coverPositionY
+        : dto.coverUrl === null
+          ? 50
+          : undefined;
+
     try {
       const user = await this.prisma.user.update({
         where: { id: userId },
         data: {
           ...(dto.username !== undefined ? { username: dto.username } : {}),
           ...(dto.displayName !== undefined ? { displayName: dto.displayName } : {}),
-          ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl } : {}),
+          ...(dto.avatarUrl !== undefined
+            ? { avatarUrl: this.normalizeAvatarUrl(dto.avatarUrl) }
+            : {}),
           ...(dto.coverUrl !== undefined ? { coverUrl: dto.coverUrl } : {}),
+          ...(nextPositionX !== undefined ? { coverPositionX: nextPositionX } : {}),
+          ...(nextPositionY !== undefined ? { coverPositionY: nextPositionY } : {}),
           ...(dto.timeZone !== undefined ? { timeZone: dto.timeZone } : {}),
         },
         select: {
@@ -690,6 +741,8 @@ export class AuthService {
           displayName: true,
           avatarUrl: true,
           coverUrl: true,
+          coverPositionX: true,
+          coverPositionY: true,
           timeZone: true,
           createdAt: true,
         },

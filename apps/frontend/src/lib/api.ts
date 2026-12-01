@@ -543,6 +543,8 @@ export async function updateMe(payload: {
   timeZone?: string;
   avatarUrl?: string | null;
   coverUrl?: string | null;
+  coverPositionX?: number;
+  coverPositionY?: number;
 }): Promise<UserProfileDto> {
   return apiRequest<UserProfileDto>('/auth/me', {
     method: 'PATCH',

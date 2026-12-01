@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Camera, Check, ChevronDown, ChevronUp, ImagePlus, KeyRound, Loader2, ShieldAlert, Sliders, Trash2, Tv, User } from 'lucide-react';
 import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
 import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
-import { CoverPickerModal } from '@/components/profile/CoverPickerModal';
+import { ChangePasswordModal } from '@/components/profile/ChangePasswordModal';
+import { CoverPickerModal, type CoverPickerSavePayload } from '@/components/profile/CoverPickerModal';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
@@ -15,15 +16,14 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { PasswordInput } from '@/components/ui/PasswordInput';
 import { StatusIndicator } from '@/components/ui/StatusIndicator';
 import { Switch } from '@/components/ui/Switch';
 import { TimezoneSelect } from '@/components/ui/TimezoneSelect';
 import { useAuth } from '@/context/AuthContext';
+import { resolveAvatarUrl } from '@/lib/native-avatars';
 import { partitionStreamingProviders } from '@/lib/streaming-providers';
 import {
   ApiError,
-  changePassword,
   deleteBlock,
   getGenres,
   getProviders,
@@ -130,6 +130,7 @@ export default function ConfiguracoesPage() {
   const [savingMedia, setSavingMedia] = useState<'avatar' | 'cover' | null>(null);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [coverModalOpen, setCoverModalOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   async function handleSelectAvatar(avatarUrl: string | null) {
     setError(null);
@@ -151,14 +152,20 @@ export default function ConfiguracoesPage() {
     }
   }
 
-  async function handleSelectCover(coverUrl: string | null) {
+  async function handleSelectCover(payload: CoverPickerSavePayload) {
     setError(null);
     setFeedback(null);
     setSavingMedia('cover');
     markAutoSaving();
     try {
-      await updateProfile({ coverUrl });
-      setFeedback(coverUrl ? 'Capa do perfil atualizada.' : 'Capa do perfil removida.');
+      await updateProfile({
+        coverUrl: payload.coverUrl,
+        coverPositionX: payload.coverPositionX,
+        coverPositionY: payload.coverPositionY,
+      });
+      setFeedback(
+        payload.coverUrl ? 'Capa e enquadramento atualizados.' : 'Capa do perfil removida.',
+      );
       markAutoSaved();
     } catch (err) {
       setAutoSaveStatus('error');
@@ -170,14 +177,6 @@ export default function ConfiguracoesPage() {
       setSavingMedia(null);
     }
   }
-
-  // Change password form
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const [changingPassword, setChangingPassword] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   // Settings state
   const [form, setForm] = useState<UserSettingsDto | null>(null);
@@ -276,48 +275,6 @@ export default function ConfiguracoesPage() {
     hasInitialLoadedRef.current = true;
     void loadAll();
   }, [isAuthenticated, authLoading, loadAll]);
-
-  async function handleChangePassword(event: React.FormEvent) {
-    event.preventDefault();
-    setPasswordError(null);
-    setPasswordSuccess(null);
-
-    if (!currentPassword) {
-      setPasswordError('Informe sua senha atual.');
-      return;
-    }
-    if (newPassword.length < 8) {
-      setPasswordError('A nova senha deve ter pelo menos 8 caracteres.');
-      return;
-    }
-    if (newPassword.length > 128) {
-      setPasswordError('A nova senha pode ter no máximo 128 caracteres.');
-      return;
-    }
-    if (newPassword !== confirmNewPassword) {
-      setPasswordError('A confirmação da nova senha não confere.');
-      return;
-    }
-
-    setChangingPassword(true);
-    try {
-      await changePassword({
-        currentPassword,
-        newPassword,
-        confirmPassword: confirmNewPassword,
-      });
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmNewPassword('');
-      setPasswordSuccess('Senha alterada com sucesso. Outras sessões ativas foram encerradas.');
-    } catch (err) {
-      setPasswordError(
-        err instanceof ApiError ? err.message : 'Não foi possível alterar a senha.',
-      );
-    } finally {
-      setChangingPassword(false);
-    }
-  }
 
   async function commitProfile(
     nextDisplayName: string,
@@ -930,14 +887,13 @@ export default function ConfiguracoesPage() {
                     Perfil da conta
                   </h2>
                 </div>
-                <StatusIndicator active={false} label="E-mail imutável" tone="muted" />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] p-4">
                 <div className="flex items-center gap-3.5">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--border)] bg-[var(--primary-tint)] text-xs font-bold text-[var(--gold)]">
-                    {user.avatarUrl ? (
-                      <img src={user.avatarUrl} alt={user.displayName || user.email} className="h-full w-full object-cover" />
+                    {resolveAvatarUrl(user.avatarUrl) ? (
+                      <img src={resolveAvatarUrl(user.avatarUrl)!} alt={user.displayName || user.email} className="h-full w-full object-cover" />
                     ) : (
                       (user.displayName || user.email).slice(0, 2).toUpperCase()
                     )}
@@ -945,7 +901,7 @@ export default function ConfiguracoesPage() {
                   <div className="space-y-0.5">
                     <p className="text-xs font-semibold text-[var(--text)]">Avatar nativo & Capa dos favoritos</p>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      Escolha entre avatares temáticos do CineMatch ou selecione a capa pelos seus favoritos.
+                      Escolha entre avatares ilustrados (DiceBear) ou selecione e reposicione a capa pelos seus favoritos.
                     </p>
                   </div>
                 </div>
@@ -973,26 +929,8 @@ export default function ConfiguracoesPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input
-                  label="E-mail"
-                  name="email"
-                  value={user.email}
-                  disabled
-                  hint="O e-mail da conta é permanente e não pode ser alterado."
-                />
-                <Input
-                  label="@username"
-                  name="cfg-username"
-                  value={username}
-                  onChange={(event) => {
-                    const nextVal = event.target.value.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
-                    setUsername(nextVal);
-                    scheduleProfileSave(displayName, nextVal, timeZone);
-                  }}
-                  placeholder="seu_username"
-                  hint="Identificador único (salvo automaticamente)."
-                />
+              {/* Sequência exata: 1. Nome de exibição -> 2. Username -> 3. E-mail -> 4. Fuso horário -> 5. Alterar senha */}
+              <div className="space-y-4">
                 <Input
                   label="Nome de exibição"
                   name="displayName"
@@ -1004,6 +942,25 @@ export default function ConfiguracoesPage() {
                   }}
                   placeholder="Seu nome no CineMatch"
                 />
+                <Input
+                  label="Username"
+                  name="cfg-username"
+                  value={username}
+                  onChange={(event) => {
+                    const nextVal = event.target.value.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
+                    setUsername(nextVal);
+                    scheduleProfileSave(displayName, nextVal, timeZone);
+                  }}
+                  placeholder="seu_username"
+                  hint="Identificador único @username (salvo automaticamente)."
+                />
+                <Input
+                  label="E-mail"
+                  name="email"
+                  value={user.email}
+                  disabled
+                  readOnly
+                />
                 <TimezoneSelect
                   label="Fuso horário"
                   value={timeZone}
@@ -1013,66 +970,17 @@ export default function ConfiguracoesPage() {
                     void commitProfile(displayName, username, nextTz);
                   }}
                 />
-              </div>
-            </Card>
-
-            <Card className="space-y-5">
-              <div className="flex items-center gap-2.5 border-b border-[var(--border)] pb-4">
-                <KeyRound className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
-                <div>
-                  <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                <div className="border-t border-[var(--border)]/60 pt-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setPasswordModalOpen(true)}
+                  >
+                    <KeyRound className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
                     Alterar senha
-                  </h2>
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    Ao atualizar sua senha, outras sessões ativas serão encerradas automaticamente.
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={(event) => void handleChangePassword(event)} className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <PasswordInput
-                    label="Senha atual"
-                    name="currentPassword"
-                    autoComplete="current-password"
-                    placeholder="Sua senha atual"
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                    disabled={changingPassword}
-                    required
-                  />
-                  <PasswordInput
-                    label="Nova senha"
-                    name="newPassword"
-                    autoComplete="new-password"
-                    placeholder="Mínimo de 8 caracteres"
-                    hint="Entre 8 e 128 caracteres."
-                    value={newPassword}
-                    onChange={(event) => setNewPassword(event.target.value)}
-                    disabled={changingPassword}
-                    required
-                  />
-                  <PasswordInput
-                    label="Confirmar nova senha"
-                    name="confirmNewPassword"
-                    autoComplete="new-password"
-                    placeholder="Repita a nova senha"
-                    value={confirmNewPassword}
-                    onChange={(event) => setConfirmNewPassword(event.target.value)}
-                    disabled={changingPassword}
-                    required
-                  />
-                </div>
-
-                {passwordError ? <AlertBanner variant="error" message={passwordError} /> : null}
-                {passwordSuccess ? <AlertBanner variant="success" message={passwordSuccess} /> : null}
-
-                <div className="flex justify-end">
-                  <Button type="submit" variant="secondary" disabled={changingPassword}>
-                    {changingPassword ? 'Alterando senha...' : 'Alterar senha'}
                   </Button>
                 </div>
-              </form>
+              </div>
             </Card>
           </div>
 
@@ -1332,9 +1240,19 @@ export default function ConfiguracoesPage() {
       <CoverPickerModal
         open={coverModalOpen}
         currentCoverUrl={user.coverUrl ?? null}
+        currentPositionX={user.coverPositionX ?? 50}
+        currentPositionY={user.coverPositionY ?? 50}
         saving={savingMedia === 'cover'}
-        onSelectCover={handleSelectCover}
+        onSaveCover={handleSelectCover}
         onClose={() => setCoverModalOpen(false)}
+      />
+
+      <ChangePasswordModal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+        onSuccess={() =>
+          setFeedback('Senha alterada com sucesso. Outras sessões ativas foram encerradas.')
+        }
       />
 
       <Modal

@@ -31,6 +31,7 @@ import {
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { getLibrary, getUnreadNotificationsCount } from '@/lib/api';
+import { resolveAvatarUrl } from '@/lib/native-avatars';
 
 const PUBLIC_NAV_ITEMS = [
   { label: 'Início', href: '/', icon: Home },
@@ -247,6 +248,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }
 
   const displayLabel = user?.displayName?.trim() || user?.email?.split('@')[0] || 'Minha conta';
+  const resolvedAvatarUrl = resolveAvatarUrl(user?.avatarUrl);
   const initials = getInitials(displayLabel);
   const badgeText = unreadCount > 99 ? '99+' : unreadCount > 0 ? String(unreadCount) : null;
   const breadcrumb = BREADCRUMB_MAP.find((entry) => entry.match(pathname)) ?? {
@@ -599,8 +601,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               className="flex w-full items-center gap-2.5 rounded-[6px] p-1.5 text-left transition-colors hover:bg-[var(--bg-muted)]/60"
             >
               <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]">
-                {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
+                {resolvedAvatarUrl ? (
+                  <img src={resolvedAvatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
                 ) : (
                   initials
                 )}
@@ -711,8 +713,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
                 className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)] transition-colors hover:ring-[var(--gold)]/60"
               >
-                {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
+                {resolvedAvatarUrl ? (
+                  <img src={resolvedAvatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
                 ) : (
                   initials
                 )}
@@ -812,8 +814,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               >
                 {menuOpen ? (
                   <X className="h-4 w-4 text-[var(--text)]" />
-                ) : user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
+                ) : resolvedAvatarUrl ? (
+                  <img src={resolvedAvatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
                 ) : (
                   initials
                 )}

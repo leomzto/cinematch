@@ -90,20 +90,28 @@ describe('AuthService & CORS', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    it('aceita avatarUrl (incluindo avatar nativo /avatars/*.svg) e coverUrl de favorito válido, e rejeita URLs inválidas ou capa não favoritada', async () => {
+    it('aceita avatarUrl DiceBear, normaliza avatar legado, persiste coverPositionX/Y (0..100) e valida capa favoritada', async () => {
       expect(
         updateProfileSchema.safeParse({
           avatarUrl: 'data:image/png;base64,AAAA',
           coverUrl: 'https://image.tmdb.org/t/p/w1280/fav-backdrop.jpg',
+          coverPositionX: 20,
+          coverPositionY: 85,
         }).success,
       ).toBe(true);
 
       expect(
         updateProfileSchema.safeParse({
-          avatarUrl: '/avatars/clapperboard.svg',
+          avatarUrl: '/avatars/croodles-cinefilo.svg',
           username: '@Cine_Tester',
         }).success,
       ).toBe(true);
+
+      expect(
+        updateProfileSchema.safeParse({
+          coverPositionX: 120,
+        }).success,
+      ).toBe(false);
 
       expect(
         updateProfileSchema.safeParse({
@@ -124,6 +132,8 @@ describe('AuthService & CORS', () => {
         displayName: 'Marina',
         avatarUrl: (data.avatarUrl as string | null) ?? null,
         coverUrl: (data.coverUrl as string | null) ?? null,
+        coverPositionX: (data.coverPositionX as number | undefined) ?? 50,
+        coverPositionY: (data.coverPositionY as number | undefined) ?? 50,
         timeZone: 'America/Sao_Paulo',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
       }));
@@ -146,12 +156,22 @@ describe('AuthService & CORS', () => {
 
       const updated = await service.updateMe('user-1', {
         username: 'cine_marina',
-        avatarUrl: '/avatars/clapperboard.svg',
+        avatarUrl: '/avatars/croodles-cinefilo.svg',
         coverUrl: 'https://image.tmdb.org/t/p/w1280/fav-backdrop.jpg',
+        coverPositionX: 25,
+        coverPositionY: 75,
       });
       expect(updated.username).toBe('cine_marina');
-      expect(updated.avatarUrl).toBe('/avatars/clapperboard.svg');
+      expect(updated.avatarUrl).toBe('/avatars/croodles-cinefilo.svg');
       expect(updated.coverUrl).toBe('https://image.tmdb.org/t/p/w1280/fav-backdrop.jpg');
+      expect(updated.coverPositionX).toBe(25);
+      expect(updated.coverPositionY).toBe(75);
+
+      // Avatar legado salvo anteriormente recebe fallback válido para DiceBear
+      const legacyNormalized = await service.updateMe('user-1', {
+        avatarUrl: '/avatars/clapperboard.svg',
+      });
+      expect(legacyNormalized.avatarUrl).toBe('/avatars/notionists-noir.svg');
 
       await expect(
         service.updateMe('user-1', {

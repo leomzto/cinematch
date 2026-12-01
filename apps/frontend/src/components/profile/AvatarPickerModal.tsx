@@ -6,7 +6,7 @@ import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { compressImageFile } from '@/lib/image-upload';
-import { NATIVE_AVATARS } from '@/lib/native-avatars';
+import { NATIVE_AVATARS, resolveAvatarUrl, type NativeAvatarStyle } from '@/lib/native-avatars';
 
 export interface AvatarPickerModalProps {
   open: boolean;
@@ -16,6 +16,13 @@ export interface AvatarPickerModalProps {
   onClose: () => void;
 }
 
+const STYLE_FILTERS: ReadonlyArray<{ id: 'ALL' | NativeAvatarStyle; label: string }> = [
+  { id: 'ALL', label: `Todos (${NATIVE_AVATARS.length})` },
+  { id: 'croodles-neutral', label: 'Croodles' },
+  { id: 'notionists-neutral', label: 'Notionists' },
+  { id: 'lorelei-neutral', label: 'Lorelei' },
+];
+
 export function AvatarPickerModal({
   open,
   currentAvatarUrl,
@@ -24,12 +31,18 @@ export function AvatarPickerModal({
   onClose,
 }: AvatarPickerModalProps) {
   const [tab, setTab] = useState<'native' | 'upload'>('native');
+  const [styleFilter, setStyleFilter] = useState<'ALL' | NativeAvatarStyle>('ALL');
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const resolvedCurrent = resolveAvatarUrl(currentAvatarUrl);
   const busy = saving || submitting;
+  const visibleAvatars =
+    styleFilter === 'ALL'
+      ? NATIVE_AVATARS
+      : NATIVE_AVATARS.filter((item) => item.style === styleFilter);
 
   async function handleChooseNative(url: string) {
     setError(null);
@@ -95,7 +108,7 @@ export function AvatarPickerModal({
       open={open}
       onClose={onClose}
       title="Escolher foto de perfil"
-      description="Selecione um avatar temático nativo do CineMatch ou envie uma foto do seu dispositivo."
+      description="Selecione um avatar ilustrado (DiceBear) ou envie uma foto personalizada do seu dispositivo."
       maxWidthClass="max-w-2xl"
     >
       <div className="space-y-4">
@@ -133,7 +146,7 @@ export function AvatarPickerModal({
             </button>
           </div>
 
-          {currentAvatarUrl ? (
+          {resolvedCurrent ? (
             <Button
               type="button"
               variant="ghost"
@@ -150,38 +163,61 @@ export function AvatarPickerModal({
         {error ? <AlertBanner variant="error" message={error} /> : null}
 
         {tab === 'native' ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-            {NATIVE_AVATARS.map((avatar) => {
-              const selected = currentAvatarUrl === avatar.url;
-              return (
-                <button
-                  key={avatar.id}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleChooseNative(avatar.url)}
-                  aria-label={`Selecionar avatar ${avatar.label}`}
-                  aria-pressed={selected}
-                  className={`group relative flex flex-col items-center gap-2 rounded-[10px] border p-3 text-center transition-all hover:border-[var(--primary)] ${
-                    selected
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]/40'
-                      : 'border-[var(--border)] bg-[var(--bg)]'
-                  }`}
-                >
-                  <div className="relative h-16 w-16 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--bg-muted)]">
-                    <img src={avatar.url} alt={avatar.label} className="h-full w-full object-cover" />
-                    {selected ? (
-                      <span className="absolute right-0.5 bottom-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">
-                        <Check className="h-3 w-3" aria-hidden="true" />
-                      </span>
-                    ) : null}
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[var(--text)]">{avatar.label}</p>
-                    <p className="text-[10px] text-[var(--text-muted)]">{avatar.category}</p>
-                  </div>
-                </button>
-              );
-            })}
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar estilo de avatar">
+              {STYLE_FILTERS.map((filter) => {
+                const active = styleFilter === filter.id;
+                return (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStyleFilter(filter.id)}
+                    className={`rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                      active
+                        ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)]'
+                        : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {filter.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+              {visibleAvatars.map((avatar) => {
+                const selected = resolvedCurrent === avatar.url;
+                return (
+                  <button
+                    key={avatar.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleChooseNative(avatar.url)}
+                    aria-label={`Selecionar avatar ${avatar.label}`}
+                    aria-pressed={selected}
+                    className={`group relative flex flex-col items-center gap-2 rounded-[10px] border p-3 text-center transition-all hover:border-[var(--primary)] ${
+                      selected
+                        ? 'border-[var(--primary)] bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]/40'
+                        : 'border-[var(--border)] bg-[var(--bg)]'
+                    }`}
+                  >
+                    <div className="relative h-16 w-16 overflow-hidden rounded-full border border-[var(--border)] bg-[#f8f7f4]">
+                      <img src={avatar.url} alt={avatar.label} className="h-full w-full object-cover" />
+                      {selected ? (
+                        <span className="absolute right-0.5 bottom-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                      ) : null}
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--text)]">{avatar.label}</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">{avatar.category}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <div className="space-y-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] p-5">
@@ -195,9 +231,9 @@ export function AvatarPickerModal({
             />
             <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
               <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--border)] bg-[var(--bg-muted)]">
-                {previewDataUrl || currentAvatarUrl ? (
+                {previewDataUrl || resolvedCurrent ? (
                   <img
-                    src={previewDataUrl || currentAvatarUrl || ''}
+                    src={previewDataUrl || resolvedCurrent || ''}
                     alt="Pré-visualização do avatar"
                     className="h-full w-full object-cover"
                   />

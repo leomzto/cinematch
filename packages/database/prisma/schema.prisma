@@ -587,6 +587,8 @@ model User {
   displayName         String?
   avatarUrl           String?
   coverUrl            String?
+  coverPositionX      Int       @default(50)
+  coverPositionY      Int       @default(50)
   timeZone            String    @default("America/Sao_Paulo")
   deletionRequestedAt DateTime?
   createdAt           DateTime  @default(now())

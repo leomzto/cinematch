@@ -112,6 +112,8 @@ export const updateProfileSchema = z
       .refine(isValidCoverUrl, 'A capa do perfil deve vir dos seus favoritos.')
       .nullable()
       .optional(),
+    coverPositionX: z.number().int().min(0).max(100).optional(),
+    coverPositionY: z.number().int().min(0).max(100).optional(),
     timeZone: z
       .string()
       .trim()
@@ -125,7 +127,9 @@ export const updateProfileSchema = z
       data.displayName !== undefined ||
       data.timeZone !== undefined ||
       data.avatarUrl !== undefined ||
-      data.coverUrl !== undefined,
+      data.coverUrl !== undefined ||
+      data.coverPositionX !== undefined ||
+      data.coverPositionY !== undefined,
     {
       message: 'Informe ao menos um campo para atualizar.',
     },

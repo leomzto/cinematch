@@ -190,6 +190,8 @@ export interface UserProfileDto {
   displayName: string | null;
   avatarUrl?: string | null;
   coverUrl?: string | null;
+  coverPositionX?: number;
+  coverPositionY?: number;
   timeZone: string;
   createdAt: string;
 }

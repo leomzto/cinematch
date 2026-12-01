@@ -9,7 +9,6 @@ import {
   Check,
   Edit3,
   ImagePlus,
-  KeyRound,
   Loader2,
   SlidersHorizontal,
   Trash2,
@@ -17,8 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
-import { ChangePasswordModal } from '@/components/profile/ChangePasswordModal';
-import { CoverPickerModal } from '@/components/profile/CoverPickerModal';
+import { CoverPickerModal, type CoverPickerSavePayload } from '@/components/profile/CoverPickerModal';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -26,6 +24,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
+import { resolveAvatarUrl } from '@/lib/native-avatars';
 import {
   ApiError,
   checkUsernameAvailability,
@@ -51,7 +50,6 @@ export default function PerfilPage() {
 
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
-  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
 
   const [editDisplayName, setEditDisplayName] = useState('');
@@ -198,9 +196,11 @@ export default function PerfilPage() {
       getTmdbPosterUrl(favorites[0].content.posterPath, 'w780')
     : null;
 
-  const activeAvatarUrl = user.avatarUrl ?? null;
+  const activeAvatarUrl = resolveAvatarUrl(user.avatarUrl);
   const activeCoverUrl = user.coverUrl ?? null;
   const coverBackdrop = activeCoverUrl || fallbackCoverBackdrop;
+  const coverPosX = user.coverPositionX ?? 50;
+  const coverPosY = user.coverPositionY ?? 50;
 
   async function handleSaveAvatar(nextAvatarUrl: string | null) {
     setMediaError(null);
@@ -221,14 +221,18 @@ export default function PerfilPage() {
     }
   }
 
-  async function handleSaveCover(nextCoverUrl: string | null) {
+  async function handleSaveCover(payload: CoverPickerSavePayload) {
     setMediaError(null);
     setMediaFeedback(null);
     setSavingMedia('cover');
     try {
-      await updateProfile({ coverUrl: nextCoverUrl });
+      await updateProfile({
+        coverUrl: payload.coverUrl,
+        coverPositionX: payload.coverPositionX,
+        coverPositionY: payload.coverPositionY,
+      });
       setMediaFeedback(
-        nextCoverUrl ? 'Capa do perfil atualizada!' : 'Capa do perfil removida.',
+        payload.coverUrl ? 'Capa e enquadramento atualizados!' : 'Capa do perfil removida.',
       );
     } catch (err) {
       setMediaError(
@@ -299,6 +303,7 @@ export default function PerfilPage() {
             <img
               src={coverBackdrop}
               alt="Capa do perfil"
+              style={{ objectPosition: `${coverPosX}% ${coverPosY}%` }}
               className="h-full w-full object-cover opacity-65"
             />
           ) : null}
@@ -312,7 +317,13 @@ export default function PerfilPage() {
               <button
                 type="button"
                 disabled={savingMedia !== null}
-                onClick={() => void handleSaveCover(null)}
+                onClick={() =>
+                  void handleSaveCover({
+                    coverUrl: null,
+                    coverPositionX: 50,
+                    coverPositionY: 50,
+                  })
+                }
                 aria-label="Remover capa"
                 className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-white/15 bg-[#0f1214]/85 px-2.5 text-[11px] font-medium text-[#f5f6f7] backdrop-blur hover:border-rose-400/50 hover:text-rose-300 disabled:opacity-50"
               >
@@ -327,7 +338,11 @@ export default function PerfilPage() {
               className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-white/15 bg-[#0f1214]/85 px-3 text-[11px] font-semibold text-[#f5f6f7] backdrop-blur transition-colors hover:border-[var(--gold)]/70 hover:text-[var(--gold)] disabled:opacity-50"
             >
               <ImagePlus className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-              {savingMedia === 'cover' ? 'Salvando...' : 'Alterar capa'}
+              {savingMedia === 'cover'
+                ? 'Salvando...'
+                : activeCoverUrl
+                  ? 'Alterar / reposicionar capa'
+                  : 'Alterar capa'}
             </button>
           </div>
         </div>
@@ -389,14 +404,6 @@ export default function PerfilPage() {
               >
                 <Edit3 className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
                 <span>Editar perfil</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPasswordModalOpen(true)}
-                className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
-              >
-                <KeyRound className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-                <span>Alterar senha</span>
               </button>
             </div>
           </div>
@@ -538,15 +545,11 @@ export default function PerfilPage() {
       <CoverPickerModal
         open={coverPickerOpen}
         currentCoverUrl={activeCoverUrl}
+        currentPositionX={coverPosX}
+        currentPositionY={coverPosY}
         saving={savingMedia === 'cover'}
-        onSelectCover={handleSaveCover}
+        onSaveCover={handleSaveCover}
         onClose={() => setCoverPickerOpen(false)}
-      />
-
-      <ChangePasswordModal
-        open={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-        onSuccess={() => setMediaFeedback('Senha alterada com sucesso!')}
       />
 
       <Modal

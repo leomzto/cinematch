@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StatusIndicator } from '@/components/ui/StatusIndicator';
@@ -126,10 +126,32 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
 
     expect(await screen.findByRole('heading', { name: 'Perfil da conta' })).toBeInTheDocument();
 
+    const displayNameInput = screen.getByLabelText('Nome de exibição') as HTMLInputElement;
+    const usernameInput = screen.getByLabelText('Username') as HTMLInputElement;
     const emailInput = screen.getByLabelText('E-mail') as HTMLInputElement;
+    const timezoneBtn = screen.getByRole('button', { name: /Fuso horário/i });
+    const changePasswordBtn = screen.getByRole('button', { name: 'Alterar senha' });
+
     expect(emailInput).toBeDisabled();
     expect(emailInput.value).toBe('fixo@cinematch.dev');
-    expect(screen.getByText('E-mail imutável')).toBeInTheDocument();
+    // Texto "E-mail imutável" / aviso permanente removido
+    expect(screen.queryByText(/imutável/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/não pode ser alterado/i)).not.toBeInTheDocument();
+
+    // Verifica sequência exata dos controles:
+    // 1. Nome de exibição -> 2. Username -> 3. E-mail -> 4. Fuso horário -> 5. Alterar senha
+    expect(
+      displayNameInput.compareDocumentPosition(usernameInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      usernameInput.compareDocumentPosition(emailInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      emailInput.compareDocumentPosition(timezoneBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      timezoneBtn.compareDocumentPosition(changePasswordBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     // Auto-save: botões manuais antigos não existem mais
     expect(screen.queryByRole('button', { name: 'Salvar preferências gerais' })).not.toBeInTheDocument();
@@ -187,7 +209,7 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     });
   });
 
-  it('valida e envia alteração de senha na seção Alterar senha', async () => {
+  it('abre modal e valida/envia alteração de senha na seção Perfil da conta', async () => {
     window.localStorage.setItem(api.ACCESS_TOKEN_KEY, 'fake-access');
     window.localStorage.setItem(api.REFRESH_TOKEN_KEY, 'fake-refresh');
 
@@ -212,26 +234,32 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
       </AuthProvider>,
     );
 
-    expect(await screen.findByRole('heading', { name: 'Alterar senha' })).toBeInTheDocument();
+    const openModalBtn = await screen.findByRole('button', { name: 'Alterar senha' });
+    fireEvent.click(openModalBtn);
 
-    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAntiga1' } });
-    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'NovaSenha123' } });
-    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), {
-      target: { value: 'Diferente123' },
+    const pwdDialog = await screen.findByRole('dialog');
+    const dialogScope = within(pwdDialog);
+
+    fireEvent.change(dialogScope.getByLabelText('Senha atual'), {
+      target: { value: 'SenhaAntiga1' },
     });
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Alterar senha' }).closest('form')!,
-    );
-
-    expect(await screen.findByText(/confirmação da nova senha não confere/i)).toBeInTheDocument();
-    expect(changePasswordSpy).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), {
+    fireEvent.change(dialogScope.getByLabelText('Nova senha'), {
       target: { value: 'NovaSenha123' },
     });
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Alterar senha' }).closest('form')!,
-    );
+    fireEvent.change(dialogScope.getByLabelText('Confirmar nova senha'), {
+      target: { value: 'Diferente123' },
+    });
+    fireEvent.click(dialogScope.getByRole('button', { name: 'Salvar nova senha' }));
+
+    expect(
+      await dialogScope.findByText(/confirmação da nova senha não confere/i),
+    ).toBeInTheDocument();
+    expect(changePasswordSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(dialogScope.getByLabelText('Confirmar nova senha'), {
+      target: { value: 'NovaSenha123' },
+    });
+    fireEvent.click(dialogScope.getByRole('button', { name: 'Salvar nova senha' }));
 
     await waitFor(() => {
       expect(changePasswordSpy).toHaveBeenCalledWith({
@@ -241,8 +269,10 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
       });
     });
 
-    expect(await screen.findByText(/Senha alterada com sucesso/i)).toBeInTheDocument();
-    expect((screen.getByLabelText('Senha atual') as HTMLInputElement).value).toBe('');
+    expect(
+      await dialogScope.findByText(/Senha alterada com sucesso/i),
+    ).toBeInTheDocument();
+    expect((dialogScope.getByLabelText('Senha atual') as HTMLInputElement).value).toBe('');
   });
 
   it('TimezoneSelect pesquisa fusos IANA e preserva fuso customizado do usuário', () => {

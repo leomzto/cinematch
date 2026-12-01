@@ -47,6 +47,8 @@ export interface AuthContextValue {
     timeZone?: string;
     avatarUrl?: string | null;
     coverUrl?: string | null;
+    coverPositionX?: number;
+    coverPositionY?: number;
   }) => Promise<UserProfileDto>;
   deleteAccount: () => Promise<void>;
   applyTheme: (theme: ThemeMode) => void;
@@ -182,6 +184,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       timeZone?: string;
       avatarUrl?: string | null;
       coverUrl?: string | null;
+      coverPositionX?: number;
+      coverPositionY?: number;
     }) => {
       const updated = await updateMe(payload);
       setUser(updated);

@@ -20,8 +20,10 @@ vi.mock('@/context/AuthContext', () => ({
       email: 'marina@cinematch.dev',
       username: 'marina_cine',
       displayName: 'Marina Silva',
-      avatarUrl: 'https://cdn.cinematch.dev/avatar.webp',
+      avatarUrl: '/avatars/clapperboard.svg',
       coverUrl: 'https://cdn.cinematch.dev/cover.webp',
+      coverPositionX: 35,
+      coverPositionY: 75,
       createdAt: '2026-01-15T10:00:00Z',
     },
     updateProfile: updateProfileMock,
@@ -101,63 +103,57 @@ describe('PerfilPage', () => {
     updateProfileMock.mockResolvedValue({});
   });
 
-  it('exibe nome, @username real, KPIs, capa dos favoritos, 12 avatares nativos, edição e troca de senha', async () => {
+  it('exibe fallback de avatar legado, aplica object-position da capa, omite Alterar senha e testa DiceBear + reposicionamento', async () => {
     render(<PerfilPage />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Meu perfil' })).toBeInTheDocument();
     expect(screen.getByText('Marina Silva')).toBeInTheDocument();
     expect(screen.getByText(/@marina_cine/i)).toBeInTheDocument();
     expect(await screen.findByText('Chegada')).toBeInTheDocument();
+
+    // Botão Alterar senha NÃO deve existir na tela de Perfil
+    expect(screen.queryByRole('button', { name: /Alterar senha/i })).not.toBeInTheDocument();
+
+    // Avatar legado cai com segurança no fallback DiceBear local
     expect(screen.getByAltText('Foto de perfil de Marina Silva')).toHaveAttribute(
       'src',
-      'https://cdn.cinematch.dev/avatar.webp',
+      '/avatars/notionists-noir.svg',
     );
-    expect(screen.getByAltText('Capa do perfil')).toHaveAttribute(
-      'src',
-      'https://cdn.cinematch.dev/cover.webp',
-    );
+    const coverImg = screen.getByAltText('Capa do perfil');
+    expect(coverImg).toHaveAttribute('src', 'https://cdn.cinematch.dev/cover.webp');
+    expect(coverImg).toHaveStyle({ objectPosition: '35% 75%' });
 
-    // 1. Seletor de capa restrito aos favoritos
-    fireEvent.click(screen.getByRole('button', { name: /Alterar capa/i }));
+    // 1. Seletor de capa restrito aos favoritos com reposicionamento X/Y
+    fireEvent.click(screen.getByRole('button', { name: /Alterar \/ reposicionar capa/i }));
     const coverDialog = await screen.findByRole('dialog');
-    expect(coverDialog).toHaveTextContent('Escolher capa dos favoritos');
+    expect(coverDialog).toHaveTextContent('Capa e enquadramento do perfil');
     fireEvent.click(await screen.findByRole('button', { name: /Chegada/i }));
+    fireEvent.change(screen.getByLabelText('Posição horizontal da capa'), { target: { value: '20' } });
+    fireEvent.change(screen.getByLabelText('Posição vertical da capa'), { target: { value: '80' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar capa e enquadramento' }));
     await waitFor(() => {
       expect(updateProfileMock).toHaveBeenCalledWith({
         coverUrl: 'https://image.tmdb.org/t/p/w1280/arrival-bg.jpg',
+        coverPositionX: 20,
+        coverPositionY: 80,
       });
     });
 
-    // 2. Seletor de avatares nativos (>= 10 opções)
+    // 2. Seletor de avatares nativos DiceBear (12 opções)
     fireEvent.click(screen.getByRole('button', { name: /Alterar foto de perfil/i }));
     const avatarDialog = await screen.findByRole('dialog');
     expect(avatarDialog).toHaveTextContent(/Avatares Nativos \(12\)/i);
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar avatar Claquete Noir' }));
+    expect(avatarDialog).toHaveTextContent('Croodles');
+    expect(avatarDialog).toHaveTextContent('Notionists');
+    expect(avatarDialog).toHaveTextContent('Lorelei');
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar avatar Cinéfilo Traço' }));
     await waitFor(() => {
       expect(updateProfileMock).toHaveBeenCalledWith({
-        avatarUrl: '/avatars/clapperboard.svg',
+        avatarUrl: '/avatars/croodles-cinefilo.svg',
       });
     });
 
-    // 3. Modal de alteração de senha direto na página de perfil
-    fireEvent.click(screen.getByRole('button', { name: /Alterar senha/i }));
-    const pwdDialog = await screen.findByRole('dialog');
-    expect(pwdDialog).toHaveTextContent('Alterar senha');
-    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAntiga1' } });
-    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'NovaSenha123!' } });
-    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'NovaSenha123!' } });
-    changePasswordMock.mockResolvedValue({ ok: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar nova senha' }));
-    await waitFor(() => {
-      expect(changePasswordMock).toHaveBeenCalledWith({
-        currentPassword: 'SenhaAntiga1',
-        newPassword: 'NovaSenha123!',
-        confirmPassword: 'NovaSenha123!',
-      });
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar janela' }));
-
-    // 4. Edição de @username no Perfil
+    // 3. Edição de @username no Perfil
     fireEvent.click(screen.getByRole('button', { name: /Editar perfil/i }));
     expect(await screen.findByLabelText('@username')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('@username'), { target: { value: 'novo_handle' } });
@@ -174,7 +170,7 @@ describe('PerfilPage', () => {
     render(<PerfilPage />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Meu perfil' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Alterar capa/i }));
+    fireEvent.click(screen.getByRole('button', { name: /reposicionar capa/i }));
     expect(
       await screen.findByText(/Você ainda não tem favoritos com imagem de capa/i),
     ).toBeInTheDocument();
