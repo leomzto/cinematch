@@ -14,6 +14,7 @@ import {
 } from '../../common/content-helpers';
 import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { PopularContentsQueryDto } from './catalog.dto';
 import { OmdbClient, type OmdbEnrichment } from './omdb.client';
 import {
   TmdbClient,
@@ -1333,6 +1334,194 @@ export class CatalogService {
         byTheme: byTheme.slice(0, 10),
       },
       items,
+    };
+  }
+
+  private async syncPopularFromTmdb(
+    type: 'ALL' | 'MOVIE' | 'SERIES',
+    missingCount: number,
+  ): Promise<void> {
+    const targetTypes: ContentType[] = type === 'ALL' ? ['MOVIE', 'SERIES'] : [type];
+    const totalToSync = Math.min(Math.max(missingCount, 4), 12);
+    const perType = type === 'ALL' ? Math.ceil(totalToSync / 2) : totalToSync;
+
+    for (const targetType of targetTypes) {
+      try {
+        const discovered = await this.tmdb.discover(targetType, {
+          sort_by: 'popularity.desc',
+          page: 1,
+          'vote_count.gte': 50,
+        });
+        const candidateTmdbIds = (discovered?.results ?? [])
+          .map((r) => r.id)
+          .filter((id) => Number.isInteger(id) && id > 0);
+        if (candidateTmdbIds.length === 0) {
+          continue;
+        }
+
+        const existing =
+          (await this.prisma.content.findMany({
+            where: { type: targetType, tmdbId: { in: candidateTmdbIds } },
+            select: { tmdbId: true },
+          })) ?? [];
+        const existingSet = new Set(existing.map((e) => e.tmdbId));
+        const toSync = candidateTmdbIds
+          .filter((tmdbId) => !existingSet.has(tmdbId))
+          .slice(0, perType);
+
+        for (const tmdbId of toSync) {
+          await this.syncFromTmdb(targetType, tmdbId, {
+            skipEpisodes: true,
+            skipOmdb: true,
+          }).catch(() => null);
+        }
+      } catch {
+        // Keep popular endpoint resilient when TMDB is unavailable
+      }
+    }
+  }
+
+  async getPopularContents(query: PopularContentsQueryDto, userId?: string) {
+    const and: Prisma.ContentWhereInput[] = [];
+    if (query.type !== 'ALL') {
+      and.push({ type: query.type });
+    }
+
+    let languageContent: string | undefined;
+
+    if (userId) {
+      const [blocks, settings, interacted] = await Promise.all([
+        this.prisma.blockedEntity.findMany({ where: { userId } }),
+        this.prisma.userSettings.findUnique({ where: { userId } }),
+        query.excludeInteracted
+          ? this.prisma.userContent.findMany({
+              where: {
+                userId,
+                OR: [
+                  { isWatched: true },
+                  { inWishlist: true },
+                  { isFavorite: true },
+                  { rating: { not: null } },
+                  { liked: { not: null } },
+                ],
+              },
+              select: { contentId: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      languageContent = settings?.languageContent ?? undefined;
+
+      const excludedIds = new Set<number>();
+      for (const b of blocks ?? []) {
+        if (b.contentId !== null) excludedIds.add(b.contentId);
+      }
+      for (const uc of interacted ?? []) {
+        excludedIds.add(uc.contentId);
+      }
+      if (excludedIds.size > 0) {
+        and.push({ id: { notIn: [...excludedIds] } });
+      }
+
+      const blockedPersonIds = (blocks ?? [])
+        .map((b) => b.personId)
+        .filter((v): v is number => v !== null);
+      if (blockedPersonIds.length > 0) {
+        and.push({ credits: { none: { personId: { in: blockedPersonIds } } } });
+      }
+
+      const blockedFranchiseIds = (blocks ?? [])
+        .map((b) => b.franchiseId)
+        .filter((v): v is number => v !== null);
+      if (blockedFranchiseIds.length > 0) {
+        and.push({ franchises: { none: { franchiseId: { in: blockedFranchiseIds } } } });
+      }
+
+      const maxMovie = settings?.maxCertificationMovie ?? null;
+      const maxSeries = settings?.maxCertificationSeries ?? null;
+      if (maxMovie !== null || maxSeries !== null) {
+        and.push({
+          OR: [
+            {
+              type: 'MOVIE',
+              ...(maxMovie !== null ? { effectiveBrAge: { not: null, lte: maxMovie } } : {}),
+            },
+            {
+              type: 'SERIES',
+              ...(maxSeries !== null ? { effectiveBrAge: { not: null, lte: maxSeries } } : {}),
+            },
+          ],
+        });
+      }
+    }
+
+    const where: Prisma.ContentWhereInput = and.length > 0 ? { AND: and } : {};
+    const queryOptions = {
+      where,
+      include: {
+        translations: true,
+        genres: { include: { genre: true } },
+      },
+      orderBy: [
+        { tmdbPopularity: 'desc' as const },
+        { tmdbRating: 'desc' as const },
+        { id: 'asc' as const },
+      ],
+      take: query.limit,
+    };
+
+    let candidates = await this.prisma.content.findMany(queryOptions);
+
+    if (candidates.length < query.limit && this.tmdb.isConfigured()) {
+      await this.syncPopularFromTmdb(query.type, query.limit - candidates.length);
+      candidates = await this.prisma.content.findMany(queryOptions);
+    }
+
+    const userContentMap = new Map<
+      number,
+      {
+        isWatched: boolean;
+        inWishlist: boolean;
+        isFavorite: boolean;
+        liked: boolean | null;
+        rating: number | null;
+      }
+    >();
+    const sessionRatingsMap = new Map<number, Array<number | null>>();
+
+    if (userId && candidates.length > 0) {
+      const candidateIds = candidates.map((c) => c.id);
+      const [ucs, sessions] = await Promise.all([
+        this.prisma.userContent.findMany({
+          where: { userId, contentId: { in: candidateIds } },
+        }),
+        this.prisma.watchSession.findMany({
+          where: { userId, contentId: { in: candidateIds } },
+          select: { contentId: true, rating: true },
+        }),
+      ]);
+      for (const uc of ucs ?? []) {
+        userContentMap.set(uc.contentId, uc);
+      }
+      for (const s of sessions ?? []) {
+        const arr = sessionRatingsMap.get(s.contentId) ?? [];
+        arr.push(s.rating);
+        sessionRatingsMap.set(s.contentId, arr);
+      }
+    }
+
+    const items = candidates.map((candidate) =>
+      toContentCardDto(
+        candidate,
+        userId ? userContentMap.get(candidate.id) ?? null : null,
+        sessionRatingsMap.get(candidate.id) ?? [],
+        languageContent,
+      ),
+    );
+
+    return {
+      items,
+      total: items.length,
     };
   }
 }

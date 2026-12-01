@@ -13,9 +13,11 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
   compareIdsQuerySchema,
   contentIdParamSchema,
+  popularContentsQuerySchema,
   tmdbIdParamSchema,
   tmdbTypeParamSchema,
   type CompareIdsQueryDto,
+  type PopularContentsQueryDto,
 } from './catalog.dto';
 import { CatalogService } from './catalog.service';
 
@@ -49,6 +51,15 @@ export class CatalogController {
     @CurrentUser() user?: AuthenticatedUser,
   ) {
     return this.catalogService.compareContents(query.ids, user?.id);
+  }
+
+  @Get('popular')
+  @UseGuards(OptionalJwtAuthGuard)
+  async getPopular(
+    @Query(new ZodValidationPipe(popularContentsQuerySchema)) query: PopularContentsQueryDto,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.catalogService.getPopularContents(query, user?.id);
   }
 
   @Get(':id/related')

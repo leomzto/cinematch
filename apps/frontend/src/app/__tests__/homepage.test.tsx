@@ -1,0 +1,242 @@
+import '@testing-library/jest-dom/vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppShell } from '@/components/layout/AppShell';
+import HomePage from '../page';
+
+const pushMock = vi.fn();
+const getPopularContentsMock = vi.fn();
+const getDiscoveryMock = vi.fn();
+const getUnreadNotificationsCountMock = vi.fn();
+
+let mockIsAuthenticated = false;
+let mockUser: { id: string; email: string; displayName: string | null } | null = null;
+let mockSettings: { onboardingStatus?: 'PENDING' | 'COMPLETED' | 'SKIPPED' } | null = null;
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: pushMock }),
+  usePathname: () => '/',
+}));
+
+vi.mock('@/context/AuthContext', () => ({
+  AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useAuth: () => ({
+    user: mockUser,
+    settings: mockSettings,
+    isAuthenticated: mockIsAuthenticated,
+    isLoading: false,
+    logout: vi.fn(),
+  }),
+}));
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>();
+  return {
+    ...actual,
+    getPopularContents: (...args: unknown[]) => getPopularContentsMock(...args),
+    getDiscovery: (...args: unknown[]) => getDiscoveryMock(...args),
+    getUnreadNotificationsCount: (...args: unknown[]) => getUnreadNotificationsCountMock(...args),
+  };
+});
+
+const SAMPLE_MOVIE = {
+  id: 101,
+  type: 'MOVIE' as const,
+  tmdbId: 550,
+  title: 'Clube da Luta',
+  originalTitle: 'Fight Club',
+  overview: 'Um homem insone forma um clube clandestino.',
+  releaseYear: 1999,
+  releaseDate: '1999-10-15',
+  status: 'RELEASED' as const,
+  runtimeMinutes: 139,
+  posterPath: '/fight.jpg',
+  backdropPath: null,
+  tmdbRating: 8.4,
+  tmdbVoteCount: 28000,
+  imdbRating: 8.8,
+  effectiveBrAge: 18,
+  genres: [{ id: 18, name: 'Drama' }],
+};
+
+const SAMPLE_SERIES = {
+  id: 202,
+  type: 'SERIES' as const,
+  tmdbId: 1396,
+  title: 'Breaking Bad',
+  originalTitle: 'Breaking Bad',
+  overview: 'Um professor de química passa a produzir metanfetamina.',
+  releaseYear: 2008,
+  releaseDate: '2008-01-20',
+  status: 'ENDED' as const,
+  runtimeMinutes: 45,
+  posterPath: '/bb.jpg',
+  backdropPath: null,
+  tmdbRating: 8.9,
+  tmdbVoteCount: 15000,
+  imdbRating: 9.5,
+  effectiveBrAge: 16,
+  genres: [{ id: 80, name: 'Crime' }],
+};
+
+describe('HomePage & Navegação Pública', () => {
+  beforeEach(() => {
+    mockIsAuthenticated = false;
+    mockUser = null;
+    mockSettings = null;
+    pushMock.mockReset();
+    getPopularContentsMock.mockReset();
+    getDiscoveryMock.mockReset();
+    getUnreadNotificationsCountMock.mockReset();
+
+    getUnreadNotificationsCountMock.mockResolvedValue({ unreadCount: 0 });
+    getPopularContentsMock.mockResolvedValue({
+      items: [SAMPLE_MOVIE, SAMPLE_SERIES],
+      total: 2,
+    });
+    getDiscoveryMock.mockResolvedValue({
+      items: [SAMPLE_MOVIE, SAMPLE_SERIES],
+      canUndo: false,
+    });
+  });
+
+  it('renderiza hero público, busca integrada, CTAs de auth, seções SMART/Coop e escala de 1 a 6 baldes', async () => {
+    render(<HomePage />);
+
+    expect(
+      screen.getByRole('heading', { name: /Descubra, avalie e decida o que assistir juntos/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Explorar Descoberta/i })).toHaveAttribute(
+      'href',
+      '/descoberta',
+    );
+    expect(screen.getByRole('link', { name: 'Criar conta grátis' })).toHaveAttribute(
+      'href',
+      '/cadastro',
+    );
+    expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/login');
+
+    expect(
+      screen.getByRole('heading', { name: /Recomendações Inteligentes \(Modo SMART\)/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /Modo Coop em Tempo Real/i }),
+    ).toBeInTheDocument();
+
+    // Escala de 1 a 6 baldes e zero menções antigas a "1 a 5 pipocas"
+    expect(screen.getAllByText(/1 a 6 baldes/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/1 a 5 pipocas/i)).not.toBeInTheDocument();
+
+    // Submissão da barra de busca pública navega para /busca?q=...
+    const searchInput = screen.getByPlaceholderText(/Buscar filmes, séries, atores ou franquias/i);
+    fireEvent.change(searchInput, { target: { value: 'Matrix' } });
+    fireEvent.submit(searchInput.closest('form')!);
+    expect(pushMock).toHaveBeenCalledWith('/busca?q=Matrix');
+
+    // Vitrine de populares carregada sem login com links para /conteudo/[id]
+    await waitFor(() => {
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'ALL', limit: 12 });
+    });
+
+    const movieLinks = await screen.findAllByRole('link', { name: /Clube da Luta/i });
+    expect(movieLinks.some((el) => el.getAttribute('href') === '/conteudo/101')).toBe(true);
+    const seriesLinks = screen.getAllByRole('link', { name: /Breaking Bad/i });
+    expect(seriesLinks.some((el) => el.getAttribute('href') === '/conteudo/202')).toBe(true);
+  });
+
+  it('permite filtrar vitrine de populares por Filmes e Séries e avança prévia de descoberta', async () => {
+    render(<HomePage />);
+
+    await waitFor(() => {
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'ALL', limit: 12 });
+    });
+
+    // Filtro Filmes
+    fireEvent.click(screen.getByRole('button', { name: 'Filmes' }));
+    await waitFor(() => {
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'MOVIE', limit: 12 });
+    });
+
+    // Filtro Séries
+    fireEvent.click(screen.getByRole('button', { name: 'Séries' }));
+    await waitFor(() => {
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'SERIES', limit: 12 });
+    });
+
+    // Prévia interativa ao vivo avança ao clicar em Gostei
+    await waitFor(() => {
+      expect(screen.getByText('1 de 2')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Gostei/i }));
+    expect(screen.getByText('2 de 2')).toBeInTheDocument();
+    expect(screen.getByText(/marcado na prévia como Gostei/i)).toBeInTheDocument();
+  });
+
+  it('exibe fallback amigável quando a vitrine de populares falha (offline)', async () => {
+    getPopularContentsMock.mockRejectedValueOnce(new Error('Network error'));
+    render(<HomePage />);
+
+    expect(
+      await screen.findByText(/Não foi possível carregar os títulos em alta agora/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tentar novamente/i })).toBeInTheDocument();
+  });
+
+  it('exibe atalhos autenticados na homepage quando usuário está logado', async () => {
+    mockIsAuthenticated = true;
+    mockUser = { id: 'u1', email: 'leo@cinematch.dev', displayName: 'Léo' };
+    mockSettings = { onboardingStatus: 'PENDING' };
+
+    render(<HomePage />);
+
+    expect(screen.getByRole('link', { name: 'Minha Biblioteca' })).toHaveAttribute(
+      'href',
+      '/biblioteca',
+    );
+    expect(screen.getByRole('link', { name: 'Recomendações' })).toHaveAttribute(
+      'href',
+      '/recomendacoes',
+    );
+    expect(screen.getByRole('link', { name: 'Coop' })).toHaveAttribute('href', '/coop');
+    expect(screen.getByRole('link', { name: /Personalizar agora/i })).toHaveAttribute(
+      'href',
+      '/onboarding',
+    );
+
+    await waitFor(() => {
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'ALL', limit: 12 });
+    });
+  });
+
+  it('AppShell exibe apenas links públicos para visitantes e navegação completa quando autenticado', () => {
+    const { rerender } = render(
+      <AppShell>
+        <div>Conteúdo</div>
+      </AppShell>,
+    );
+
+    const nav = screen.getByRole('navigation', { name: 'Navegação principal' });
+    expect(nav).toHaveTextContent('Início');
+    expect(nav).toHaveTextContent('Descoberta');
+    expect(nav).toHaveTextContent('Busca');
+    expect(nav).not.toHaveTextContent('Minha Biblioteca');
+    expect(nav).not.toHaveTextContent('Séries');
+    expect(nav).not.toHaveTextContent('Mais');
+    expect(screen.getByRole('link', { name: 'Entrar' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Criar conta' })).toBeInTheDocument();
+
+    mockIsAuthenticated = true;
+    mockUser = { id: 'u1', email: 'leo@cinematch.dev', displayName: 'Léo' };
+    rerender(
+      <AppShell>
+        <div>Conteúdo</div>
+      </AppShell>,
+    );
+
+    expect(nav).toHaveTextContent('Minha Biblioteca');
+    expect(nav).toHaveTextContent('Séries');
+    expect(nav).toHaveTextContent('Coleções');
+    expect(nav).toHaveTextContent('Coop');
+    expect(nav).toHaveTextContent('Mais');
+  });
+});

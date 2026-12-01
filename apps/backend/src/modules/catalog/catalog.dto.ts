@@ -26,4 +26,19 @@ export const compareIdsQuerySchema = z.object({
     }),
 });
 
+export const popularContentsQuerySchema = z.object({
+  type: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .pipe(z.enum(['ALL', 'MOVIE', 'SERIES']))
+    .default('ALL'),
+  limit: z.coerce.number().int().min(1).max(40).default(12),
+  excludeInteracted: z
+    .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+    .optional()
+    .transform((v) => v === true || v === 'true' || v === '1'),
+});
+
 export type CompareIdsQueryDto = z.infer<typeof compareIdsQuerySchema>;
+export type PopularContentsQueryDto = z.infer<typeof popularContentsQuerySchema>;

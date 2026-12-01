@@ -653,6 +653,32 @@ export async function getRelatedContents(id: number | string): Promise<ContentCa
   return Array.isArray(data) ? data : (data?.items ?? []);
 }
 
+export interface PopularContentsQueryParams {
+  type?: 'ALL' | ContentType;
+  limit?: number;
+  excludeInteracted?: boolean;
+}
+
+export async function getPopularContents(
+  params: PopularContentsQueryParams = {},
+): Promise<{ items: ContentCardDto[]; total: number }> {
+  const query = new URLSearchParams();
+  if (params.type) query.set('type', params.type);
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
+  if (params.excludeInteracted !== undefined) {
+    query.set('excludeInteracted', String(params.excludeInteracted));
+  }
+  const qs = query.toString();
+  const data = await apiRequest<ContentCardDto[] | { items?: ContentCardDto[]; total?: number }>(
+    `/contents/popular${qs ? `?${qs}` : ''}`,
+  );
+  if (Array.isArray(data)) {
+    return { items: data, total: data.length };
+  }
+  const items = data?.items ?? [];
+  return { items, total: data?.total ?? items.length };
+}
+
 export async function syncTmdbContent(type: ContentType, tmdbId: number): Promise<ContentDetailDto> {
   return apiRequest<ContentDetailDto>(`/contents/sync/tmdb/${type}/${tmdbId}`, {
     method: 'POST',

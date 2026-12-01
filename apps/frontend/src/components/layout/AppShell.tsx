@@ -14,6 +14,7 @@ import {
   FolderHeart,
   GitCompare,
   History,
+  Home,
   LogOut,
   Menu,
   Search,
@@ -28,6 +29,12 @@ import {
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { getUnreadNotificationsCount } from '@/lib/api';
+
+const PUBLIC_NAV_ITEMS = [
+  { label: 'Início', href: '/', icon: Home },
+  { label: 'Descoberta', href: '/descoberta', icon: Compass },
+  { label: 'Busca', href: '/busca', icon: Search },
+] as const;
 
 const ACTIVE_NAV_ITEMS = [
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
@@ -149,74 +156,81 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </Link>
 
           <nav aria-label="Navegação principal" className="hidden items-center gap-0.5 lg:gap-1 md:flex">
-            {ACTIVE_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
-              const active = pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors lg:px-2.5 lg:text-sm ${
-                    active
+            {(isAuthenticated ? ACTIVE_NAV_ITEMS : PUBLIC_NAV_ITEMS).map(
+              ({ label, href, icon: Icon }) => {
+                const active =
+                  href === '/'
+                    ? pathname === '/'
+                    : pathname === href || pathname.startsWith(`${href}/`);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors lg:px-2.5 lg:text-sm ${
+                      active
+                        ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="hidden xl:inline">{label}</span>
+                    <span className="xl:hidden">
+                      {label === 'Recomendações'
+                        ? 'Para você'
+                        : label === 'Estatísticas'
+                          ? 'Stats'
+                          : label}
+                    </span>
+                  </Link>
+                );
+              },
+            )}
+
+            {isAuthenticated ? (
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  aria-expanded={moreMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setMoreMenuOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors lg:px-2.5 lg:text-sm ${
+                    moreActive
                       ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
                       : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="hidden xl:inline">{label}</span>
-                  <span className="xl:hidden">
-                    {label === 'Recomendações'
-                      ? 'Para você'
-                      : label === 'Estatísticas'
-                        ? 'Stats'
-                        : label}
-                  </span>
-                </Link>
-              );
-            })}
+                  <span>Mais</span>
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
 
-            <div className="relative" ref={moreMenuRef}>
-              <button
-                type="button"
-                aria-expanded={moreMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setMoreMenuOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors lg:px-2.5 lg:text-sm ${
-                  moreActive
-                    ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <span>Mais</span>
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-
-              {moreMenuOpen ? (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-2 w-56 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-2 shadow-xl"
-                >
-                  {MORE_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
-                    const active = pathname === href || pathname.startsWith(`${href}/`);
-                    return (
-                      <Link
-                        key={href}
-                        href={href}
-                        role="menuitem"
-                        className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition-colors ${
-                          active
-                            ? 'bg-[var(--primary)]/15 font-medium text-[var(--primary)]'
-                            : 'text-[var(--text)] hover:bg-[var(--bg-muted)]'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        <span>{label}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
+                {moreMenuOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-56 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-2 shadow-xl"
+                  >
+                    {MORE_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+                      const active = pathname === href || pathname.startsWith(`${href}/`);
+                      return (
+                        <Link
+                          key={href}
+                          href={href}
+                          role="menuitem"
+                          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition-colors ${
+                            active
+                              ? 'bg-[var(--primary)]/15 font-medium text-[var(--primary)]'
+                              : 'text-[var(--text)] hover:bg-[var(--bg-muted)]'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                          <span>{label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
@@ -416,8 +430,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         {menuOpen ? (
           <div className="border-t border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-4 md:hidden">
             <nav aria-label="Navegação móvel" className="flex flex-col gap-1.5">
-              {[...ACTIVE_NAV_ITEMS, ...MORE_NAV_ITEMS].map(({ label, href, icon: Icon }) => {
-                const active = pathname === href || pathname.startsWith(`${href}/`);
+              {(isAuthenticated
+                ? [...ACTIVE_NAV_ITEMS, ...MORE_NAV_ITEMS]
+                : PUBLIC_NAV_ITEMS
+              ).map(({ label, href, icon: Icon }) => {
+                const active =
+                  href === '/'
+                    ? pathname === '/'
+                    : pathname === href || pathname.startsWith(`${href}/`);
                 return (
                   <Link
                     key={href}
