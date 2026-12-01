@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --test dist/index.test.js || node -e \"console.log('shared: sem testes unitarios adicionais nesta etapa')\""
+    "test": "node --test dist/index.test.js"
   },
   "devDependencies": {
     "typescript": "5.9.3"

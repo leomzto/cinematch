@@ -4,6 +4,7 @@ import {
   CoopRoundEndReason,
   CoopRoundStatus,
   CoopRoomStatus,
+  CoopVoteAction,
   PrismaClient,
 } from '../../src';
 import {
@@ -113,7 +114,13 @@ describe('PG Suite 03 — Concorrência Transacional Real do Modo Coop (SELECT .
         }
 
         await tx.coopVote.create({
-          data: { roundId: activeRound.id, participantId, contentId, liked },
+          data: {
+            roundId: activeRound.id,
+            participantId,
+            contentId,
+            liked,
+            action: liked ? CoopVoteAction.LIKE : CoopVoteAction.DISLIKE,
+          },
         });
 
         if (!liked) {
@@ -264,6 +271,7 @@ describe('PG Suite 03 — Concorrência Transacional Real do Modo Coop (SELECT .
             participantId: participants[0].id,
             contentId: movie.id,
             liked: true,
+            action: CoopVoteAction.LIKE,
           },
         }),
       '23505',

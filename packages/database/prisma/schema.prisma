@@ -106,6 +106,12 @@ enum GenrePreferenceMode {
   AVOID
 }
 
+enum OnboardingStatus {
+  PENDING
+  COMPLETED
+  SKIPPED
+}
+
 enum SwipeAction {
   WATCHED_LIKED
   WATCHED_DISLIKED
@@ -251,6 +257,12 @@ enum CoopRoundEndReason {
 enum CoopChoiceMethod {
   RANDOM
   MANUAL
+}
+
+enum CoopVoteAction {
+  LIKE
+  DISLIKE
+  SKIP
 }
 
 enum JobStatus {
@@ -691,6 +703,9 @@ model UserSettings {
   searchViewMode     ViewMode @default(GRID)
   collectionViewMode ViewMode @default(GRID)
 
+  onboardingStatus      OnboardingStatus @default(PENDING)
+  onboardingCompletedAt DateTime?
+
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -773,7 +788,7 @@ model UserContent {
   isFavorite     Boolean   @default(false)
   favoriteAddedAt DateTime?
   liked          Boolean? // gostei / não gostei; null = indefinido
-  rating         Int? // 1..5 pipocas; null = sem nota (nunca 0). CHECK 1..5 na migração
+  rating         Int? // 1..6 baldes; null = sem nota (nunca 0). CHECK 1..6 na migração
   ratedAt        DateTime?
   note           String? // observação geral do conteúdo (RF038)
   createdAt      DateTime  @default(now())
@@ -801,7 +816,7 @@ model WatchSession {
   hasTime   Boolean       @default(false)
   startedAt DateTime?
   endedAt   DateTime?
-  rating    Int? // 1..5 ou null
+  rating    Int? // 1..6 ou null
   note      String?
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
@@ -1222,6 +1237,7 @@ model CoopRoom {
   ownerId         String? @db.Uuid
   status          CoopRoomStatus @default(OPEN)
   inviteExpiresAt DateTime?
+  autoCloseAt     DateTime?
   createdAt       DateTime       @default(now())
   closedAt        DateTime?
 
@@ -1231,6 +1247,7 @@ model CoopRoom {
   roundParticipants CoopRoundParticipant[]
 
   @@index([ownerId])
+  @@index([status, autoCloseAt])
 }
 
 model CoopParticipant {
@@ -1299,11 +1316,13 @@ model CoopRoundParticipant {
 
 // Conteúdos sincronizados da rodada (RF154). A ordem individual é derivada de um seed por participante.
 model CoopRoundContent {
-  roundId   String @db.Uuid
-  contentId Int
-  position  Int
-  likeCount Int       @default(0)
-  matchedAt DateTime?
+  roundId     String @db.Uuid
+  contentId   Int
+  position    Int
+  likeCount   Int       @default(0)
+  matchedAt   DateTime?
+  addedBySkip Boolean   @default(false)
+  createdAt   DateTime  @default(now())
 
   round   CoopRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
   content Content   @relation(fields: [contentId], references: [id], onDelete: Restrict)
@@ -1320,6 +1339,7 @@ model CoopVote {
   participantId String @db.Uuid
   contentId     Int
   liked         Boolean
+  action        CoopVoteAction @default(DISLIKE)
   votedAt       DateTime @default(now())
 
   roundParticipant CoopRoundParticipant @relation(fields: [roundId, participantId], references: [roundId, participantId], onDelete: Cascade)

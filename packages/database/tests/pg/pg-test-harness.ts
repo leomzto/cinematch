@@ -142,8 +142,20 @@ export function runPrismaCommand(
     throw new Error(`CLI do Prisma não encontrada em ${PRISMA_CLI_PATH}.`);
   }
 
-  return spawnSync(process.execPath, [PRISMA_CLI_PATH, ...args], {
-    cwd: REPO_ROOT,
+  const normalizedArgs = args.map((arg, idx) => {
+    const prev = args[idx - 1];
+    if (
+      (prev === '--schema' || prev === '--from-migrations' || prev === '--to-schema-datamodel') &&
+      !path.isAbsolute(arg)
+    ) {
+      return path.resolve(REPO_ROOT, arg);
+    }
+    return arg;
+  });
+
+  return spawnSync(process.execPath, [PRISMA_CLI_PATH, ...normalizedArgs], {
+    // Run from PACKAGE_ROOT so Prisma reads packages/database/package.json (avoids UTF-8 BOM in root package.json)
+    cwd: PACKAGE_ROOT,
     env: {
       ...process.env,
       ...extraEnv,

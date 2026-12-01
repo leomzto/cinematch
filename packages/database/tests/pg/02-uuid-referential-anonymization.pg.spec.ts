@@ -3,6 +3,7 @@ import {
   ActivityType,
   ContentType,
   CoopRoundStatus,
+  CoopVoteAction,
   CoverMode,
 } from '../../src';
 import {
@@ -262,10 +263,10 @@ describe('PG Suite 02 — UUID v7 Real, Integridade Referencial, Trigger B1 e An
     });
     await ctx.client.coopVote.createMany({
       data: [
-        { roundId: round.id, participantId: pA.id, contentId: movieMatched.id, liked: true },
-        { roundId: round.id, participantId: pB.id, contentId: movieMatched.id, liked: true },
-        { roundId: round.id, participantId: pC.id, contentId: movieMatched.id, liked: true },
-        { roundId: round.id, participantId: pA.id, contentId: movieOpen.id, liked: true },
+        { roundId: round.id, participantId: pA.id, contentId: movieMatched.id, liked: true, action: CoopVoteAction.LIKE },
+        { roundId: round.id, participantId: pB.id, contentId: movieMatched.id, liked: true, action: CoopVoteAction.LIKE },
+        { roundId: round.id, participantId: pC.id, contentId: movieMatched.id, liked: true, action: CoopVoteAction.LIKE },
+        { roundId: round.id, participantId: pA.id, contentId: movieOpen.id, liked: true, action: CoopVoteAction.LIKE },
       ],
     });
 

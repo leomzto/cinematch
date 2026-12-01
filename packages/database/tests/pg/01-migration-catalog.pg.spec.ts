@@ -268,7 +268,24 @@ describe('PG Suite 01 — Migration Inicial, Catálogo, CHECKs, Trigger B1, Arra
       },
     });
 
-    // Notas 1..5 / NULL
+    // Notas 1..6 / NULL
+    await ctx.client.userContent.update({
+      where: { userId_contentId: { userId: user2.id, contentId: movie.id } },
+      data: { rating: 6 },
+    });
+    await ctx.client.watchSession.create({
+      data: { userId: user1.id, contentId: movie.id, rating: 6 },
+    });
+    await ctx.client.userEpisodeProgress.create({
+      data: { userId: user2.id, episodeId: episode.id, rating: 6 },
+    });
+    await ctx.client.userSeasonRating.create({
+      data: { userId: user2.id, seasonId: season.id, rating: 6 },
+    });
+    await ctx.client.activity.create({
+      data: { userId: user1.id, type: ActivityType.RATING_CHANGED, rating: 6 },
+    });
+
     await expectPgErrorCode(
       () =>
         ctx.client.userContent.update({
@@ -280,8 +297,17 @@ describe('PG Suite 01 — Migration Inicial, Catálogo, CHECKs, Trigger B1, Arra
     );
     await expectPgErrorCode(
       () =>
+        ctx.client.userContent.update({
+          where: { userId_contentId: { userId: user1.id, contentId: movie.id } },
+          data: { rating: 7 },
+        }),
+      '23514',
+      'UserContent_rating_check',
+    );
+    await expectPgErrorCode(
+      () =>
         ctx.client.watchSession.create({
-          data: { userId: user1.id, contentId: movie.id, rating: 6 },
+          data: { userId: user1.id, contentId: movie.id, rating: 7 },
         }),
       '23514',
       'WatchSession_rating_check',
@@ -324,6 +350,14 @@ describe('PG Suite 01 — Migration Inicial, Catálogo, CHECKs, Trigger B1, Arra
     await expectPgErrorCode(
       () =>
         ctx.client.userEpisodeProgress.create({
+          data: { userId: user1.id, episodeId: episode.id, rating: 7 },
+        }),
+      '23514',
+      'UserEpisodeProgress_rating_check',
+    );
+    await expectPgErrorCode(
+      () =>
+        ctx.client.userEpisodeProgress.create({
           data: { userId: user1.id, episodeId: episode.id, watched: true, watchedAt: null },
         }),
       '23514',
@@ -332,7 +366,7 @@ describe('PG Suite 01 — Migration Inicial, Catálogo, CHECKs, Trigger B1, Arra
     await expectPgErrorCode(
       () =>
         ctx.client.userSeasonRating.create({
-          data: { userId: user1.id, seasonId: season.id, rating: 6 },
+          data: { userId: user1.id, seasonId: season.id, rating: 7 },
         }),
       '23514',
       'UserSeasonRating_rating_check',
@@ -341,6 +375,14 @@ describe('PG Suite 01 — Migration Inicial, Catálogo, CHECKs, Trigger B1, Arra
       () =>
         ctx.client.activity.create({
           data: { userId: user1.id, type: ActivityType.RATING_CHANGED, rating: 0 },
+        }),
+      '23514',
+      'Activity_rating_check',
+    );
+    await expectPgErrorCode(
+      () =>
+        ctx.client.activity.create({
+          data: { userId: user1.id, type: ActivityType.RATING_CHANGED, rating: 7 },
         }),
       '23514',
       'Activity_rating_check',

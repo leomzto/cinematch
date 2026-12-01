@@ -124,6 +124,16 @@ export function normalizeCertificationToBrAge(
   return null;
 }
 
+export const MAX_RATING_BUCKETS = 6;
+
+/**
+ * Classifica uma nota na escala 1..6 baldes como positiva (`true` para 4..6)
+ * ou negativa (`false` para 1..3).
+ */
+export function classifyRatingBucket(rating: number): boolean {
+  return rating >= 4;
+}
+
 /**
  * Regra N2: UserContent.rating tem prioridade; quando nula, utiliza a média das
  * WatchSession avaliadas. Sem nenhuma das duas, retorna null.
@@ -133,14 +143,15 @@ export function computeEffectiveRating(
   sessionRatings: Array<number | null | undefined>,
 ): { effectiveRating: number | null; sessionAverageRating: number | null } {
   const validSessions = sessionRatings.filter(
-    (r): r is number => typeof r === 'number' && Number.isFinite(r) && r >= 1 && r <= 5,
+    (r): r is number =>
+      typeof r === 'number' && Number.isFinite(r) && r >= 1 && r <= MAX_RATING_BUCKETS,
   );
   const sessionAverageRating =
     validSessions.length > 0
       ? Number((validSessions.reduce((acc, r) => acc + r, 0) / validSessions.length).toFixed(2))
       : null;
 
-  if (typeof mainRating === 'number' && mainRating >= 1 && mainRating <= 5) {
+  if (typeof mainRating === 'number' && mainRating >= 1 && mainRating <= MAX_RATING_BUCKETS) {
     return { effectiveRating: mainRating, sessionAverageRating };
   }
   return { effectiveRating: sessionAverageRating, sessionAverageRating };
