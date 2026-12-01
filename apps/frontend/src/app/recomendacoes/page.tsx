@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowRight,
+  Bookmark,
   ChevronDown,
   ChevronUp,
   History,
@@ -19,6 +21,7 @@ import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
@@ -29,8 +32,10 @@ import {
   getRecommendations,
   getRecommendationsHistory,
   getTasteProfiles,
+  getTmdbBackdropUrl,
   getTmdbPosterUrl,
   sendRecommendationFeedback,
+  updateLibraryItem,
 } from '@/lib/api';
 import type {
   ContentType,
@@ -275,35 +280,57 @@ export default function RecomendacoesPage() {
   }
 
   const emptyMessage = (data as RecommendationsWithEmptyMessage | null)?.emptyMessage ?? null;
+  const firstFeaturedItem =
+    data?.sections.flatMap((section) => section.items)[0] ?? null;
+  const featuredBackdrop = firstFeaturedItem
+    ? getTmdbBackdropUrl(firstFeaturedItem.content.backdropPath, 'w1280') ||
+      getTmdbPosterUrl(firstFeaturedItem.content.posterPath, 'w780')
+    : null;
+
+  async function handleQuickWatchlist(item: RecommendationItemDto) {
+    if (typeof updateLibraryItem !== 'function') return;
+    setBusyFeedbackId(item.content.id);
+    try {
+      await updateLibraryItem(item.content.id, { inWishlist: true });
+      setFeedbackBanner(`"${item.content.title}" guardado na Watchlist.`);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível adicionar à Watchlist.',
+      );
+    } finally {
+      setBusyFeedbackId(null);
+    }
+  }
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Recomendações</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Sugestões ranqueadas pelo seu perfil de gosto com estimativa transparente de
-            compatibilidade e explicação dos fatores.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/perfil/gosto"
-            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
-          >
-            <SlidersHorizontal className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-            Ajustar perfil de gosto
-          </Link>
-          <Button disabled={generating} onClick={() => void handleGenerate()}>
-            <RefreshCw
-              className={`h-4 w-4 ${generating ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            {generating ? 'Gerando...' : 'Gerar novas recomendações'}
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="UM OLHAR PARA O SEU GOSTO"
+        title="Recomendações"
+        subtitle="Feito para o seu momento. Sugestões que vão além do que você já conhece."
+        actions={
+          <>
+            <Link
+              href="/perfil/gosto"
+              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+              Ajustar perfil de gosto
+            </Link>
+            <Button
+              disabled={generating}
+              onClick={() => void handleGenerate()}
+              className="h-[42px] px-4 text-[12px]"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {generating ? 'Gerando...' : 'Gerar novas recomendações'}
+            </Button>
+          </>
+        }
+      />
 
       {/* Controls bar */}
       <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-end sm:justify-between">
@@ -319,7 +346,7 @@ export default function RecomendacoesPage() {
               id="rec-profile-select"
               value={selectedProfileId}
               onChange={(e) => setSelectedProfileId(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
+              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
             >
               {profiles.length === 0 && data?.profileUsed ? (
                 <option value={data.profileUsed.id}>
@@ -346,7 +373,7 @@ export default function RecomendacoesPage() {
               id="rec-type-select"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as 'ALL' | ContentType)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
+              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
             >
               <option value="ALL">Filmes e séries</option>
               <option value="MOVIE">Somente filmes</option>
@@ -365,7 +392,7 @@ export default function RecomendacoesPage() {
             <button
               type="button"
               onClick={() => setShowHistory((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--bg-muted)]"
+              className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--gold)]/45"
             >
               <History className="h-3.5 w-3.5" aria-hidden="true" />
               Histórico ({history.length})
@@ -405,10 +432,10 @@ export default function RecomendacoesPage() {
             {history.map((h) => (
               <span
                 key={h.batchId}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs text-[var(--text-muted)]"
+                className="inline-flex items-center gap-1.5 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs text-[var(--text-muted)]"
               >
                 <span>
-                  {new Date(h.createdAt).toLocaleString('pt-BR')} • {h.count} títulos
+                  {new Date(h.createdAt).toLocaleString('pt-BR')} · {h.count} títulos
                 </span>
                 <button
                   type="button"
@@ -450,8 +477,8 @@ export default function RecomendacoesPage() {
       ) : null}
 
       {/* D2/T4 private transparency disclaimer */}
-      <div className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-xs text-[var(--text-muted)]">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-[7px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-[12px] text-[var(--text-muted)]">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" aria-hidden="true" />
         <span>
           Os percentuais exibidos são <strong>estimativas privadas de compatibilidade</strong>{' '}
           calculadas apenas para você a partir dos pesos do seu perfil e nunca são expostos em links
@@ -459,19 +486,62 @@ export default function RecomendacoesPage() {
         </span>
       </div>
 
+      {/* Card editorial destaque (Figma 07 · Recomendações) */}
+      {!loading && firstFeaturedItem ? (
+        <section className="grid overflow-hidden rounded-[8px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] lg:grid-cols-[1.4fr_1fr]">
+          <div className="flex flex-col justify-between space-y-5 p-7 sm:p-8">
+            <div className="space-y-3">
+              <p className="eyebrow">
+                {firstFeaturedItem.factors.simple || 'SELEÇÃO EM DESTAQUE PARA O SEU PERFIL'}
+              </p>
+              <h2 className="font-display text-[38px] font-medium leading-[1.08] text-[var(--text)] sm:text-[48px]">
+                {firstFeaturedItem.content.title}
+              </h2>
+              <p className="line-clamp-2 max-w-xl text-[13px] leading-relaxed text-[var(--text-muted)]">
+                {firstFeaturedItem.content.overview ||
+                  'Uma escolha refinada em sintonia com o seu histórico e avaliações recentes.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href={`/conteudo/${firstFeaturedItem.content.id}`}
+                className="inline-flex h-[42px] items-center gap-2 rounded-[6px] bg-[var(--primary)] px-5 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+              >
+                <span>Explorar esta história</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+              <Badge className="border-[var(--gold)]/35 bg-[var(--gold-tint)] text-[var(--gold)]">
+                {Math.round(firstFeaturedItem.score)}% compatível
+              </Badge>
+            </div>
+          </div>
+
+          {featuredBackdrop ? (
+            <div className="relative min-h-[220px] overflow-hidden bg-[var(--bg-muted)]">
+              <img
+                src={featuredBackdrop}
+                alt={`Destaque: ${firstFeaturedItem.content.title}`}
+                className="h-full w-full object-cover"
+              />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       {loading ? (
-        <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
+        <Card className="py-12 text-center text-[13px] text-[var(--text-muted)]">
           Carregando recomendações...
         </Card>
       ) : !data || data.sections.length === 0 || data.totalItems === 0 ? (
         data?.batchId || emptyMessage ? (
           <Card className="space-y-4 py-10 text-center">
-            <Sparkles className="mx-auto h-9 w-9 text-[var(--primary)]" aria-hidden="true" />
+            <Sparkles className="mx-auto h-9 w-9 text-[var(--gold)]" aria-hidden="true" />
             <div className="mx-auto max-w-lg space-y-1.5">
-              <p className="text-base font-semibold text-[var(--text)]">
+              <p className="font-display text-[26px] font-medium text-[var(--text)]">
                 Nenhum título novo disponível no momento
               </p>
-              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+              <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
                 {emptyMessage ??
                   'Todos os títulos elegíveis já foram assistidos, salvos na Watchlist, pulados, bloqueados ou recomendados recentemente.'}
               </p>
@@ -482,7 +552,7 @@ export default function RecomendacoesPage() {
               </Button>
               <Link
                 href="/configuracoes"
-                className="inline-flex items-center rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+                className="inline-flex items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-[12px] font-bold text-[var(--text)] hover:border-[var(--gold)]/45"
               >
                 Ajustar preferências
               </Link>
@@ -490,11 +560,11 @@ export default function RecomendacoesPage() {
           </Card>
         ) : (
           <Card className="space-y-3 py-12 text-center">
-            <Sparkles className="mx-auto h-9 w-9 text-[var(--primary)]" aria-hidden="true" />
-            <p className="text-sm font-medium text-[var(--text)]">
+            <Sparkles className="mx-auto h-9 w-9 text-[var(--gold)]" aria-hidden="true" />
+            <p className="font-display text-[26px] font-medium text-[var(--text)]">
               Nenhuma recomendação gerada ainda.
             </p>
-            <p className="text-xs text-[var(--text-muted)]">
+            <p className="text-[12px] text-[var(--text-muted)]">
               Clique em &ldquo;Gerar novas recomendações&rdquo; para criar seu primeiro lote com base
               no seu perfil de gosto.
             </p>
@@ -511,19 +581,19 @@ export default function RecomendacoesPage() {
             <section
               key={section.key}
               aria-labelledby={`section-${section.key}`}
-              className="space-y-4"
+              className="space-y-5"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline justify-between gap-2">
                 <h2
                   id={`section-${section.key}`}
-                  className="text-xl font-bold text-[var(--text)]"
+                  className="font-display text-[30px] font-medium text-[var(--text)]"
                 >
                   {section.title}
                 </h2>
                 <Badge>{section.items.length} títulos</Badge>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-5 md:grid-cols-2">
                 {section.items.map((item) => {
                   const levelMeta = LEVEL_STYLES[item.level] ?? LEVEL_STYLES.MEDIUM;
                   const flagBadges = extractFlagLabels(item.flags);
@@ -531,22 +601,22 @@ export default function RecomendacoesPage() {
                   const busy = busyFeedbackId === item.content.id;
 
                   return (
-                    <Card key={item.id} className="flex flex-col justify-between gap-4 p-4">
+                    <Card key={item.id} className="flex flex-col justify-between gap-4 p-5">
                       <div className="flex gap-4">
                         <Link
                           href={`/conteudo/${item.content.id}`}
-                          className="shrink-0 overflow-hidden rounded-xl border border-[var(--border)]"
+                          className="shrink-0 overflow-hidden rounded-[6px] border border-[var(--border)]"
                         >
                           <img
                             src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                             alt={`Pôster de ${item.content.title}`}
-                            className="h-36 w-24 object-cover"
+                            className="h-[190px] w-[124px] object-cover"
                           />
                         </Link>
 
                         <div className="min-w-0 flex-1 space-y-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge className="border-[var(--primary)]/50 bg-[var(--primary)]/15 font-bold text-[var(--primary)]">
+                            <Badge className="border-[var(--gold)]/40 bg-[var(--gold-tint)] font-bold text-[var(--gold)]">
                               {Math.round(item.score)}% compatível (estimativa)
                             </Badge>
                             <Badge className={levelMeta.className}>
@@ -556,22 +626,22 @@ export default function RecomendacoesPage() {
 
                           <Link
                             href={`/conteudo/${item.content.id}`}
-                            className="block line-clamp-2 text-base font-bold text-[var(--text)] hover:text-[var(--primary)]"
+                            className="font-display block line-clamp-2 text-[26px] font-medium leading-[1.12] text-[var(--text)] hover:text-[var(--gold)]"
                           >
                             {item.content.title}
                           </Link>
 
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
                             <span>{item.content.type === 'MOVIE' ? 'Filme' : 'Série'}</span>
                             {item.content.releaseYear ? (
-                              <span>• {item.content.releaseYear}</span>
+                              <span>· {item.content.releaseYear}</span>
                             ) : null}
                             <BrAgeBadge age={item.content.effectiveBrAge} />
                             {item.content.tmdbRating !== null &&
                             item.content.tmdbRating !== undefined ? (
-                              <span className="inline-flex items-center gap-1 font-medium text-[var(--text)]">
+                              <span className="inline-flex items-center gap-1 font-medium text-[var(--gold)]">
                                 <Star
-                                  className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
+                                  className="h-3 w-3 fill-[var(--gold)] text-[var(--gold)]"
                                   aria-hidden="true"
                                 />
                                 {item.content.tmdbRating.toFixed(1)}
@@ -584,7 +654,7 @@ export default function RecomendacoesPage() {
                               {flagBadges.map((flag) => (
                                 <Badge
                                   key={flag}
-                                  className="border-sky-500/40 bg-sky-500/10 text-sky-300"
+                                  className="border-[var(--gold)]/35 bg-[var(--gold-tint)] text-[var(--gold)]"
                                 >
                                   {flag}
                                 </Badge>
@@ -592,7 +662,7 @@ export default function RecomendacoesPage() {
                             </div>
                           ) : null}
 
-                          <p className="text-xs leading-relaxed text-[var(--text)]">
+                          <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
                             {item.factors.simple}
                           </p>
                         </div>
@@ -605,7 +675,7 @@ export default function RecomendacoesPage() {
                             type="button"
                             aria-expanded={expanded}
                             onClick={() => toggleWhy(item.id)}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] hover:underline"
+                            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--gold)] hover:underline"
                           >
                             {expanded ? (
                               <>
@@ -621,7 +691,7 @@ export default function RecomendacoesPage() {
                           </button>
 
                           {expanded ? (
-                            <ul className="space-y-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
+                            <ul className="space-y-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] p-3">
                               {item.factors.detailed.map((factor, idx) => (
                                 <li
                                   key={`${factor.dimension}-${factor.label}-${idx}`}
@@ -651,19 +721,28 @@ export default function RecomendacoesPage() {
 
                       {/* Feedback controls */}
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleQuickWatchlist(item)}
+                            className="inline-flex items-center gap-1.5 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text)] hover:border-[var(--gold)]/45"
+                          >
+                            <Bookmark className="h-3 w-3 text-[var(--gold)]" aria-hidden="true" />
+                            + Watchlist
+                          </button>
                           <button
                             type="button"
                             disabled={busy}
                             aria-pressed={item.feedback === 'RELEVANT'}
                             onClick={() => void handleFeedback(item, 'RELEVANT')}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                            className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                               item.feedback === 'RELEVANT'
                                 ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
                                 : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                             }`}
                           >
-                            <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            <ThumbsUp className="h-3 w-3" aria-hidden="true" />
                             Relevante
                           </button>
                           <button
@@ -671,20 +750,20 @@ export default function RecomendacoesPage() {
                             disabled={busy}
                             aria-pressed={item.feedback === 'IRRELEVANT'}
                             onClick={() => void handleFeedback(item, 'IRRELEVANT')}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                            className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                               item.feedback === 'IRRELEVANT'
-                                ? 'border-rose-500/50 bg-rose-500/15 text-rose-400'
+                                ? 'border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[#f5a3b0]'
                                 : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                             }`}
                           >
-                            <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            <ThumbsDown className="h-3 w-3" aria-hidden="true" />
                             Não relevante
                           </button>
                         </div>
 
                         <Link
                           href={`/conteudo/${item.content.id}`}
-                          className="text-xs font-medium text-[var(--primary)] hover:underline"
+                          className="text-[11px] font-semibold text-[var(--gold)] hover:underline"
                         >
                           Ver detalhes →
                         </Link>
@@ -695,6 +774,16 @@ export default function RecomendacoesPage() {
               </div>
             </section>
           ))}
+
+          {/* Faixa inferior Figma 07 */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-6 text-[12px]">
+            <span className="text-[var(--text-muted)]">
+              Quanto mais você avalia, mais o CineMatch entende o seu olhar.
+            </span>
+            <Link href="/perfil/gosto" className="font-semibold text-[var(--gold)] hover:underline">
+              Refinar meu gosto →
+            </Link>
+          </div>
         </div>
       )}
     </div>

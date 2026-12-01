@@ -658,7 +658,7 @@ export default function CoopRoomPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-mono text-2xl font-bold tracking-wider text-[var(--primary)] sm:text-3xl">
+              <h1 className="font-mono text-2xl font-bold tracking-wider text-[var(--gold)] sm:text-3xl">
                 {room.code}
               </h1>
               <Button
@@ -918,31 +918,31 @@ export default function CoopRoomPage() {
                       <span>Escolhas privadas até encerrar a rodada</span>
                     </div>
 
-                    <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)] sm:flex">
+                    <div className="overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] sm:flex">
                       <img
                         src={getTmdbPosterUrl(nextDeckItem.content.posterPath, 'w500')}
                         alt={`Pôster de ${nextDeckItem.content.title}`}
-                        className="h-72 w-full shrink-0 object-cover sm:h-auto sm:w-52"
+                        className="h-72 w-full shrink-0 object-cover sm:h-auto sm:w-56"
                       />
-                      <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
-                        <div className="space-y-2.5">
+                      <div className="flex flex-1 flex-col justify-between space-y-4 p-6">
+                        <div className="space-y-3">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge>{nextDeckItem.content.type === 'MOVIE' ? 'Filme' : 'Série'}</Badge>
                             <BrAgeBadge age={nextDeckItem.content.effectiveBrAge} />
                             {nextDeckItem.content.tmdbRating !== null ? (
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text)]">
-                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--gold)]">
+                                <Star className="h-3.5 w-3.5 fill-[var(--gold)] text-[var(--gold)]" aria-hidden="true" />
                                 {nextDeckItem.content.tmdbRating.toFixed(1)}
                               </span>
                             ) : null}
                             {typeof nextDeckItem.likeCount === 'number' ? (
-                              <Badge>
+                              <Badge className="border-[var(--gold)]/35 bg-[var(--gold-tint)] text-[var(--gold)]">
                                 {nextDeckItem.likeCount}/{displayRound.requiredVotes} curtidas
                               </Badge>
                             ) : null}
                           </div>
 
-                          <h3 className="text-xl font-bold text-[var(--text)]">
+                          <h3 className="font-display text-[32px] font-medium leading-[1.1] text-[var(--text)]">
                             {nextDeckItem.content.title}
                           </h3>
 
@@ -1022,37 +1022,37 @@ export default function CoopRoomPage() {
 
               {/* Chosen Title Banner when FINISHED and chosenContentId is present */}
               {displayRound.status === 'FINISHED' && displayRound.chosenContentId ? (
-                <div className="rounded-2xl border border-[var(--primary)]/50 bg-[var(--primary)]/10 p-5">
+                <div className="rounded-[8px] border border-[var(--gold)]/45 bg-[var(--bg-muted)] p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="flex items-center gap-2 text-sm font-bold text-[var(--primary)]">
+                    <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--gold)]">
                       <Award className="h-4 w-4" aria-hidden="true" />
                       Título escolhido para assistir!
                     </p>
-                    <Badge className="border-[var(--primary)]/40 text-[var(--primary)]">
+                    <Badge className="border-[var(--gold)]/35 text-[var(--gold)]">
                       {displayRound.chosenMethod === 'RANDOM' ? 'Sorteio aleatório' : 'Escolha manual'}
                     </Badge>
                   </div>
 
                   {chosenMatch ? (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
                         <img
                           src={getTmdbPosterUrl(chosenMatch.content.posterPath, 'w342')}
                           alt={`Pôster de ${chosenMatch.content.title}`}
-                          className="h-20 w-14 rounded-xl border border-[var(--border)] object-cover"
+                          className="h-24 w-16 rounded-[5px] border border-[var(--border)] object-cover"
                         />
                         <div>
-                          <h3 className="text-lg font-bold text-[var(--text)]">
+                          <h3 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
                             {chosenMatch.content.title}
                           </h3>
                           <p className="text-xs text-[var(--text-muted)]">
-                            {chosenMatch.content.releaseYear ?? ''} • {chosenMatch.likeCount} curtida(s)
+                            {chosenMatch.content.releaseYear ?? ''} · {chosenMatch.likeCount} curtida(s)
                           </p>
                         </div>
                       </div>
                       <Link
                         href={`/conteudo/${chosenMatch.content.id}`}
-                        className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+                        className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
                       >
                         Abrir detalhes
                       </Link>
@@ -1064,8 +1064,8 @@ export default function CoopRoomPage() {
               {/* Matches Gallery */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-2 text-base font-bold text-[var(--text)]">
-                    <Heart className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                  <h3 className="font-display flex items-center gap-2 text-[24px] font-medium text-[var(--text)]">
+                    <Heart className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
                     Matches da rodada ({displayRound.matches.length})
                   </h3>
 
