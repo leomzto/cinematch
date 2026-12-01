@@ -322,6 +322,7 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
       .post('/api/v1/auth/register')
       .send({
         email: emailA,
+        username: `m1_user_a_${runSuffix.slice(-6)}`,
         password: passwordA,
         displayName: 'Usuário Teste A',
         timeZone: 'America/Sao_Paulo',
@@ -366,7 +367,11 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
     // Duplicate email returns 409
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email: emailA, password: passwordA })
+      .send({
+        email: emailA,
+        username: `m1_dup_${runSuffix.slice(-6)}`,
+        password: passwordA,
+      })
       .expect(409);
 
     // Register User B for Coop tests later
@@ -374,6 +379,7 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
       .post('/api/v1/auth/register')
       .send({
         email: emailB,
+        username: `m1_user_b_${runSuffix.slice(-6)}`,
         password: passwordB,
         displayName: 'Usuário Teste B',
       })

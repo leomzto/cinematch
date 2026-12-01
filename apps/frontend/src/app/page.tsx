@@ -14,6 +14,7 @@ import {
   Sparkles,
   ThumbsUp,
 } from 'lucide-react';
+import { RadarCarousel } from '@/components/home/RadarCarousel';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Button } from '@/components/ui/Button';
 import { PopcornRating } from '@/components/ui/PopcornRating';
@@ -113,7 +114,7 @@ export default function HomePage() {
   const [recommendations, setRecommendations] = useState<RecommendationItemDto[]>([]);
   const [timeline, setTimeline] = useState<TimelineItemDto[]>([]);
   const [collectionsCount, setCollectionsCount] = useState<number | null>(null);
-  const [nextAlert, setNextAlert] = useState<ReleaseAlertItemDto | null>(null);
+  const [releaseAlerts, setReleaseAlerts] = useState<ReleaseAlertItemDto[]>([]);
 
   const loadPopular = useCallback(async (type: PopularFilterType) => {
     setPopularLoading(true);
@@ -194,8 +195,8 @@ export default function HomePage() {
       if (Array.isArray(colsRes)) {
         setCollectionsCount(colsRes.length);
       }
-      if (Array.isArray(alertsRes) && alertsRes.length > 0) {
-        setNextAlert(alertsRes[0]);
+      if (Array.isArray(alertsRes)) {
+        setReleaseAlerts(alertsRes);
       }
     }
 
@@ -495,18 +496,7 @@ export default function HomePage() {
             </p>
           </div>
 
-          <Link
-            href={nextAlert ? `/conteudo/${nextAlert.contentId}` : '/notificacoes'}
-            className="flex flex-col justify-between rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/45"
-          >
-            <p className="eyebrow">EM BREVE · NO SEU RADAR</p>
-            <p className="mt-2 font-display text-[22px] font-medium text-[var(--text)]">
-              {nextAlert ? nextAlert.content.title : 'Ative alertas para próximas estreias'}
-            </p>
-            <p className="mt-1 text-[11px] text-[var(--gold)]">
-              {nextAlert ? 'Ver detalhes do alerta →' : '+ Configurar alertas'}
-            </p>
-          </Link>
+          <RadarCarousel alerts={releaseAlerts} />
         </section>
       </div>
     );

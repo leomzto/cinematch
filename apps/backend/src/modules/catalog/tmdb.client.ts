@@ -169,6 +169,40 @@ export interface TmdbDiscoverResponse {
   total_results: number;
 }
 
+export interface TmdbPersonCreditItem {
+  id: number;
+  media_type?: 'movie' | 'tv' | string;
+  title?: string;
+  name?: string;
+  original_title?: string;
+  original_name?: string;
+  release_date?: string;
+  first_air_date?: string;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  vote_average?: number | null;
+  popularity?: number | null;
+  character?: string | null;
+  job?: string | null;
+  department?: string | null;
+  order?: number | null;
+}
+
+export interface TmdbPersonDetails {
+  id: number;
+  name: string;
+  biography?: string | null;
+  birthday?: string | null;
+  deathday?: string | null;
+  place_of_birth?: string | null;
+  known_for_department?: string | null;
+  profile_path?: string | null;
+  combined_credits?: {
+    cast?: TmdbPersonCreditItem[];
+    crew?: TmdbPersonCreditItem[];
+  };
+}
+
 @Injectable()
 export class TmdbClient {
   private readonly logger = new Logger(TmdbClient.name);
@@ -295,5 +329,24 @@ export class TmdbClient {
       page,
       include_adult: 'false',
     });
+  }
+
+  async getPersonDetails(tmdbId: number, language = 'pt-BR'): Promise<TmdbPersonDetails | null> {
+    const data = await this.request<TmdbPersonDetails>(`/person/${tmdbId}`, {
+      language,
+      append_to_response: 'combined_credits',
+    });
+    if (!data) {
+      return null;
+    }
+    if (!data.biography?.trim() && language !== 'en-US') {
+      const enFallback = await this.request<TmdbPersonDetails>(`/person/${tmdbId}`, {
+        language: 'en-US',
+      });
+      if (enFallback?.biography?.trim()) {
+        data.biography = enFallback.biography;
+      }
+    }
+    return data;
   }
 }

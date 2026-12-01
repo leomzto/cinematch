@@ -34,6 +34,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PopcornRating } from '@/components/ui/PopcornRating';
 import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
+import { PersonProfileModal } from '@/components/content/PersonProfileModal';
 import { RemoveWatchedModal } from '@/components/content/RemoveWatchedModal';
 import { SeriesTrackerSection } from '@/components/series/SeriesTrackerSection';
 import { useAuth } from '@/context/AuthContext';
@@ -111,6 +112,8 @@ export default function ConteudoDetailPage() {
   const [savingUserState, setSavingUserState] = useState(false);
   const [togglingReleaseAlert, setTogglingReleaseAlert] = useState(false);
   const [generalNote, setGeneralNote] = useState('');
+  // Person modal
+  const [selectedPerson, setSelectedPerson] = useState<{ id: number; name: string } | null>(null);
   // Remove watched / mark watched modals
   const [markWatchedModalOpen, setMarkWatchedModalOpen] = useState(false);
   const [removeModalOpen, setRemoveModalOpen] = useState(false);
@@ -1250,9 +1253,17 @@ export default function ConteudoDetailPage() {
           {topCrew.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {topCrew.map((member) => (
-                <Badge key={`${member.personId}-${member.role}`}>
-                  {member.role === 'DIRECTOR' ? 'Direção' : 'Criação'}: {member.name}
-                </Badge>
+                <button
+                  key={`${member.personId}-${member.role}`}
+                  type="button"
+                  onClick={() => setSelectedPerson({ id: member.personId, name: member.name })}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)] hover:text-[var(--gold)]"
+                >
+                  <span>{member.role === 'DIRECTOR' ? 'Direção' : 'Criação'}:</span>
+                  <span className="font-semibold underline decoration-[var(--gold)]/40 underline-offset-2">
+                    {member.name}
+                  </span>
+                </button>
               ))}
             </div>
           ) : null}
@@ -1262,16 +1273,18 @@ export default function ConteudoDetailPage() {
               {topCast.map((actor) => {
                 const profileUrl = getTmdbProfileUrl(actor.profilePath, 'w185');
                 return (
-                  <div
+                  <button
                     key={`${actor.personId}-${actor.character ?? ''}`}
-                    className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)]"
+                    type="button"
+                    onClick={() => setSelectedPerson({ id: actor.personId, name: actor.name })}
+                    className="group cursor-pointer overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)] text-left transition-colors hover:border-[var(--primary)]"
                   >
-                    <div className="aspect-[3/4] w-full bg-[var(--bg-muted)]">
+                    <div className="aspect-[3/4] w-full overflow-hidden bg-[var(--bg-muted)]">
                       {profileUrl ? (
                         <img
                           src={profileUrl}
                           alt={actor.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
@@ -1280,12 +1293,14 @@ export default function ConteudoDetailPage() {
                       )}
                     </div>
                     <div className="p-2.5">
-                      <p className="truncate text-xs font-semibold text-[var(--text)]">{actor.name}</p>
+                      <p className="truncate text-xs font-semibold text-[var(--text)] transition-colors group-hover:text-[var(--gold)]">
+                        {actor.name}
+                      </p>
                       {actor.character ? (
                         <p className="truncate text-[11px] text-[var(--text-muted)]">{actor.character}</p>
                       ) : null}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -1403,6 +1418,14 @@ export default function ConteudoDetailPage() {
           </form>
         </div>
       </Modal>
+
+      {selectedPerson ? (
+        <PersonProfileModal
+          personId={selectedPerson.id}
+          initialName={selectedPerson.name}
+          onClose={() => setSelectedPerson(null)}
+        />
+      ) : null}
     </div>
   );
 }

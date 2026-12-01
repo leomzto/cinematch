@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="ticket" x1="20" y1="40" x2="108" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFE84D"/>
+      <stop offset="1" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="64" fill="#161412"/>
+  <g transform="rotate(-12 64 64)">
+    <path d="M22 44 H106 V57 A7 7 0 0 0 106 71 V84 H22 V71 A7 7 0 0 0 22 57 Z" fill="url(#ticket)"/>
+    <line x1="80" y1="46" x2="80" y2="82" stroke="#161412" stroke-width="2.5" stroke-dasharray="4 4"/>
+    <polygon points="50,53 53,61 62,61 55,66 58,74 50,69 42,74 45,66 38,61 47,61" fill="#161412"/>
+  </g>
+</svg>

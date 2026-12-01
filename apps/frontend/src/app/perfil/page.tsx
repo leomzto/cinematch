@@ -1,24 +1,34 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Award,
   BarChart3,
   Camera,
+  Check,
   Edit3,
   ImagePlus,
+  KeyRound,
+  Loader2,
   SlidersHorizontal,
   Trash2,
   User as UserIcon,
+  X,
 } from 'lucide-react';
+import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
+import { ChangePasswordModal } from '@/components/profile/ChangePasswordModal';
+import { CoverPickerModal } from '@/components/profile/CoverPickerModal';
 import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
-import { compressImageFile } from '@/lib/image-upload';
 import {
   ApiError,
+  checkUsernameAvailability,
   getCollections,
   getLibrary,
   getStatsOverview,
@@ -27,20 +37,80 @@ import {
 } from '@/lib/api';
 import type { LibraryItemDto, StatsOverviewDto } from '@/lib/types';
 
+const USERNAME_REGEX = /^[a-z0-9_]{3,24}$/;
+
+function normalizeUsername(raw: string): string {
+  return raw.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
+}
+
 export default function PerfilPage() {
   const { user, isAuthenticated, isLoading: authLoading, updateProfile } = useAuth();
   const [stats, setStats] = useState<StatsOverviewDto | null>(null);
   const [favorites, setFavorites] = useState<LibraryItemDto[]>([]);
   const [collectionsCount, setCollectionsCount] = useState<number>(0);
 
-  const [avatarPreview, setAvatarPreview] = useState<string | null | undefined>(undefined);
-  const [coverPreview, setCoverPreview] = useState<string | null | undefined>(undefined);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [usernameStatus, setUsernameStatus] = useState<
+    'idle' | 'invalid' | 'checking' | 'available' | 'taken'
+  >('idle');
+  const [savingProfileEdit, setSavingProfileEdit] = useState(false);
+  const [profileEditError, setProfileEditError] = useState<string | null>(null);
+
   const [savingMedia, setSavingMedia] = useState<'avatar' | 'cover' | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [mediaFeedback, setMediaFeedback] = useState<string | null>(null);
 
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
-  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!editProfileOpen || !user) return;
+    setEditDisplayName(user.displayName ?? '');
+    setEditUsername(user.username ?? '');
+    setUsernameStatus('idle');
+    setProfileEditError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editProfileOpen]);
+
+  useEffect(() => {
+    if (!editProfileOpen || !user) return;
+    const clean = normalizeUsername(editUsername);
+    if (!clean) {
+      setUsernameStatus('idle');
+      return;
+    }
+    if (!USERNAME_REGEX.test(clean)) {
+      setUsernameStatus('invalid');
+      return;
+    }
+    if (clean === (user.username ?? '').toLowerCase()) {
+      setUsernameStatus('available');
+      return;
+    }
+    if (typeof checkUsernameAvailability !== 'function') {
+      setUsernameStatus('idle');
+      return;
+    }
+    let cancelled = false;
+    setUsernameStatus('checking');
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await checkUsernameAvailability(clean);
+        if (!cancelled) {
+          setUsernameStatus(res.available ? 'available' : 'taken');
+        }
+      } catch {
+        if (!cancelled) setUsernameStatus('idle');
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [editUsername, editProfileOpen, user]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -110,8 +180,8 @@ export default function PerfilPage() {
     );
   }
 
-  const displayName = user.displayName?.trim() || user.email.split('@')[0];
-  const handle = `@${(user.email.split('@')[0] || 'cinema').replace(/[^a-zA-Z0-9_]/g, '').toLowerCase()}`;
+  const displayName = user.displayName?.trim() || user.username || user.email.split('@')[0];
+  const handle = `@${user.username || (user.email.split('@')[0] || 'cinema').replace(/[^a-zA-Z0-9_]/g, '').toLowerCase()}`;
   const memberSince = user.createdAt
     ? new Date(user.createdAt).getFullYear()
     : new Date().getFullYear();
@@ -128,73 +198,78 @@ export default function PerfilPage() {
       getTmdbPosterUrl(favorites[0].content.posterPath, 'w780')
     : null;
 
-  const activeAvatarUrl = avatarPreview !== undefined ? avatarPreview : (user.avatarUrl ?? null);
-  const activeCoverUrl = coverPreview !== undefined ? coverPreview : (user.coverUrl ?? null);
+  const activeAvatarUrl = user.avatarUrl ?? null;
+  const activeCoverUrl = user.coverUrl ?? null;
   const coverBackdrop = activeCoverUrl || fallbackCoverBackdrop;
 
-  async function handleImageUpload(kind: 'avatar' | 'cover', event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
+  async function handleSaveAvatar(nextAvatarUrl: string | null) {
     setMediaError(null);
     setMediaFeedback(null);
-    setSavingMedia(kind);
-
+    setSavingMedia('avatar');
     try {
-      const dataUrl = await compressImageFile(
-        file,
-        kind === 'avatar'
-          ? { maxWidth: 400, maxHeight: 400, quality: 0.84 }
-          : { maxWidth: 1440, maxHeight: 540, quality: 0.82 },
+      await updateProfile({ avatarUrl: nextAvatarUrl });
+      setMediaFeedback(
+        nextAvatarUrl ? 'Foto de perfil atualizada!' : 'Foto de perfil removida.',
       );
-
-      if (kind === 'avatar') {
-        setAvatarPreview(dataUrl);
-        await updateProfile({ avatarUrl: dataUrl });
-        setMediaFeedback('Foto de perfil atualizada!');
-      } else {
-        setCoverPreview(dataUrl);
-        await updateProfile({ coverUrl: dataUrl });
-        setMediaFeedback('Foto de capa atualizada!');
-      }
     } catch (err) {
-      if (kind === 'avatar') setAvatarPreview(undefined);
-      else setCoverPreview(undefined);
       setMediaError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'Não foi possível salvar a imagem.',
+        err instanceof ApiError ? err.message : 'Não foi possível atualizar a foto de perfil.',
       );
+      throw err;
     } finally {
       setSavingMedia(null);
     }
   }
 
-  async function handleRemoveMedia(kind: 'avatar' | 'cover') {
+  async function handleSaveCover(nextCoverUrl: string | null) {
     setMediaError(null);
     setMediaFeedback(null);
-    setSavingMedia(kind);
+    setSavingMedia('cover');
     try {
-      if (kind === 'avatar') {
-        setAvatarPreview(null);
-        await updateProfile({ avatarUrl: null });
-        setMediaFeedback('Foto de perfil removida.');
-      } else {
-        setCoverPreview(null);
-        await updateProfile({ coverUrl: null });
-        setMediaFeedback('Foto de capa removida.');
-      }
-    } catch (err) {
-      if (kind === 'avatar') setAvatarPreview(undefined);
-      else setCoverPreview(undefined);
-      setMediaError(
-        err instanceof ApiError ? err.message : 'Não foi possível remover a imagem.',
+      await updateProfile({ coverUrl: nextCoverUrl });
+      setMediaFeedback(
+        nextCoverUrl ? 'Capa do perfil atualizada!' : 'Capa do perfil removida.',
       );
+    } catch (err) {
+      setMediaError(
+        err instanceof ApiError ? err.message : 'Não foi possível atualizar a capa do perfil.',
+      );
+      throw err;
     } finally {
       setSavingMedia(null);
+    }
+  }
+
+  async function handleSaveProfileEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setProfileEditError(null);
+    setMediaFeedback(null);
+    const cleanUsername = normalizeUsername(editUsername);
+    if (!USERNAME_REGEX.test(cleanUsername)) {
+      setProfileEditError(
+        'O @username deve ter de 3 a 24 caracteres usando apenas letras, números e underline.',
+      );
+      return;
+    }
+    if (usernameStatus === 'taken') {
+      setProfileEditError('Este @username já está em uso. Escolha outro.');
+      return;
+    }
+
+    setSavingProfileEdit(true);
+    try {
+      await updateProfile({
+        username: cleanUsername,
+        displayName: editDisplayName.trim() || null,
+      });
+      setEditProfileOpen(false);
+      setMediaFeedback('Dados do perfil atualizados com sucesso!');
+    } catch (err) {
+      setProfileEditError(
+        err instanceof ApiError ? err.message : 'Não foi possível atualizar o perfil.',
+      );
+    } finally {
+      setSavingProfileEdit(false);
     }
   }
 
@@ -217,23 +292,6 @@ export default function PerfilPage() {
       {mediaError ? <AlertBanner variant="error" message={mediaError} /> : null}
       {mediaFeedback ? <AlertBanner variant="success" message={mediaFeedback} /> : null}
 
-      <input
-        ref={avatarInputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        aria-label="Selecionar foto de perfil"
-        onChange={(e) => void handleImageUpload('avatar', e)}
-        className="sr-only"
-      />
-      <input
-        ref={coverInputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        aria-label="Selecionar foto de capa"
-        onChange={(e) => void handleImageUpload('cover', e)}
-        className="sr-only"
-      />
-
       {/* Capa + Avatar sobreposto + Info principal (Figma 09) */}
       <section className="space-y-6">
         <div className="relative h-[180px] overflow-hidden rounded-[8px] border border-[var(--border)]/70 bg-gradient-to-br from-[#1c2127] via-[#15191d] to-[#261f12] sm:h-[210px]">
@@ -254,7 +312,7 @@ export default function PerfilPage() {
               <button
                 type="button"
                 disabled={savingMedia !== null}
-                onClick={() => void handleRemoveMedia('cover')}
+                onClick={() => void handleSaveCover(null)}
                 aria-label="Remover capa"
                 className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-white/15 bg-[#0f1214]/85 px-2.5 text-[11px] font-medium text-[#f5f6f7] backdrop-blur hover:border-rose-400/50 hover:text-rose-300 disabled:opacity-50"
               >
@@ -265,11 +323,11 @@ export default function PerfilPage() {
             <button
               type="button"
               disabled={savingMedia !== null}
-              onClick={() => coverInputRef.current?.click()}
+              onClick={() => setCoverPickerOpen(true)}
               className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-white/15 bg-[#0f1214]/85 px-3 text-[11px] font-semibold text-[#f5f6f7] backdrop-blur transition-colors hover:border-[var(--gold)]/70 hover:text-[var(--gold)] disabled:opacity-50"
             >
               <ImagePlus className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-              {savingMedia === 'cover' ? 'Enviando...' : 'Alterar capa'}
+              {savingMedia === 'cover' ? 'Salvando...' : 'Alterar capa'}
             </button>
           </div>
         </div>
@@ -292,7 +350,7 @@ export default function PerfilPage() {
                 <button
                   type="button"
                   disabled={savingMedia !== null}
-                  onClick={() => avatarInputRef.current?.click()}
+                  onClick={() => setAvatarPickerOpen(true)}
                   aria-label="Alterar foto de perfil"
                   title="Alterar foto de perfil"
                   className="absolute right-0 bottom-0 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--gold)] shadow-md transition-colors hover:border-[var(--gold)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
@@ -313,7 +371,7 @@ export default function PerfilPage() {
                     <button
                       type="button"
                       disabled={savingMedia !== null}
-                      onClick={() => void handleRemoveMedia('avatar')}
+                      onClick={() => void handleSaveAvatar(null)}
                       className="text-[11px] font-medium text-[var(--danger-text)] hover:underline disabled:opacity-50"
                     >
                       Remover foto de perfil
@@ -323,13 +381,24 @@ export default function PerfilPage() {
               </div>
             </div>
 
-            <Link
-              href="/configuracoes"
-              className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
-            >
-              <Edit3 className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-              <span>Editar perfil</span>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setEditProfileOpen(true)}
+                className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
+              >
+                <Edit3 className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                <span>Editar perfil</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(true)}
+                className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                <span>Alterar senha</span>
+              </button>
+            </div>
           </div>
 
           <p className="mt-5 max-w-2xl text-[14px] leading-relaxed text-[var(--text)]/90">
@@ -457,6 +526,102 @@ export default function PerfilPage() {
           </div>
         </Link>
       </section>
+
+      <AvatarPickerModal
+        open={avatarPickerOpen}
+        currentAvatarUrl={activeAvatarUrl}
+        saving={savingMedia === 'avatar'}
+        onSelectAvatar={handleSaveAvatar}
+        onClose={() => setAvatarPickerOpen(false)}
+      />
+
+      <CoverPickerModal
+        open={coverPickerOpen}
+        currentCoverUrl={activeCoverUrl}
+        saving={savingMedia === 'cover'}
+        onSelectCover={handleSaveCover}
+        onClose={() => setCoverPickerOpen(false)}
+      />
+
+      <ChangePasswordModal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+        onSuccess={() => setMediaFeedback('Senha alterada com sucesso!')}
+      />
+
+      <Modal
+        open={editProfileOpen}
+        onClose={() => setEditProfileOpen(false)}
+        title="Editar perfil"
+        description="Atualize seu nome de exibição e seu identificador único @username."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={(event) => void handleSaveProfileEdit(event)} className="space-y-4">
+          <Input
+            label="Nome de exibição"
+            name="profile-displayName"
+            value={editDisplayName}
+            onChange={(event) => setEditDisplayName(event.target.value)}
+            placeholder="Seu nome no CineMatch"
+            disabled={savingProfileEdit}
+          />
+          <div className="space-y-1.5">
+            <label
+              htmlFor="profile-username"
+              className="block text-[13px] font-medium text-[var(--text)]"
+            >
+              @username
+            </label>
+            <div className="relative flex items-center">
+              <span className="pointer-events-none absolute left-3.5 text-sm font-semibold text-[var(--gold)]">
+                @
+              </span>
+              <input
+                id="profile-username"
+                name="profile-username"
+                type="text"
+                value={editUsername}
+                onChange={(event) => setEditUsername(normalizeUsername(event.target.value))}
+                disabled={savingProfileEdit}
+                required
+                className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] py-2.5 pl-8 pr-9 text-[13px] text-[var(--text)] focus:border-[var(--gold)]/70 focus:outline-none disabled:opacity-60"
+              />
+              {usernameStatus === 'checking' ? (
+                <Loader2 className="absolute right-3 h-4 w-4 animate-spin text-[var(--text-muted)]" />
+              ) : usernameStatus === 'available' ? (
+                <Check className="absolute right-3 h-4 w-4 text-emerald-400" />
+              ) : usernameStatus === 'taken' || usernameStatus === 'invalid' ? (
+                <X className="absolute right-3 h-4 w-4 text-[var(--danger-text)]" />
+              ) : null}
+            </div>
+            {usernameStatus === 'taken' ? (
+              <p className="text-xs text-[var(--danger-text)]">Este @username já está em uso.</p>
+            ) : usernameStatus === 'invalid' ? (
+              <p className="text-xs text-[var(--danger-text)]">
+                Use de 3 a 24 caracteres (letras, números e underline).
+              </p>
+            ) : usernameStatus === 'available' ? (
+              <p className="text-xs text-emerald-400">@{normalizeUsername(editUsername)} disponível.</p>
+            ) : null}
+          </div>
+
+          {profileEditError ? <AlertBanner variant="error" message={profileEditError} /> : null}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setEditProfileOpen(false)}
+              disabled={savingProfileEdit}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={savingProfileEdit}>
+              {savingProfileEdit ? 'Salvando...' : 'Salvar perfil'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

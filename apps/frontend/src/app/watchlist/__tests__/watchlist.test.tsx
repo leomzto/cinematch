@@ -4,6 +4,9 @@ import WatchlistPage from '../page';
 
 const getLibraryMock = vi.fn();
 const updateLibraryItemMock = vi.fn();
+const getReleaseAlertsMock = vi.fn();
+const activateReleaseAlertMock = vi.fn();
+const deactivateReleaseAlertMock = vi.fn();
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
@@ -18,6 +21,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...actual,
     getLibrary: (...args: unknown[]) => getLibraryMock(...args),
     updateLibraryItem: (...args: unknown[]) => updateLibraryItemMock(...args),
+    getReleaseAlerts: (...args: unknown[]) => getReleaseAlertsMock(...args),
+    activateReleaseAlert: (...args: unknown[]) => activateReleaseAlertMock(...args),
+    deactivateReleaseAlert: (...args: unknown[]) => deactivateReleaseAlertMock(...args),
   };
 });
 
@@ -54,6 +60,10 @@ describe('WatchlistPage', () => {
   beforeEach(() => {
     getLibraryMock.mockReset();
     updateLibraryItemMock.mockReset();
+    getReleaseAlertsMock.mockReset();
+    activateReleaseAlertMock.mockReset();
+    deactivateReleaseAlertMock.mockReset();
+    getReleaseAlertsMock.mockResolvedValue([]);
   });
 
   it('renderiza itens da Watchlist e exige Gostei/Não gostei ao marcar como Já assisti', async () => {
@@ -92,5 +102,55 @@ describe('WatchlistPage', () => {
       'href',
       '/descoberta',
     );
+  });
+
+  it('filtra títulos com alerta na aba Alertas de lançamento e permite ativar/desativar sininho', async () => {
+    getLibraryMock.mockResolvedValue({ items: [], total: 0 });
+    getReleaseAlertsMock.mockResolvedValue([
+      {
+        contentId: 888,
+        createdAt: '2026-12-01T10:00:00Z',
+        content: {
+          id: 888,
+          tmdbId: 8880,
+          type: 'MOVIE' as const,
+          title: 'Duna: Messias',
+          originalTitle: 'Dune Messiah',
+          overview: null,
+          releaseYear: 2026,
+          releaseDate: '2026-12-18',
+          status: 'IN_PRODUCTION',
+          runtimeMinutes: null,
+          posterPath: '/dune3.jpg',
+          backdropPath: null,
+          tmdbRating: 0,
+          tmdbVoteCount: 0,
+          imdbRating: null,
+          effectiveBrAge: null,
+          genres: [],
+        },
+      },
+    ]);
+    deactivateReleaseAlertMock.mockResolvedValue({ active: false, contentId: 888 });
+    activateReleaseAlertMock.mockResolvedValue({ active: true, contentId: 888 });
+
+    render(<WatchlistPage />);
+
+    const alertsTab = await screen.findByRole('tab', { name: /Alertas de lançamento · 1/i });
+    fireEvent.click(alertsTab);
+
+    expect(await screen.findByText('Duna: Messias')).toBeInTheDocument();
+    expect(screen.getByText(/Estreia prevista:/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Alerta ativo' }));
+    await waitFor(() => {
+      expect(deactivateReleaseAlertMock).toHaveBeenCalledWith(888);
+    });
+    expect(await screen.findByRole('button', { name: 'Reativar' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reativar' }));
+    await waitFor(() => {
+      expect(activateReleaseAlertMock).toHaveBeenCalledWith(888);
+    });
   });
 });

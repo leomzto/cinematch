@@ -124,6 +124,7 @@ describe('RecommendationsService', () => {
       },
       userSettings: {
         upsert: jest.fn<Promise<any>, any[]>(async () => makeSettings()),
+        findUnique: jest.fn<Promise<any>, any[]>(async () => ({ learningEnabled: true })),
       },
       blockedEntity: { findMany: jest.fn<Promise<any[]>, any[]>(async () => []) },
       userGenrePreference: { findMany: jest.fn<Promise<any[]>, any[]>(async () => []) },
@@ -385,5 +386,53 @@ describe('RecommendationsService', () => {
         }),
       }),
     );
+    expect(prisma.userContent.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'user-1',
+          isWatched: true,
+        }),
+      }),
+    );
+  });
+
+  it('recalibrateActiveProfile recomputes learned weights when learningEnabled is true', async () => {
+    const { service, prisma, tasteWeightsStore } = createMocks();
+    prisma.userSettings.findUnique.mockResolvedValue({ learningEnabled: true });
+    prisma.tasteProfile.findFirst.mockResolvedValue({
+      id: 'prof-1',
+      userId: 'user-1',
+      kind: 'GENERAL',
+      isActive: true,
+      learningSince: null,
+    });
+    prisma.userContent.findMany.mockResolvedValue([
+      {
+        contentId: 10,
+        isWatched: true,
+        inWishlist: false,
+        isFavorite: false,
+        liked: true,
+        rating: 6,
+        watchedAddedAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+    prisma.content.findMany.mockResolvedValue([
+      makeContentRow(10, {
+        genres: [{ genreId: 878 }],
+        credits: [],
+        franchises: [],
+        keywords: [],
+        originCountries: [],
+        originalLanguage: null,
+        releaseYear: null,
+      }),
+    ]);
+
+    await service.recalibrateActiveProfile('user-1');
+
+    const scifi = tasteWeightsStore.find((w) => w.dimension === 'GENRE' && w.refKey === '878');
+    expect(scifi?.learnedWeight).toBeGreaterThan(0);
   });
 });

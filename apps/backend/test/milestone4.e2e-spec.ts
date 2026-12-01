@@ -65,9 +65,14 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
   }
 
   async function registerUser(email: string, name: string) {
+    const handle = email
+      .split('@')[0]
+      .replace(/[^a-zA-Z0-9_]/g, '_')
+      .toLowerCase()
+      .slice(0, 24);
     const res = await http()
       .post('/api/v1/auth/register')
-      .send({ email, password, displayName: name })
+      .send({ email, username: handle, password, displayName: name })
       .expect(201);
     return { token: res.body.accessToken as string, id: res.body.user.id as string };
   }
@@ -408,10 +413,11 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
     });
 
     async function registerOutsider(): Promise<string> {
-      const email = `m4-e2e-x-${Date.now()}@cinematch.local`;
+      const ts = Date.now();
+      const email = `m4-e2e-x-${ts}@cinematch.local`;
       const res = await http()
         .post('/api/v1/auth/register')
-        .send({ email, password, displayName: 'Outsider' })
+        .send({ email, username: `m4_out_${ts.toString().slice(-6)}`, password, displayName: 'Outsider' })
         .expect(201);
       return res.body.accessToken as string;
     }

@@ -668,6 +668,36 @@ export class RecommendationsService {
     return this.hydrateProfileDetail(userId, profileId);
   }
 
+  async recalibrateActiveProfile(userId: string): Promise<void> {
+    const settings = await this.prisma.userSettings.findUnique({
+      where: { userId },
+      select: { learningEnabled: true },
+    });
+    if (settings && !settings.learningEnabled) {
+      return;
+    }
+
+    const activeProfile =
+      (await this.prisma.tasteProfile.findFirst({
+        where: { userId, isActive: true },
+        select: { id: true, learningSince: true },
+      })) ??
+      (await this.prisma.tasteProfile.findFirst({
+        where: { userId, kind: 'GENERAL' },
+        select: { id: true, learningSince: true },
+      }));
+
+    if (!activeProfile) {
+      return;
+    }
+
+    const aggregated = await this.computeLearnedWeightsFromSignals(
+      userId,
+      activeProfile.learningSince,
+    );
+    await this.persistProfileLearnedWeights(activeProfile.id, aggregated);
+  }
+
   private async resolveActiveOrSelectedProfile(userId: string, profileId?: string) {
     await this.ensureGeneralProfile(userId);
     if (profileId) {
@@ -821,7 +851,7 @@ export class RecommendationsService {
         this.prisma.userContent.findMany({
           where: {
             userId,
-            OR: [{ isWatched: true }, { inWishlist: true }],
+            isWatched: true,
           },
           select: { contentId: true },
         }),

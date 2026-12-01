@@ -582,6 +582,7 @@ model ContentAvailability {
 model User {
   id                  String @db.Uuid    @id @default(uuid(7))
   email               String    @unique
+  username            String    @unique
   passwordHash        String?
   displayName         String?
   avatarUrl           String?

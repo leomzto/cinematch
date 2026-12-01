@@ -852,6 +852,7 @@ test.describe('CineMatch E2E — Jornada completa ponta a ponta', () => {
     await prisma.user.create({
       data: {
         email: userB.email,
+        username: `e2e_userb_${Date.now().toString().slice(-6)}`,
         passwordHash: passwordHashB,
         displayName: userB.displayName,
         settings: { create: {} },

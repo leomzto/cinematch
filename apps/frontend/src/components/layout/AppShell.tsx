@@ -610,7 +610,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   {displayLabel}
                 </span>
                 <span className="block truncate text-[9px] text-[var(--text-muted)]">
-                  Seu cinema, sempre.
+                  {user?.username ? `@${user.username}` : 'Seu cinema, sempre.'}
                 </span>
               </span>
             </button>

@@ -130,14 +130,24 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
 
     const regA = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email: emailA, password, displayName: 'User A M3' })
+      .send({
+        email: emailA,
+        username: `m3_user_a_${Date.now().toString().slice(-6)}`,
+        password,
+        displayName: 'User A M3',
+      })
       .expect(201);
     userAId = regA.body.user.id;
     accessTokenA = regA.body.accessToken;
 
     const regB = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ email: emailB, password, displayName: 'User B M3' })
+      .send({
+        email: emailB,
+        username: `m3_user_b_${Date.now().toString().slice(-6)}`,
+        password,
+        displayName: 'User B M3',
+      })
       .expect(201);
     userBId = regB.body.user.id;
     accessTokenB = regB.body.accessToken;

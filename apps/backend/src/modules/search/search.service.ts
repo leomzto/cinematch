@@ -44,11 +44,32 @@ export function resolveEffectiveAgeCaps(
 
 const TMDB_SYNC_CACHE_TTL_MS = 3 * 60 * 1000;
 const TMDB_SYNC_CACHE_MAX_ENTRIES = 500;
+const TMDB_PERSON_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+export interface PersonFilmographyItemDto {
+  id: number | null;
+  tmdbId: number;
+  type: 'MOVIE' | 'SERIES';
+  title: string;
+  releaseYear: number | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  tmdbRating: number | null;
+  tmdbPopularity?: number | null;
+  role: string;
+  character: string | null;
+  job: string | null;
+  userState: ContentCardDto['userState'];
+}
 
 @Injectable()
 export class SearchService {
   private readonly logger = new Logger(SearchService.name);
   private readonly recentTmdbSyncs = new Map<string, number>();
+  private readonly personDetailsCache = new Map<
+    string,
+    { expiresAt: number; data: NonNullable<Awaited<ReturnType<TmdbClient['getPersonDetails']>>> }
+  >();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -743,11 +764,20 @@ export class SearchService {
   }
 
   async getHistory(userId: string) {
-    const items = await this.prisma.searchHistory.findMany({
+    const rawItems = await this.prisma.searchHistory.findMany({
       where: { userId },
       orderBy: { searchedAt: 'desc' },
-      take: 30,
+      take: 60,
     });
+    const seen = new Set<string>();
+    const items: typeof rawItems = [];
+    for (const row of rawItems) {
+      const normalized = row.query.trim().toLowerCase();
+      if (!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      items.push(row);
+      if (items.length >= 30) break;
+    }
     return { items };
   }
 
@@ -824,6 +854,55 @@ export class SearchService {
     return true;
   }
 
+  private async getCachedTmdbPersonDetails(tmdbId: number, language: string) {
+    if (!this.tmdb || typeof this.tmdb.isConfigured !== 'function' || !this.tmdb.isConfigured()) {
+      return null;
+    }
+    const cacheKey = `${tmdbId}:${language}`;
+    const cached = this.personDetailsCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+    const fetched = await this.tmdb.getPersonDetails(tmdbId, language);
+    if (fetched) {
+      if (this.personDetailsCache.size >= 200) {
+        const firstKey = this.personDetailsCache.keys().next().value;
+        if (firstKey) this.personDetailsCache.delete(firstKey);
+      }
+      this.personDetailsCache.set(cacheKey, {
+        expiresAt: Date.now() + TMDB_PERSON_CACHE_TTL_MS,
+        data: fetched,
+      });
+    }
+    return fetched;
+  }
+
+  private inferKnownForDepartment(
+    credits: Array<{ role: string }>,
+    tmdbDepartment?: string | null,
+  ): string | null {
+    if (tmdbDepartment && tmdbDepartment.trim().length > 0) {
+      return tmdbDepartment;
+    }
+    const counts = new Map<string, number>();
+    for (const c of credits) {
+      counts.set(c.role, (counts.get(c.role) ?? 0) + 1);
+    }
+    let topRole = 'ACTOR';
+    let topCount = -1;
+    for (const [role, count] of counts.entries()) {
+      if (count > topCount) {
+        topCount = count;
+        topRole = role;
+      }
+    }
+    if (topRole === 'DIRECTOR') return 'Directing';
+    if (topRole === 'CREATOR' || topRole === 'WRITER') return 'Writing';
+    if (topRole === 'PRODUCER') return 'Production';
+    if (topCount > 0) return 'Acting';
+    return null;
+  }
+
   async getPersonById(personId: number, userId?: string) {
     const person = await this.prisma.person.findUnique({
       where: { id: personId },
@@ -834,6 +913,7 @@ export class SearchService {
               select: {
                 id: true,
                 type: true,
+                tmdbId: true,
                 effectiveBrAge: true,
                 tmdbPopularity: true,
                 releaseDate: true,
@@ -852,6 +932,11 @@ export class SearchService {
     }
 
     const ctx = await this.getUserContext(userId);
+    const tmdbPerson = await this.getCachedTmdbPersonDetails(
+      person.tmdbId,
+      ctx.preferredLanguage,
+    );
+
     const seen = new Set<number>();
     const visibleContentIds: number[] = [];
 
@@ -869,12 +954,73 @@ export class SearchService {
       visibleContentIds.push(credit.content.id);
     }
 
+    // Look up local Content matches for any additional TMDB credits so userState (Watched/Watchlist) is included
+    const tmdbPairs: Array<{ type: 'MOVIE' | 'SERIES'; tmdbId: number }> = [];
+    const seenTmdbPairKeys = new Set<string>();
+    const combinedRawCredits = [
+      ...(tmdbPerson?.combined_credits?.cast ?? []).map((item) => ({
+        item,
+        kind: 'cast' as const,
+      })),
+      ...(tmdbPerson?.combined_credits?.crew ?? []).map((item) => ({
+        item,
+        kind: 'crew' as const,
+      })),
+    ];
+
+    for (const entry of combinedRawCredits) {
+      const type =
+        entry.item.media_type === 'movie'
+          ? 'MOVIE'
+          : entry.item.media_type === 'tv'
+            ? 'SERIES'
+            : null;
+      if (!type || typeof entry.item.id !== 'number') continue;
+      const pairKey = `${type}:${entry.item.id}`;
+      if (seenTmdbPairKeys.has(pairKey)) continue;
+      seenTmdbPairKeys.add(pairKey);
+      tmdbPairs.push({ type, tmdbId: entry.item.id });
+    }
+
+    const extraLocalContents =
+      tmdbPairs.length > 0 && typeof this.prisma.content?.findMany === 'function'
+        ? await this.prisma.content.findMany({
+            where: {
+              OR: tmdbPairs.slice(0, 120).map((p) => ({
+                type: p.type,
+                tmdbId: p.tmdbId,
+              })),
+            },
+            select: {
+              id: true,
+              type: true,
+              tmdbId: true,
+              effectiveBrAge: true,
+              tmdbPopularity: true,
+              credits: { select: { personId: true } },
+              franchises: { select: { franchiseId: true } },
+            },
+          })
+        : [];
+
+    const allCardIds = new Set<number>(visibleContentIds);
+    const localContentByPair = new Map<string, number>();
+    for (const c of extraLocalContents) {
+      if (!this.isContentVisibleForContext(c, ctx)) continue;
+      localContentByPair.set(`${c.type}:${c.tmdbId}`, c.id);
+      allCardIds.add(c.id);
+    }
+
     const cardMap = await loadContentCardMap(
       this.prisma,
-      visibleContentIds,
+      Array.from(allCardIds),
       userId,
       ctx.preferredLanguage,
     );
+
+    for (const card of cardMap.values()) {
+      localContentByPair.set(`${card.type}:${card.tmdbId}`, card.id);
+    }
 
     const filmography = visibleContentIds
       .map((id) => cardMap.get(id))
@@ -896,13 +1042,116 @@ export class SearchService {
       })
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
+    const groupedByTypeAndTmdb = new Map<string, PersonFilmographyItemDto>();
+
+    for (const credit of credits) {
+      const pairKey = `${credit.type}:${credit.tmdbId}`;
+      if (groupedByTypeAndTmdb.has(pairKey)) continue;
+      groupedByTypeAndTmdb.set(pairKey, {
+        id: credit.id,
+        tmdbId: credit.tmdbId,
+        type: credit.type,
+        title: credit.title,
+        releaseYear: credit.releaseYear,
+        posterPath: credit.posterPath,
+        backdropPath: credit.backdropPath,
+        tmdbRating: credit.tmdbRating,
+        tmdbPopularity: credit.tmdbVoteCount ?? 0,
+        role: credit.role,
+        character: credit.character,
+        job: credit.role === 'DIRECTOR' ? 'Direção' : credit.role === 'CREATOR' ? 'Criação' : null,
+        userState: credit.userState ?? null,
+      });
+    }
+
+    for (const { item, kind } of combinedRawCredits) {
+      const type =
+        item.media_type === 'movie'
+          ? ('MOVIE' as const)
+          : item.media_type === 'tv'
+            ? ('SERIES' as const)
+            : null;
+      if (!type || typeof item.id !== 'number') continue;
+
+      const title = (item.title || item.name || item.original_title || item.original_name || '').trim();
+      if (!title) continue;
+
+      const pairKey = `${type}:${item.id}`;
+      const localId = localContentByPair.get(pairKey) ?? null;
+      const localCard = localId ? cardMap.get(localId) : undefined;
+
+      const dateStr = item.release_date || item.first_air_date || '';
+      const parsedYear = /^\d{4}/.test(dateStr) ? Number(dateStr.slice(0, 4)) : null;
+      const normalizedRole =
+        kind === 'cast'
+          ? 'ACTOR'
+          : item.job === 'Director'
+            ? 'DIRECTOR'
+            : item.job === 'Creator'
+              ? 'CREATOR'
+              : item.job === 'Writer' || item.job === 'Screenplay'
+                ? 'WRITER'
+                : item.job === 'Producer'
+                  ? 'PRODUCER'
+                  : 'OTHER';
+
+      const existingEntry = groupedByTypeAndTmdb.get(pairKey);
+      if (existingEntry) {
+        if (!existingEntry.character && item.character) {
+          existingEntry.character = item.character;
+        }
+        if (!existingEntry.job && item.job) {
+          existingEntry.job = item.job;
+        }
+        if (typeof item.popularity === 'number') {
+          existingEntry.tmdbPopularity = Math.max(existingEntry.tmdbPopularity ?? 0, item.popularity);
+        }
+        continue;
+      }
+
+      groupedByTypeAndTmdb.set(pairKey, {
+        id: localCard?.id ?? localId,
+        tmdbId: item.id,
+        type,
+        title: localCard?.title ?? title,
+        releaseYear: localCard?.releaseYear ?? parsedYear,
+        posterPath: localCard?.posterPath ?? item.poster_path ?? null,
+        backdropPath: localCard?.backdropPath ?? item.backdrop_path ?? null,
+        tmdbRating: localCard?.tmdbRating ?? (typeof item.vote_average === 'number' && item.vote_average > 0 ? Number(item.vote_average.toFixed(1)) : null),
+        tmdbPopularity: item.popularity ?? 0,
+        role: normalizedRole,
+        character: item.character?.trim() || null,
+        job: item.job?.trim() || null,
+        userState: localCard?.userState ?? null,
+      });
+    }
+
+    const sortEntries = (a: PersonFilmographyItemDto, b: PersonFilmographyItemDto) => {
+      const popDiff = (b.tmdbPopularity ?? 0) - (a.tmdbPopularity ?? 0);
+      if (Math.abs(popDiff) > 0.01) return popDiff;
+      return (b.releaseYear ?? 0) - (a.releaseYear ?? 0);
+    };
+
+    const allEntries = Array.from(groupedByTypeAndTmdb.values());
+    const movies = allEntries.filter((item) => item.type === 'MOVIE').sort(sortEntries).slice(0, 48);
+    const series = allEntries.filter((item) => item.type === 'SERIES').sort(sortEntries).slice(0, 48);
+
     return {
       id: person.id,
       tmdbId: person.tmdbId,
       name: person.name,
-      profilePath: person.profilePath,
+      profilePath: person.profilePath ?? tmdbPerson?.profile_path ?? null,
+      biography: tmdbPerson?.biography?.trim() || null,
+      birthday: tmdbPerson?.birthday ?? null,
+      placeOfBirth: tmdbPerson?.place_of_birth ?? null,
+      knownForDepartment: this.inferKnownForDepartment(
+        person.credits,
+        tmdbPerson?.known_for_department,
+      ),
       filmography,
       credits,
+      movies,
+      series,
     };
   }
 

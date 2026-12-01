@@ -3,6 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BuscaPage from '../page';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () =>
+    new URLSearchParams(typeof window !== 'undefined' ? window.location.search : ''),
+}));
+
 const searchCatalogMock = vi.fn();
 const getSearchSuggestionsMock = vi.fn();
 const getSearchHistoryMock = vi.fn();
@@ -134,7 +140,8 @@ describe('BuscaPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Christopher Nolan' }));
     const personDialog = await screen.findByRole('dialog');
     expect(personDialog).toHaveTextContent('Christopher Nolan');
-    expect(personDialog).toHaveTextContent('DIRECTOR');
+    expect(personDialog).toHaveTextContent('Filmes (1)');
+    expect(personDialog).toHaveTextContent('Séries (0)');
     fireEvent.click(screen.getByRole('button', { name: 'Fechar janela' }));
 
     // Open Franchise modal
@@ -142,6 +149,30 @@ describe('BuscaPage', () => {
     const franchiseDialog = await screen.findByRole('dialog');
     expect(franchiseDialog).toHaveTextContent('Coleção Matrix');
     expect(franchiseDialog).toHaveTextContent('Interestelar');
+  });
+
+  it('limita buscas recentes a 3 itens e exibe botão Ver mais / Ver menos somente acima de 3', async () => {
+    getSearchHistoryMock.mockResolvedValueOnce([
+      { id: 'h4', query: 'oppenheimer', searchedAt: '2026-12-01T14:00:00Z' },
+      { id: 'h3', query: 'duna', searchedAt: '2026-12-01T13:00:00Z' },
+      { id: 'h2', query: 'interestelar', searchedAt: '2026-12-01T12:00:00Z' },
+      { id: 'h1', query: 'nolan', searchedAt: '2026-12-01T11:00:00Z' },
+    ]);
+
+    render(<BuscaPage />);
+
+    expect(await screen.findByText('oppenheimer')).toBeInTheDocument();
+    expect(screen.getByText('duna')).toBeInTheDocument();
+    expect(screen.getByText('interestelar')).toBeInTheDocument();
+    expect(screen.queryByText('nolan')).not.toBeInTheDocument();
+
+    const expandBtn = screen.getByRole('button', { name: /Ver mais/i });
+    fireEvent.click(expandBtn);
+    expect(screen.getByText('nolan')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ver menos' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver menos' }));
+    expect(screen.queryByText('nolan')).not.toBeInTheDocument();
   });
 
   it('executa busca com saveHistory=true, alterna grade/lista salvando searchViewMode e salva nova busca', async () => {

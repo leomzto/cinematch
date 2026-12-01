@@ -90,6 +90,7 @@ export class AuthService {
   private toUserProfileDto(user: {
     id: string;
     email: string;
+    username: string;
     displayName: string | null;
     avatarUrl?: string | null;
     coverUrl?: string | null;
@@ -99,6 +100,7 @@ export class AuthService {
     return {
       id: user.id,
       email: user.email,
+      username: user.username,
       displayName: user.displayName,
       avatarUrl: user.avatarUrl ?? null,
       coverUrl: user.coverUrl ?? null,
@@ -136,12 +138,21 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto, userAgent?: string): Promise<AuthResponseDto> {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-      select: { id: true },
-    });
-    if (existing) {
+    const [existingEmail, existingUsername] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { email: dto.email },
+        select: { id: true },
+      }),
+      this.prisma.user.findFirst({
+        where: { username: { equals: dto.username, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+    ]);
+    if (existingEmail) {
       throw new ConflictException('E-mail já cadastrado.');
+    }
+    if (existingUsername) {
+      throw new ConflictException('Este @username já está em uso.');
     }
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_COST);
@@ -151,6 +162,7 @@ export class AuthService {
         const user = await tx.user.create({
           data: {
             email: dto.email,
+            username: dto.username,
             passwordHash,
             displayName: dto.displayName ?? null,
             timeZone: dto.timeZone,
@@ -158,6 +170,7 @@ export class AuthService {
           select: {
             id: true,
             email: true,
+            username: true,
             displayName: true,
             avatarUrl: true,
             coverUrl: true,
@@ -210,6 +223,10 @@ export class AuthService {
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const target = Array.isArray(err.meta?.target) ? err.meta.target.join(',') : String(err.meta?.target ?? '');
+        if (target.toLowerCase().includes('username')) {
+          throw new ConflictException('Este @username já está em uso.');
+        }
         throw new ConflictException('E-mail já cadastrado.');
       }
       throw err;
@@ -222,6 +239,7 @@ export class AuthService {
       select: {
         id: true,
         email: true,
+        username: true,
         passwordHash: true,
         displayName: true,
         avatarUrl: true,
@@ -313,7 +331,10 @@ export class AuthService {
         select: {
           id: true,
           email: true,
+          username: true,
           displayName: true,
+          avatarUrl: true,
+          coverUrl: true,
           timeZone: true,
           createdAt: true,
         },
@@ -526,12 +547,73 @@ export class AuthService {
     return { ok: true };
   }
 
+  async checkUsernameAvailability(username: string, currentUserId?: string) {
+    const normalized = username.replace(/^@+/, '').trim().toLowerCase();
+    const existing = await this.prisma.user.findFirst({
+      where: { username: { equals: normalized, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    return {
+      username: normalized,
+      available: !existing || existing.id === currentUserId,
+      own: Boolean(existing && existing.id === currentUserId),
+    };
+  }
+
+  async getFavoriteCovers(userId: string) {
+    const favorites = await this.prisma.userContent.findMany({
+      where: { userId, isFavorite: true },
+      orderBy: [{ favoriteAddedAt: 'desc' }, { updatedAt: 'desc' }],
+      take: 100,
+      include: {
+        content: {
+          select: {
+            id: true,
+            type: true,
+            originalTitle: true,
+            releaseYear: true,
+            backdropPath: true,
+            posterPath: true,
+            translations: {
+              where: { language: 'pt-BR' },
+              select: { title: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+
+    const items = favorites
+      .filter((row) => Boolean(row.content.backdropPath || row.content.posterPath))
+      .map((row) => {
+        const title = row.content.translations[0]?.title || row.content.originalTitle;
+        const backdropPath = row.content.backdropPath ?? null;
+        const posterPath = row.content.posterPath ?? null;
+        const imageUrl = backdropPath
+          ? `https://image.tmdb.org/t/p/w1280${backdropPath}`
+          : `https://image.tmdb.org/t/p/w780${posterPath}`;
+        return {
+          contentId: row.content.id,
+          title,
+          type: row.content.type,
+          releaseYear: row.content.releaseYear ?? null,
+          backdropPath,
+          posterPath,
+          imageUrl,
+        };
+      });
+
+    return { items };
+  }
+
   async getMe(userId: string): Promise<UserProfileDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
         email: true,
+        username: true,
         displayName: true,
         avatarUrl: true,
         coverUrl: true,
@@ -550,25 +632,75 @@ export class AuthService {
       throw new BadRequestException('O e-mail da conta não pode ser alterado.');
     }
 
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        ...(dto.displayName !== undefined ? { displayName: dto.displayName } : {}),
-        ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl } : {}),
-        ...(dto.coverUrl !== undefined ? { coverUrl: dto.coverUrl } : {}),
-        ...(dto.timeZone !== undefined ? { timeZone: dto.timeZone } : {}),
-      },
-      select: {
-        id: true,
-        email: true,
-        displayName: true,
-        avatarUrl: true,
-        coverUrl: true,
-        timeZone: true,
-        createdAt: true,
-      },
-    });
-    return this.toUserProfileDto(user);
+    if (dto.username !== undefined) {
+      const conflict = await this.prisma.user.findFirst({
+        where: {
+          username: { equals: dto.username, mode: 'insensitive' },
+          id: { not: userId },
+        },
+        select: { id: true },
+      });
+      if (conflict) {
+        throw new ConflictException('Este @username já está em uso.');
+      }
+    }
+
+    if (typeof dto.coverUrl === 'string' && dto.coverUrl.length > 0) {
+      const favorites = await this.prisma.userContent.findMany({
+        where: { userId, isFavorite: true },
+        select: {
+          content: {
+            select: {
+              backdropPath: true,
+              posterPath: true,
+            },
+          },
+        },
+      });
+      const requestedCover = dto.coverUrl.trim();
+      const allowed = favorites.some((fav) => {
+        const b = fav.content.backdropPath;
+        const p = fav.content.posterPath;
+        return (
+          (b && requestedCover.endsWith(b)) ||
+          (p && requestedCover.endsWith(p))
+        );
+      });
+      if (!allowed) {
+        throw new BadRequestException(
+          'A capa do perfil deve ser escolhida entre os seus filmes e séries favoritos.',
+        );
+      }
+    }
+
+    try {
+      const user = await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          ...(dto.username !== undefined ? { username: dto.username } : {}),
+          ...(dto.displayName !== undefined ? { displayName: dto.displayName } : {}),
+          ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl } : {}),
+          ...(dto.coverUrl !== undefined ? { coverUrl: dto.coverUrl } : {}),
+          ...(dto.timeZone !== undefined ? { timeZone: dto.timeZone } : {}),
+        },
+        select: {
+          id: true,
+          email: true,
+          username: true,
+          displayName: true,
+          avatarUrl: true,
+          coverUrl: true,
+          timeZone: true,
+          createdAt: true,
+        },
+      });
+      return this.toUserProfileDto(user);
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException('Este @username já está em uso.');
+      }
+      throw err;
+    }
   }
 
   private async evaluateRoundAfterParticipantExit(

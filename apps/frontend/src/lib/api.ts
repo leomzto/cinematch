@@ -23,6 +23,7 @@ import type {
   DiaryResponseDto,
   DiscoveryQueryParams,
   DiscoveryResponseDto,
+  FavoriteCoverOptionDto,
   FranchiseDetailDto,
   GenreDto,
   GenrePreferenceMode,
@@ -441,6 +442,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
 export async function registerUser(payload: {
   email: string;
+  username: string;
   password: string;
   displayName?: string;
   timeZone?: string;
@@ -452,6 +454,22 @@ export async function registerUser(payload: {
   });
   setStoredTokens(res.accessToken, res.refreshToken);
   return res;
+}
+
+export async function checkUsernameAvailability(username: string): Promise<{
+  username: string;
+  available: boolean;
+  own: boolean;
+}> {
+  const clean = username.replace(/^@+/, '').trim().toLowerCase();
+  return apiRequest<{ username: string; available: boolean; own: boolean }>(
+    `/auth/username-availability?username=${encodeURIComponent(clean)}`,
+  );
+}
+
+export async function getFavoriteCovers(): Promise<FavoriteCoverOptionDto[]> {
+  const res = await apiRequest<{ items?: FavoriteCoverOptionDto[] }>('/auth/me/favorite-covers');
+  return res?.items ?? [];
 }
 
 export async function loginUser(payload: { email: string; password: string }): Promise<AuthResponseDto> {
@@ -520,6 +538,7 @@ export async function getMe(): Promise<UserProfileDto> {
 }
 
 export async function updateMe(payload: {
+  username?: string;
   displayName?: string | null;
   timeZone?: string;
   avatarUrl?: string | null;
@@ -1462,6 +1481,7 @@ export async function getRecommendations(): Promise<RecommendationsResponseDto> 
     profileUsed: res?.profileUsed ?? null,
     sections: res?.sections ?? [],
     totalItems: res?.totalItems ?? 0,
+    emptyMessage: res?.emptyMessage,
   };
 }
 
@@ -1481,6 +1501,7 @@ export async function generateRecommendations(payload: {
     profileUsed: res?.profileUsed ?? null,
     sections: res?.sections ?? [],
     totalItems: res?.totalItems ?? 0,
+    emptyMessage: res?.emptyMessage,
   };
 }
 

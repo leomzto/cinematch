@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
+import { PersonProfileModal } from '@/components/content/PersonProfileModal';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
@@ -41,7 +42,6 @@ import {
   getSavedSearches,
   getSearchFranchise,
   getSearchHistory,
-  getSearchPerson,
   getSearchSuggestions,
   getTmdbPosterUrl,
   getTmdbProfileUrl,
@@ -52,7 +52,6 @@ import type {
   ContentCardDto,
   FranchiseDetailDto,
   GenreDto,
-  PersonDetailDto,
   SavedSearchDto,
   SearchFranchiseSummaryDto,
   SearchHistoryItemDto,
@@ -209,15 +208,14 @@ function BuscaPageContent() {
 
   // History & Saved Searches
   const [history, setHistory] = useState<SearchHistoryItemDto[]>([]);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [savedSearches, setSavedSearches] = useState<SavedSearchDto[]>([]);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [savingSearch, setSavingSearch] = useState(false);
 
   // Person & Franchise modals
-  const [personModalOpen, setPersonModalOpen] = useState(false);
-  const [personDetail, setPersonDetail] = useState<PersonDetailDto | null>(null);
-  const [loadingPerson, setLoadingPerson] = useState(false);
+  const [selectedPerson, setSelectedPerson] = useState<{ id: number; name?: string | null } | null>(null);
 
   const [franchiseModalOpen, setFranchiseModalOpen] = useState(false);
   const [franchiseDetail, setFranchiseDetail] = useState<FranchiseDetailDto | null>(null);
@@ -478,22 +476,9 @@ function BuscaPageContent() {
     }));
   }
 
-  async function handleOpenPerson(personId: number) {
+  function handleOpenPerson(personId: number, personName?: string | null) {
     setSuggestionsOpen(false);
-    setPersonModalOpen(true);
-    setLoadingPerson(true);
-    setPersonDetail(null);
-    try {
-      const data = await getSearchPerson(personId);
-      setPersonDetail(data);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : 'Não foi possível carregar os créditos da pessoa.',
-      );
-      setPersonModalOpen(false);
-    } finally {
-      setLoadingPerson(false);
-    }
+    setSelectedPerson({ id: personId, name: personName ?? null });
   }
 
   async function handleOpenFranchise(franchiseId: number) {
@@ -1050,30 +1035,54 @@ function BuscaPageContent() {
                   Limpar histórico
                 </button>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {history.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] pl-3 pr-1.5 py-1 text-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => applyHistoryOrSaved(entry.query, entry.filters)}
-                      className="text-[var(--text)] hover:text-[var(--primary)]"
-                    >
-                      {entry.query}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remover ${entry.query} do histórico`}
-                      onClick={() => void handleDeleteHistoryItem(entry.id)}
-                      className="rounded-full p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--danger-text)]"
-                    >
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
+              {(() => {
+                const sortedHistory = [...history].sort(
+                  (a, b) => new Date(b.searchedAt).getTime() - new Date(a.searchedAt).getTime(),
+                );
+                const visibleHistory = showAllHistory
+                  ? sortedHistory
+                  : sortedHistory.slice(0, 3);
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap gap-2">
+                      {visibleHistory.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] pl-3 pr-1.5 py-1 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => applyHistoryOrSaved(entry.query, entry.filters)}
+                            className="text-[var(--text)] hover:text-[var(--primary)]"
+                          >
+                            {entry.query}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remover ${entry.query} do histórico`}
+                            onClick={() => void handleDeleteHistoryItem(entry.id)}
+                            className="rounded-full p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--danger-text)]"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    {sortedHistory.length > 3 ? (
+                      <button
+                        type="button"
+                        aria-expanded={showAllHistory}
+                        onClick={() => setShowAllHistory((prev) => !prev)}
+                        className="text-xs font-semibold text-[var(--gold)] hover:underline"
+                      >
+                        {showAllHistory
+                          ? 'Ver menos'
+                          : `Ver mais (${sortedHistory.length - 3})`}
+                      </button>
+                    ) : null}
                   </div>
-                ))}
-              </div>
+                );
+              })()}
             </Card>
           ) : null}
         </div>
@@ -1094,7 +1103,7 @@ function BuscaPageContent() {
                 <button
                   key={person.id}
                   type="button"
-                  onClick={() => void handleOpenPerson(person.id)}
+                  onClick={() => handleOpenPerson(person.id, person.name)}
                   className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
                 >
                   <User className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
@@ -1322,87 +1331,13 @@ function BuscaPageContent() {
       </Modal>
 
       {/* Person Credits Modal */}
-      <Modal
-        open={personModalOpen}
-        onClose={() => setPersonModalOpen(false)}
-        title={personDetail?.name ?? 'Detalhes da pessoa'}
-        maxWidthClass="max-w-2xl"
-      >
-        {loadingPerson ? (
-          <p className="py-8 text-center text-sm text-[var(--text-muted)]">
-            Carregando filmografia e créditos...
-          </p>
-        ) : personDetail ? (() => {
-          const personItems = personDetail.credits ?? personDetail.filmography ?? [];
-          return (
-            <div className="space-y-4">
-              <div className="flex items-center gap-4">
-                {getTmdbProfileUrl(personDetail.profilePath, 'w185') ? (
-                  <img
-                    src={getTmdbProfileUrl(personDetail.profilePath, 'w185') ?? ''}
-                    alt={personDetail.name}
-                    className="h-20 w-20 rounded-2xl border border-[var(--border)] object-cover"
-                  />
-                ) : (
-                  <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)]">
-                    <User className="h-8 w-8" aria-hidden="true" />
-                  </div>
-                )}
-                <div>
-                  <p className="text-base font-bold text-[var(--text)]">{personDetail.name}</p>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {personItems.length}{' '}
-                    {personItems.length === 1 ? 'crédito no catálogo' : 'créditos no catálogo'}
-                  </p>
-                </div>
-              </div>
-
-              {personItems.length === 0 ? (
-                <p className="text-sm text-[var(--text-muted)]">Nenhum título encontrado no catálogo.</p>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {personItems.map((credit, idx) => {
-                    const role =
-                      'role' in credit && typeof credit.role === 'string' ? credit.role : null;
-                    const character =
-                      'character' in credit && typeof credit.character === 'string'
-                        ? credit.character
-                        : null;
-                    return (
-                      <Link
-                        key={`${credit.id}-${role ?? ''}-${idx}`}
-                        href={`/conteudo/${credit.id}`}
-                        onClick={() => setPersonModalOpen(false)}
-                        className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 transition-colors hover:border-[var(--primary)]/60"
-                      >
-                        <img
-                          src={getTmdbPosterUrl(credit.posterPath, 'w342')}
-                          alt=""
-                          className="h-16 w-11 shrink-0 rounded-lg object-cover"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-[var(--text)]">
-                            {credit.title}
-                          </p>
-                          <p className="text-xs text-[var(--text-muted)]">
-                            {credit.releaseYear ?? '—'}
-                            {role ? ` • ${role}` : ''}
-                          </p>
-                          {character ? (
-                            <p className="truncate text-xs text-[var(--primary)]">
-                              como {character}
-                            </p>
-                          ) : null}
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })() : null}
-      </Modal>
+      {selectedPerson ? (
+        <PersonProfileModal
+          personId={selectedPerson.id}
+          initialName={selectedPerson.name}
+          onClose={() => setSelectedPerson(null)}
+        />
+      ) : null}
 
       {/* Franchise Order Modal */}
       <Modal

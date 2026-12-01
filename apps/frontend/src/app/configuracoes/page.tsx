@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Camera, ChevronDown, ChevronUp, ImagePlus, KeyRound, ShieldAlert, Sliders, Trash2, Tv, User } from 'lucide-react';
+import { Bell, Camera, Check, ChevronDown, ChevronUp, ImagePlus, KeyRound, Loader2, ShieldAlert, Sliders, Trash2, Tv, User } from 'lucide-react';
 import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
+import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
+import { CoverPickerModal } from '@/components/profile/CoverPickerModal';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
@@ -18,7 +20,6 @@ import { StatusIndicator } from '@/components/ui/StatusIndicator';
 import { Switch } from '@/components/ui/Switch';
 import { TimezoneSelect } from '@/components/ui/TimezoneSelect';
 import { useAuth } from '@/context/AuthContext';
-import { compressImageFile } from '@/lib/image-upload';
 import { partitionStreamingProviders } from '@/lib/streaming-providers';
 import {
   ApiError,
@@ -88,42 +89,83 @@ export default function ConfiguracoesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
-  // Profile form
+  const settingsTimerRef = useRef<number | null>(null);
+  const profileTimerRef = useRef<number | null>(null);
+  const genresTimerRef = useRef<number | null>(null);
+  const providersTimerRef = useRef<number | null>(null);
+  const notificationsTimerRef = useRef<number | null>(null);
+  const statusClearTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (settingsTimerRef.current) window.clearTimeout(settingsTimerRef.current);
+      if (profileTimerRef.current) window.clearTimeout(profileTimerRef.current);
+      if (genresTimerRef.current) window.clearTimeout(genresTimerRef.current);
+      if (providersTimerRef.current) window.clearTimeout(providersTimerRef.current);
+      if (notificationsTimerRef.current) window.clearTimeout(notificationsTimerRef.current);
+      if (statusClearTimerRef.current) window.clearTimeout(statusClearTimerRef.current);
+    };
+  }, []);
+
+  function markAutoSaving() {
+    if (statusClearTimerRef.current) window.clearTimeout(statusClearTimerRef.current);
+    setAutoSaveStatus('saving');
+    setError(null);
+  }
+
+  function markAutoSaved() {
+    setAutoSaveStatus('saved');
+    if (statusClearTimerRef.current) window.clearTimeout(statusClearTimerRef.current);
+    statusClearTimerRef.current = window.setTimeout(() => {
+      setAutoSaveStatus('idle');
+    }, 2500);
+  }
+
+  // Profile form & pickers
   const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
   const [timeZone, setTimeZone] = useState('America/Sao_Paulo');
-  const [savingProfile, setSavingProfile] = useState(false);
   const [savingMedia, setSavingMedia] = useState<'avatar' | 'cover' | null>(null);
-  const cfgAvatarInputRef = useRef<HTMLInputElement | null>(null);
-  const cfgCoverInputRef = useRef<HTMLInputElement | null>(null);
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [coverModalOpen, setCoverModalOpen] = useState(false);
 
-  async function handleAccountMediaUpload(
-    kind: 'avatar' | 'cover',
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  async function handleSelectAvatar(avatarUrl: string | null) {
     setError(null);
     setFeedback(null);
-    setSavingMedia(kind);
+    setSavingMedia('avatar');
+    markAutoSaving();
     try {
-      const dataUrl = await compressImageFile(
-        file,
-        kind === 'avatar'
-          ? { maxWidth: 400, maxHeight: 400, quality: 0.84 }
-          : { maxWidth: 1440, maxHeight: 540, quality: 0.82 },
-      );
-      await updateProfile(kind === 'avatar' ? { avatarUrl: dataUrl } : { coverUrl: dataUrl });
-      setFeedback(kind === 'avatar' ? 'Foto de perfil atualizada.' : 'Foto de capa atualizada.');
+      await updateProfile({ avatarUrl });
+      setFeedback(avatarUrl ? 'Foto de perfil atualizada.' : 'Foto de perfil removida.');
+      markAutoSaved();
     } catch (err) {
+      setAutoSaveStatus('error');
       setError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'Não foi possível enviar a imagem.',
+        err instanceof ApiError ? err.message : 'Não foi possível atualizar a foto de perfil.',
       );
+      throw err;
+    } finally {
+      setSavingMedia(null);
+    }
+  }
+
+  async function handleSelectCover(coverUrl: string | null) {
+    setError(null);
+    setFeedback(null);
+    setSavingMedia('cover');
+    markAutoSaving();
+    try {
+      await updateProfile({ coverUrl });
+      setFeedback(coverUrl ? 'Capa do perfil atualizada.' : 'Capa do perfil removida.');
+      markAutoSaved();
+    } catch (err) {
+      setAutoSaveStatus('error');
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível atualizar a capa do perfil.',
+      );
+      throw err;
     } finally {
       setSavingMedia(null);
     }
@@ -139,7 +181,6 @@ export default function ConfiguracoesPage() {
 
   // Settings state
   const [form, setForm] = useState<UserSettingsDto | null>(null);
-  const [savingSettings, setSavingSettings] = useState(false);
 
   // Genres & Providers & Notifications & Blocks
   const [genres, setGenres] = useState<GenreDto[]>([]);
@@ -149,10 +190,7 @@ export default function ConfiguracoesPage() {
   const [notifications, setNotifications] = useState<NotificationPreferenceDto[]>([]);
   const [blocks, setBlocks] = useState<BlockedEntityDto[]>([]);
 
-  const [savingGenres, setSavingGenres] = useState(false);
-  const [savingProviders, setSavingProviders] = useState(false);
   const [showAllProviders, setShowAllProviders] = useState(false);
-  const [savingNotifications, setSavingNotifications] = useState(false);
   const [activeCategory, setActiveCategory] = useState<
     'geral' | 'conta' | 'privacidade' | 'notificacoes' | 'cinema'
   >('geral');
@@ -222,6 +260,7 @@ export default function ConfiguracoesPage() {
   useEffect(() => {
     if (user) {
       setDisplayName(user.displayName ?? '');
+      setUsername(user.username ?? '');
       setTimeZone(user.timeZone || 'America/Sao_Paulo');
     }
   }, [user]);
@@ -280,119 +319,178 @@ export default function ConfiguracoesPage() {
     }
   }
 
-  async function handleSaveProfile(event: React.FormEvent) {
-    event.preventDefault();
-    setSavingProfile(true);
-    setError(null);
-    setFeedback(null);
+  async function commitProfile(
+    nextDisplayName: string,
+    nextUsername: string,
+    nextTimeZone: string,
+  ) {
+    const cleanUsername = nextUsername.replace(/^@+/, '').trim().toLowerCase();
+    if (cleanUsername && !/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
+      setAutoSaveStatus('error');
+      setError('O @username deve ter entre 3 e 24 caracteres (letras, números e underline).');
+      return;
+    }
+    markAutoSaving();
     try {
       await updateProfile({
-        displayName: displayName.trim() || null,
-        timeZone: timeZone.trim() || 'America/Sao_Paulo',
+        ...(cleanUsername ? { username: cleanUsername } : {}),
+        displayName: nextDisplayName.trim() || null,
+        timeZone: nextTimeZone.trim() || 'America/Sao_Paulo',
       });
-      setFeedback('Perfil atualizado com sucesso.');
+      markAutoSaved();
     } catch (err) {
+      setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar perfil.');
-    } finally {
-      setSavingProfile(false);
     }
   }
 
-  async function handleSaveSettings(event: React.FormEvent) {
-    event.preventDefault();
-    if (!form) return;
-    setSavingSettings(true);
-    setError(null);
-    setFeedback(null);
+  function scheduleProfileSave(
+    nextDisplayName: string,
+    nextUsername: string,
+    nextTimeZone: string,
+  ) {
+    if (profileTimerRef.current) window.clearTimeout(profileTimerRef.current);
+    profileTimerRef.current = window.setTimeout(() => {
+      void commitProfile(nextDisplayName, nextUsername, nextTimeZone);
+    }, 550);
+  }
+
+  async function commitSettings(nextForm: UserSettingsDto) {
+    markAutoSaving();
     try {
       const updated = await updateSettings({
-        theme: form.theme,
-        listViewMode: form.listViewMode,
-        searchViewMode: form.searchViewMode,
-        collectionViewMode: form.collectionViewMode,
-        smartEnabled: form.smartEnabled,
-        learningEnabled: form.learningEnabled,
-        personalizationLevel: form.personalizationLevel,
-        promptRatingAfterWatched: form.promptRatingAfterWatched,
-        smartCollectionsAutomation: form.smartCollectionsAutomation,
-        strictSpoilerProtection: form.strictSpoilerProtection,
-        skipReappearDays: Math.max(1, Number(form.skipReappearDays) || 7),
+        theme: nextForm.theme,
+        listViewMode: nextForm.listViewMode,
+        searchViewMode: nextForm.searchViewMode,
+        collectionViewMode: nextForm.collectionViewMode,
+        smartEnabled: nextForm.smartEnabled,
+        learningEnabled: nextForm.learningEnabled,
+        personalizationLevel: nextForm.personalizationLevel,
+        promptRatingAfterWatched: nextForm.promptRatingAfterWatched,
+        smartCollectionsAutomation: nextForm.smartCollectionsAutomation,
+        strictSpoilerProtection: nextForm.strictSpoilerProtection,
+        skipReappearDays: Math.max(1, Number(nextForm.skipReappearDays) || 7),
         abandonAfterDays:
-          form.abandonAfterDays === null ? null : Math.max(1, Number(form.abandonAfterDays) || 90),
-        maxCertificationMovie: form.maxCertificationMovie,
-        maxCertificationSeries: form.maxCertificationSeries,
-        contentMix: form.contentMix,
-        moviePopularity: form.moviePopularity,
-        seriesPopularity: form.seriesPopularity,
-        eraPreference: form.eraPreference,
-        boldness: form.boldness,
-        externalRatingInfluence: form.externalRatingInfluence,
+          nextForm.abandonAfterDays === null
+            ? null
+            : Math.max(1, Number(nextForm.abandonAfterDays) || 90),
+        maxCertificationMovie: nextForm.maxCertificationMovie,
+        maxCertificationSeries: nextForm.maxCertificationSeries,
+        contentMix: nextForm.contentMix,
+        moviePopularity: nextForm.moviePopularity,
+        seriesPopularity: nextForm.seriesPopularity,
+        eraPreference: nextForm.eraPreference,
+        boldness: nextForm.boldness,
+        externalRatingInfluence: nextForm.externalRatingInfluence,
       });
       const merged: UserSettingsDto = {
-        ...form,
+        ...nextForm,
         ...updated,
-        genrePreferences: updated.genrePreferences ?? form.genrePreferences,
-        streamingProviders: updated.streamingProviders ?? form.streamingProviders,
-        notificationPreferences: updated.notificationPreferences ?? form.notificationPreferences,
-        blockedEntities: updated.blockedEntities ?? form.blockedEntities,
+        genrePreferences: updated.genrePreferences ?? nextForm.genrePreferences,
+        streamingProviders: updated.streamingProviders ?? nextForm.streamingProviders,
+        notificationPreferences: updated.notificationPreferences ?? nextForm.notificationPreferences,
+        blockedEntities: updated.blockedEntities ?? nextForm.blockedEntities,
       };
       setForm(merged);
       setSettingsState(merged);
       applyTheme(merged.theme);
-      setFeedback('Preferências gerais salvas com sucesso.');
+      markAutoSaved();
     } catch (err) {
+      setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar preferências.');
-    } finally {
-      setSavingSettings(false);
     }
   }
 
-  async function handleSaveGenres() {
-    setSavingGenres(true);
-    setError(null);
-    setFeedback(null);
+  function updateFormImmediate(patch: Partial<UserSettingsDto>) {
+    if (!form) return;
+    if (settingsTimerRef.current) window.clearTimeout(settingsTimerRef.current);
+    const nextForm: UserSettingsDto = { ...form, ...patch };
+    setForm(nextForm);
+    void commitSettings(nextForm);
+  }
+
+  function updateFormDebounced(patch: Partial<UserSettingsDto>) {
+    if (!form) return;
+    const nextForm: UserSettingsDto = { ...form, ...patch };
+    setForm(nextForm);
+    if (settingsTimerRef.current) window.clearTimeout(settingsTimerRef.current);
+    settingsTimerRef.current = window.setTimeout(() => {
+      void commitSettings(nextForm);
+    }, 550);
+  }
+
+  async function commitGenres(nextModes: Record<number, GenrePreferenceMode | 'NEUTRAL'>) {
+    markAutoSaving();
     try {
-      const preferences = Object.entries(genreModes)
+      const preferences = Object.entries(nextModes)
         .filter(([, mode]) => mode === 'EXPLORE' || mode === 'AVOID')
         .map(([genreId, mode]) => ({
           genreId: Number(genreId),
           mode: mode as GenrePreferenceMode,
         }));
       await updateGenrePreferences(preferences);
-      setFeedback('Preferências de gêneros salvas.');
+      markAutoSaved();
     } catch (err) {
+      setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar gêneros.');
-    } finally {
-      setSavingGenres(false);
     }
   }
 
-  async function handleSaveProviders() {
-    setSavingProviders(true);
-    setError(null);
-    setFeedback(null);
+  function handleGenreModeChange(genreId: number, mode: GenrePreferenceMode | 'NEUTRAL') {
+    const nextModes = { ...genreModes, [genreId]: mode };
+    setGenreModes(nextModes);
+    if (genresTimerRef.current) window.clearTimeout(genresTimerRef.current);
+    genresTimerRef.current = window.setTimeout(() => {
+      void commitGenres(nextModes);
+    }, 250);
+  }
+
+  async function commitProviders(nextIds: number[]) {
+    markAutoSaving();
     try {
-      await updateStreamingProviders(selectedProviderIds);
-      setFeedback('Provedores de streaming atualizados.');
+      await updateStreamingProviders(nextIds);
+      markAutoSaved();
     } catch (err) {
+      setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar provedores.');
-    } finally {
-      setSavingProviders(false);
     }
   }
 
-  async function handleSaveNotifications() {
-    setSavingNotifications(true);
-    setError(null);
-    setFeedback(null);
+  function handleProviderToggle(providerId: number) {
+    const checked = selectedProviderIds.includes(providerId);
+    const nextIds = checked
+      ? selectedProviderIds.filter((id) => id !== providerId)
+      : [...selectedProviderIds, providerId];
+    setSelectedProviderIds(nextIds);
+    if (providersTimerRef.current) window.clearTimeout(providersTimerRef.current);
+    providersTimerRef.current = window.setTimeout(() => {
+      void commitProviders(nextIds);
+    }, 250);
+  }
+
+  async function commitNotifications(nextList: NotificationPreferenceDto[]) {
+    markAutoSaving();
     try {
-      await updateNotificationPreferences(notifications);
-      setFeedback('Preferências de notificações salvas.');
+      await updateNotificationPreferences(nextList);
+      markAutoSaved();
     } catch (err) {
+      setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar notificações.');
-    } finally {
-      setSavingNotifications(false);
     }
+  }
+
+  function handleNotificationUpdate(
+    category: NotificationCategory,
+    patch: Partial<NotificationPreferenceDto>,
+  ) {
+    const nextList = notifications.map((row) =>
+      row.category === category ? { ...row, ...patch } : row,
+    );
+    setNotifications(nextList);
+    if (notificationsTimerRef.current) window.clearTimeout(notificationsTimerRef.current);
+    notificationsTimerRef.current = window.setTimeout(() => {
+      void commitNotifications(nextList);
+    }, 250);
   }
 
   async function handleUnblock(blockId: string) {
@@ -526,7 +624,30 @@ export default function ConfiguracoesPage() {
       <PageHeader
         eyebrow="DO SEU JEITO"
         title="Configurações"
-        subtitle="Um espaço que respeita as suas escolhas."
+        subtitle="Um espaço que respeita as suas escolhas. Todas as preferências são salvas automaticamente."
+        actions={
+          <div aria-live="polite" className="inline-flex items-center gap-1.5 text-xs">
+            {autoSaveStatus === 'saving' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-muted)]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gold)]" aria-hidden="true" />
+                Salvando automaticamente...
+              </span>
+            ) : autoSaveStatus === 'saved' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-medium text-emerald-300">
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                Salvo automaticamente
+              </span>
+            ) : autoSaveStatus === 'error' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 font-medium text-[var(--danger-text)]">
+                Falha ao salvar alterações
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-muted)]">
+                Salvamento automático ativo
+              </span>
+            )}
+          </div>
+        }
       />
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
@@ -560,18 +681,14 @@ export default function ConfiguracoesPage() {
         <div className="space-y-6">
           {/* Geral & Aparência (Figma 10) */}
           {form ? (
-            <form
-              id="cfg-geral"
-              onSubmit={(event) => void handleSaveSettings(event)}
-              className="space-y-6 scroll-mt-28"
-            >
+            <div id="cfg-geral" className="space-y-6 scroll-mt-28">
               <Card className="space-y-6 p-6 sm:p-7">
                 <div className="space-y-1.5 border-b border-[var(--border)] pb-5">
                   <h2 className="font-display text-[29px] font-medium leading-tight text-[var(--text)] sm:text-[31px]">
                     Um espaço com a sua identidade.
                   </h2>
                   <p className="text-[12px] text-[var(--text-muted)]">
-                    As alterações são aplicadas à sua experiência no CineMatch.
+                    As alterações são aplicadas e salvas automaticamente no CineMatch.
                   </p>
                 </div>
 
@@ -612,7 +729,9 @@ export default function ConfiguracoesPage() {
                     <select
                       id="cfg-list-view"
                       value={form.listViewMode}
-                      onChange={(event) => setForm({ ...form, listViewMode: event.target.value as ViewMode })}
+                      onChange={(event) =>
+                        updateFormImmediate({ listViewMode: event.target.value as ViewMode })
+                      }
                       className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)]"
                     >
                       <option value="GRID">Grade</option>
@@ -629,8 +748,7 @@ export default function ConfiguracoesPage() {
                       id="cfg-max-movie"
                       value={form.maxCertificationMovie === null ? 'NULL' : String(form.maxCertificationMovie)}
                       onChange={(event) =>
-                        setForm({
-                          ...form,
+                        updateFormImmediate({
                           maxCertificationMovie:
                             event.target.value === 'NULL' ? null : Number(event.target.value),
                         })
@@ -654,8 +772,7 @@ export default function ConfiguracoesPage() {
                       id="cfg-max-series"
                       value={form.maxCertificationSeries === null ? 'NULL' : String(form.maxCertificationSeries)}
                       onChange={(event) =>
-                        setForm({
-                          ...form,
+                        updateFormImmediate({
                           maxCertificationSeries:
                             event.target.value === 'NULL' ? null : Number(event.target.value),
                         })
@@ -678,7 +795,9 @@ export default function ConfiguracoesPage() {
                     min={1}
                     value={String(form.skipReappearDays)}
                     onChange={(event) =>
-                      setForm({ ...form, skipReappearDays: Number(event.target.value) || 1 })
+                      updateFormDebounced({
+                        skipReappearDays: Math.max(1, Number(event.target.value) || 1),
+                      })
                     }
                   />
                 </div>
@@ -711,8 +830,7 @@ export default function ConfiguracoesPage() {
                         value={form.abandonAfterDays === null ? '' : String(form.abandonAfterDays)}
                         placeholder="Desativado"
                         onChange={(event) =>
-                          setForm({
-                            ...form,
+                          updateFormDebounced({
                             abandonAfterDays: Math.max(1, Number(event.target.value) || 90),
                           })
                         }
@@ -722,8 +840,7 @@ export default function ConfiguracoesPage() {
                         checked={form.abandonAfterDays !== null}
                         ariaLabel="Controlar séries inativas"
                         onChange={(checked) =>
-                          setForm({
-                            ...form,
+                          updateFormImmediate({
                             abandonAfterDays: checked ? 90 : null,
                           })
                         }
@@ -746,7 +863,7 @@ export default function ConfiguracoesPage() {
                       checked={form.promptRatingAfterWatched}
                       ariaLabel="Perguntar nota em baldes após marcar como assistido"
                       onChange={(checked) =>
-                        setForm({ ...form, promptRatingAfterWatched: checked })
+                        updateFormImmediate({ promptRatingAfterWatched: checked })
                       }
                     />
                   </div>
@@ -766,7 +883,7 @@ export default function ConfiguracoesPage() {
                       checked={form.strictSpoilerProtection}
                       ariaLabel="Proteção reforçada contra spoilers"
                       onChange={(checked) =>
-                        setForm({ ...form, strictSpoilerProtection: checked })
+                        updateFormImmediate({ strictSpoilerProtection: checked })
                       }
                     />
                   </div>
@@ -786,7 +903,7 @@ export default function ConfiguracoesPage() {
                       checked={form.smartCollectionsAutomation}
                       ariaLabel="Automação de coleções inteligentes"
                       onChange={(checked) =>
-                        setForm({ ...form, smartCollectionsAutomation: checked })
+                        updateFormImmediate({ smartCollectionsAutomation: checked })
                       }
                     />
                   </div>
@@ -794,21 +911,13 @@ export default function ConfiguracoesPage() {
 
                 <SmartModeControl
                   enabled={form.smartEnabled}
-                  onToggle={(next) => setForm((prev) => (prev ? { ...prev, smartEnabled: next } : prev))}
+                  onToggle={(next) => updateFormImmediate({ smartEnabled: next })}
                   settings={form}
-                  onUpdateSmartSettings={(patch) =>
-                    setForm((prev) => (prev ? { ...prev, ...patch } : prev))
-                  }
+                  onUpdateSmartSettings={(patch) => updateFormImmediate(patch)}
                   showFooterLinks={false}
                 />
-
-                <div className="flex justify-end gap-3 pt-2">
-                  <Button type="submit" disabled={savingSettings} className="h-[44px] px-5 text-[12px]">
-                    {savingSettings ? 'Salvando...' : 'Salvar preferências gerais'}
-                  </Button>
-                </div>
               </Card>
-            </form>
+            </div>
           ) : null}
 
           {/* Conta e segurança */}
@@ -834,53 +943,37 @@ export default function ConfiguracoesPage() {
                     )}
                   </div>
                   <div className="space-y-0.5">
-                    <p className="text-xs font-semibold text-[var(--text)]">Fotos do perfil e capa</p>
+                    <p className="text-xs font-semibold text-[var(--text)]">Avatar nativo & Capa dos favoritos</p>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      PNG, JPG ou WebP — atualizadas imediatamente no seu perfil.
+                      Escolha entre avatares temáticos do CineMatch ou selecione a capa pelos seus favoritos.
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    ref={cfgAvatarInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    aria-label="Enviar foto de perfil"
-                    onChange={(e) => void handleAccountMediaUpload('avatar', e)}
-                    className="sr-only"
-                  />
-                  <input
-                    ref={cfgCoverInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    aria-label="Enviar foto de capa"
-                    onChange={(e) => void handleAccountMediaUpload('cover', e)}
-                    className="sr-only"
-                  />
                   <Button
                     type="button"
                     variant="secondary"
                     disabled={savingMedia !== null}
-                    onClick={() => cfgAvatarInputRef.current?.click()}
+                    onClick={() => setAvatarModalOpen(true)}
                     className="h-9 px-3 text-xs"
                   >
                     <Camera className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-                    {savingMedia === 'avatar' ? 'Enviando...' : 'Foto de perfil'}
+                    {savingMedia === 'avatar' ? 'Salvando...' : 'Foto de perfil'}
                   </Button>
                   <Button
                     type="button"
                     variant="secondary"
                     disabled={savingMedia !== null}
-                    onClick={() => cfgCoverInputRef.current?.click()}
+                    onClick={() => setCoverModalOpen(true)}
                     className="h-9 px-3 text-xs"
                   >
                     <ImagePlus className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-                    {savingMedia === 'cover' ? 'Enviando...' : 'Foto de capa'}
+                    {savingMedia === 'cover' ? 'Salvando...' : 'Capa dos favoritos'}
                   </Button>
                 </div>
               </div>
 
-              <form onSubmit={(event) => void handleSaveProfile(event)} className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   label="E-mail"
                   name="email"
@@ -889,23 +982,38 @@ export default function ConfiguracoesPage() {
                   hint="O e-mail da conta é permanente e não pode ser alterado."
                 />
                 <Input
+                  label="@username"
+                  name="cfg-username"
+                  value={username}
+                  onChange={(event) => {
+                    const nextVal = event.target.value.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
+                    setUsername(nextVal);
+                    scheduleProfileSave(displayName, nextVal, timeZone);
+                  }}
+                  placeholder="seu_username"
+                  hint="Identificador único (salvo automaticamente)."
+                />
+                <Input
                   label="Nome de exibição"
                   name="displayName"
                   value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
+                  onChange={(event) => {
+                    const nextName = event.target.value;
+                    setDisplayName(nextName);
+                    scheduleProfileSave(nextName, username, timeZone);
+                  }}
                   placeholder="Seu nome no CineMatch"
                 />
                 <TimezoneSelect
                   label="Fuso horário"
                   value={timeZone}
-                  onChange={setTimeZone}
+                  onChange={(nextTz) => {
+                    setTimeZone(nextTz);
+                    if (profileTimerRef.current) window.clearTimeout(profileTimerRef.current);
+                    void commitProfile(displayName, username, nextTz);
+                  }}
                 />
-                <div className="flex items-end">
-                  <Button type="submit" disabled={savingProfile} className="h-[42px]">
-                    {savingProfile ? 'Salvando...' : 'Salvar perfil'}
-                  </Button>
-                </div>
-              </form>
+              </div>
             </Card>
 
             <Card className="space-y-5">
@@ -972,22 +1080,13 @@ export default function ConfiguracoesPage() {
           <div id="cfg-cinema" className="space-y-6 scroll-mt-28">
             {genres.length > 0 ? (
               <Card className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-4">
-                  <div>
-                    <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
-                      Preferências de gêneros
-                    </h2>
-                    <p className="text-[12px] text-[var(--text-muted)]">
-                      Defina gêneros para explorar mais ou evitar nas recomendações (não é bloqueio rígido).
-                    </p>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    disabled={savingGenres}
-                    onClick={() => void handleSaveGenres()}
-                  >
-                    {savingGenres ? 'Salvando...' : 'Salvar gêneros'}
-                  </Button>
+                <div className="border-b border-[var(--border)] pb-4">
+                  <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                    Preferências de gêneros
+                  </h2>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Defina gêneros para explorar mais ou evitar nas recomendações — salvo automaticamente ao alterar.
+                  </p>
                 </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1003,10 +1102,10 @@ export default function ConfiguracoesPage() {
                           aria-label={`Preferência para ${genre.name}`}
                           value={mode}
                           onChange={(event) =>
-                            setGenreModes((prev) => ({
-                              ...prev,
-                              [genre.id]: event.target.value as GenrePreferenceMode | 'NEUTRAL',
-                            }))
+                            handleGenreModeChange(
+                              genre.id,
+                              event.target.value as GenrePreferenceMode | 'NEUTRAL',
+                            )
                           }
                           className="rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text)]"
                         >
@@ -1032,25 +1131,16 @@ export default function ConfiguracoesPage() {
 
               return (
                 <Card className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-4">
-                    <div className="flex items-center gap-2.5">
-                      <Tv className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
-                      <div>
-                        <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
-                          Meus streamings
-                        </h2>
-                        <p className="text-[12px] text-[var(--text-muted)]">
-                          Selecione os serviços que você assina para priorizar títulos disponíveis.
-                        </p>
-                      </div>
+                  <div className="flex items-center gap-2.5 border-b border-[var(--border)] pb-4">
+                    <Tv className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
+                    <div>
+                      <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                        Meus streamings
+                      </h2>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        Selecione os serviços que você assina para priorizar títulos disponíveis.
+                      </p>
                     </div>
-                    <Button
-                      variant="secondary"
-                      disabled={savingProviders}
-                      onClick={() => void handleSaveProviders()}
-                    >
-                      {savingProviders ? 'Salvando...' : 'Salvar streamings'}
-                    </Button>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
@@ -1061,11 +1151,7 @@ export default function ConfiguracoesPage() {
                           key={provider.id}
                           type="button"
                           aria-pressed={checked}
-                          onClick={() =>
-                            setSelectedProviderIds((prev) =>
-                              checked ? prev.filter((id) => id !== provider.id) : [...prev, provider.id],
-                            )
-                          }
+                          onClick={() => handleProviderToggle(provider.id)}
                           className={`rounded-[6px] border px-3 py-2 text-[12px] font-medium transition-colors ${
                             checked
                               ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
@@ -1108,25 +1194,16 @@ export default function ConfiguracoesPage() {
           {/* Notificações */}
           <div id="cfg-notificacoes" className="scroll-mt-28">
             <Card className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-4">
-                <div className="flex items-center gap-2.5">
-                  <Bell className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
-                  <div>
-                    <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
-                      Notificações
-                    </h2>
-                    <p className="text-[12px] text-[var(--text-muted)]">
-                      Nenhuma categoria opcional é ativada sem sua escolha (padrão desligado).
-                    </p>
-                  </div>
+              <div className="flex items-center gap-2.5 border-b border-[var(--border)] pb-4">
+                <Bell className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                    Notificações
+                  </h2>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Nenhuma categoria opcional é ativada sem sua escolha — alterações salvas automaticamente.
+                  </p>
                 </div>
-                <Button
-                  variant="secondary"
-                  disabled={savingNotifications}
-                  onClick={() => void handleSaveNotifications()}
-                >
-                  {savingNotifications ? 'Salvando...' : 'Salvar notificações'}
-                </Button>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1141,11 +1218,7 @@ export default function ConfiguracoesPage() {
                         size="sm"
                         ariaLabel={`Ativar ${NOTIFICATION_LABELS[pref.category]}`}
                         onChange={(checked) =>
-                          setNotifications((prev) =>
-                            prev.map((row) =>
-                              row.category === pref.category ? { ...row, enabled: checked } : row,
-                            ),
-                          )
+                          handleNotificationUpdate(pref.category, { enabled: checked })
                         }
                       />
                       <div className="space-y-0.5">
@@ -1165,13 +1238,9 @@ export default function ConfiguracoesPage() {
                       value={pref.frequency}
                       disabled={!pref.enabled}
                       onChange={(event) =>
-                        setNotifications((prev) =>
-                          prev.map((row) =>
-                            row.category === pref.category
-                              ? { ...row, frequency: event.target.value as NotificationFrequency }
-                              : row,
-                          ),
-                        )
+                        handleNotificationUpdate(pref.category, {
+                          frequency: event.target.value as NotificationFrequency,
+                        })
                       }
                       className="rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text)] disabled:opacity-50"
                     >
@@ -1251,6 +1320,22 @@ export default function ConfiguracoesPage() {
           </div>
         </div>
       </div>
+
+      <AvatarPickerModal
+        open={avatarModalOpen}
+        currentAvatarUrl={user.avatarUrl ?? null}
+        saving={savingMedia === 'avatar'}
+        onSelectAvatar={handleSelectAvatar}
+        onClose={() => setAvatarModalOpen(false)}
+      />
+
+      <CoverPickerModal
+        open={coverModalOpen}
+        currentCoverUrl={user.coverUrl ?? null}
+        saving={savingMedia === 'cover'}
+        onSelectCover={handleSelectCover}
+        onClose={() => setCoverModalOpen(false)}
+      />
 
       <Modal
         open={deleteModalOpen}

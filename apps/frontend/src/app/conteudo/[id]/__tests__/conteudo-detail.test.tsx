@@ -10,6 +10,7 @@ const removeWatchedMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: '101' }),
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock('@/context/AuthContext', () => ({

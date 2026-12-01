@@ -130,11 +130,22 @@ export default function RecomendacoesPage() {
   const [busyFeedbackId, setBusyFeedbackId] = useState<number | null>(null);
   const [exitingIds, setExitingIds] = useState<number[]>([]);
   const [ratedMap, setRatedMap] = useState<Record<number, number | null>>({});
+  const [wishlistMap, setWishlistMap] = useState<Record<number, boolean>>({});
   const [pendingMarkWatched, setPendingMarkWatched] = useState<RecommendationItemDto | null>(null);
   const [expandedWhyIds, setExpandedWhyIds] = useState<Record<string, boolean>>({});
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+
+  function syncWishlistMapFromResponse(recs: RecommendationsResponseDto) {
+    const nextMap: Record<number, boolean> = {};
+    for (const sec of recs.sections ?? []) {
+      for (const it of sec.items ?? []) {
+        nextMap[it.content.id] = Boolean(it.content.userState?.inWishlist);
+      }
+    }
+    setWishlistMap(nextMap);
+  }
 
   const loadAll = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -147,6 +158,7 @@ export default function RecomendacoesPage() {
         getRecommendationsHistory().catch(() => []),
       ]);
       setData(recs);
+      syncWishlistMapFromResponse(recs);
       setHistory(hist);
       if (tasteData) {
         setProfiles(tasteData.profiles);
@@ -186,6 +198,7 @@ export default function RecomendacoesPage() {
         type: typeFilter === 'ALL' ? undefined : typeFilter,
       });
       setData(next);
+      syncWishlistMapFromResponse(next);
       const hist = await getRecommendationsHistory().catch(() => history);
       setHistory(hist);
       setFeedbackBanner(
@@ -291,12 +304,18 @@ export default function RecomendacoesPage() {
         isWatched: true,
         rating: score,
         liked,
+        inWishlist: false,
       });
       setRatedMap((prev) => ({ ...prev, [contentId]: score }));
+      setWishlistMap((prev) => ({ ...prev, [contentId]: false }));
       window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
+      setExitingIds((prev) => (prev.includes(contentId) ? prev : [...prev, contentId]));
       setFeedbackBanner(
-        `"${item.content.title}" avaliado com ${score}/${MAX_RATING_BUCKETS} baldes (${liked ? 'Gostei' : 'Não gostei'}) e salvo em Assistidos.`,
+        `"${item.content.title}" avaliado com ${score}/${MAX_RATING_BUCKETS} baldes (${liked ? 'Gostei' : 'Não gostei'}) e enviado para recalibrar suas próximas sugestões.`,
       );
+      window.setTimeout(() => {
+        removeItemFromRecommendations(contentId);
+      }, 220);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível salvar sua avaliação rápida.',
@@ -318,10 +337,11 @@ export default function RecomendacoesPage() {
         inWishlist: false,
       });
       setPendingMarkWatched(null);
+      setWishlistMap((prev) => ({ ...prev, [item.content.id]: false }));
       window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
       setExitingIds((prev) => (prev.includes(item.content.id) ? prev : [...prev, item.content.id]));
       setFeedbackBanner(
-        `"${item.content.title}" marcado como assistido (${liked ? 'Gostei' : 'Não gostei'}).`,
+        `"${item.content.title}" marcado como assistido (${liked ? 'Gostei' : 'Não gostei'}) — próximas sugestões recalibradas.`,
       );
       window.setTimeout(() => {
         removeItemFromRecommendations(item.content.id);
@@ -382,15 +402,53 @@ export default function RecomendacoesPage() {
       getTmdbPosterUrl(firstFeaturedItem.content.posterPath, 'w780')
     : null;
 
-  async function handleQuickWatchlist(item: RecommendationItemDto) {
+  async function handleToggleWatchlist(item: RecommendationItemDto) {
     if (typeof updateLibraryItem !== 'function') return;
-    setBusyFeedbackId(item.content.id);
+    const contentId = item.content.id;
+    const currentlyInWatchlist =
+      wishlistMap[contentId] ?? Boolean(item.content.userState?.inWishlist);
+    const nextInWatchlist = !currentlyInWatchlist;
+    setBusyFeedbackId(contentId);
+    setError(null);
     try {
-      await updateLibraryItem(item.content.id, { inWishlist: true });
-      setFeedbackBanner(`"${item.content.title}" guardado na Watchlist.`);
+      await updateLibraryItem(contentId, { inWishlist: nextInWatchlist });
+      setWishlistMap((prev) => ({ ...prev, [contentId]: nextInWatchlist }));
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          sections: prev.sections.map((section) => ({
+            ...section,
+            items: section.items.map((it) =>
+              it.content.id === contentId
+                ? {
+                    ...it,
+                    content: {
+                      ...it.content,
+                      userState: {
+                        isWatched: it.content.userState?.isWatched ?? false,
+                        inWishlist: nextInWatchlist,
+                        isFavorite: it.content.userState?.isFavorite ?? false,
+                        liked: it.content.userState?.liked ?? null,
+                        rating: it.content.userState?.rating ?? null,
+                        effectiveRating: it.content.userState?.effectiveRating ?? null,
+                      },
+                    },
+                  }
+                : it,
+            ),
+          })),
+        };
+      });
+      window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
+      setFeedbackBanner(
+        nextInWatchlist
+          ? `"${item.content.title}" guardado na Watchlist.`
+          : `"${item.content.title}" removido da Watchlist.`,
+      );
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : 'Não foi possível adicionar à Watchlist.',
+        err instanceof ApiError ? err.message : 'Não foi possível atualizar sua Watchlist.',
       );
     } finally {
       setBusyFeedbackId(null);
@@ -849,15 +907,30 @@ export default function RecomendacoesPage() {
                       {/* Feedback controls */}
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleQuickWatchlist(item)}
-                            className="inline-flex items-center gap-1.5 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--text)] hover:border-[var(--gold)]/45"
-                          >
-                            <Bookmark className="h-3 w-3 text-[var(--gold)]" aria-hidden="true" />
-                            + Watchlist
-                          </button>
+                          {(() => {
+                            const inWatchlist =
+                              wishlistMap[item.content.id] ??
+                              Boolean(item.content.userState?.inWishlist);
+                            return (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                aria-pressed={inWatchlist}
+                                onClick={() => void handleToggleWatchlist(item)}
+                                className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
+                                  inWatchlist
+                                    ? 'border-[#3B82F6] bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
+                                    : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--gold)]/45'
+                                }`}
+                              >
+                                <Bookmark
+                                  className={`h-3 w-3 ${inWatchlist ? 'fill-current text-white' : 'text-[var(--gold)]'}`}
+                                  aria-hidden="true"
+                                />
+                                {inWatchlist ? 'Na Watchlist' : '+ Watchlist'}
+                              </button>
+                            );
+                          })()}
                           <button
                             type="button"
                             disabled={busy}

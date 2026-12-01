@@ -8,15 +8,18 @@ import {
   HttpStatus,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { RATE_LIMIT_POLICIES } from '@cinematch/shared';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../common/optional-jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
   changePasswordSchema,
+  checkUsernameQuerySchema,
   forgotPasswordSchema,
   loginSchema,
   logoutSchema,
@@ -25,6 +28,7 @@ import {
   resetPasswordSchema,
   updateProfileSchema,
   type ChangePasswordDto,
+  type CheckUsernameQueryDto,
   type ForgotPasswordDto,
   type LoginDto,
   type LogoutDto,
@@ -133,10 +137,25 @@ export class AuthController {
     return this.authService.changePassword(user.id, dto);
   }
 
+  @Get('username-availability')
+  @UseGuards(OptionalJwtAuthGuard)
+  async checkUsernameAvailability(
+    @Query(new ZodValidationPipe(checkUsernameQuerySchema)) query: CheckUsernameQueryDto,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.authService.checkUsernameAvailability(query.username, user?.id);
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async getMe(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.getMe(user.id);
+  }
+
+  @Get('me/favorite-covers')
+  @UseGuards(JwtAuthGuard)
+  async getFavoriteCovers(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.getFavoriteCovers(user.id);
   }
 
   @Patch('me')

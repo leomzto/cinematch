@@ -32,6 +32,7 @@ export interface AuthContextValue {
   login: (payload: { email: string; password: string }) => Promise<UserProfileDto>;
   register: (payload: {
     email: string;
+    username: string;
     password: string;
     displayName?: string;
     timeZone?: string;
@@ -41,6 +42,7 @@ export interface AuthContextValue {
   refreshSettings: () => Promise<UserSettingsDto | null>;
   setSettingsState: (next: UserSettingsDto | null) => void;
   updateProfile: (payload: {
+    username?: string;
     displayName?: string | null;
     timeZone?: string;
     avatarUrl?: string | null;
@@ -150,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (payload: {
       email: string;
+      username: string;
       password: string;
       displayName?: string;
       timeZone?: string;
@@ -174,6 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(
     async (payload: {
+      username?: string;
       displayName?: string | null;
       timeZone?: string;
       avatarUrl?: string | null;

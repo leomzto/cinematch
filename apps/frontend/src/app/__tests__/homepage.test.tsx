@@ -252,4 +252,46 @@ describe('HomePage & Navegação Pública', () => {
     expect(authNav).toHaveTextContent('Coop');
     expect(authNav).toHaveTextContent('Mais recursos');
   });
+
+  it('RadarCarousel exibe múltiplos alertas com setas de navegação e indicadores', async () => {
+    const { RadarCarousel } = await import('@/components/home/RadarCarousel');
+    render(
+      <RadarCarousel
+        alerts={[
+          {
+            contentId: 101,
+            createdAt: '2026-12-01T10:00:00Z',
+            content: {
+              ...SAMPLE_MOVIE,
+              id: 101,
+              title: 'Duna: Parte Três',
+              status: 'IN_PRODUCTION',
+              releaseDate: '2026-12-18',
+            },
+          },
+          {
+            contentId: 202,
+            createdAt: '2026-12-01T10:05:00Z',
+            content: {
+              ...SAMPLE_SERIES,
+              id: 202,
+              title: 'Série Futura 2027',
+              status: 'PLANNED',
+              releaseDate: '2027-02-10',
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Duna: Parte Três')).toBeInTheDocument();
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo alerta' }));
+    expect(screen.getByText('Série Futura 2027')).toBeInTheDocument();
+    expect(screen.getByText('2/2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Alerta anterior' }));
+    expect(screen.getByText('Duna: Parte Três')).toBeInTheDocument();
+  });
 });

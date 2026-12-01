@@ -65,6 +65,7 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     const getMeSpy = vi.spyOn(api, 'getMe').mockResolvedValue({
       id: 'u1',
       email: 'cine@match.dev',
+      username: 'cine_user',
       displayName: 'Cine',
       timeZone: 'America/Sao_Paulo',
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -108,6 +109,7 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     vi.spyOn(api, 'getMe').mockResolvedValue({
       id: 'u1',
       email: 'fixo@cinematch.dev',
+      username: 'fixo_user',
       displayName: 'Usuário',
       timeZone: 'America/Manaus',
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -128,6 +130,14 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     expect(emailInput).toBeDisabled();
     expect(emailInput.value).toBe('fixo@cinematch.dev');
     expect(screen.getByText('E-mail imutável')).toBeInTheDocument();
+
+    // Auto-save: botões manuais antigos não existem mais
+    expect(screen.queryByRole('button', { name: 'Salvar preferências gerais' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Salvar perfil' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Salvar gêneros' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Salvar streamings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Salvar notificações' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Salvamento automático ativo/i)).toBeInTheDocument();
 
     // Seção duplicada removida (não existem selects duplicados antigos, nem cfg-mix ou cfg-theme)
     expect(document.getElementById('cfg-personalization')).toBeNull();
@@ -162,6 +172,19 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     expect(
       screen.getByRole('switch', { name: 'Ativar Novos episódios' }),
     ).toHaveAttribute('aria-checked', 'false');
+
+    const updateSettingsSpy = vi.spyOn(api, 'updateSettings').mockResolvedValue({
+      ...BASE_SETTINGS,
+      strictSpoilerProtection: false,
+    });
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Proteção reforçada contra spoilers' }),
+    );
+    await waitFor(() => {
+      expect(updateSettingsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ strictSpoilerProtection: false }),
+      );
+    });
   });
 
   it('valida e envia alteração de senha na seção Alterar senha', async () => {
@@ -171,6 +194,7 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     vi.spyOn(api, 'getMe').mockResolvedValue({
       id: 'u1',
       email: 'fixo@cinematch.dev',
+      username: 'fixo_user',
       displayName: 'Usuário',
       timeZone: 'America/Sao_Paulo',
       createdAt: '2026-01-01T00:00:00.000Z',

@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { ActivityType, Prisma } from '@cinematch/database';
 import { classifyRatingBucket, computeEffectiveRating, escapeCsvField } from '@cinematch/shared';
@@ -11,6 +13,7 @@ import {
   toContentCardDto,
 } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RecommendationsService } from '../recommendations/recommendations.service';
 import type {
   CreateSessionDto,
   DrawWishlistQueryDto,
@@ -62,7 +65,12 @@ function assertWatchSessionIntervalValid(
 
 @Injectable()
 export class LibraryService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(LibraryService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly recommendationsService?: RecommendationsService,
+  ) {}
 
   async listLibrary(userId: string, query: LibraryListQueryDto) {
     const tabWhere: Prisma.UserContentWhereInput =
@@ -355,6 +363,25 @@ export class LibraryService {
 
       return { userContent: updated, effectiveRating, sessionAverageRating };
     });
+
+    if (
+      this.recommendationsService &&
+      (dto.isWatched !== undefined ||
+        dto.liked !== undefined ||
+        dto.rating !== undefined ||
+        dto.isFavorite !== undefined ||
+        dto.inWishlist !== undefined)
+    ) {
+      try {
+        await this.recommendationsService.recalibrateActiveProfile(userId);
+      } catch (err) {
+        this.logger.warn(
+          `Recalibração automática do perfil após updateItem falhou para ${userId}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
+    }
 
     return result;
   }

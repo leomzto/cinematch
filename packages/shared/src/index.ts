@@ -186,6 +186,7 @@ export interface HealthResponse {
 export interface UserProfileDto {
   id: string;
   email: string;
+  username: string;
   displayName: string | null;
   avatarUrl?: string | null;
   coverUrl?: string | null;

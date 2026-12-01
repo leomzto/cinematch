@@ -124,7 +124,7 @@ describe('RecomendacoesPage', () => {
     expect((await screen.findAllByText('Blade Runner 2049')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('88% compatível (estimativa)')).toBeInTheDocument();
     expect(screen.getByText('Nível Alta')).toBeInTheDocument();
-    expect(screen.getByText('Na Watchlist')).toBeInTheDocument();
+    expect(screen.getAllByText('Na Watchlist').length).toBeGreaterThanOrEqual(1);
 
     // Expand "Ver por quê"
     fireEvent.click(screen.getAllByRole('button', { name: /Ver por quê/i })[0]);
@@ -198,21 +198,41 @@ describe('RecomendacoesPage', () => {
         isWatched: true,
         rating: 6,
         liked: true,
-      });
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Não relevante' }));
-
-    await waitFor(() => {
-      expect(sendRecommendationFeedbackMock).toHaveBeenCalledWith({
-        contentId: 501,
-        recommendationId: 'rec-1',
-        value: 'IRRELEVANT',
+        inWishlist: false,
       });
     });
 
     await waitFor(() => {
       expect(screen.queryByText('Blade Runner 2049')).not.toBeInTheDocument();
     });
+  });
+
+  it('alterna Watchlist com fundo azul e remove da Watchlist ao clicar novamente', async () => {
+    updateLibraryItemMock.mockResolvedValue({});
+
+    render(<RecomendacoesPage />);
+
+    const watchlistBtn = await screen.findByRole('button', { name: '+ Watchlist' });
+    expect(watchlistBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(watchlistBtn);
+
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(501, { inWishlist: true });
+    });
+
+    const activeBtn = await screen.findByRole('button', { name: 'Na Watchlist' });
+    expect(activeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(activeBtn.className).toContain('bg-[#2563EB]');
+
+    fireEvent.click(activeBtn);
+
+    await waitFor(() => {
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(501, { inWishlist: false });
+    });
+    expect(await screen.findByRole('button', { name: '+ Watchlist' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   });
 });

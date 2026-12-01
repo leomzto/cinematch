@@ -90,11 +90,18 @@ describe('AuthService & CORS', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    it('aceita e persiste avatarUrl e coverUrl válidos e rejeita URLs malformadas', async () => {
+    it('aceita avatarUrl (incluindo avatar nativo /avatars/*.svg) e coverUrl de favorito válido, e rejeita URLs inválidas ou capa não favoritada', async () => {
       expect(
         updateProfileSchema.safeParse({
           avatarUrl: 'data:image/png;base64,AAAA',
-          coverUrl: 'https://cdn.cinematch.dev/cover.jpg',
+          coverUrl: 'https://image.tmdb.org/t/p/w1280/fav-backdrop.jpg',
+        }).success,
+      ).toBe(true);
+
+      expect(
+        updateProfileSchema.safeParse({
+          avatarUrl: '/avatars/clapperboard.svg',
+          username: '@Cine_Tester',
         }).success,
       ).toBe(true);
 
@@ -104,26 +111,80 @@ describe('AuthService & CORS', () => {
         }).success,
       ).toBe(false);
 
+      expect(
+        updateProfileSchema.safeParse({
+          coverUrl: 'data:image/jpeg;base64,NOTALLOWED',
+        }).success,
+      ).toBe(false);
+
       const updateMock = jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
         id: 'user-1',
         email: 'user@cinematch.dev',
+        username: (data.username as string) ?? 'user',
         displayName: 'Marina',
         avatarUrl: (data.avatarUrl as string | null) ?? null,
         coverUrl: (data.coverUrl as string | null) ?? null,
         timeZone: 'America/Sao_Paulo',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
       }));
+      const findManyFavoritesMock = jest.fn(async () => [
+        {
+          content: {
+            backdropPath: '/fav-backdrop.jpg',
+            posterPath: '/fav-poster.jpg',
+          },
+        },
+      ]);
+      const findFirstUserMock = jest.fn(async () => null);
       const service = new AuthService(
-        { user: { update: updateMock } } as unknown as PrismaService,
+        {
+          user: { update: updateMock, findFirst: findFirstUserMock },
+          userContent: { findMany: findManyFavoritesMock },
+        } as unknown as PrismaService,
         createMockConfig(),
       );
 
       const updated = await service.updateMe('user-1', {
-        avatarUrl: 'data:image/webp;base64,BBBB',
-        coverUrl: 'data:image/jpeg;base64,CCCC',
+        username: 'cine_marina',
+        avatarUrl: '/avatars/clapperboard.svg',
+        coverUrl: 'https://image.tmdb.org/t/p/w1280/fav-backdrop.jpg',
       });
-      expect(updated.avatarUrl).toBe('data:image/webp;base64,BBBB');
-      expect(updated.coverUrl).toBe('data:image/jpeg;base64,CCCC');
+      expect(updated.username).toBe('cine_marina');
+      expect(updated.avatarUrl).toBe('/avatars/clapperboard.svg');
+      expect(updated.coverUrl).toBe('https://image.tmdb.org/t/p/w1280/fav-backdrop.jpg');
+
+      await expect(
+        service.updateMe('user-1', {
+          coverUrl: 'https://image.tmdb.org/t/p/w1280/not-a-favorite.jpg',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejeita @username duplicado (case-insensitive) em register e updateMe', async () => {
+      const findFirstDuplicate = jest.fn().mockResolvedValue({ id: 'other-user' });
+      const service = new AuthService(
+        {
+          user: {
+            findUnique: jest.fn().mockResolvedValue(null),
+            findFirst: findFirstDuplicate,
+            update: jest.fn(),
+          },
+        } as unknown as PrismaService,
+        createMockConfig(),
+      );
+
+      await expect(
+        service.register({
+          email: 'novo@cinematch.dev',
+          username: 'CineFilo',
+          password: 'Password123!',
+          timeZone: 'America/Sao_Paulo',
+        }),
+      ).rejects.toThrow('Este @username já está em uso.');
+
+      await expect(
+        service.updateMe('user-1', { username: 'CineFilo' }),
+      ).rejects.toThrow('Este @username já está em uso.');
     });
   });
 

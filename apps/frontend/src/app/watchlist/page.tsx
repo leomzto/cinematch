@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bookmark, CheckCircle2, Dices, Plus, Trash2 } from 'lucide-react';
+import { Bell, BellOff, BellRing, Bookmark, Calendar, CheckCircle2, Dices, Plus, Trash2 } from 'lucide-react';
 import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
@@ -12,14 +12,17 @@ import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
+  activateReleaseAlert,
+  deactivateReleaseAlert,
   getLibrary,
+  getReleaseAlerts,
   getTmdbBackdropUrl,
   getTmdbPosterUrl,
   updateLibraryItem,
 } from '@/lib/api';
-import type { ContentType, LibraryItemDto, LibrarySortBy } from '@/lib/types';
+import type { ContentType, LibraryItemDto, LibrarySortBy, ReleaseAlertItemDto } from '@/lib/types';
 
-type WatchlistTypeTab = 'ALL' | ContentType;
+type WatchlistTypeTab = 'ALL' | ContentType | 'ALERTS';
 
 export default function WatchlistPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -28,8 +31,11 @@ export default function WatchlistPage() {
   const [sortBy, setSortBy] = useState<LibrarySortBy>('addedAt');
   const [items, setItems] = useState<LibraryItemDto[]>([]);
   const [total, setTotal] = useState(0);
+  const [releaseAlerts, setReleaseAlerts] = useState<ReleaseAlertItemDto[]>([]);
+  const [activeAlertIds, setActiveAlertIds] = useState<Set<number>>(() => new Set());
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [busyAlertId, setBusyAlertId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [pendingMarkWatched, setPendingMarkWatched] = useState<LibraryItemDto | null>(null);
@@ -39,16 +45,22 @@ export default function WatchlistPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await getLibrary({
-        tab: 'wishlist',
-        type: typeTab === 'ALL' ? undefined : typeTab,
-        sortBy,
-        order: sortBy === 'title' ? 'asc' : 'desc',
-        page: 1,
-        limit: 48,
-      });
+      const [res, alertsRes] = await Promise.all([
+        getLibrary({
+          tab: 'wishlist',
+          type: typeTab === 'MOVIE' || typeTab === 'SERIES' ? typeTab : undefined,
+          sortBy,
+          order: sortBy === 'title' ? 'asc' : 'desc',
+          page: 1,
+          limit: 48,
+        }),
+        typeof getReleaseAlerts === 'function' ? getReleaseAlerts().catch(() => []) : Promise.resolve([]),
+      ]);
       setItems(res.items ?? []);
       setTotal(res.total ?? res.items.length);
+      const loadedAlerts = Array.isArray(alertsRes) ? alertsRes : [];
+      setReleaseAlerts(loadedAlerts);
+      setActiveAlertIds(new Set(loadedAlerts.map((entry) => entry.contentId)));
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar sua Watchlist.',
@@ -69,8 +81,42 @@ export default function WatchlistPage() {
       all: typeTab === 'ALL' ? total : items.length,
       movies,
       series,
+      alerts: activeAlertIds.size,
     };
-  }, [items, total, typeTab]);
+  }, [items, total, typeTab, activeAlertIds]);
+
+  const wishlistIdSet = useMemo(() => new Set(items.map((item) => item.content.id)), [items]);
+
+  async function handleToggleAlert(contentId: number, title: string) {
+    setBusyAlertId(contentId);
+    setError(null);
+    const currentlyActive = activeAlertIds.has(contentId);
+    try {
+      if (currentlyActive) {
+        await deactivateReleaseAlert(contentId);
+        setActiveAlertIds((prev) => {
+          const next = new Set(prev);
+          next.delete(contentId);
+          return next;
+        });
+        setFeedback(`Alerta de lançamento desativado para "${title}".`);
+      } else {
+        await activateReleaseAlert(contentId);
+        setActiveAlertIds((prev) => {
+          const next = new Set(prev);
+          next.add(contentId);
+          return next;
+        });
+        setFeedback(`Alerta de lançamento ativado para "${title}".`);
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível atualizar o alerta de lançamento.',
+      );
+    } finally {
+      setBusyAlertId(null);
+    }
+  }
 
   const featuredCards = useMemo(() => items.slice(0, 3), [items]);
   const savedForLater = useMemo(() => items.slice(3), [items]);
@@ -187,7 +233,7 @@ export default function WatchlistPage() {
 
       {/* Abas underline estilo Figma 05 */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)]">
-        <div className="flex items-center gap-8" role="tablist" aria-label="Filtrar Watchlist">
+        <div className="flex flex-wrap items-center gap-6 sm:gap-8" role="tablist" aria-label="Filtrar Watchlist">
           {(
             [
               { id: 'ALL', label: `Todos · ${typeTab === 'ALL' ? total : counts.all}` },
@@ -219,24 +265,159 @@ export default function WatchlistPage() {
               </button>
             );
           })}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={typeTab === 'ALERTS'}
+            onClick={() => setTypeTab('ALERTS')}
+            className={`relative inline-flex items-center gap-1.5 pb-3.5 text-[12px] transition-colors ${
+              typeTab === 'ALERTS'
+                ? 'font-bold text-[var(--text)]'
+                : 'font-normal text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Bell className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+            <span>Alertas de lançamento · {counts.alerts}</span>
+            {typeTab === 'ALERTS' ? (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--primary)]"
+              />
+            ) : null}
+          </button>
         </div>
 
-        <label className="mb-2 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
-          <span>Ordenar:</span>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as LibrarySortBy)}
-            className="rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
-          >
-            <option value="addedAt">Adicionados recentemente</option>
-            <option value="popularity">Mais populares</option>
-            <option value="title">Ordem alfabética</option>
-            <option value="releaseDate">Lançamento</option>
-          </select>
-        </label>
+        {typeTab !== 'ALERTS' ? (
+          <label className="mb-2 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+            <span>Ordenar:</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as LibrarySortBy)}
+              className="rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
+            >
+              <option value="addedAt">Adicionados recentemente</option>
+              <option value="popularity">Mais populares</option>
+              <option value="title">Ordem alfabética</option>
+              <option value="releaseDate">Lançamento</option>
+            </select>
+          </label>
+        ) : null}
       </div>
 
-      {loading && items.length === 0 ? (
+      {typeTab === 'ALERTS' ? (
+        loading && releaseAlerts.length === 0 ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            {[1, 2, 3].map((idx) => (
+              <div key={idx} className="h-36 animate-pulse rounded-[8px] bg-[var(--bg-elevated)]" />
+            ))}
+          </div>
+        ) : releaseAlerts.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-14 text-center">
+            <Bell className="h-8 w-8 text-[var(--gold)]" aria-hidden="true" />
+            <h2 className="mt-3 font-display text-[28px] font-medium text-[var(--text)]">
+              Nenhum alerta de lançamento ativo
+            </h2>
+            <p className="mt-1 max-w-md text-[13px] text-[var(--text-muted)]">
+              Ative o sininho nos detalhes de filmes e séries futuros para acompanhar suas datas de estreia por aqui.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href="/busca?sort=releaseDate"
+                className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-[12px] font-bold text-[var(--primary-foreground)]"
+              >
+                Explorar próximos lançamentos
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <section className="space-y-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-4">
+              <div>
+                <h2 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
+                  Títulos com alerta de lançamento
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Acompanhe a data prevista e ative ou desative notificações de estreia diretamente no card.
+                </p>
+              </div>
+              <Badge className="border-[var(--primary)]/40 text-[var(--gold)]">{counts.alerts} ativo(s)</Badge>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {releaseAlerts.map((alert) => {
+                const isActive = activeAlertIds.has(alert.contentId);
+                const isBusy = busyAlertId === alert.contentId;
+                const formattedRelease = alert.content.releaseDate
+                  ? new Intl.DateTimeFormat('pt-BR', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    }).format(new Date(`${alert.content.releaseDate.slice(0, 10)}T12:00:00Z`))
+                  : 'Data a definir';
+                return (
+                  <article
+                    key={alert.contentId}
+                    className={`flex items-center justify-between gap-4 rounded-[8px] border p-4 transition-opacity ${
+                      isActive
+                        ? 'border-[var(--border)] bg-[var(--bg-elevated)]'
+                        : 'border-dashed border-[var(--border)] bg-[var(--bg-elevated)]/60 opacity-80'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-4">
+                      <Link href={`/conteudo/${alert.contentId}`} className="shrink-0">
+                        <img
+                          src={getTmdbPosterUrl(alert.content.posterPath, 'w342')}
+                          alt={`Pôster de ${alert.content.title}`}
+                          className="h-[94px] w-[64px] rounded-[4px] border border-[var(--border)] object-cover"
+                        />
+                      </Link>
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge>{alert.content.type === 'SERIES' ? 'Série' : 'Filme'}</Badge>
+                          {wishlistIdSet.has(alert.contentId) ? (
+                            <Badge className="border-[var(--primary)]/40 text-[var(--gold)]">Na Watchlist</Badge>
+                          ) : null}
+                        </div>
+                        <Link
+                          href={`/conteudo/${alert.contentId}`}
+                          className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--gold)]"
+                        >
+                          {alert.content.title}
+                        </Link>
+                        <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                          <Calendar className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                          <span>Estreia prevista: {formattedRelease}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant={isActive ? 'secondary' : 'ghost'}
+                      disabled={isBusy}
+                      aria-pressed={isActive}
+                      onClick={() => void handleToggleAlert(alert.contentId, alert.content.title)}
+                      className="h-9 shrink-0 px-3 text-xs"
+                    >
+                      {isActive ? (
+                        <>
+                          <BellRing className="mr-1.5 h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                          Alerta ativo
+                        </>
+                      ) : (
+                        <>
+                          <BellOff className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                          Reativar
+                        </>
+                      )}
+                    </Button>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )
+      ) : loading && items.length === 0 ? (
         <div className="grid gap-6 md:grid-cols-3">
           {Array.from({ length: 3 }).map((_, idx) => (
             <div key={idx} className="h-[400px] animate-pulse rounded-[8px] bg-[var(--bg-elevated)]" />
@@ -297,20 +478,49 @@ export default function WatchlistPage() {
                       />
                     </Link>
                     <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
-                      <div>
-                        <Link
-                          href={`/conteudo/${item.content.id}`}
-                          className="font-display line-clamp-1 text-[25px] font-medium leading-snug text-[var(--text)] hover:text-[var(--gold)]"
-                        >
-                          {item.content.title}
-                        </Link>
-                        <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                          {[
-                            item.content.releaseYear ?? '—',
-                            item.content.genres[0]?.name ||
-                              (item.content.type === 'SERIES' ? 'Série' : 'Filme'),
-                          ].join(' · ')}
-                        </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/conteudo/${item.content.id}`}
+                            className="font-display line-clamp-1 text-[25px] font-medium leading-snug text-[var(--text)] hover:text-[var(--gold)]"
+                          >
+                            {item.content.title}
+                          </Link>
+                          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                            {[
+                              item.content.releaseYear ?? '—',
+                              item.content.genres[0]?.name ||
+                                (item.content.type === 'SERIES' ? 'Série' : 'Filme'),
+                            ].join(' · ')}
+                          </p>
+                        </div>
+                        {(activeAlertIds.has(item.content.id) ||
+                          ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(
+                            item.content.status,
+                          )) ? (
+                          <button
+                            type="button"
+                            disabled={busyAlertId === item.content.id}
+                            aria-label={
+                              activeAlertIds.has(item.content.id)
+                                ? `Desativar alerta de ${item.content.title}`
+                                : `Ativar alerta de ${item.content.title}`
+                            }
+                            aria-pressed={activeAlertIds.has(item.content.id)}
+                            onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
+                            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                              activeAlertIds.has(item.content.id)
+                                ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--gold)]'
+                                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {activeAlertIds.has(item.content.id) ? (
+                              <BellRing className="h-4 w-4" aria-hidden="true" />
+                            ) : (
+                              <Bell className="h-4 w-4" aria-hidden="true" />
+                            )}
+                          </button>
+                        ) : null}
                       </div>
 
                       <div className="grid grid-cols-2 gap-3">
@@ -382,7 +592,34 @@ export default function WatchlistPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                      <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
+                        {(activeAlertIds.has(item.content.id) ||
+                          ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(
+                            item.content.status,
+                          )) ? (
+                          <button
+                            type="button"
+                            disabled={busyAlertId === item.content.id}
+                            aria-label={
+                              activeAlertIds.has(item.content.id)
+                                ? `Desativar alerta de ${item.content.title}`
+                                : `Ativar alerta de ${item.content.title}`
+                            }
+                            aria-pressed={activeAlertIds.has(item.content.id)}
+                            onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+                              activeAlertIds.has(item.content.id)
+                                ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--gold)]'
+                                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {activeAlertIds.has(item.content.id) ? (
+                              <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        ) : null}
                         <Button
                           variant="primary"
                           disabled={isBusy}

@@ -225,6 +225,7 @@ export interface ContentVideoDto {
 export interface ContentCreditDto {
   id?: number;
   personId: number;
+  tmdbId?: number;
   name: string;
   profilePath: string | null;
   role: 'ACTOR' | 'DIRECTOR' | 'CREATOR' | 'WRITER' | 'PRODUCER' | 'OTHER';
@@ -353,9 +354,35 @@ export interface SavedSearchDto {
   createdAt?: string;
 }
 
+export interface FavoriteCoverOptionDto {
+  contentId: number;
+  title: string;
+  type: ContentType;
+  releaseYear: number | null;
+  backdropPath: string | null;
+  posterPath: string | null;
+  imageUrl: string;
+}
+
 export interface PersonCreditDto extends ContentCardDto {
   role?: string;
   character?: string | null;
+}
+
+export interface PersonFilmographyEntryDto {
+  id: number | null;
+  tmdbId: number;
+  type: ContentType;
+  title: string;
+  releaseYear: number | null;
+  posterPath: string | null;
+  backdropPath?: string | null;
+  tmdbRating: number | null;
+  tmdbPopularity?: number | null;
+  role: string;
+  character?: string | null;
+  job?: string | null;
+  userState: ContentCardDto['userState'];
 }
 
 export interface PersonDetailDto {
@@ -363,8 +390,14 @@ export interface PersonDetailDto {
   tmdbId: number;
   name: string;
   profilePath: string | null;
+  biography?: string | null;
+  birthday?: string | null;
+  placeOfBirth?: string | null;
+  knownForDepartment?: string | null;
   credits?: PersonCreditDto[];
   filmography?: ContentCardDto[];
+  movies?: PersonFilmographyEntryDto[];
+  series?: PersonFilmographyEntryDto[];
 }
 
 export interface FranchiseContentEntryDto {
@@ -737,6 +770,7 @@ export interface RecommendationsResponseDto {
   } | null;
   sections: RecommendationSectionDto[];
   totalItems: number;
+  emptyMessage?: string | null;
 }
 
 export interface RecommendationHistoryItemDto {
