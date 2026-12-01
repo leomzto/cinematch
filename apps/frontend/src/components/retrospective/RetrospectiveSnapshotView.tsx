@@ -77,34 +77,36 @@ export function RetrospectiveSnapshotView({
   return (
     <div className="space-y-6">
       {persona ? (
-        <Card className="border-[var(--primary)]/30 bg-[var(--primary)]/5 p-5">
-          <p className="flex items-center gap-2 text-sm font-semibold text-[var(--primary)]">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
+        <Card className="border-[var(--gold)]/35 bg-[var(--gold-tint)] p-6">
+          <p className="eyebrow flex items-center gap-2">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             Resumo do seu ano
           </p>
-          <p className="mt-1 text-sm text-[var(--text)]">{persona}</p>
+          <p className="font-display mt-2 text-2xl font-medium text-[var(--text)]">{persona}</p>
         </Card>
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {movies !== null ? (
           <Card className="space-y-1 p-5">
-            <p className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Filmes <Film className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+            <p className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              Filmes <Film className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
             </p>
-            <p className="text-3xl font-bold text-[var(--text)]">{movies}</p>
+            <p className="font-display text-4xl font-semibold text-[var(--text)]">{movies}</p>
           </Card>
         ) : null}
 
         {series !== null || episodes !== null ? (
           <Card className="space-y-1 p-5">
-            <p className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Séries &amp; Eps <Tv className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+            <p className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              Séries &amp; Eps <Tv className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
             </p>
-            <p className="text-3xl font-bold text-[var(--text)]">
+            <p className="font-display text-4xl font-semibold text-[var(--text)]">
               {series ?? 0}{' '}
               {episodes !== null ? (
-                <span className="text-sm font-medium text-[var(--text-muted)]">({episodes} eps)</span>
+                <span className="font-sans text-sm font-medium text-[var(--text-muted)]">
+                  ({episodes} eps)
+                </span>
               ) : null}
             </p>
           </Card>
@@ -112,10 +114,12 @@ export function RetrospectiveSnapshotView({
 
         {minutes !== null ? (
           <Card className="space-y-1 p-5">
-            <p className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Tempo assistido <Clock className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+            <p className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              Tempo assistido <Clock className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
             </p>
-            <p className="text-3xl font-bold text-[var(--text)]">{formatWatchTime(minutes)}</p>
+            <p className="font-display text-4xl font-semibold text-[var(--text)]">
+              {formatWatchTime(minutes)}
+            </p>
             {sessions !== null ? (
               <p className="text-xs text-[var(--text-muted)]">{sessions} sessões</p>
             ) : null}
@@ -124,13 +128,13 @@ export function RetrospectiveSnapshotView({
 
         {avgRating !== null || longestStreak !== null ? (
           <Card className="space-y-1 p-5">
-            <p className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Nota &amp; Streak <Flame className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <p className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              Nota &amp; Streak <Flame className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
             </p>
-            <p className="flex items-center gap-1.5 text-2xl font-bold text-[var(--text)]">
+            <p className="font-display flex items-center gap-1.5 text-4xl font-semibold text-[var(--text)]">
               {avgRating !== null ? (
                 <>
-                  <Star className="h-5 w-5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                  <Star className="h-5 w-5 fill-[var(--gold)] text-[var(--gold)]" aria-hidden="true" />
                   {avgRating.toFixed(2)}
                 </>
               ) : (

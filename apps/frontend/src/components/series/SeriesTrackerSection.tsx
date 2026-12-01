@@ -207,8 +207,8 @@ export function SeriesTrackerSection({
       <div className="flex flex-col gap-4 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="flex items-center gap-2 text-xl font-bold text-[var(--text)]">
-              <Tv className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+            <h2 className="font-display flex items-center gap-2 text-2xl font-semibold text-[var(--text)]">
+              <Tv className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
               Temporadas e Episódios
             </h2>
             {progress.userStatus ? (
@@ -300,9 +300,9 @@ export function SeriesTrackerSection({
 
       {/* Next Episode Quick Action */}
       {progress.nextEpisode ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--primary)]/30 bg-[var(--primary)]/10 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--gold)]/30 bg-[var(--gold-tint)] p-4">
           <div className="space-y-0.5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+            <p className="eyebrow">
               Próximo episódio disponível
             </p>
             <p className="text-sm font-semibold text-[var(--text)]">
@@ -530,8 +530,8 @@ export function SeriesTrackerSection({
                                     </span>
                                   ) : null}
                                   {ep.tmdbRating !== null ? (
-                                    <span className="inline-flex items-center gap-1 text-amber-400">
-                                      <Star className="h-3 w-3 fill-amber-400" aria-hidden="true" />
+                                    <span className="inline-flex items-center gap-1 text-[var(--gold)]">
+                                      <Star className="h-3 w-3 fill-[var(--gold)]" aria-hidden="true" />
                                       {ep.tmdbRating.toFixed(1)}
                                     </span>
                                   ) : null}

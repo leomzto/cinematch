@@ -155,16 +155,19 @@ export default function SeriesPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Minhas Séries</h1>
+          <p className="eyebrow">Acompanhamento</p>
+          <h1 className="font-display mt-1 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            Minhas Séries
+          </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             Controle de status, progresso de episódios exibidos e avanço rápido em 1 clique.
           </p>
         </div>
         <Link
           href="/busca"
-          className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+          className="inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
         >
           Buscar novas séries
         </Link>

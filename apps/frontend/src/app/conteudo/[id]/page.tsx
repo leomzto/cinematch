@@ -532,16 +532,16 @@ export default function ConteudoDetailPage() {
   return (
     <div className="space-y-8">
       {/* Hero with optional backdrop */}
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+      <section className="relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
         {backdropUrl ? (
-          <div className="relative h-48 w-full overflow-hidden sm:h-64">
+          <div className="relative h-52 w-full overflow-hidden sm:h-72">
             <img
               src={backdropUrl}
               alt=""
               aria-hidden="true"
-              className="h-full w-full object-cover opacity-45"
+              className="h-full w-full object-cover opacity-50"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-elevated)] via-[var(--bg-elevated)]/60 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-elevated)] via-[var(--bg-elevated)]/65 to-transparent" />
           </div>
         ) : null}
 
@@ -549,7 +549,7 @@ export default function ConteudoDetailPage() {
           <img
             src={getTmdbPosterUrl(detail.posterPath, 'w500')}
             alt={`Pôster de ${detail.title}`}
-            className="h-64 w-44 shrink-0 self-center rounded-2xl border border-[var(--border)] object-cover shadow-2xl sm:h-72 sm:w-48 sm:self-start"
+            className="h-64 w-44 shrink-0 self-center rounded-lg border border-[var(--border)] object-cover shadow-2xl sm:h-72 sm:w-48 sm:self-start"
           />
 
           <div className="min-w-0 flex-1 space-y-4">
@@ -559,12 +559,12 @@ export default function ConteudoDetailPage() {
                 <BrAgeBadge age={detail.effectiveBrAge} showFullLabel />
                 {detail.status ? <Badge>{detail.status}</Badge> : null}
                 {userState?.isWatched && userState.liked === true ? (
-                  <Badge className="inline-flex items-center gap-1 border-emerald-500/40 bg-emerald-500/15 text-emerald-400">
+                  <Badge className="inline-flex items-center gap-1 border-emerald-500/40 bg-[var(--success-bg)] text-[var(--success-text)]">
                     <ThumbsUp className="h-3 w-3" aria-hidden="true" />
                     Gostei
                   </Badge>
                 ) : userState?.isWatched && userState.liked === false ? (
-                  <Badge className="inline-flex items-center gap-1 border-rose-500/40 bg-rose-500/15 text-rose-400">
+                  <Badge className="inline-flex items-center gap-1 border-[var(--primary)]/50 bg-[var(--danger-bg)] text-[var(--danger-text)]">
                     <ThumbsDown className="h-3 w-3" aria-hidden="true" />
                     Não gostei
                   </Badge>
@@ -574,7 +574,7 @@ export default function ConteudoDetailPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href={`/comparar?ids=${detail.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--gold)]/60"
                 >
                   Comparar
                 </Link>
@@ -586,14 +586,16 @@ export default function ConteudoDetailPage() {
             </div>
 
             <div>
-              <h1 className="text-2xl font-bold text-[var(--text)] sm:text-4xl">{detail.title}</h1>
+              <h1 className="font-display text-3xl font-semibold tracking-[-0.02em] text-[var(--text)] sm:text-5xl">
+                {detail.title}
+              </h1>
               {detail.originalTitle && detail.originalTitle !== detail.title ? (
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
                   Título original: {detail.originalTitle}
                 </p>
               ) : null}
               {detail.tagline ? (
-                <p className="mt-1 text-sm italic text-[var(--primary)]">&ldquo;{detail.tagline}&rdquo;</p>
+                <p className="font-display mt-1 text-base italic text-[var(--gold)]">&ldquo;{detail.tagline}&rdquo;</p>
               ) : null}
             </div>
 
@@ -854,12 +856,13 @@ export default function ConteudoDetailPage() {
             </div>
 
             {/* N2/T3: Main rating vs Derived Session Average */}
-            <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-[var(--text)]">
+            <div className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4">
+              <div className="space-y-2">
+                <span className="block text-sm font-semibold text-[var(--text)]">
                   Nota principal (1–{MAX_RATING_BUCKETS} baldes)
                 </span>
                 <PopcornRating
+                  variant="cards"
                   value={userState?.rating}
                   disabled={savingUserState}
                   onChange={(next) =>
@@ -883,7 +886,7 @@ export default function ConteudoDetailPage() {
                 </span>
                 <span>
                   Nota efetiva:{' '}
-                  <strong className="text-[var(--primary)]">
+                  <strong className="text-[var(--gold)]">
                     {effectiveRating !== null
                       ? `${effectiveRating.toFixed(1)}/${MAX_RATING_BUCKETS}`
                       : 'Sem nota'}

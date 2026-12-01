@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -69,11 +68,13 @@ function RedefinirSenhaForm() {
   }
 
   return (
-    <Card className="space-y-6">
+    <Card className="space-y-6 p-7 sm:p-8">
       <div className="space-y-2">
-        <Badge>Nova senha</Badge>
-        <h1 className="text-2xl font-bold text-[var(--text)]">Redefinir senha</h1>
-        <p className="text-sm text-[var(--text-muted)]">
+        <p className="eyebrow">Nova senha</p>
+        <h1 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+          Redefinir senha
+        </h1>
+        <p className="text-sm leading-relaxed text-[var(--text-muted)]">
           Informe o token de recuperação e defina uma nova senha para sua conta.
         </p>
       </div>
@@ -118,8 +119,8 @@ function RedefinirSenhaForm() {
         </Button>
       </form>
 
-      <div className="text-center text-sm text-[var(--text-muted)]">
-        <Link href="/login" className="font-medium text-[var(--primary)] hover:underline">
+      <div className="border-t border-[var(--border-subtle)] pt-4 text-center text-sm text-[var(--text-muted)]">
+        <Link href="/login" className="font-medium text-[var(--gold)] hover:underline">
           Ir para Entrar
         </Link>
       </div>
@@ -129,7 +130,7 @@ function RedefinirSenhaForm() {
 
 export default function RedefinirSenhaPage() {
   return (
-    <div className="mx-auto max-w-md py-4">
+    <div className="mx-auto max-w-md py-8 sm:py-12">
       <Suspense
         fallback={
           <Card>

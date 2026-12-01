@@ -43,7 +43,7 @@ export function RemoveWatchedModal({
       description={title}
     >
       <div className="space-y-4">
-        <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] p-3.5 text-sm leading-relaxed text-[var(--text-muted)]">
+        <p className="rounded-lg border border-[var(--border)] bg-[var(--bg-muted)] p-3.5 text-sm leading-relaxed text-[var(--text-muted)]">
           Ao remover este filme da lista <strong className="text-[var(--text)]">Assistidos</strong>, suas{' '}
           <strong className="text-[var(--text)]">sessões de visualização</strong>, notas das sessões,{' '}
           <strong className="text-[var(--text)]">nota principal</strong> e estatísticas históricas serão{' '}
@@ -51,7 +51,7 @@ export function RemoveWatchedModal({
         </p>
 
         {isFavorite ? (
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-sm text-[var(--text)]">
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-sm text-[var(--text)]">
             <input
               type="checkbox"
               checked={removeFromFavorites}

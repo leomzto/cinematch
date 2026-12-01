@@ -376,9 +376,12 @@ export default function PerfilGostoPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Perfil de Gosto</h1>
+          <p className="eyebrow">Personalização SMART</p>
+          <h1 className="font-display mt-1 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            Perfil de Gosto
+          </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             Controle seus perfis de gosto, pause ou reinicie o aprendizado automático e ajuste
             pesos manuais por dimensão.
@@ -388,9 +391,9 @@ export default function PerfilGostoPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/recomendacoes"
-            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
           >
-            <Sparkles className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+            <Sparkles className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
             Ver recomendações
           </Link>
           <Button variant="secondary" disabled={busy} onClick={() => void handleToggleLearning()}>

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -60,12 +59,14 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md py-4">
-      <Card className="space-y-6">
+    <div className="mx-auto max-w-md py-8 sm:py-12">
+      <Card className="space-y-6 p-7 sm:p-8">
         <div className="space-y-2">
-          <Badge>Acesso à conta</Badge>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Entrar no CineMatch</h1>
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="eyebrow">Acesso à conta</p>
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            Entrar no CineMatch
+          </h1>
+          <p className="text-sm leading-relaxed text-[var(--text-muted)]">
             Acesse suas listas, avaliações, sessões e preferências personalizadas.
           </p>
         </div>
@@ -96,7 +97,7 @@ export default function LoginPage() {
           <div className="flex justify-end">
             <Link
               href="/esqueci-senha"
-              className="text-xs font-medium text-[var(--primary)] hover:underline"
+              className="text-xs font-medium text-[var(--gold)] transition-colors hover:text-[var(--text)] hover:underline"
             >
               Esqueci minha senha
             </Link>
@@ -109,9 +110,9 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        <p className="text-center text-sm text-[var(--text-muted)]">
+        <p className="border-t border-[var(--border-subtle)] pt-4 text-center text-sm text-[var(--text-muted)]">
           Ainda não tem conta?{' '}
-          <Link href="/cadastro" className="font-medium text-[var(--primary)] hover:underline">
+          <Link href="/cadastro" className="font-medium text-[var(--gold)] hover:underline">
             Criar conta
           </Link>
         </p>

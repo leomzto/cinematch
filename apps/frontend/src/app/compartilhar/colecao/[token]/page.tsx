@@ -124,7 +124,7 @@ export default function SharedCollectionPage() {
               </Badge>
             </div>
 
-            <h1 className="text-2xl font-bold text-[var(--text)] sm:text-3xl">
+            <h1 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
               {collection.name}
             </h1>
 

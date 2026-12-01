@@ -126,10 +126,11 @@ function CompararContent() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-[var(--text)] sm:text-3xl">
-            <GitCompare className="h-6 w-6 text-[var(--primary)]" aria-hidden="true" />
+          <p className="eyebrow">Lado a lado</p>
+          <h1 className="font-display mt-1 flex items-center gap-2 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            <GitCompare className="h-6 w-6 text-[var(--gold)]" aria-hidden="true" />
             Comparar Títulos
           </h1>
           <p className="text-sm text-[var(--text-muted)]">

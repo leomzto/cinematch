@@ -370,9 +370,12 @@ export default function ColecoesPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Coleções</h1>
+          <p className="eyebrow">Curadoria pessoal</p>
+          <h1 className="font-display mt-1 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            Coleções
+          </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             Organize títulos em listas manuais curadas ou coleções SMART atualizadas por regras.
           </p>
@@ -381,7 +384,7 @@ export default function ColecoesPage() {
           <div
             role="group"
             aria-label="Modo de visualização"
-            className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
+            className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
           >
             <button
               type="button"

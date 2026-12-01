@@ -211,12 +211,12 @@ export function SmartModeControl({
   };
 
   return (
-    <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3">
+    <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3">
       {/* Cabeçalho com Switch ON/OFF, toggle do Fast Config e ações extras */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
-            <Sparkles className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+            <Sparkles className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
             <span>Modo SMART</span>
           </div>
 
@@ -235,10 +235,10 @@ export function SmartModeControl({
             aria-controls={descriptionId}
             title="O que faz o Modo SMART?"
             onClick={() => setInfoOpen((prev) => !prev)}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border transition-colors ${
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
               infoOpen
-                ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
-                : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)]'
+                ? 'border-[var(--gold)] bg-[var(--gold-tint)] text-[var(--gold)]'
+                : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:border-[var(--gold)]/60 hover:text-[var(--text)]'
             }`}
           >
             <Info className="h-4 w-4" aria-hidden="true" />
@@ -248,9 +248,9 @@ export function SmartModeControl({
             type="button"
             aria-expanded={fastConfigOpen}
             onClick={() => setFastConfigOpen((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               fastConfigOpen
-                ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
+                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
                 : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]/60'
             }`}
           >
@@ -341,9 +341,9 @@ export function SmartModeControl({
                     disabled={saving}
                     aria-pressed={active}
                     onClick={() => void onUpdateSmartSettings(preset.patch)}
-                    className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       active
-                        ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--text)]'
+                        ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
                         : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]'
                     }`}
                   >

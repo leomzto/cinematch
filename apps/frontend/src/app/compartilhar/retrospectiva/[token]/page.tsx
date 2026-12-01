@@ -93,11 +93,11 @@ export default function SharedRetrospectivePage() {
         </div>
 
         <div className="flex items-start gap-3">
-          <div className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--primary)]/15 text-[var(--primary)]">
+          <div className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--gold-tint)] text-[var(--gold)]">
             <Award className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-[var(--text)] sm:text-3xl">
+            <h1 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
               Retrospectiva CineMatch {data.year}
               {data.displayName ? ` — ${data.displayName}` : ''}
             </h1>

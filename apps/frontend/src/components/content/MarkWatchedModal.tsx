@@ -36,7 +36,7 @@ export function MarkWatchedModal({
             type="button"
             disabled={isSubmitting}
             onClick={() => void onConfirm(true)}
-            className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-4 py-3 text-sm font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-[var(--success-bg)] px-4 py-3 text-sm font-semibold text-[var(--success-text)] transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ThumbsUp className="h-4 w-4" aria-hidden="true" />
             <span>Gostei</span>
@@ -46,14 +46,14 @@ export function MarkWatchedModal({
             type="button"
             disabled={isSubmitting}
             onClick={() => void onConfirm(false)}
-            className="flex items-center justify-center gap-2 rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-3 text-sm font-semibold text-rose-400 transition-colors hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-lg border border-[var(--primary)]/50 bg-[var(--danger-bg)] px-4 py-3 text-sm font-semibold text-[var(--danger-text)] transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ThumbsDown className="h-4 w-4" aria-hidden="true" />
             <span>Não gostei</span>
           </button>
         </div>
 
-        <div className="flex justify-end border-t border-[var(--border)] pt-3">
+        <div className="flex justify-end border-t border-[var(--border-subtle)] pt-3">
           <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cancelar
           </Button>

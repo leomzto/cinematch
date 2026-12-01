@@ -294,10 +294,11 @@ export default function RetrospectivaPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-[var(--text)] sm:text-3xl">
-            <Award className="h-6 w-6 text-[var(--primary)]" aria-hidden="true" />
+          <p className="eyebrow">Resumo em cartaz</p>
+          <h1 className="font-display mt-1 flex items-center gap-2 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            <Award className="h-6 w-6 text-[var(--gold)]" aria-hidden="true" />
             Retrospectiva Anual
           </h1>
           <p className="text-sm text-[var(--text-muted)]">

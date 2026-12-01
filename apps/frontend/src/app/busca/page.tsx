@@ -559,16 +559,19 @@ export default function BuscaPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Busca Unificada</h1>
+          <p className="eyebrow">Catálogo</p>
+          <h1 className="font-display mt-1 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            Busca Unificada
+          </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             Pesquise filmes, séries, elenco, diretores e franquias com filtros por faixa etária BR e plataformas.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
+          <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
             <button
               type="button"
               aria-label="Visualização em grade"
@@ -1163,15 +1166,15 @@ export default function BuscaPage() {
                 <div className="space-y-1.5">
                   <Link
                     href={`/conteudo/${item.id}`}
-                    className="line-clamp-2 text-base font-bold text-[var(--text)] hover:text-[var(--primary)]"
+                    className="font-display line-clamp-2 text-lg font-semibold text-[var(--text)] hover:text-[var(--gold)]"
                   >
                     {item.title}
                   </Link>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
                     {item.releaseYear ? <span>{item.releaseYear}</span> : null}
                     {item.tmdbRating !== null ? (
-                      <span className="inline-flex items-center gap-1 text-amber-400">
-                        <Star className="h-3 w-3 fill-amber-400" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 text-[var(--gold)]">
+                        <Star className="h-3 w-3 fill-[var(--gold)]" aria-hidden="true" />
                         {item.tmdbRating.toFixed(1)}
                       </span>
                     ) : null}

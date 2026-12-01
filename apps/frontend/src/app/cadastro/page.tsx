@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -73,12 +72,14 @@ export default function CadastroPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md py-4">
-      <Card className="space-y-6">
+    <div className="mx-auto max-w-md py-8 sm:py-12">
+      <Card className="space-y-6 p-7 sm:p-8">
         <div className="space-y-2">
-          <Badge>Nova conta</Badge>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Criar conta no CineMatch</h1>
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="eyebrow">Nova conta</p>
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            Criar conta no CineMatch
+          </h1>
+          <p className="text-sm leading-relaxed text-[var(--text-muted)]">
             Comece a descobrir filmes e séries e acompanhar seu histórico pessoal.
           </p>
         </div>
@@ -134,9 +135,9 @@ export default function CadastroPage() {
           </Button>
         </form>
 
-        <p className="text-center text-sm text-[var(--text-muted)]">
+        <p className="border-t border-[var(--border-subtle)] pt-4 text-center text-sm text-[var(--text-muted)]">
           Já possui conta?{' '}
-          <Link href="/login" className="font-medium text-[var(--primary)] hover:underline">
+          <Link href="/login" className="font-medium text-[var(--gold)] hover:underline">
             Entrar
           </Link>
         </p>

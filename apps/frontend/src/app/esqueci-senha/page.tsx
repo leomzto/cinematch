@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -45,12 +44,14 @@ export default function EsqueciSenhaPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md py-4">
-      <Card className="space-y-6">
+    <div className="mx-auto max-w-md py-8 sm:py-12">
+      <Card className="space-y-6 p-7 sm:p-8">
         <div className="space-y-2">
-          <Badge>Recuperação de acesso</Badge>
-          <h1 className="text-2xl font-bold text-[var(--text)]">Esqueci minha senha</h1>
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="eyebrow">Recuperação de acesso</p>
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            Esqueci minha senha
+          </h1>
+          <p className="text-sm leading-relaxed text-[var(--text-muted)]">
             Informe seu e-mail cadastrado para receber o token de redefinição de senha.
           </p>
         </div>
@@ -76,8 +77,8 @@ export default function EsqueciSenhaPage() {
           </Button>
         </form>
 
-        <div className="flex flex-col gap-2 text-center text-sm text-[var(--text-muted)]">
-          <Link href="/redefinir-senha" className="font-medium text-[var(--primary)] hover:underline">
+        <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 text-center text-sm text-[var(--text-muted)]">
+          <Link href="/redefinir-senha" className="font-medium text-[var(--gold)] hover:underline">
             Já tenho um token de redefinição
           </Link>
           <Link href="/login" className="hover:text-[var(--text)] hover:underline">

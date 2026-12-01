@@ -132,10 +132,11 @@ export default function SorteioPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-[var(--text)] sm:text-3xl">
-            <Dices className="h-6 w-6 text-[var(--primary)]" aria-hidden="true" />
+          <p className="eyebrow">Sessão rápida</p>
+          <h1 className="font-display mt-1 flex items-center gap-2 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+            <Dices className="h-6 w-6 text-[var(--gold)]" aria-hidden="true" />
             Sorteio da Watchlist
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
@@ -144,8 +145,8 @@ export default function SorteioPage() {
         </div>
 
         <Link
-          href="/biblioteca"
-          className="inline-flex w-fit items-center rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+          href="/watchlist"
+          className="inline-flex w-fit items-center rounded-lg border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
         >
           Ver minha Watchlist completa
         </Link>

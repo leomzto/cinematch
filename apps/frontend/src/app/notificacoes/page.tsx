@@ -284,15 +284,16 @@ export default function NotificacoesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 md:flex-row md:items-center md:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="flex items-center gap-2 text-2xl font-bold text-[var(--text)] sm:text-3xl">
-              <Bell className="h-6 w-6 text-[var(--primary)]" aria-hidden="true" />
+          <p className="eyebrow">Caixa de entrada</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <h1 className="font-display flex items-center gap-2 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
+              <Bell className="h-6 w-6 text-[var(--gold)]" aria-hidden="true" />
               Notificações &amp; Alertas
             </h1>
             {unreadCount > 0 ? (
-              <Badge className="border-[var(--accent)]/50 bg-[var(--accent)]/15 text-[var(--accent)]">
+              <Badge className="border-[var(--gold)]/50 bg-[var(--gold-tint)] text-[var(--gold)]">
                 {unreadCount} {unreadCount === 1 ? 'não lida' : 'não lidas'}
               </Badge>
             ) : null}
@@ -308,7 +309,7 @@ export default function NotificacoesPage() {
             disabled={evaluating}
             onClick={() => void handleEvaluate()}
           >
-            <Sparkles className={`h-4 w-4 text-[var(--primary)] ${evaluating ? 'animate-pulse' : ''}`} aria-hidden="true" />
+            <Sparkles className={`h-4 w-4 text-[var(--gold)] ${evaluating ? 'animate-pulse' : ''}`} aria-hidden="true" />
             {evaluating ? 'Verificando...' : 'Verificar novos lançamentos/episódios'}
           </Button>
           <Link
