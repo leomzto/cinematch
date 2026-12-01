@@ -1,0 +1,263 @@
+import '@testing-library/jest-dom/vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect, useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { StatusIndicator } from '@/components/ui/StatusIndicator';
+import { TimezoneSelect } from '@/components/ui/TimezoneSelect';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
+import * as api from '@/lib/api';
+import ConfiguracoesPage from '../page';
+
+const pushMock = vi.fn();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: pushMock,
+    replace: vi.fn(),
+  }),
+}));
+
+const BASE_SETTINGS = {
+  languageUi: 'pt-BR',
+  languageContent: 'pt-BR',
+  theme: 'DARK' as const,
+  preferredCountries: [],
+  preferredLanguages: [],
+  smartEnabled: true,
+  learningEnabled: true,
+  personalizationLevel: 'MEDIUM' as const,
+  skipReappearDays: 7,
+  promptRatingAfterWatched: true,
+  smartCollectionsAutomation: true,
+  abandonAfterDays: 90,
+  maxCertificationMovie: 14,
+  maxCertificationSeries: null,
+  strictSpoilerProtection: true,
+  contentMix: 'BALANCED' as const,
+  moviePopularity: 'BALANCED' as const,
+  seriesPopularity: 'BALANCED' as const,
+  eraPreference: 'BALANCED' as const,
+  boldness: 'MEDIUM' as const,
+  externalRatingInfluence: 'MEDIUM' as const,
+  externalRatingSources: ['tmdb'],
+  minExternalRating: null,
+  listViewMode: 'GRID' as const,
+  searchViewMode: 'GRID' as const,
+  collectionViewMode: 'GRID' as const,
+  onboardingStatus: 'COMPLETED' as const,
+  onboardingCompletedAt: '2026-01-01T00:00:00.000Z',
+  genrePreferences: [],
+  streamingProviders: [],
+  notificationPreferences: [],
+  blockedEntities: [],
+};
+
+describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
+
+  it('AuthContext mantém referência estável de setSettingsState e carrega configurações apenas 1 vez', async () => {
+    window.localStorage.setItem(api.ACCESS_TOKEN_KEY, 'fake-access');
+    window.localStorage.setItem(api.REFRESH_TOKEN_KEY, 'fake-refresh');
+
+    const getMeSpy = vi.spyOn(api, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'cine@match.dev',
+      displayName: 'Cine',
+      timeZone: 'America/Sao_Paulo',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    const getSettingsSpy = vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
+    vi.spyOn(api, 'getGenres').mockResolvedValue([]);
+    vi.spyOn(api, 'getProviders').mockResolvedValue([]);
+
+    const capturedRefs: Array<(next: typeof BASE_SETTINGS | null) => void> = [];
+
+    function RefProbe() {
+      const { setSettingsState, settings } = useAuth();
+      useEffect(() => {
+        capturedRefs.push(setSettingsState);
+      }, [setSettingsState]);
+      return <span data-testid="probe-theme">{settings?.theme ?? 'none'}</span>;
+    }
+
+    render(
+      <AuthProvider>
+        <RefProbe />
+        <ConfiguracoesPage />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Configurações' })).toBeInTheDocument();
+
+    // Aguarda um ciclo extra para garantir ausência de loop
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(getMeSpy).toHaveBeenCalledTimes(1);
+    // 1x em refreshSession + 1x em ConfiguracoesPage (nunca loop infinito!)
+    expect(getSettingsSpy).toHaveBeenCalledTimes(2);
+    expect(capturedRefs.length).toBe(1);
+  });
+
+  it('exibe e-mail desabilitado como imutável, remove seção SMART duplicada e usa Switch ON/OFF', async () => {
+    window.localStorage.setItem(api.ACCESS_TOKEN_KEY, 'fake-access');
+    vi.spyOn(api, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'fixo@cinematch.dev',
+      displayName: 'Usuário',
+      timeZone: 'America/Manaus',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
+    vi.spyOn(api, 'getGenres').mockResolvedValue([]);
+    vi.spyOn(api, 'getProviders').mockResolvedValue([]);
+
+    render(
+      <AuthProvider>
+        <ConfiguracoesPage />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Perfil da conta' })).toBeInTheDocument();
+
+    const emailInput = screen.getByLabelText('E-mail') as HTMLInputElement;
+    expect(emailInput).toBeDisabled();
+    expect(emailInput.value).toBe('fixo@cinematch.dev');
+    expect(screen.getByText('E-mail imutável')).toBeInTheDocument();
+
+    // Seção duplicada removida (não existem os selects duplicados antigos)
+    expect(document.getElementById('cfg-personalization')).toBeNull();
+    expect(document.getElementById('cfg-era')).toBeNull();
+    expect(document.getElementById('cfg-pop')).toBeNull();
+    expect(screen.queryByText('Aprender com minhas avaliações e swipes')).not.toBeInTheDocument();
+
+    // SmartModeControl único presente + Mix de conteúdo específico presente
+    expect(document.getElementById('cfg-mix')).not.toBeNull();
+    expect(screen.getByText(/Modo SMART/i)).toBeInTheDocument();
+
+    // Switches para opções binárias
+    expect(
+      screen.getByRole('switch', { name: 'Perguntar nota em baldes após marcar como assistido' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    expect(
+      screen.getByRole('switch', { name: 'Proteção reforçada contra spoilers' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    expect(
+      screen.getByRole('switch', { name: 'Automação de coleções inteligentes' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    expect(
+      screen.getByRole('switch', { name: 'Controlar séries inativas' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    expect(
+      screen.getByRole('switch', { name: 'Ativar Novos episódios' }),
+    ).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('valida e envia alteração de senha na seção Alterar senha', async () => {
+    window.localStorage.setItem(api.ACCESS_TOKEN_KEY, 'fake-access');
+    window.localStorage.setItem(api.REFRESH_TOKEN_KEY, 'fake-refresh');
+
+    vi.spyOn(api, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'fixo@cinematch.dev',
+      displayName: 'Usuário',
+      timeZone: 'America/Sao_Paulo',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
+    vi.spyOn(api, 'getGenres').mockResolvedValue([]);
+    vi.spyOn(api, 'getProviders').mockResolvedValue([]);
+    const changePasswordSpy = vi
+      .spyOn(api, 'changePassword')
+      .mockResolvedValue({ ok: true });
+
+    render(
+      <AuthProvider>
+        <ConfiguracoesPage />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Alterar senha' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'SenhaAntiga1' } });
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'NovaSenha123' } });
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), {
+      target: { value: 'Diferente123' },
+    });
+    fireEvent.submit(
+      screen.getByRole('button', { name: 'Alterar senha' }).closest('form')!,
+    );
+
+    expect(await screen.findByText(/confirmação da nova senha não confere/i)).toBeInTheDocument();
+    expect(changePasswordSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), {
+      target: { value: 'NovaSenha123' },
+    });
+    fireEvent.submit(
+      screen.getByRole('button', { name: 'Alterar senha' }).closest('form')!,
+    );
+
+    await waitFor(() => {
+      expect(changePasswordSpy).toHaveBeenCalledWith({
+        currentPassword: 'SenhaAntiga1',
+        newPassword: 'NovaSenha123',
+        confirmPassword: 'NovaSenha123',
+      });
+    });
+
+    expect(await screen.findByText(/Senha alterada com sucesso/i)).toBeInTheDocument();
+    expect((screen.getByLabelText('Senha atual') as HTMLInputElement).value).toBe('');
+  });
+
+  it('TimezoneSelect pesquisa fusos IANA e preserva fuso customizado do usuário', () => {
+    function Wrapper() {
+      const [tz, setTz] = useState('Custom/Legacy_Zone');
+      return <TimezoneSelect label="Fuso horário" value={tz} onChange={setTz} />;
+    }
+
+    render(<Wrapper />);
+    const trigger = screen.getByRole('button', { name: /Fuso horário/i });
+    expect(trigger).toHaveTextContent('Custom/Legacy_Zone');
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('option', { name: 'Custom/Legacy_Zone' })).toBeInTheDocument();
+
+    const search = screen.getByLabelText('Buscar fuso horário');
+    fireEvent.change(search, { target: { value: 'Sao_Paulo' } });
+
+    const spOption = screen.getByRole('option', { name: 'America/Sao_Paulo' });
+    fireEvent.click(spOption);
+    expect(trigger).toHaveTextContent('America/Sao_Paulo');
+  });
+
+  it('StatusIndicator renderiza estado ativo e inativo com texto acessível', () => {
+    const { rerender } = render(<StatusIndicator active={true} activeLabel="Ativado" />);
+    expect(screen.getByText('Ativado')).toBeInTheDocument();
+
+    rerender(<StatusIndicator active={false} inactiveLabel="Desativado" />);
+    expect(screen.getByText('Desativado')).toBeInTheDocument();
+  });
+
+  it('getApiBaseUrl e getApiOrigin resolvem corretamente para LAN IP vs localhost', () => {
+    const originalLocation = window.location;
+    try {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: { ...originalLocation, hostname: '192.168.1.42', protocol: 'http:' },
+      });
+
+      expect(api.getApiBaseUrl()).toBe('/api/v1');
+      expect(api.getApiOrigin()).toBe('http://192.168.1.42:3001');
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
+});

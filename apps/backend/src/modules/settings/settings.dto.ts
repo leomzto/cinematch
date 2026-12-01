@@ -53,6 +53,7 @@ export const updateSettingsSchema = z.object({
   listViewMode: z.enum(['GRID', 'LIST']).optional(),
   searchViewMode: z.enum(['GRID', 'LIST']).optional(),
   collectionViewMode: z.enum(['GRID', 'LIST']).optional(),
+  onboardingStatus: z.enum(['PENDING', 'COMPLETED', 'SKIPPED']).optional(),
 });
 
 export const putGenrePreferencesSchema = z.object({

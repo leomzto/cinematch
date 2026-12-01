@@ -48,6 +48,21 @@ export const resetPasswordSchema = z.object({
     .max(128, 'A nova senha pode ter no máximo 128 caracteres.'),
 });
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Senha atual obrigatória.'),
+    newPassword: z
+      .string()
+      .min(8, 'A nova senha deve ter pelo menos 8 caracteres.')
+      .max(128, 'A nova senha pode ter no máximo 128 caracteres.'),
+    confirmPassword: z.string().min(1, 'Confirmação da nova senha obrigatória.'),
+    refreshToken: z.string().min(1).optional(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'A confirmação da nova senha não confere.',
+  });
+
 export const updateProfileSchema = z
   .object({
     displayName: z.string().trim().min(1).max(100).nullable().optional(),
@@ -57,6 +72,7 @@ export const updateProfileSchema = z
       .refine(isValidTimeZone, 'Fuso horário IANA inválido.')
       .optional(),
   })
+  .strict()
   .refine((data) => data.displayName !== undefined || data.timeZone !== undefined, {
     message: 'Informe ao menos um campo para atualizar.',
   });
@@ -67,4 +83,5 @@ export type RefreshDto = z.infer<typeof refreshSchema>;
 export type LogoutDto = z.infer<typeof logoutSchema>;
 export type ForgotPasswordDto = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordDto = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 export type UpdateProfileDto = z.infer<typeof updateProfileSchema>;

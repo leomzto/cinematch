@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { ApiError, resetPassword } from '@/lib/api';
 
 function RedefinirSenhaForm() {
@@ -88,10 +89,9 @@ function RedefinirSenhaForm() {
           disabled={isSubmitting}
           required
         />
-        <Input
+        <PasswordInput
           label="Nova senha"
           name="newPassword"
-          type="password"
           autoComplete="new-password"
           placeholder="Mínimo de 8 caracteres"
           value={newPassword}
@@ -99,10 +99,9 @@ function RedefinirSenhaForm() {
           disabled={isSubmitting}
           required
         />
-        <Input
+        <PasswordInput
           label="Confirmar nova senha"
           name="confirmPassword"
-          type="password"
           autoComplete="new-password"
           placeholder="Repita a nova senha"
           value={confirmPassword}

@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, ChevronDown, ChevronUp, ShieldAlert, Sliders, Trash2, Tv, User } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, ChevronDown, ChevronUp, KeyRound, ShieldAlert, Sliders, Trash2, Tv, User } from 'lucide-react';
 import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
 import { AlertBanner } from '@/components/ui/AlertBanner';
@@ -12,10 +12,15 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { PasswordInput } from '@/components/ui/PasswordInput';
+import { StatusIndicator } from '@/components/ui/StatusIndicator';
+import { Switch } from '@/components/ui/Switch';
+import { TimezoneSelect } from '@/components/ui/TimezoneSelect';
 import { useAuth } from '@/context/AuthContext';
 import { partitionStreamingProviders } from '@/lib/streaming-providers';
 import {
   ApiError,
+  changePassword,
   deleteBlock,
   getGenres,
   getProviders,
@@ -28,14 +33,11 @@ import {
 import type {
   BlockedEntityDto,
   ContentMix,
-  EraPreference,
   GenreDto,
   GenrePreferenceMode,
-  Level3,
   NotificationCategory,
   NotificationFrequency,
   NotificationPreferenceDto,
-  PopularityPreference,
   StreamingProviderDto,
   ThemeMode,
   UserSettingsDto,
@@ -90,6 +92,14 @@ export default function ConfiguracoesPage() {
   const [displayName, setDisplayName] = useState('');
   const [timeZone, setTimeZone] = useState('America/Sao_Paulo');
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // Change password form
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   // Settings state
   const [form, setForm] = useState<UserSettingsDto | null>(null);
@@ -168,6 +178,8 @@ export default function ConfiguracoesPage() {
     }
   }, [isAuthenticated, setSettingsState]);
 
+  const hasInitialLoadedRef = useRef(false);
+
   useEffect(() => {
     if (user) {
       setDisplayName(user.displayName ?? '');
@@ -176,12 +188,58 @@ export default function ConfiguracoesPage() {
   }, [user]);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      void loadAll();
-    } else if (!authLoading) {
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      hasInitialLoadedRef.current = false;
       setLoading(false);
+      return;
     }
+    if (hasInitialLoadedRef.current) return;
+    hasInitialLoadedRef.current = true;
+    void loadAll();
   }, [isAuthenticated, authLoading, loadAll]);
+
+  async function handleChangePassword(event: React.FormEvent) {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (!currentPassword) {
+      setPasswordError('Informe sua senha atual.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError('A nova senha deve ter pelo menos 8 caracteres.');
+      return;
+    }
+    if (newPassword.length > 128) {
+      setPasswordError('A nova senha pode ter no máximo 128 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError('A confirmação da nova senha não confere.');
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await changePassword({
+        currentPassword,
+        newPassword,
+        confirmPassword: confirmNewPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPasswordSuccess('Senha alterada com sucesso. Outras sessões ativas foram encerradas.');
+    } catch (err) {
+      setPasswordError(
+        err instanceof ApiError ? err.message : 'Não foi possível alterar a senha.',
+      );
+    } finally {
+      setChangingPassword(false);
+    }
+  }
 
   async function handleSaveProfile(event: React.FormEvent) {
     event.preventDefault();
@@ -365,13 +423,22 @@ export default function ConfiguracoesPage() {
 
       {/* Profile */}
       <Card className="space-y-4">
-        <div className="flex items-center gap-2">
-          <User className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
-          <h2 className="text-lg font-bold text-[var(--text)]">Perfil da conta</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <User className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-[var(--text)]">Perfil da conta</h2>
+          </div>
+          <StatusIndicator active={false} label="E-mail imutável" tone="muted" />
         </div>
 
         <form onSubmit={(event) => void handleSaveProfile(event)} className="grid gap-4 sm:grid-cols-2">
-          <Input label="E-mail" name="email" value={user.email} disabled />
+          <Input
+            label="E-mail"
+            name="email"
+            value={user.email}
+            disabled
+            hint="O e-mail da conta é permanente e não pode ser alterado."
+          />
           <Input
             label="Nome de exibição"
             name="displayName"
@@ -379,16 +446,72 @@ export default function ConfiguracoesPage() {
             onChange={(event) => setDisplayName(event.target.value)}
             placeholder="Seu nome no CineMatch"
           />
-          <Input
+          <TimezoneSelect
             label="Fuso horário"
-            name="timeZone"
             value={timeZone}
-            onChange={(event) => setTimeZone(event.target.value)}
-            placeholder="America/Sao_Paulo"
+            onChange={setTimeZone}
           />
           <div className="flex items-end">
             <Button type="submit" disabled={savingProfile}>
               {savingProfile ? 'Salvando...' : 'Salvar perfil'}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {/* Change Password */}
+      <Card className="space-y-4">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+          <div>
+            <h2 className="text-lg font-bold text-[var(--text)]">Alterar senha</h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Ao atualizar sua senha, outras sessões ativas serão encerradas automaticamente.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={(event) => void handleChangePassword(event)} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <PasswordInput
+              label="Senha atual"
+              name="currentPassword"
+              autoComplete="current-password"
+              placeholder="Sua senha atual"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              disabled={changingPassword}
+              required
+            />
+            <PasswordInput
+              label="Nova senha"
+              name="newPassword"
+              autoComplete="new-password"
+              placeholder="Mínimo de 8 caracteres"
+              hint="Entre 8 e 128 caracteres."
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              disabled={changingPassword}
+              required
+            />
+            <PasswordInput
+              label="Confirmar nova senha"
+              name="confirmNewPassword"
+              autoComplete="new-password"
+              placeholder="Repita a nova senha"
+              value={confirmNewPassword}
+              onChange={(event) => setConfirmNewPassword(event.target.value)}
+              disabled={changingPassword}
+              required
+            />
+          </div>
+
+          {passwordError ? <AlertBanner variant="error" message={passwordError} /> : null}
+          {passwordSuccess ? <AlertBanner variant="success" message={passwordSuccess} /> : null}
+
+          <div className="flex justify-end">
+            <Button type="submit" variant="secondary" disabled={changingPassword}>
+              {changingPassword ? 'Alterando senha...' : 'Alterar senha'}
             </Button>
           </div>
         </form>
@@ -504,64 +627,7 @@ export default function ConfiguracoesPage() {
               />
 
               <div className="space-y-1.5">
-                <label htmlFor="cfg-abandon" className="block text-sm font-medium text-[var(--text)]">
-                  Dias para considerar série abandonada
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="cfg-abandon"
-                    type="number"
-                    min={1}
-                    disabled={form.abandonAfterDays === null}
-                    value={form.abandonAfterDays === null ? '' : String(form.abandonAfterDays)}
-                    placeholder="Desativado"
-                    onChange={(event) =>
-                      setForm({
-                        ...form,
-                        abandonAfterDays: Math.max(1, Number(event.target.value) || 90),
-                      })
-                    }
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] disabled:opacity-50"
-                  />
-                  <label className="inline-flex shrink-0 items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                    <input
-                      type="checkbox"
-                      checked={form.abandonAfterDays === null}
-                      onChange={(event) =>
-                        setForm({
-                          ...form,
-                          abandonAfterDays: event.target.checked ? null : 90,
-                        })
-                      }
-                      className="h-4 w-4 accent-[var(--primary)]"
-                    />
-                    Desativado
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="space-y-1.5">
-                <label htmlFor="cfg-personalization" className="block text-xs font-medium text-[var(--text-muted)]">
-                  Personalização SMART
-                </label>
-                <select
-                  id="cfg-personalization"
-                  value={form.personalizationLevel}
-                  onChange={(event) =>
-                    setForm({ ...form, personalizationLevel: event.target.value as Level3 })
-                  }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
-                >
-                  <option value="LOW">Baixa</option>
-                  <option value="MEDIUM">Média</option>
-                  <option value="HIGH">Alta</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="cfg-mix" className="block text-xs font-medium text-[var(--text-muted)]">
+                <label htmlFor="cfg-mix" className="block text-sm font-medium text-[var(--text)]">
                   Mix de conteúdo
                 </label>
                 <select
@@ -570,7 +636,7 @@ export default function ConfiguracoesPage() {
                   onChange={(event) =>
                     setForm({ ...form, contentMix: event.target.value as ContentMix })
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
                 >
                   <option value="BALANCED">Equilibrado</option>
                   <option value="PRIORITIZE_MOVIES">Priorizar filmes</option>
@@ -578,43 +644,53 @@ export default function ConfiguracoesPage() {
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="cfg-era" className="block text-xs font-medium text-[var(--text-muted)]">
-                  Época preferida
-                </label>
-                <select
-                  id="cfg-era"
-                  value={form.eraPreference}
-                  onChange={(event) =>
-                    setForm({ ...form, eraPreference: event.target.value as EraPreference })
-                  }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
-                >
-                  <option value="BALANCED">Equilibrado</option>
-                  <option value="RECENT">Recentes</option>
-                  <option value="CLASSIC">Clássicos</option>
-                </select>
-              </div>
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label htmlFor="cfg-abandon" className="text-sm font-medium text-[var(--text)]">
+                        Controlar séries inativas
+                      </label>
+                      <StatusIndicator
+                        active={form.abandonAfterDays !== null}
+                        activeLabel="Monitoramento ativo"
+                        inactiveLabel="Desativado"
+                      />
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Define após quantos dias sem interação uma série passa a ser considerada abandonada.
+                    </p>
+                  </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="cfg-pop" className="block text-xs font-medium text-[var(--text-muted)]">
-                  Popularidade (Filmes)
-                </label>
-                <select
-                  id="cfg-pop"
-                  value={form.moviePopularity}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      moviePopularity: event.target.value as PopularityPreference,
-                    })
-                  }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
-                >
-                  <option value="BALANCED">Equilibrado</option>
-                  <option value="POPULAR">Populares</option>
-                  <option value="OBSCURE">Alternativos</option>
-                </select>
+                  <div className="flex items-center gap-3">
+                    <input
+                      id="cfg-abandon"
+                      type="number"
+                      min={1}
+                      aria-label="Dias para considerar série abandonada"
+                      disabled={form.abandonAfterDays === null}
+                      value={form.abandonAfterDays === null ? '' : String(form.abandonAfterDays)}
+                      placeholder="Desativado"
+                      onChange={(event) =>
+                        setForm({
+                          ...form,
+                          abandonAfterDays: Math.max(1, Number(event.target.value) || 90),
+                        })
+                      }
+                      className="w-28 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)] disabled:opacity-50"
+                    />
+                    <Switch
+                      checked={form.abandonAfterDays !== null}
+                      ariaLabel="Controlar séries inativas"
+                      onChange={(checked) =>
+                        setForm({
+                          ...form,
+                          abandonAfterDays: checked ? 90 : null,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -629,39 +705,65 @@ export default function ConfiguracoesPage() {
             />
 
             <div className="grid gap-3 sm:grid-cols-3">
-              <label className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-sm text-[var(--text)]">
-                <input
-                  type="checkbox"
-                  checked={form.learningEnabled}
-                  onChange={(event) => setForm({ ...form, learningEnabled: event.target.checked })}
-                  className="h-4 w-4 accent-[var(--primary)]"
-                />
-                <span>Aprender com minhas avaliações e swipes</span>
-              </label>
-
-              <label className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-sm text-[var(--text)]">
-                <input
-                  type="checkbox"
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-[var(--text)]">
+                    Perguntar nota em baldes após marcar como assistido
+                  </p>
+                  <StatusIndicator
+                    active={form.promptRatingAfterWatched}
+                    activeLabel="Ativado"
+                    inactiveLabel="Desativado"
+                  />
+                </div>
+                <Switch
                   checked={form.promptRatingAfterWatched}
-                  onChange={(event) =>
-                    setForm({ ...form, promptRatingAfterWatched: event.target.checked })
+                  ariaLabel="Perguntar nota em baldes após marcar como assistido"
+                  onChange={(checked) =>
+                    setForm({ ...form, promptRatingAfterWatched: checked })
                   }
-                  className="h-4 w-4 accent-[var(--primary)]"
                 />
-                <span>Perguntar nota em pipocas após marcar como assistido (RF015)</span>
-              </label>
+              </div>
 
-              <label className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-sm text-[var(--text)]">
-                <input
-                  type="checkbox"
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-[var(--text)]">
+                    Proteção reforçada contra spoilers
+                  </p>
+                  <StatusIndicator
+                    active={form.strictSpoilerProtection}
+                    activeLabel="Protegido"
+                    inactiveLabel="Desativado"
+                  />
+                </div>
+                <Switch
                   checked={form.strictSpoilerProtection}
-                  onChange={(event) =>
-                    setForm({ ...form, strictSpoilerProtection: event.target.checked })
+                  ariaLabel="Proteção reforçada contra spoilers"
+                  onChange={(checked) =>
+                    setForm({ ...form, strictSpoilerProtection: checked })
                   }
-                  className="h-4 w-4 accent-[var(--primary)]"
                 />
-                <span>Proteção reforçada contra spoilers</span>
-              </label>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-[var(--text)]">
+                    Automação de coleções inteligentes
+                  </p>
+                  <StatusIndicator
+                    active={form.smartCollectionsAutomation}
+                    activeLabel="Ativa"
+                    inactiveLabel="Desativada"
+                  />
+                </div>
+                <Switch
+                  checked={form.smartCollectionsAutomation}
+                  ariaLabel="Automação de coleções inteligentes"
+                  onChange={(checked) =>
+                    setForm({ ...form, smartCollectionsAutomation: checked })
+                  }
+                />
+              </div>
             </div>
 
             <div className="flex justify-end">
@@ -830,25 +932,32 @@ export default function ConfiguracoesPage() {
           {notifications.map((pref) => (
             <div
               key={pref.category}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5"
             >
-              <label className="inline-flex items-center gap-2 text-sm text-[var(--text)]">
-                <input
-                  type="checkbox"
+              <div className="flex items-center gap-3">
+                <Switch
                   checked={pref.enabled}
-                  onChange={(event) =>
+                  size="sm"
+                  ariaLabel={`Ativar ${NOTIFICATION_LABELS[pref.category]}`}
+                  onChange={(checked) =>
                     setNotifications((prev) =>
                       prev.map((row) =>
-                        row.category === pref.category
-                          ? { ...row, enabled: event.target.checked }
-                          : row,
+                        row.category === pref.category ? { ...row, enabled: checked } : row,
                       ),
                     )
                   }
-                  className="h-4 w-4 accent-[var(--primary)]"
                 />
-                <span>{NOTIFICATION_LABELS[pref.category]}</span>
-              </label>
+                <div className="space-y-0.5">
+                  <span className="block text-sm font-medium text-[var(--text)]">
+                    {NOTIFICATION_LABELS[pref.category]}
+                  </span>
+                  <StatusIndicator
+                    active={pref.enabled}
+                    activeLabel="Ativa"
+                    inactiveLabel="Desativada"
+                  />
+                </div>
+              </div>
 
               <select
                 aria-label={`Frequência de ${NOTIFICATION_LABELS[pref.category]}`}

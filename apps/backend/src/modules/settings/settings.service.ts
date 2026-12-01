@@ -141,6 +141,12 @@ export class SettingsService {
       ...(dto.collectionViewMode !== undefined
         ? { collectionViewMode: dto.collectionViewMode }
         : {}),
+      ...(dto.onboardingStatus !== undefined
+        ? {
+            onboardingStatus: dto.onboardingStatus,
+            onboardingCompletedAt: dto.onboardingStatus === 'PENDING' ? null : new Date(),
+          }
+        : {}),
     };
 
     const settings = await this.prisma.userSettings.upsert({

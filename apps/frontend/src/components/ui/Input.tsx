@@ -15,7 +15,7 @@ export function Input({ label, hint, id, className = '', ...props }: InputProps)
       </label>
       <input
         id={inputId}
-        className={`w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 transition-colors focus:border-[var(--primary)] focus:outline-none ${className}`}
+        className={`w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 transition-colors focus:border-[var(--primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
         {...props}
       />
       {hint ? <p className="text-xs text-[var(--text-muted)]">{hint}</p> : null}

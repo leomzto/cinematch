@@ -30,7 +30,12 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   theme: ThemeMode;
   login: (payload: { email: string; password: string }) => Promise<UserProfileDto>;
-  register: (payload: { email: string; password: string; displayName?: string }) => Promise<UserProfileDto>;
+  register: (payload: {
+    email: string;
+    password: string;
+    displayName?: string;
+    timeZone?: string;
+  }) => Promise<UserProfileDto>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
   refreshSettings: () => Promise<UserSettingsDto | null>;
@@ -57,6 +62,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTheme(nextTheme);
     applyDocumentTheme(nextTheme);
   }, []);
+
+  const setSettingsState = useCallback(
+    (next: UserSettingsDto | null) => {
+      setSettings(next);
+      if (next?.theme) {
+        applyTheme(next.theme);
+      }
+    },
+    [applyTheme],
+  );
 
   const refreshSettings = useCallback(async (): Promise<UserSettingsDto | null> => {
     try {
@@ -128,7 +143,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (payload: { email: string; password: string; displayName?: string }) => {
+    async (payload: {
+      email: string;
+      password: string;
+      displayName?: string;
+      timeZone?: string;
+    }) => {
       const res = await registerUser(payload);
       setUser(res.user);
       const loadedSettings = await getSettings().catch(() => null);
@@ -174,10 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshSession,
       refreshSettings,
-      setSettingsState: (next) => {
-        setSettings(next);
-        if (next?.theme) applyTheme(next.theme);
-      },
+      setSettingsState,
       updateProfile,
       deleteAccount,
       applyTheme,
@@ -192,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshSession,
       refreshSettings,
+      setSettingsState,
       updateProfile,
       deleteAccount,
       applyTheme,

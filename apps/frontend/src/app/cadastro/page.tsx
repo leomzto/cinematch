@@ -8,8 +8,18 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
+
+function detectBrowserTimeZone(): string | undefined {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return tz && tz.trim().length > 0 ? tz.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export default function CadastroPage() {
   const router = useRouter();
@@ -43,12 +53,14 @@ export default function CadastroPage() {
 
     setIsSubmitting(true);
     try {
+      const detectedTimeZone = detectBrowserTimeZone();
       await register({
         email: trimmedEmail,
         password,
         displayName: trimmedName.length > 0 ? trimmedName : undefined,
+        ...(detectedTimeZone ? { timeZone: detectedTimeZone } : {}),
       });
-      router.push('/descoberta');
+      router.push('/onboarding');
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -93,10 +105,9 @@ export default function CadastroPage() {
             disabled={isSubmitting}
             required
           />
-          <Input
+          <PasswordInput
             label="Senha"
             name="password"
-            type="password"
             autoComplete="new-password"
             placeholder="Crie uma senha forte"
             hint="Mínimo de 8 caracteres."
@@ -105,10 +116,9 @@ export default function CadastroPage() {
             disabled={isSubmitting}
             required
           />
-          <Input
+          <PasswordInput
             label="Confirmar senha"
             name="confirmPassword"
-            type="password"
             autoComplete="new-password"
             placeholder="Repita a senha"
             value={confirmPassword}

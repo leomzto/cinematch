@@ -25,6 +25,7 @@ import type { AppEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CoopGateway } from '../coop/coop.gateway';
 import type {
+  ChangePasswordDto,
   ForgotPasswordDto,
   LoginDto,
   LogoutDto,
@@ -469,6 +470,54 @@ export class AuthService {
     return { ok: true };
   }
 
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<{ ok: true }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, passwordHash: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Usuário não encontrado.');
+    }
+
+    if (!user.passwordHash) {
+      throw new BadRequestException('Esta conta não possui senha local configurada.');
+    }
+
+    const isCurrentValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!isCurrentValid) {
+      throw new BadRequestException('Senha atual incorreta.');
+    }
+
+    if (dto.newPassword !== dto.confirmPassword) {
+      throw new BadRequestException('A confirmação da nova senha não confere.');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_COST);
+    const currentRefreshTokenHash = dto.refreshToken ? this.sha256(dto.refreshToken) : null;
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash },
+      });
+
+      await tx.refreshToken.updateMany({
+        where: {
+          userId,
+          revokedAt: null,
+          ...(currentRefreshTokenHash ? { tokenHash: { not: currentRefreshTokenHash } } : {}),
+        },
+        data: {
+          revokedAt: now,
+        },
+      });
+    });
+
+    return { ok: true };
+  }
+
   async getMe(userId: string): Promise<UserProfileDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -487,6 +536,10 @@ export class AuthService {
   }
 
   async updateMe(userId: string, dto: UpdateProfileDto): Promise<UserProfileDto> {
+    if ('email' in (dto as Record<string, unknown>)) {
+      throw new BadRequestException('O e-mail da conta não pode ser alterado.');
+    }
+
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {

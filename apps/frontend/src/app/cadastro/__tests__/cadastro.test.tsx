@@ -44,7 +44,7 @@ describe('CadastroPage', () => {
     expect(registerMock).not.toHaveBeenCalled();
   });
 
-  it('cria conta e redireciona para /descoberta', async () => {
+  it('cria conta enviando timeZone detectado e redireciona para /onboarding', async () => {
     registerMock.mockResolvedValueOnce({ id: 'u2', email: 'novo@cinematch.dev' });
     render(<CadastroPage />);
 
@@ -55,13 +55,33 @@ describe('CadastroPage', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'Criar conta' }).closest('form')!);
 
     await waitFor(() => {
-      expect(registerMock).toHaveBeenCalledWith({
-        email: 'novo@cinematch.dev',
-        password: 'SenhaForte123',
-        displayName: 'Léo',
-      });
-      expect(pushMock).toHaveBeenCalledWith('/descoberta');
+      expect(registerMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'novo@cinematch.dev',
+          password: 'SenhaForte123',
+          displayName: 'Léo',
+          timeZone: expect.any(String),
+        }),
+      );
+      expect(pushMock).toHaveBeenCalledWith('/onboarding');
     });
+  });
+
+  it('alterna visibilidade da senha e detecta Caps Lock no cadastro', () => {
+    render(<CadastroPage />);
+    const passwordInput = screen.getByLabelText('Senha') as HTMLInputElement;
+    expect(passwordInput.type).toBe('password');
+
+    const toggleButtons = screen.getAllByRole('button', { name: 'Mostrar senha' });
+    fireEvent.click(toggleButtons[0]);
+    expect(passwordInput.type).toBe('text');
+
+    const capsOnEvent = new KeyboardEvent('keydown', { key: 'A', bubbles: true, cancelable: true });
+    Object.defineProperty(capsOnEvent, 'getModifierState', {
+      value: (key: string) => key === 'CapsLock',
+    });
+    fireEvent(passwordInput, capsOnEvent);
+    expect(screen.getByText('Caps Lock ativado')).toBeInTheDocument();
   });
 
   it('exibe erro do servidor quando e-mail já está em uso', async () => {

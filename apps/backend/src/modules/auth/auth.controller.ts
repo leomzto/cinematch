@@ -16,6 +16,7 @@ import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.d
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
+  changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
   logoutSchema,
@@ -23,6 +24,7 @@ import {
   registerSchema,
   resetPasswordSchema,
   updateProfileSchema,
+  type ChangePasswordDto,
   type ForgotPasswordDto,
   type LoginDto,
   type LogoutDto,
@@ -113,6 +115,22 @@ export class AuthController {
     @Body(new ZodValidationPipe(resetPasswordSchema)) dto: ResetPasswordDto,
   ) {
     return this.authService.resetPassword(dto);
+  }
+
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @Throttle({
+    default: {
+      limit: 10,
+      ttl: 15 * 60 * 1000,
+    },
+  })
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(changePasswordSchema)) dto: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(user.id, dto);
   }
 
   @Get('me')

@@ -8,8 +8,19 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
+
+function resolveSafeRedirectTarget(): string {
+  if (typeof window === 'undefined') return '/descoberta';
+  const params = new URLSearchParams(window.location.search);
+  const candidate = params.get('next') ?? params.get('redirect');
+  if (candidate && candidate.startsWith('/') && !candidate.startsWith('//')) {
+    return candidate;
+  }
+  return '/descoberta';
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -36,7 +47,7 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       await login({ email: trimmedEmail, password });
-      router.push('/descoberta');
+      router.push(resolveSafeRedirectTarget());
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -71,10 +82,9 @@ export default function LoginPage() {
             disabled={isSubmitting}
             required
           />
-          <Input
+          <PasswordInput
             label="Senha"
             name="password"
-            type="password"
             autoComplete="current-password"
             placeholder="Sua senha"
             value={password}

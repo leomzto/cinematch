@@ -7,6 +7,7 @@ export type SwipeAction = 'WATCHED_LIKED' | 'WATCHED_DISLIKED' | 'WISHLIST' | 'S
 export type SessionStatus = 'OPEN' | 'FINISHED';
 export type ThemeMode = 'LIGHT' | 'DARK' | 'SYSTEM';
 export type ViewMode = 'GRID' | 'LIST';
+export type OnboardingStatus = 'PENDING' | 'COMPLETED' | 'SKIPPED';
 export type Level3 = 'LOW' | 'MEDIUM' | 'HIGH';
 export type ContentMix = 'BALANCED' | 'PRIORITIZE_MOVIES' | 'PRIORITIZE_SERIES';
 export type PopularityPreference = 'POPULAR' | 'BALANCED' | 'OBSCURE';
@@ -86,6 +87,8 @@ export interface UserSettingsDto {
   listViewMode: ViewMode;
   searchViewMode: ViewMode;
   collectionViewMode: ViewMode;
+  onboardingStatus?: OnboardingStatus;
+  onboardingCompletedAt?: string | null;
   genrePreferences?: GenrePreferenceDto[];
   streamingProviders?: Array<{ providerId: number; provider?: StreamingProviderDto }>;
   notificationPreferences?: NotificationPreferenceDto[];

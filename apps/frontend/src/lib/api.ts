@@ -88,17 +88,56 @@ export const POSTER_PLACEHOLDER_SVG = `data:image/svg+xml;utf8,${encodeURICompon
   </svg>`,
 )}`;
 
-export function getApiBaseUrl(): string {
+function getConfiguredApiBaseUrl(): string {
   const configured =
     process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || process.env.NEXT_PUBLIC_API_URL?.trim();
   return (configured && configured.length > 0 ? configured : DEFAULT_API_BASE_URL).replace(/\/+$/, '');
 }
 
+function isLocalHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase();
+  return (
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '[::1]'
+  );
+}
+
+export function getApiBaseUrl(): string {
+  const configured = getConfiguredApiBaseUrl();
+  if (typeof window !== 'undefined') {
+    const browserHost = window.location.hostname;
+    if (browserHost && !isLocalHostname(browserHost)) {
+      try {
+        const parsed = new URL(configured);
+        if (isLocalHostname(parsed.hostname)) {
+          return '/api/v1';
+        }
+      } catch {
+        // Keep relative configured path as-is
+      }
+    }
+  }
+  return configured;
+}
+
 export function getApiOrigin(): string {
-  const base = getApiBaseUrl();
+  const configured = getConfiguredApiBaseUrl();
   try {
-    return new URL(base).origin;
+    const parsed = new URL(configured);
+    if (typeof window !== 'undefined') {
+      const browserHost = window.location.hostname;
+      if (browserHost && !isLocalHostname(browserHost) && isLocalHostname(parsed.hostname)) {
+        const portPart = parsed.port ? `:${parsed.port}` : '';
+        return `${parsed.protocol}//${browserHost}${portPart}`;
+      }
+    }
+    return parsed.origin;
   } catch {
+    if (typeof window !== 'undefined' && window.location.hostname) {
+      return `${window.location.protocol}//${window.location.hostname}:3001`;
+    }
     return '';
   }
 }
@@ -404,6 +443,7 @@ export async function registerUser(payload: {
   email: string;
   password: string;
   displayName?: string;
+  timeZone?: string;
 }): Promise<AuthResponseDto> {
   const res = await apiRequest<AuthResponseDto>('/auth/register', {
     method: 'POST',
@@ -460,6 +500,21 @@ export async function resetPassword(payload: { token: string; newPassword: strin
   });
 }
 
+export async function changePassword(payload: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ ok: true }> {
+  const { refreshToken } = getStoredTokens();
+  return apiRequest<{ ok: true }>('/auth/change-password', {
+    method: 'POST',
+    body: {
+      ...payload,
+      ...(refreshToken ? { refreshToken } : {}),
+    },
+  });
+}
+
 export async function getMe(): Promise<UserProfileDto> {
   return apiRequest<UserProfileDto>('/auth/me');
 }
@@ -497,6 +552,8 @@ function normalizeSettingsResponse(
   if (raw && typeof raw === 'object' && 'settings' in raw && raw.settings && typeof raw.settings === 'object') {
     return {
       ...raw.settings,
+      onboardingStatus: raw.settings.onboardingStatus ?? 'PENDING',
+      onboardingCompletedAt: raw.settings.onboardingCompletedAt ?? null,
       genrePreferences: raw.genrePreferences ?? raw.settings.genrePreferences ?? [],
       streamingProviders: raw.streamingProviders ?? raw.settings.streamingProviders ?? [],
       notificationPreferences:
@@ -504,7 +561,12 @@ function normalizeSettingsResponse(
       blockedEntities: raw.blockedEntities ?? raw.settings.blockedEntities ?? [],
     };
   }
-  return raw as UserSettingsDto;
+  const flat = raw as UserSettingsDto;
+  return {
+    ...flat,
+    onboardingStatus: flat.onboardingStatus ?? 'PENDING',
+    onboardingCompletedAt: flat.onboardingCompletedAt ?? null,
+  };
 }
 
 export async function getSettings(): Promise<UserSettingsDto> {

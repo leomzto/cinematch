@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
+import { createCorsOriginValidator } from './common/cors.util';
 import type { AppEnv } from './config/env.schema';
 
 async function bootstrap(): Promise<void> {
@@ -12,23 +13,20 @@ async function bootstrap(): Promise<void> {
   app.useLogger(logger);
 
   const config = app.get(ConfigService<AppEnv, true>);
-  const corsOrigins = config
-    .get('CORS_ORIGIN', { infer: true })
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  const corsOriginsRaw = config.get('CORS_ORIGIN', { infer: true });
+  const isProd = config.get('NODE_ENV', { infer: true }) === 'production';
 
   app.use(helmet());
   app.enableCors({
-    origin: corsOrigins,
+    origin: createCorsOriginValidator(corsOriginsRaw, isProd),
     credentials: true,
   });
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
 
   const port = config.get('PORT', { infer: true });
-  await app.listen(port);
-  logger.log(`CineMatch backend ouvindo na porta ${port}`, 'Bootstrap');
+  await app.listen(port, '0.0.0.0');
+  logger.log(`CineMatch backend ouvindo em 0.0.0.0:${port}`, 'Bootstrap');
 }
 
 void bootstrap();
