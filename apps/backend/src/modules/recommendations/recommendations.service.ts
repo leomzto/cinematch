@@ -463,12 +463,15 @@ export class RecommendationsService {
     const contentWithDirectRating = new Set<number>();
 
     for (const uc of userContents) {
-      const eventDate =
-        uc.ratedAt ??
-        uc.favoriteAddedAt ??
-        uc.wishlistAddedAt ??
-        uc.watchedAddedAt ??
-        uc.updatedAt;
+      const eventDate = new Date(
+        Math.max(
+          uc.ratedAt?.getTime() ?? 0,
+          uc.favoriteAddedAt?.getTime() ?? 0,
+          uc.wishlistAddedAt?.getTime() ?? 0,
+          uc.watchedAddedAt?.getTime() ?? 0,
+          uc.updatedAt.getTime(),
+        ),
+      );
       if (learningSince && eventDate < learningSince) {
         continue;
       }

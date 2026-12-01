@@ -238,6 +238,7 @@ export default function OnboardingPage() {
     try {
       const updated = await updateSettings({ onboardingStatus: 'SKIPPED' });
       setSettingsState(updated);
+      triggerBackgroundTasteRecompute();
       router.push('/descoberta');
     } catch (err) {
       setActionError(

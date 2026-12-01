@@ -32,7 +32,6 @@ import {
 } from '@/lib/api';
 import type {
   BlockedEntityDto,
-  ContentMix,
   GenreDto,
   GenrePreferenceMode,
   NotificationCategory,
@@ -625,24 +624,6 @@ export default function ConfiguracoesPage() {
                   setForm({ ...form, skipReappearDays: Number(event.target.value) || 1 })
                 }
               />
-
-              <div className="space-y-1.5">
-                <label htmlFor="cfg-mix" className="block text-sm font-medium text-[var(--text)]">
-                  Mix de conteúdo
-                </label>
-                <select
-                  id="cfg-mix"
-                  value={form.contentMix}
-                  onChange={(event) =>
-                    setForm({ ...form, contentMix: event.target.value as ContentMix })
-                  }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
-                >
-                  <option value="BALANCED">Equilibrado</option>
-                  <option value="PRIORITIZE_MOVIES">Priorizar filmes</option>
-                  <option value="PRIORITIZE_SERIES">Priorizar séries</option>
-                </select>
-              </div>
 
               <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">

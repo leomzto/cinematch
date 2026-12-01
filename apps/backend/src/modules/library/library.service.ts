@@ -240,15 +240,15 @@ export class LibraryService {
         );
       }
 
-      if (dto.isWatched === true && nextLiked === null && nextRating === null) {
+      if (
+        nextIsWatched &&
+        nextLiked === null &&
+        (dto.isWatched === true || dto.liked === null)
+      ) {
         throw new BadRequestException(
-          'Informe se você gostou ou não gostou para marcar este título como assistido.',
-        );
-      }
-
-      if (nextIsWatched && nextLiked === null) {
-        throw new BadRequestException(
-          'Títulos marcados como assistidos precisam da tag Gostei ou Não gostei.',
+          dto.isWatched === true && nextRating === null
+            ? 'Informe se você gostou ou não gostou para marcar este título como assistido.'
+            : 'Títulos marcados como assistidos precisam da tag Gostei ou Não gostei.',
         );
       }
 
@@ -496,17 +496,27 @@ export class LibraryService {
         const existingUc = await tx.userContent.findUnique({
           where: { userId_contentId: { userId, contentId } },
         });
+        const sessionLiked =
+          existingUc?.liked !== null && existingUc?.liked !== undefined
+            ? existingUc.liked
+            : typeof session.rating === 'number'
+              ? classifyRatingBucket(session.rating)
+              : null;
         await tx.userContent.upsert({
           where: { userId_contentId: { userId, contentId } },
           update: {
             isWatched: true,
             watchedAddedAt: existingUc?.watchedAddedAt ?? now,
+            ...(existingUc?.liked === null && sessionLiked !== null
+              ? { liked: sessionLiked }
+              : {}),
           },
           create: {
             userId,
             contentId,
             isWatched: true,
             watchedAddedAt: now,
+            liked: sessionLiked,
           },
         });
       }
@@ -579,19 +589,29 @@ export class LibraryService {
         const now = new Date();
         const existingUc = await tx.userContent.findUnique({
           where: { userId_contentId: { userId, contentId: session.contentId } },
-          select: { watchedAddedAt: true },
+          select: { watchedAddedAt: true, liked: true },
         });
+        const sessionLiked =
+          existingUc?.liked !== null && existingUc?.liked !== undefined
+            ? existingUc.liked
+            : typeof session.rating === 'number'
+              ? classifyRatingBucket(session.rating)
+              : null;
         await tx.userContent.upsert({
           where: { userId_contentId: { userId, contentId: session.contentId } },
           update: {
             isWatched: true,
             watchedAddedAt: existingUc?.watchedAddedAt ?? now,
+            ...(existingUc?.liked === null && sessionLiked !== null
+              ? { liked: sessionLiked }
+              : {}),
           },
           create: {
             userId,
             contentId: session.contentId,
             isWatched: true,
             watchedAddedAt: now,
+            liked: sessionLiked,
           },
         });
       }

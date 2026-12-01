@@ -298,9 +298,6 @@ export default function BibliotecaPage() {
     setError(null);
     try {
       await removeWatchedFromLibrary(pendingRemoval.content.id, { removeFromFavorites });
-      if (removeFromFavorites && pendingRemoval.isFavorite) {
-        await updateLibraryItem(pendingRemoval.content.id, { isFavorite: false }).catch(() => undefined);
-      }
       setFeedback(
         `"${pendingRemoval.content.title}" removido de Assistidos. Sessões, notas e histórico preservados.`,
       );

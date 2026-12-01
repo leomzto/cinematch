@@ -17,7 +17,7 @@ const services = [
   },
   {
     name: 'Frontend',
-    args: ['run', 'dev:frontend', '--', '-H', '0.0.0.0'],
+    args: ['run', 'dev:frontend'],
     cwd: root,
   },
 ];

@@ -382,9 +382,6 @@ export default function ConteudoDetailPage() {
     setError(null);
     try {
       await removeWatchedFromLibrary(detail.id, { removeFromFavorites });
-      if (removeFromFavorites && detail.userState?.isFavorite) {
-        await updateLibraryItem(detail.id, { isFavorite: false }).catch(() => undefined);
-      }
       setRemoveModalOpen(false);
       await loadContent();
       setFeedback('Filme removido de Assistidos. Sessões, notas e histórico preservados.');

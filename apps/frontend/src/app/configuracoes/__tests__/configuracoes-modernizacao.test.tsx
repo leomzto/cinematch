@@ -129,14 +129,14 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     expect(emailInput.value).toBe('fixo@cinematch.dev');
     expect(screen.getByText('E-mail imutável')).toBeInTheDocument();
 
-    // Seção duplicada removida (não existem os selects duplicados antigos)
+    // Seção duplicada removida (não existem os selects duplicados antigos, nem cfg-mix fora do SmartModeControl)
     expect(document.getElementById('cfg-personalization')).toBeNull();
     expect(document.getElementById('cfg-era')).toBeNull();
     expect(document.getElementById('cfg-pop')).toBeNull();
+    expect(document.getElementById('cfg-mix')).toBeNull();
     expect(screen.queryByText('Aprender com minhas avaliações e swipes')).not.toBeInTheDocument();
 
-    // SmartModeControl único presente + Mix de conteúdo específico presente
-    expect(document.getElementById('cfg-mix')).not.toBeNull();
+    // SmartModeControl único presente
     expect(screen.getByText(/Modo SMART/i)).toBeInTheDocument();
 
     // Switches para opções binárias

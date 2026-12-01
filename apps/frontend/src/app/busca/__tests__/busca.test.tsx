@@ -95,6 +95,11 @@ describe('BuscaPage', () => {
       page: 1,
       limit: 20,
     });
+    getSearchSuggestionsMock.mockResolvedValue({
+      contents: [],
+      people: [],
+      franchises: [],
+    });
   });
 
   it('exibe resultados, histórico recente, buscas salvas e abre modal de pessoa e franquia', async () => {
