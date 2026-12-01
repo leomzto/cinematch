@@ -200,7 +200,7 @@ export function TimezoneSelect({
 
   return (
     <div ref={containerRef} className="relative space-y-1.5">
-      <label htmlFor={triggerId} className="block text-sm font-medium text-[var(--text)]">
+      <label htmlFor={triggerId} className="block text-[13px] font-medium text-[var(--text)]">
         {label}
       </label>
 
@@ -215,10 +215,10 @@ export function TimezoneSelect({
           setQuery('');
           setIsOpen((prev) => !prev);
         }}
-        className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-left text-sm text-[var(--text)] transition-colors hover:border-[var(--primary)]/60 focus:border-[var(--primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex w-full items-center justify-between gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-left text-[13px] text-[var(--text)] transition-colors hover:border-[var(--gold)]/50 focus:border-[var(--gold)]/70 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
       >
         <span className="flex min-w-0 items-center gap-2">
-          <Globe className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+          <Globe className="h-4 w-4 shrink-0 text-[var(--gold)]" aria-hidden="true" />
           <span className="truncate">{value || 'America/Sao_Paulo'}</span>
         </span>
         <ChevronDown
@@ -230,7 +230,7 @@ export function TimezoneSelect({
       </button>
 
       {isOpen ? (
-        <div className="absolute left-0 right-0 z-30 mt-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] shadow-xl">
+        <div className="absolute left-0 right-0 z-30 mt-1 overflow-hidden rounded-[7px] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-xl">
           <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">
             <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
             <input
@@ -240,7 +240,7 @@ export function TimezoneSelect({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Buscar fuso horário (ex.: Sao_Paulo, Lisbon, UTC)..."
               aria-label="Buscar fuso horário"
-              className="w-full bg-transparent text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:outline-none"
+              className="w-full bg-transparent text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/75 focus:outline-none"
             />
           </div>
 
@@ -267,14 +267,14 @@ export function TimezoneSelect({
                       onChange(tz);
                       setIsOpen(false);
                     }}
-                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition-colors ${
+                    className={`flex w-full items-center justify-between rounded-[5px] px-3 py-2 text-left text-xs transition-colors ${
                       selected
-                        ? 'bg-[var(--primary)]/15 font-semibold text-[var(--primary)]'
+                        ? 'bg-[var(--primary-tint)] font-semibold text-[var(--gold)]'
                         : 'text-[var(--text)] hover:bg-[var(--bg-muted)]'
                     }`}
                   >
                     <span className="truncate">{tz}</span>
-                    {selected ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
+                    {selected ? <Check className="h-3.5 w-3.5 shrink-0 text-[var(--gold)]" aria-hidden="true" /> : null}
                   </button>
                 );
               })

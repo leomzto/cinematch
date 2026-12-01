@@ -9,15 +9,15 @@ export interface StatusIndicatorProps {
 
 const TONE_CLASSES: Record<NonNullable<StatusIndicatorProps['tone']>, { active: string; inactive: string }> = {
   primary: {
-    active: 'border-[var(--primary)]/35 bg-[var(--primary)]/10 text-[var(--primary)]',
+    active: 'border-[var(--primary)]/45 bg-[var(--primary-tint)] text-[var(--text)]',
     inactive: 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)]',
   },
   success: {
-    active: 'border-emerald-500/35 bg-[var(--success-bg)] text-[var(--success-text)]',
+    active: 'border-[var(--gold)]/45 bg-[var(--gold-tint)] text-[var(--gold)]',
     inactive: 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)]',
   },
   warning: {
-    active: 'border-amber-500/40 bg-amber-500/10 text-amber-500',
+    active: 'border-[var(--gold)]/45 bg-[var(--gold-tint)] text-[var(--gold)]',
     inactive: 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)]',
   },
   muted: {
@@ -42,7 +42,7 @@ export function StatusIndicator({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${toneClass} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-0.5 text-[11px] font-semibold ${toneClass} ${className}`}
     >
       <span
         aria-hidden="true"

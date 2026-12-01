@@ -58,7 +58,7 @@ export function PasswordInput({
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={inputId} className="block text-sm font-medium text-[var(--text)]">
+      <label htmlFor={inputId} className="block text-[13px] font-medium text-[var(--text)]">
         {label}
       </label>
       <div className="relative">
@@ -76,7 +76,7 @@ export function PasswordInput({
           }}
           onFocus={handleFocus}
           onBlur={handleBlur}
-          className={`w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] py-2.5 pl-3.5 pr-11 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 transition-colors focus:border-[var(--primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+          className={`w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] py-2.5 pl-3.5 pr-11 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/80 transition-colors focus:border-[var(--gold)]/70 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
           {...props}
         />
         <button
@@ -85,7 +85,7 @@ export function PasswordInput({
           disabled={disabled}
           aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
           aria-pressed={showPassword}
-          className="absolute inset-y-0 right-0 flex items-center px-3 text-[var(--text-muted)] transition-colors hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-r-xl disabled:cursor-not-allowed disabled:opacity-50"
+          className="absolute inset-y-0 right-0 flex items-center rounded-r-[6px] px-3 text-[var(--text-muted)] transition-colors hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {showPassword ? (
             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -98,7 +98,7 @@ export function PasswordInput({
         <p
           role="status"
           aria-live="polite"
-          className="flex items-center gap-1.5 text-xs font-medium text-amber-500"
+          className="flex items-center gap-1.5 text-xs font-medium text-[var(--gold)]"
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Caps Lock ativado</span>

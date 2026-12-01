@@ -2,19 +2,21 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  ArrowRight,
   Award,
   BarChart3,
   Bell,
-  BookmarkCheck,
+  Bookmark,
   ChevronDown,
+  Clock,
   Compass,
   Dices,
   FolderHeart,
   GitCompare,
-  History,
   Home,
+  Library,
   LogOut,
   Menu,
   Search,
@@ -28,46 +30,107 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
-import { getUnreadNotificationsCount } from '@/lib/api';
+import { getLibrary, getUnreadNotificationsCount } from '@/lib/api';
 
 const PUBLIC_NAV_ITEMS = [
   { label: 'Início', href: '/', icon: Home },
+  { label: 'A experiência', href: '/#experiencia', icon: Sparkles },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
+  { label: 'Coop', href: '/coop', icon: Users },
   { label: 'Busca', href: '/busca', icon: Search },
 ] as const;
 
-const ACTIVE_NAV_ITEMS = [
+const SPACE_NAV_ITEMS = [
+  { label: 'Meu cinema', href: '/', icon: Home },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
-  { label: 'Busca', href: '/busca', icon: Search },
-  { label: 'Minha Biblioteca', href: '/biblioteca', icon: BookmarkCheck },
-  { label: 'Séries', href: '/series', icon: Tv },
-  { label: 'Coleções', href: '/colecoes', icon: FolderHeart },
+  { label: 'Minha coleção', href: '/biblioteca', icon: Library },
+  { label: 'Watchlist', href: '/watchlist', icon: Bookmark },
+] as const;
+
+const EXPLORE_NAV_ITEMS = [
+  { label: 'Histórico', href: '/historico', icon: Clock },
   { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
   { label: 'Coop', href: '/coop', icon: Users },
-  { label: 'Estatísticas', href: '/estatisticas', icon: BarChart3 },
 ] as const;
 
 const MORE_NAV_ITEMS = [
+  { label: 'Séries', href: '/series', icon: Tv },
+  { label: 'Coleções', href: '/colecoes', icon: FolderHeart },
+  { label: 'Estatísticas', href: '/estatisticas', icon: BarChart3 },
   { label: 'Retrospectiva', href: '/retrospectiva', icon: Award },
   { label: 'Comparar', href: '/comparar', icon: GitCompare },
   { label: 'Sorteio da Watchlist', href: '/sorteio', icon: Dices },
-  { label: 'Histórico', href: '/historico', icon: History },
   { label: 'Notificações', href: '/notificacoes', icon: Bell },
-  { label: 'Configurações', href: '/configuracoes', icon: Settings },
+  { label: 'Perfil de Gosto', href: '/perfil/gosto', icon: SlidersHorizontal },
 ] as const;
 
+const BOTTOM_MOBILE_TABS = [
+  { label: 'Início', href: '/', icon: Home },
+  { label: 'Descobrir', href: '/descoberta', icon: Compass },
+  { label: 'Coleção', href: '/biblioteca', icon: Library },
+  { label: 'Coop', href: '/coop', icon: Users },
+  { label: 'Perfil', href: '/perfil', icon: User },
+] as const;
+
+const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; label: string }> = [
+  { match: (p) => p === '/', group: 'Seu espaço', label: 'Meu cinema' },
+  { match: (p) => p.startsWith('/descoberta'), group: 'Seu espaço', label: 'Descoberta' },
+  { match: (p) => p.startsWith('/biblioteca'), group: 'Seu espaço', label: 'Minha coleção' },
+  { match: (p) => p.startsWith('/watchlist'), group: 'Seu espaço', label: 'Watchlist' },
+  { match: (p) => p.startsWith('/historico'), group: 'Explore mais', label: 'Histórico' },
+  { match: (p) => p.startsWith('/recomendacoes'), group: 'Explore mais', label: 'Recomendações' },
+  { match: (p) => p.startsWith('/coop'), group: 'Explore mais', label: 'Coop' },
+  { match: (p) => p.startsWith('/perfil/gosto'), group: 'Sua conta', label: 'Perfil de gosto' },
+  { match: (p) => p.startsWith('/perfil'), group: 'Sua conta', label: 'Perfil' },
+  { match: (p) => p.startsWith('/configuracoes'), group: 'Sua conta', label: 'Configurações' },
+  { match: (p) => p.startsWith('/series'), group: 'Explore mais', label: 'Séries' },
+  { match: (p) => p.startsWith('/colecoes'), group: 'Explore mais', label: 'Coleções' },
+  { match: (p) => p.startsWith('/estatisticas'), group: 'Explore mais', label: 'Estatísticas' },
+  { match: (p) => p.startsWith('/retrospectiva'), group: 'Explore mais', label: 'Retrospectiva' },
+  { match: (p) => p.startsWith('/comparar'), group: 'Explore mais', label: 'Comparar' },
+  { match: (p) => p.startsWith('/sorteio'), group: 'Explore mais', label: 'Sorteio' },
+  { match: (p) => p.startsWith('/notificacoes'), group: 'Sua conta', label: 'Notificações' },
+  { match: (p) => p.startsWith('/busca'), group: 'Catálogo', label: 'Busca' },
+  { match: (p) => p.startsWith('/conteudo'), group: 'Catálogo', label: 'Detalhes do título' },
+  { match: (p) => p.startsWith('/onboarding'), group: 'Seu espaço', label: 'Personalização inicial' },
+];
+
 export const NOTIFICATIONS_UPDATED_EVENT = 'cinematch:notifications-updated';
+export const LIBRARY_UPDATED_EVENT = 'cinematch:library-updated';
+
+function isRouteActive(pathname: string, href: string): boolean {
+  if (href.startsWith('/#')) return false;
+  if (href === '/') return pathname === '/';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'CM';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? '/';
   const router = useRouter();
   const { user, isAuthenticated, isLoading, logout } = useAuth();
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [sidebarAccountMenuOpen, setSidebarAccountMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [watchlistCount, setWatchlistCount] = useState<number | null>(null);
+  const [quickSearch, setQuickSearch] = useState('');
+
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
-  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const sidebarAccountRef = useRef<HTMLDivElement | null>(null);
+
+  const moreRouteActive = useMemo(
+    () => MORE_NAV_ITEMS.some(({ href }) => isRouteActive(pathname, href)),
+    [pathname],
+  );
 
   const loadUnreadCount = useCallback(async () => {
     if (!isAuthenticated) {
@@ -78,51 +141,75 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       const res = await getUnreadNotificationsCount();
       setUnreadCount(res.unreadCount ?? 0);
     } catch {
-      // Keep previous badge silently on transient error
+      // Silencioso em falhas transitórias
+    }
+  }, [isAuthenticated]);
+
+  const loadWatchlistCount = useCallback(async () => {
+    if (!isAuthenticated || typeof getLibrary !== 'function') {
+      setWatchlistCount(null);
+      return;
+    }
+    try {
+      const res = await getLibrary({ tab: 'wishlist', page: 1, limit: 1 });
+      if (typeof res?.total === 'number') {
+        setWatchlistCount(res.total);
+      }
+    } catch {
+      // Silencioso em mocks ou falhas transitórias
     }
   }, [isAuthenticated]);
 
   useEffect(() => {
     setMenuOpen(false);
     setProfileMenuOpen(false);
-    setMoreMenuOpen(false);
-  }, [pathname]);
+    setSidebarAccountMenuOpen(false);
+    if (moreRouteActive) {
+      setMoreMenuOpen(true);
+    }
+  }, [pathname, moreRouteActive]);
 
   useEffect(() => {
     if (!isLoading) {
       void loadUnreadCount();
+      void loadWatchlistCount();
     }
-  }, [isLoading, pathname, loadUnreadCount]);
+  }, [isLoading, loadUnreadCount, loadWatchlistCount]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    const onUpdated = () => {
+    const onNotificationsUpdated = () => {
       void loadUnreadCount();
     };
-    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, onUpdated);
+    const onLibraryUpdated = () => {
+      void loadWatchlistCount();
+    };
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, onNotificationsUpdated);
+    window.addEventListener(LIBRARY_UPDATED_EVENT, onLibraryUpdated);
     const interval = window.setInterval(() => {
       void loadUnreadCount();
     }, 60_000);
     return () => {
-      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, onUpdated);
+      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, onNotificationsUpdated);
+      window.removeEventListener(LIBRARY_UPDATED_EVENT, onLibraryUpdated);
       window.clearInterval(interval);
     };
-  }, [isAuthenticated, loadUnreadCount]);
+  }, [isAuthenticated, loadUnreadCount, loadWatchlistCount]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setMenuOpen(false);
         setProfileMenuOpen(false);
-        setMoreMenuOpen(false);
+        setSidebarAccountMenuOpen(false);
       }
     }
     function handleClickOutside(event: MouseEvent) {
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
         setProfileMenuOpen(false);
       }
-      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
-        setMoreMenuOpen(false);
+      if (sidebarAccountRef.current && !sidebarAccountRef.current.contains(event.target as Node)) {
+        setSidebarAccountMenuOpen(false);
       }
     }
     window.addEventListener('keydown', handleKeyDown);
@@ -136,395 +223,664 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   async function handleLogout() {
     await logout();
     setProfileMenuOpen(false);
+    setSidebarAccountMenuOpen(false);
     setMenuOpen(false);
     setUnreadCount(0);
+    setWatchlistCount(null);
     router.push('/login');
   }
 
+  function handleQuickSearchSubmit(event: FormEvent) {
+    event.preventDefault();
+    const q = quickSearch.trim();
+    if (!q) {
+      router.push('/busca');
+      return;
+    }
+    router.push(`/busca?q=${encodeURIComponent(q)}`);
+  }
+
   const displayLabel = user?.displayName?.trim() || user?.email?.split('@')[0] || 'Minha conta';
-  const moreActive = MORE_NAV_ITEMS.some(
-    ({ href }) => pathname === href || pathname.startsWith(`${href}/`),
-  );
+  const initials = getInitials(displayLabel);
   const badgeText = unreadCount > 99 ? '99+' : unreadCount > 0 ? String(unreadCount) : null;
+  const breadcrumb = BREADCRUMB_MAP.find((entry) => entry.match(pathname)) ?? {
+    group: 'Seu espaço',
+    label: 'CineMatch',
+  };
+  const isHomePage = pathname === '/';
 
-  return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
-          <Link href="/" className="shrink-0 rounded-lg">
-            <BrandLogo />
-          </Link>
+  // ------------------------------------------------------------------
+  // MODO VISITANTE / PÚBLICO (Figma 01 · Home pública & 11 · Home mobile)
+  // ------------------------------------------------------------------
+  if (!isAuthenticated) {
+    return (
+      <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
+        <header className="sticky top-0 z-30 h-[80px] border-b border-[var(--border)]/60 bg-[var(--bg)]/95 backdrop-blur md:h-[88px]">
+          <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-5 sm:px-10 lg:px-16">
+            <Link href="/" className="shrink-0 rounded-[6px]">
+              <BrandLogo size="lg" />
+            </Link>
 
-          <nav aria-label="Navegação principal" className="hidden items-center gap-0.5 lg:gap-1 md:flex">
-            {(isAuthenticated ? ACTIVE_NAV_ITEMS : PUBLIC_NAV_ITEMS).map(
-              ({ label, href, icon: Icon }) => {
-                const active =
-                  href === '/'
-                    ? pathname === '/'
-                    : pathname === href || pathname.startsWith(`${href}/`);
+            <nav aria-label="Navegação principal" className="hidden items-center gap-7 md:flex">
+              {PUBLIC_NAV_ITEMS.map(({ label, href }) => {
+                const active = isRouteActive(pathname, href);
                 return (
                   <Link
                     key={href}
                     href={href}
                     aria-current={active ? 'page' : undefined}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors lg:px-2.5 lg:text-sm ${
+                    className={`text-[13px] transition-colors ${
                       active
-                        ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
-                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
+                        ? 'font-semibold text-[var(--text)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="hidden xl:inline">{label}</span>
-                    <span className="xl:hidden">
-                      {label === 'Recomendações'
-                        ? 'Para você'
-                        : label === 'Estatísticas'
-                          ? 'Stats'
-                          : label}
-                    </span>
+                    {label}
                   </Link>
                 );
-              },
-            )}
+              })}
+            </nav>
 
-            {isAuthenticated ? (
-              <div className="relative" ref={moreMenuRef}>
-                <button
-                  type="button"
-                  aria-expanded={moreMenuOpen}
-                  aria-haspopup="menu"
-                  onClick={() => setMoreMenuOpen((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors lg:px-2.5 lg:text-sm ${
-                    moreActive
-                      ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
-                      : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  <span>Mais</span>
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-
-                {moreMenuOpen ? (
-                  <div
-                    role="menu"
-                    className="absolute right-0 mt-2 w-56 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-2 shadow-xl"
+            <div className="hidden items-center gap-6 md:flex">
+              {isLoading ? (
+                <span className="h-[46px] w-36 animate-pulse rounded-[7px] bg-[var(--bg-muted)]" />
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    className="text-[13px] font-medium text-[var(--text)] transition-colors hover:text-[var(--gold)]"
                   >
-                    {MORE_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
-                      const active = pathname === href || pathname.startsWith(`${href}/`);
-                      return (
-                        <Link
-                          key={href}
-                          href={href}
-                          role="menuitem"
-                          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition-colors ${
-                            active
-                              ? 'bg-[var(--primary)]/15 font-medium text-[var(--primary)]'
-                              : 'text-[var(--text)] hover:bg-[var(--bg-muted)]'
-                          }`}
-                        >
-                          <Icon className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                          <span>{label}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </nav>
+                    Entrar
+                  </Link>
+                  <Link
+                    href="/cadastro"
+                    className="inline-flex h-[48px] items-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-5 text-[14px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+                  >
+                    <span>Criar conta</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </>
+              )}
+            </div>
 
-          <div className="hidden items-center gap-2 md:flex">
-            {isAuthenticated ? (
+            <div className="flex items-center gap-4 md:hidden">
               <Link
-                href="/notificacoes"
-                aria-label={
-                  unreadCount > 0
-                    ? `Notificações (${unreadCount} não lidas)`
-                    : 'Notificações'
-                }
-                className={`relative inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
-                  pathname.startsWith('/notificacoes')
-                    ? 'border-[var(--primary)]/60 bg-[var(--primary)]/15 text-[var(--primary)]'
-                    : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)]'
-                }`}
+                href="/login"
+                className="text-[12px] font-bold text-[var(--text)] hover:text-[var(--gold)]"
               >
-                <Bell className="h-4 w-4" aria-hidden="true" />
-                {badgeText ? (
-                  <span className="absolute -right-1.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-bold leading-4 text-white">
-                    {badgeText}
-                  </span>
-                ) : null}
+                Entrar
               </Link>
-            ) : null}
-
-            {isLoading ? (
-              <span className="h-9 w-28 animate-pulse rounded-xl bg-[var(--bg-muted)]" aria-hidden="true" />
-            ) : isAuthenticated && user ? (
-              <div className="relative" ref={profileMenuRef}>
-                <button
-                  type="button"
-                  aria-expanded={profileMenuOpen}
-                  aria-haspopup="menu"
-                  onClick={() => setProfileMenuOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60"
-                >
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--primary)]/20 text-[var(--primary)]">
-                    <User className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
-                  <span className="max-w-[120px] truncate">{displayLabel}</span>
-                  <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-                </button>
-
-                {profileMenuOpen ? (
-                  <div
-                    role="menu"
-                    className="absolute right-0 mt-2 w-60 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-2 shadow-xl"
-                  >
-                    <div className="border-b border-[var(--border)] px-3 py-2">
-                      <p className="truncate text-sm font-semibold text-[var(--text)]">{displayLabel}</p>
-                      <p className="truncate text-xs text-[var(--text-muted)]">{user.email}</p>
-                    </div>
-                    <div className="mt-1 flex max-h-[70vh] flex-col gap-0.5 overflow-y-auto">
-                      <Link
-                        href="/estatisticas"
-                        role="menuitem"
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <BarChart3 className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        Estatísticas & Exportações
-                      </Link>
-                      <Link
-                        href="/retrospectiva"
-                        role="menuitem"
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <Award className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        Retrospectiva
-                      </Link>
-                      <Link
-                        href="/coop"
-                        role="menuitem"
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <Users className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        Modo Coop
-                      </Link>
-                      <Link
-                        href="/notificacoes"
-                        role="menuitem"
-                        className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Bell className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                          Notificações
-                        </span>
-                        {badgeText ? (
-                          <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                            {badgeText}
-                          </span>
-                        ) : null}
-                      </Link>
-                      <Link
-                        href="/comparar"
-                        role="menuitem"
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <GitCompare className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        Comparar títulos
-                      </Link>
-                      <Link
-                        href="/sorteio"
-                        role="menuitem"
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <Dices className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        Sorteio da Watchlist
-                      </Link>
-                      <Link
-                        href="/perfil/gosto"
-                        role="menuitem"
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <SlidersHorizontal className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        Perfil de Gosto
-                      </Link>
-                      <Link
-                        href="/historico"
-                        role="menuitem"
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <History className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        Histórico
-                      </Link>
-                      <Link
-                        href="/configuracoes"
-                        role="menuitem"
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
-                      >
-                        <Settings className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                        Configurações
-                      </Link>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => void handleLogout()}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
-                      >
-                        <LogOut className="h-4 w-4" aria-hidden="true" />
-                        Sair
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  className="rounded-xl px-3.5 py-2 text-sm font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-muted)]"
-                >
-                  Entrar
-                </Link>
-                <Link
-                  href="/cadastro"
-                  className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
-                >
-                  Criar conta
-                </Link>
-              </>
-            )}
+              <button
+                type="button"
+                aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)]"
+              >
+                {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 md:hidden">
-            {isAuthenticated ? (
-              <Link
-                href="/notificacoes"
-                aria-label={
-                  unreadCount > 0
-                    ? `Notificações (${unreadCount} não lidas)`
-                    : 'Notificações'
-                }
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text)]"
-              >
-                <Bell className="h-4 w-4" aria-hidden="true" />
-                {badgeText ? (
-                  <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-bold leading-4 text-white">
-                    {badgeText}
-                  </span>
-                ) : null}
+          {menuOpen ? (
+            <div className="border-t border-[var(--border)] bg-[var(--bg-elevated)] px-5 py-5 md:hidden">
+              <nav aria-label="Navegação móvel" className="flex flex-col gap-2">
+                {PUBLIC_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+                  const active = isRouteActive(pathname, href);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => setMenuOpen(false)}
+                      className={`flex items-center gap-2.5 rounded-[6px] px-3 py-2.5 text-[13px] font-medium ${
+                        active
+                          ? 'bg-[var(--primary-tint)] text-[var(--text)]'
+                          : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                      {label}
+                    </Link>
+                  );
+                })}
+                <div className="mt-3 flex flex-col gap-2.5 border-t border-[var(--border)] pt-4">
+                  <Link
+                    href="/login"
+                    onClick={() => setMenuOpen(false)}
+                    className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2.5 text-center text-[13px] font-semibold text-[var(--text)]"
+                  >
+                    Entrar
+                  </Link>
+                  <Link
+                    href="/cadastro"
+                    onClick={() => setMenuOpen(false)}
+                    className="inline-flex items-center justify-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 py-2.5 text-[13px] font-bold text-[var(--primary-foreground)]"
+                  >
+                    <span>Criar conta</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </nav>
+            </div>
+          ) : null}
+        </header>
+
+        <main
+          className={
+            isHomePage
+              ? 'w-full flex-1'
+              : 'mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-8 sm:py-10'
+          }
+        >
+          {children}
+        </main>
+
+        <footer className="border-t border-[var(--border)] bg-[var(--bg)] py-8">
+          <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-5 sm:flex-row sm:items-center sm:px-10">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="font-bold tracking-[-0.02em] text-[var(--text)] text-[18px]">
+                cinematch
+              </span>
+              <span className="text-[12px] text-[var(--text-muted)]">
+                O cinema continua com você.
+              </span>
+            </div>
+            <div className="flex items-center gap-6 text-[12px] text-[var(--text-muted)]">
+              <Link href="/descoberta" className="hover:text-[var(--text)]">
+                Descoberta
               </Link>
-            ) : null}
-
-            <button
-              type="button"
-              aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text)]"
-            >
-              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
+              <Link href="/busca" className="hover:text-[var(--text)]">
+                Busca
+              </Link>
+              <Link href="/coop" className="hover:text-[var(--text)]">
+                Coop
+              </Link>
+            </div>
           </div>
-        </div>
+        </footer>
+      </div>
+    );
+  }
 
-        {menuOpen ? (
-          <div className="border-t border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-4 md:hidden">
-            <nav aria-label="Navegação móvel" className="flex flex-col gap-1.5">
-              {(isAuthenticated
-                ? [...ACTIVE_NAV_ITEMS, ...MORE_NAV_ITEMS]
-                : PUBLIC_NAV_ITEMS
-              ).map(({ label, href, icon: Icon }) => {
-                const active =
-                  href === '/'
-                    ? pathname === '/'
-                    : pathname === href || pathname.startsWith(`${href}/`);
+  // ------------------------------------------------------------------
+  // MODO AUTENTICADO (Figma 02..10 Desktop Sidebar + 12..13 Mobile Tab Bar)
+  // ------------------------------------------------------------------
+  return (
+    <div className="flex min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      {/* Sidebar esquerda fixa em Desktop / Tablet */}
+      <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 flex-col justify-between overflow-y-auto border-r border-[var(--border)] bg-[var(--bg-elevated)] md:flex">
+        <div className="space-y-6 px-4 pt-7">
+          <div className="px-2">
+            <Link href="/" className="inline-flex rounded-[6px]">
+              <BrandLogo size="md" />
+            </Link>
+          </div>
+
+          <nav aria-label="Navegação principal" className="space-y-6">
+            <div className="space-y-1.5">
+              <p className="px-3 text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                SEU ESPAÇO
+              </p>
+              {SPACE_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+                const active = isRouteActive(pathname, href);
                 return (
                   <Link
                     key={href}
                     href={href}
                     aria-current={active ? 'page' : undefined}
-                    onClick={() => setMenuOpen(false)}
-                    className={`flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-sm font-medium ${
+                    className={`relative flex h-[42px] items-center justify-between rounded-[6px] px-3 text-[12px] transition-colors ${
                       active
-                        ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
-                        : 'text-[var(--text)] hover:bg-[var(--bg-muted)]'
+                        ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                        : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                      {label}
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1/2 h-[22px] w-[3px] -translate-y-1/2 rounded-[1px] bg-[var(--primary)]"
+                      />
+                    ) : null}
+                    <span className="flex items-center gap-3">
+                      <Icon
+                        className={`h-[18px] w-[18px] shrink-0 ${
+                          active ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{label}</span>
                     </span>
-                    {href === '/notificacoes' && badgeText ? (
-                      <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        {badgeText}
+                    {href === '/watchlist' && watchlistCount !== null ? (
+                      <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                        {watchlistCount}
                       </span>
                     ) : null}
                   </Link>
                 );
               })}
+            </div>
 
-              {isAuthenticated ? (
+            <div className="space-y-1.5">
+              <p className="px-3 text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                EXPLORE MAIS
+              </p>
+              {EXPLORE_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+                const active = isRouteActive(pathname, href);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative flex h-[42px] items-center gap-3 rounded-[6px] px-3 text-[12px] transition-colors ${
+                      active
+                        ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                        : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1/2 h-[22px] w-[3px] -translate-y-1/2 rounded-[1px] bg-[var(--primary)]"
+                      />
+                    ) : null}
+                    <Icon
+                      className={`h-[18px] w-[18px] shrink-0 ${
+                        active ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>{label}</span>
+                  </Link>
+                );
+              })}
+
+              <button
+                type="button"
+                aria-expanded={moreMenuOpen}
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+                className={`flex h-[38px] w-full items-center justify-between rounded-[6px] px-3 text-[12px] transition-colors ${
+                  moreRouteActive
+                    ? 'font-bold text-[var(--gold)]'
+                    : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
+                }`}
+              >
+                <span>Mais recursos</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {moreMenuOpen ? (
+                <div className="space-y-0.5 pl-2">
+                  {MORE_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+                    const active = isRouteActive(pathname, href);
+                    return (
+                      <Link
+                        key={href}
+                        href={href}
+                        aria-current={active ? 'page' : undefined}
+                        className={`flex items-center justify-between rounded-[6px] px-3 py-2 text-[11px] transition-colors ${
+                          active
+                            ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                          <span>{label}</span>
+                        </span>
+                        {href === '/notificacoes' && badgeText ? (
+                          <span className="rounded-full bg-[var(--primary)] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                            {badgeText}
+                          </span>
+                        ) : null}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          </nav>
+        </div>
+
+        {/* Rodapé da barra lateral: Perfil, Configurações & Card da conta */}
+        <div className="space-y-2 px-4 pb-5 pt-6">
+          <Link
+            href="/perfil"
+            aria-current={pathname === '/perfil' ? 'page' : undefined}
+            className={`relative flex h-[40px] items-center gap-3 rounded-[6px] px-3 text-[12px] transition-colors ${
+              pathname === '/perfil'
+                ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
+            }`}
+          >
+            {pathname === '/perfil' ? (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-1/2 h-[22px] w-[3px] -translate-y-1/2 rounded-[1px] bg-[var(--primary)]"
+              />
+            ) : null}
+            <User className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+            <span>Perfil</span>
+          </Link>
+
+          <Link
+            href="/configuracoes"
+            aria-current={isRouteActive(pathname, '/configuracoes') ? 'page' : undefined}
+            className={`relative flex h-[40px] items-center gap-3 rounded-[6px] px-3 text-[12px] transition-colors ${
+              isRouteActive(pathname, '/configuracoes')
+                ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
+            }`}
+          >
+            {isRouteActive(pathname, '/configuracoes') ? (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-1/2 h-[22px] w-[3px] -translate-y-1/2 rounded-[1px] bg-[var(--primary)]"
+              />
+            ) : null}
+            <Settings className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+            <span>Configurações</span>
+          </Link>
+
+          <div className="my-2 h-px bg-[var(--border)]" />
+
+          <div className="relative" ref={sidebarAccountRef}>
+            <button
+              type="button"
+              onClick={() => setSidebarAccountMenuOpen((prev) => !prev)}
+              className="flex w-full items-center gap-2.5 rounded-[6px] p-1.5 text-left transition-colors hover:bg-[var(--bg-muted)]/60"
+            >
+              <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]">
+                {initials}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[11px] font-bold text-[var(--text)]">
+                  {displayLabel}
+                </span>
+                <span className="block truncate text-[9px] text-[var(--text-muted)]">
+                  Seu cinema, sempre.
+                </span>
+              </span>
+            </button>
+
+            {sidebarAccountMenuOpen ? (
+              <div
+                role="menu"
+                className="absolute bottom-full left-0 z-40 mb-2 w-52 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1.5 shadow-2xl"
+              >
+                <Link
+                  href="/perfil"
+                  role="menuitem"
+                  className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                >
+                  <User className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                  Meu perfil
+                </Link>
                 <Link
                   href="/perfil/gosto"
-                  onClick={() => setMenuOpen(false)}
-                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium ${
-                    pathname === '/perfil/gosto' || pathname.startsWith('/perfil/gosto/')
-                      ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
-                      : 'text-[var(--text)] hover:bg-[var(--bg-muted)]'
-                  }`}
+                  role="menuitem"
+                  className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
                 >
-                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                  Perfil de Gosto
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                  Perfil de gosto
                 </Link>
-              ) : null}
+                <Link
+                  href="/configuracoes"
+                  role="menuitem"
+                  className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                >
+                  <Settings className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                  Configurações
+                </Link>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleLogout()}
+                  className="mt-1 flex w-full items-center gap-2 rounded-[5px] px-3 py-2 text-left text-[12px] text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sair
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </aside>
 
-              <div className="mt-2 flex flex-col gap-2 border-t border-[var(--border)] pt-3">
-                {isAuthenticated && user ? (
-                  <>
-                    <div className="px-2 py-1">
-                      <p className="truncate text-sm font-semibold text-[var(--text)]">{displayLabel}</p>
-                      <p className="truncate text-xs text-[var(--text-muted)]">{user.email}</p>
-                    </div>
+      {/* Coluna principal */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Topbar Desktop (88px) */}
+        <header className="sticky top-0 z-20 hidden h-[88px] items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)]/95 px-8 backdrop-blur md:flex lg:px-12">
+          <p className="text-[11px] text-[var(--text-muted)]">
+            <span>{breadcrumb.group}</span>
+            <span className="mx-2">/</span>
+            <span className="text-[var(--text)]">{breadcrumb.label}</span>
+          </p>
+
+          <div className="flex items-center gap-5">
+            <form onSubmit={handleQuickSearchSubmit} className="relative">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={quickSearch}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                placeholder="Buscar filmes, séries ou listas"
+                aria-label="Buscar filmes, séries ou listas"
+                className="h-[42px] w-[260px] rounded-[6px] border border-[var(--border)]/60 bg-[var(--bg-elevated)] pl-10 pr-4 text-[11px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--gold)]/60 focus:outline-none lg:w-[366px]"
+              />
+            </form>
+
+            <Link
+              href="/notificacoes"
+              aria-label={
+                unreadCount > 0
+                  ? `Notificações (${unreadCount} não lidas)`
+                  : 'Notificações'
+              }
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+            >
+              <Bell className="h-[19px] w-[19px]" aria-hidden="true" />
+              {badgeText ? (
+                <span className="absolute -right-0.5 -top-0.5 inline-flex min-w-[17px] items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold leading-4 text-[var(--primary-foreground)]">
+                  {badgeText}
+                </span>
+              ) : null}
+            </Link>
+
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                type="button"
+                aria-label={`Conta de ${displayLabel}`}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)] transition-colors hover:ring-[var(--gold)]/60"
+              >
+                {initials}
+              </button>
+
+              {profileMenuOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 z-30 mt-2 w-60 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-2 shadow-2xl"
+                >
+                  <div className="border-b border-[var(--border)] px-3 py-2">
+                    <p className="truncate text-[13px] font-semibold text-[var(--text)]">
+                      {displayLabel}
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--text-muted)]">{user?.email}</p>
+                  </div>
+                  <div className="mt-1 flex max-h-[70vh] flex-col gap-0.5 overflow-y-auto">
+                    <Link
+                      href="/perfil"
+                      role="menuitem"
+                      className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                    >
+                      <User className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                      Meu perfil
+                    </Link>
+                    <Link
+                      href="/perfil/gosto"
+                      role="menuitem"
+                      className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                    >
+                      <SlidersHorizontal className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                      Perfil de Gosto
+                    </Link>
+                    <Link
+                      href="/configuracoes"
+                      role="menuitem"
+                      className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                    >
+                      <Settings className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                      Configurações
+                    </Link>
                     <button
                       type="button"
+                      role="menuitem"
                       onClick={() => void handleLogout()}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-[var(--danger-bg)] px-4 py-2 text-sm font-medium text-[var(--danger-text)]"
+                      className="flex w-full items-center gap-2 rounded-[5px] px-3 py-2 text-left text-[12px] text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
                     >
                       <LogOut className="h-4 w-4" aria-hidden="true" />
                       Sair
                     </button>
-                  </>
-                ) : (
-                  <>
-                    <Link
-                      href="/login"
-                      onClick={() => setMenuOpen(false)}
-                      className="rounded-xl border border-[var(--border)] px-4 py-2 text-center text-sm font-medium text-[var(--text)]"
-                    >
-                      Entrar
-                    </Link>
-                    <Link
-                      href="/cadastro"
-                      onClick={() => setMenuOpen(false)}
-                      className="rounded-xl bg-[var(--primary)] px-4 py-2 text-center text-sm font-semibold text-[var(--primary-foreground)]"
-                    >
-                      Criar conta
-                    </Link>
-                  </>
-                )}
-              </div>
-            </nav>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </div>
-        ) : null}
-      </header>
+        </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10">{children}</main>
+        {/* Topbar Mobile Autenticado (Figma 12 & 13) */}
+        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur md:hidden">
+          <div className="flex h-[76px] items-center justify-between px-5">
+            <Link href="/" className="shrink-0 rounded-[6px]">
+              <BrandLogo size="sm" />
+            </Link>
 
-      <footer className="border-t border-[var(--border)] py-6 text-center text-xs text-[var(--text-muted)]">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          CineMatch — Descoberta interativa, biblioteca pessoal, modo coop em tempo real, estatísticas e alertas.
-        </div>
-      </footer>
+            <div className="flex items-center gap-3">
+              <Link
+                href="/busca"
+                aria-label="Buscar"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+              >
+                <Search className="h-5 w-5" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/notificacoes"
+                aria-label={
+                  unreadCount > 0
+                    ? `Notificações (${unreadCount} não lidas)`
+                    : 'Notificações'
+                }
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+              >
+                <Bell className="h-5 w-5" aria-hidden="true" />
+                {badgeText ? (
+                  <span className="absolute right-0.5 top-0.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold leading-4 text-white">
+                    {badgeText}
+                  </span>
+                ) : null}
+              </Link>
+              <button
+                type="button"
+                aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]"
+              >
+                {menuOpen ? <X className="h-4 w-4 text-[var(--text)]" /> : initials}
+              </button>
+            </div>
+          </div>
+
+          {menuOpen ? (
+            <div className="border-t border-[var(--border)] bg-[var(--bg-elevated)] px-5 py-4">
+              <nav aria-label="Navegação móvel" className="grid grid-cols-2 gap-1.5">
+                {[...SPACE_NAV_ITEMS, ...EXPLORE_NAV_ITEMS, ...MORE_NAV_ITEMS, { label: 'Configurações', href: '/configuracoes', icon: Settings }].map(
+                  ({ label, href, icon: Icon }) => {
+                    const active = isRouteActive(pathname, href);
+                    return (
+                      <Link
+                        key={href}
+                        href={href}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => setMenuOpen(false)}
+                        className={`flex items-center gap-2 rounded-[6px] px-3 py-2 text-[12px] font-medium ${
+                          active
+                            ? 'bg-[var(--primary-tint)] text-[var(--text)]'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--gold)]" aria-hidden="true" />
+                        <span className="truncate">{label}</span>
+                      </Link>
+                    );
+                  },
+                )}
+              </nav>
+              <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[12px] font-semibold text-[var(--text)]">
+                    {displayLabel}
+                  </p>
+                  <p className="truncate text-[10px] text-[var(--text-muted)]">{user?.email}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--danger-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--danger-text)]"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sair
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </header>
+
+        {/* Área de conteúdo principal */}
+        <main className="w-full max-w-[1216px] flex-1 px-5 py-7 pb-28 sm:px-8 lg:px-12 lg:py-9 md:pb-12">
+          {children}
+        </main>
+
+        {/* Navegação inferior Mobile (Figma 12 & 13) */}
+        <nav
+          aria-label="Navegação rápida móvel"
+          className="fixed inset-x-0 bottom-0 z-30 flex h-[74px] items-stretch justify-around border-t border-[var(--border)] bg-[var(--bg-elevated)]/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        >
+          {BOTTOM_MOBILE_TABS.map(({ label, href, icon: Icon }) => {
+            const active = isRouteActive(pathname, href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex flex-1 flex-col items-center justify-center gap-1 text-[9px] transition-colors ${
+                  active ? 'font-bold text-[var(--text)]' : 'font-normal text-[var(--text-muted)]'
+                }`}
+              >
+                {active ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 h-[2px] w-[32px] rounded-full bg-[var(--primary)]"
+                  />
+                ) : null}
+                <Icon
+                  className={`h-5 w-5 ${active ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}`}
+                  aria-hidden="true"
+                />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
     </div>
   );
 }

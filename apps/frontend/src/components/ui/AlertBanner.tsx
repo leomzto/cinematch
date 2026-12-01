@@ -8,7 +8,7 @@ export interface AlertBannerProps {
 
 const STYLES = {
   error: {
-    box: 'border-rose-500/40 bg-[var(--danger-bg)] text-[var(--danger-text)]',
+    box: 'border-[var(--primary)]/50 bg-[var(--danger-bg)] text-[var(--danger-text)]',
     icon: AlertCircle,
     role: 'alert' as const,
   },
@@ -31,7 +31,7 @@ export function AlertBanner({ variant = 'info', message, className = '' }: Alert
   return (
     <div
       role={cfg.role}
-      className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm ${cfg.box} ${className}`}
+      className={`flex items-start gap-2.5 rounded-[7px] border px-3.5 py-2.5 text-[13px] ${cfg.box} ${className}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <span>{message}</span>
