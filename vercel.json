@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "installCommand": "npm ci --include=dev && npm install --no-save lightningcss-linux-x64-gnu @tailwindcss/oxide-linux-x64-gnu",
+  "installCommand": "NODE_ENV=development npm ci --include=dev && NODE_ENV=development npm install --no-save --include=dev lightningcss-linux-x64-gnu @tailwindcss/oxide-linux-x64-gnu",
   "buildCommand": "npm run build:vercel",
   "functions": {
     "api/index.ts": {
