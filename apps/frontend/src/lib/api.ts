@@ -267,7 +267,7 @@ export { ApiError as ApiRequestError };
 
 const TOKEN_EXPIRY_SKEW_MS = 30_000;
 const FALLBACK_TOKEN_CACHE_TTL_MS = 55_000;
-const DEFAULT_REQUEST_TIMEOUT_MS = 12_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 export type AccessTokenProvider = (forceRefresh?: boolean) => Promise<string | null>;
 
@@ -293,7 +293,7 @@ async function fetchWithTimeout(
   }
 }
 
-function withTokenTimeout<T>(promise: Promise<T>, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<T> {
+function withTokenTimeout<T>(promise: Promise<T>, timeoutMs = 20_000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Tempo limite ao obter token de sessão.')), timeoutMs);
     promise.then(

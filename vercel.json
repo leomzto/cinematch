@@ -5,7 +5,7 @@
   "buildCommand": "npm run build:vercel",
   "functions": {
     "api/index.ts": {
-      "maxDuration": 30,
+      "maxDuration": 60,
       "includeFiles": "apps/backend/dist/**,packages/database/dist/**,packages/database/prisma/schema.prisma,node_modules/.prisma/**,node_modules/@prisma/client/**"
     }
   },
