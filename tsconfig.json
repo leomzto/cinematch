@@ -1,7 +1,12 @@
-﻿{
+﻿
+{
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true
+    "noEmit": true,
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
   },
   "include": ["api/**/*.ts"],
   "exclude": ["apps", "packages", "node_modules", "scripts"]
