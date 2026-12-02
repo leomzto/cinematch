@@ -1,5 +1,3 @@
-import PDFDocument from 'pdfkit';
-
 export const SAFE_UUID_FILE_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|pdf|csv|json)$/i;
 
@@ -109,11 +107,14 @@ export function computeStreaks(
   return { current, longest };
 }
 
-export function renderPdfDocument(
+export async function renderPdfDocument(
   title: string,
   subtitle: string,
   sections: PdfSection[],
 ): Promise<Buffer> {
+  const pdfkitModule = await import('pdfkit');
+  const PDFDocument = (pdfkitModule.default ?? pdfkitModule) as typeof import('pdfkit');
+
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 48, size: 'A4' });
     const chunks: Buffer[] = [];
