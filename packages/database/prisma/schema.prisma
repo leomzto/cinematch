@@ -10,8 +10,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // =====================================================================
@@ -287,37 +288,45 @@ enum ExportFormat {
 }
 
 // =====================================================================
-// A. CATÁLOGO GLOBAL (sem userId; preenchido por TMDB + OMDb)
+// A. CATÁLOGO GLOBAL (sem userId; metadados principais via TMDB, tendências via Trakt, streaming via Watchmode)
 // =====================================================================
 
 model Content {
-  id               Int              @id @default(autoincrement())
-  type             ContentType
-  tmdbId           Int // namespace próprio por tipo: unicidade em (type, tmdbId)
-  imdbId           String?          @unique // vem do TMDB external_ids; chave de ligação com a OMDb
-  originalTitle    String
-  originalLanguage String?
-  originCountries  String[] @default([])
-  releaseDate      DateTime?        @db.Date
-  releaseYear      Int? // permite conteúdo sem data/ano conhecido
-  status           ProductionStatus @default(UNKNOWN)
-  statusRaw        String?
-  runtimeMinutes   Int?
-  posterPath       String? // caminho TMDB (D10: URL base do TMDB + caminho)
-  backdropPath     String?
-  tmdbRating       Float?
-  tmdbVoteCount    Int?
-  tmdbPopularity   Float?
-  imdbRating       Float? // OMDb
-  imdbVoteCount    Int? // OMDb
-  metascore        Int? // OMDb
-  rottenTomatoes   Int? // OMDb, quando disponível
-  awardsText       String? // OMDb (texto livre); nulo se a fonte não informar
-  effectiveBrAge   Int? // N7: idade equivalente BR por prioridade (BR > origem > US > outros); 0=L,10,12,14,16,18; null=desconhecida
-  tmdbFetchedAt    DateTime?
-  omdbFetchedAt    DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  id                 Int              @id @default(autoincrement())
+  type               ContentType
+  tmdbId             Int // namespace próprio por tipo: unicidade em (type, tmdbId)
+  imdbId             String?          @unique // vem do TMDB external_ids; ligação com Watchmode e Trakt
+  traktId            Int?
+  traktSlug          String?
+  originalTitle      String
+  originalLanguage   String?
+  originCountries    String[] @default([])
+  releaseDate        DateTime?        @db.Date
+  releaseYear        Int? // permite conteúdo sem data/ano conhecido
+  status             ProductionStatus @default(UNKNOWN)
+  statusRaw          String?
+  runtimeMinutes     Int?
+  posterPath         String? // caminho TMDB (D10: URL base do TMDB + caminho)
+  backdropPath       String?
+  tmdbRating         Float?
+  tmdbVoteCount      Int?
+  tmdbPopularity     Float?
+  traktRating        Float?
+  traktVotes         Int?
+  traktWatchers      Int?
+  traktUpdatedAt     DateTime?
+  imdbRating         Float? // campo legado preservado para compatibilidade histórica
+  imdbVoteCount      Int? // campo legado preservado para compatibilidade histórica
+  metascore          Int? // campo legado preservado sem novas escritas OMDb
+  rottenTomatoes     Int? // campo legado preservado sem novas escritas OMDb
+  awardsText         String? // campo legado preservado sem novas escritas OMDb
+  effectiveBrAge     Int? // N7: idade equivalente BR por prioridade (BR > origem > US > outros); 0=L,10,12,14,16,18; null=desconhecida
+  tmdbFetchedAt      DateTime?
+  omdbFetchedAt      DateTime? // campo legado preservado sem novas escritas
+  watchmodeId        Int?
+  watchmodeCheckedAt DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   translations         ContentTranslation[]
   series               Series?
@@ -346,6 +355,7 @@ model Content {
   @@unique([type, tmdbId])
   @@index([type, releaseYear])
   @@index([type, tmdbPopularity])
+  @@index([type, traktId])
   @@index([releaseDate])
   @@index([type, effectiveBrAge])
 
@@ -549,22 +559,29 @@ model ContentVideo {
 }
 
 model StreamingProvider {
-  id       Int     @id // id do provider no TMDB
-  name     String
-  logoPath String?
+  id          Int      @id // source_id oficial da Watchmode API
+  name        String
+  logoPath    String?
+  sourceType  String?
+  regions     String[] @default([])
+  isWatchmode Boolean  @default(true)
+  updatedAt   DateTime @default(now()) @updatedAt
 
   availability   ContentAvailability[]
   userSelections UserStreamingProvider[]
 
 }
 
-// Disponibilidade (RF190, RN012): dado volátil, sempre com checkedAt.
+// Disponibilidade (RF190, RN012): dado volátil da Watchmode, sempre com checkedAt.
 model ContentAvailability {
   id         Int          @id @default(autoincrement())
   contentId  Int
   providerId Int
   country    String       @default("BR")
   kind       ProviderKind
+  webUrl     String?
+  format     String?
+  price      Float?
   checkedAt  DateTime     @default(now())
 
   content  Content           @relation(fields: [contentId], references: [id], onDelete: Cascade)
@@ -575,24 +592,57 @@ model ContentAvailability {
 
 }
 
+model WatchmodeCache {
+  key       String   @id
+  kind      String
+  payload   Json
+  updatedAt DateTime @default(now())
+
+  @@index([kind, updatedAt])
+  @@map("watchmode_cache")
+}
+
+model ExternalApiCache {
+  key       String   @id
+  provider  String
+  kind      String
+  payload   Json
+  fetchedAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([provider, kind])
+  @@index([expiresAt])
+  @@map("external_api_cache")
+}
+
 // =====================================================================
 // B. USUÁRIO, SESSÕES DE AUTENTICAÇÃO E CONFIGURAÇÕES
 // =====================================================================
 
 model User {
-  id                  String @db.Uuid    @id @default(uuid(7))
-  email               String    @unique
-  username            String    @unique
-  passwordHash        String?
-  displayName         String?
-  avatarUrl           String?
-  coverUrl            String?
-  coverPositionX      Int       @default(50)
-  coverPositionY      Int       @default(50)
-  timeZone            String    @default("America/Sao_Paulo")
-  deletionRequestedAt DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  id                        String @db.Uuid    @id @default(uuid(7))
+  email                     String    @unique
+  username                  String    @unique
+  passwordHash              String?
+  clerkUserId               String?   @unique
+  externalAuthUnlinkedAt    DateTime?
+  emailVerified             Boolean   @default(false)
+  welcomeEmailSentAt        DateTime?
+  emailUnsubscribeToken     String?   @unique
+  emailNotificationsEnabled Boolean   @default(true)
+  displayName               String?
+  bio                       String?
+  socialLinks               Json?
+  isPrivateProfile          Boolean   @default(false)
+  shareActivity             Boolean   @default(true)
+  avatarUrl                 String?
+  coverUrl                  String?
+  coverPositionX            Int       @default(50)
+  coverPositionY            Int       @default(50)
+  timeZone                  String    @default("America/Sao_Paulo")
+  deletionRequestedAt       DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
   settings                UserSettings?
   notificationPreferences NotificationPreference[]
@@ -623,7 +673,92 @@ model User {
   coopParticipations      CoopParticipant[]
   retrospectives          YearlyRetrospective[]
   dataExports             DataExport[]
+  emailLogs               EmailLog[]
+  authIdentities          UserAuthIdentity[]
+  traktConnection         TraktConnection?
+  followers               UserFollow[]             @relation("UserFollowers")
+  following               UserFollow[]             @relation("UserFollowing")
 
+}
+
+model UserFollow {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  followerId  String   @db.Uuid
+  followingId String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("user_follows")
+}
+
+model TraktConnection {
+  userId        String    @id @db.Uuid
+  traktUsername String?
+  traktSlug     String?
+  accessToken   String
+  refreshToken  String?
+  scope         String?
+  expiresAt     DateTime?
+  lastSyncedAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("trakt_connections")
+}
+
+model UserAuthIdentity {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  userId            String   @db.Uuid
+  clerkUserId       String?
+  externalAccountId String?  @unique
+  provider          String
+  emailAddress      String?
+  isPrivateRelay    Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@index([userId])
+  @@index([clerkUserId])
+}
+
+model ClerkWebhookEvent {
+  id          String   @id
+  eventType   String
+  clerkUserId String?
+  status      String   @default("PROCESSED")
+  error       String?
+  processedAt DateTime @default(now())
+
+  @@index([eventType, processedAt])
+  @@index([clerkUserId])
+}
+
+model EmailLog {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  userId            String?  @db.Uuid
+  recipientEmail    String
+  template          String
+  subject           String
+  dedupeKey         String?  @unique
+  status            String
+  providerMessageId String?
+  errorMessage      String?
+  metadata          Json?
+  createdAt         DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([template, createdAt])
 }
 
 model RefreshToken {
@@ -707,6 +842,8 @@ model UserSettings {
   listViewMode       ViewMode @default(GRID)
   searchViewMode     ViewMode @default(GRID)
   collectionViewMode ViewMode @default(GRID)
+  reducedMotion      Boolean  @default(false)
+  collectionDensity  String   @default("COMFORTABLE")
 
   onboardingStatus      OnboardingStatus @default(PENDING)
   onboardingCompletedAt DateTime?

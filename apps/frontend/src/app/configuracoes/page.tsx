@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Camera, Check, ChevronDown, ChevronUp, ImagePlus, KeyRound, Loader2, ShieldAlert, Sliders, Trash2, Tv, User } from 'lucide-react';
+import { Bell, Camera, Check, ChevronDown, ChevronUp, ImagePlus, Loader2, Mail, ShieldAlert, Sliders, Sparkles, Trash2, Tv, User } from 'lucide-react';
 import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
 import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
-import { ChangePasswordModal } from '@/components/profile/ChangePasswordModal';
 import { CoverPickerModal, type CoverPickerSavePayload } from '@/components/profile/CoverPickerModal';
+import { LinkedAccountsSection } from '@/components/settings/LinkedAccountsSection';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
@@ -25,9 +25,14 @@ import { partitionStreamingProviders } from '@/lib/streaming-providers';
 import {
   ApiError,
   deleteBlock,
+  disconnectTrakt,
   getGenres,
+  getProviderLogoUrl,
   getProviders,
   getSettings,
+  getTraktConnectUrl,
+  getTraktStatus,
+  importTraktHistory,
   updateGenrePreferences,
   updateNotificationPreferences,
   updateSettings,
@@ -42,6 +47,7 @@ import type {
   NotificationPreferenceDto,
   StreamingProviderDto,
   ThemeMode,
+  TraktConnectionStatusDto,
   UserSettingsDto,
   ViewMode,
 } from '@/lib/types';
@@ -127,10 +133,10 @@ export default function ConfiguracoesPage() {
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [timeZone, setTimeZone] = useState('America/Sao_Paulo');
+  const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState(true);
   const [savingMedia, setSavingMedia] = useState<'avatar' | 'cover' | null>(null);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [coverModalOpen, setCoverModalOpen] = useState(false);
-  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   async function handleSelectAvatar(avatarUrl: string | null) {
     setError(null);
@@ -188,6 +194,8 @@ export default function ConfiguracoesPage() {
   const [selectedProviderIds, setSelectedProviderIds] = useState<number[]>([]);
   const [notifications, setNotifications] = useState<NotificationPreferenceDto[]>([]);
   const [blocks, setBlocks] = useState<BlockedEntityDto[]>([]);
+  const [traktStatus, setTraktStatus] = useState<TraktConnectionStatusDto | null>(null);
+  const [traktBusy, setTraktBusy] = useState(false);
 
   const [showAllProviders, setShowAllProviders] = useState(false);
   const [activeCategory, setActiveCategory] = useState<
@@ -209,16 +217,18 @@ export default function ConfiguracoesPage() {
     setLoading(true);
     setError(null);
     try {
-      const [loadedSettings, genreList, providerList] = await Promise.all([
+      const [loadedSettings, genreList, providerList, loadedTrakt] = await Promise.all([
         getSettings(),
         getGenres().catch(() => []),
         getProviders().catch(() => []),
+        typeof getTraktStatus === 'function' ? getTraktStatus().catch(() => null) : Promise.resolve(null),
       ]);
 
       setForm(loadedSettings);
       setSettingsState(loadedSettings);
       setGenres(genreList);
       setProviders(providerList);
+      setTraktStatus(loadedTrakt);
 
       const gMap: Record<number, GenrePreferenceMode | 'NEUTRAL'> = {};
       for (const pref of loadedSettings.genrePreferences ?? []) {
@@ -261,8 +271,27 @@ export default function ConfiguracoesPage() {
       setDisplayName(user.displayName ?? '');
       setUsername(user.username ?? '');
       setTimeZone(user.timeZone || 'America/Sao_Paulo');
+      setEmailNotificationsEnabled(user.emailNotificationsEnabled ?? true);
     }
   }, [user]);
+
+  async function handleEmailNotificationsToggle(checked: boolean) {
+    const previous = emailNotificationsEnabled;
+    setEmailNotificationsEnabled(checked);
+    markAutoSaving();
+    try {
+      await updateProfile({ emailNotificationsEnabled: checked });
+      markAutoSaved();
+    } catch (err) {
+      setEmailNotificationsEnabled(previous);
+      setAutoSaveStatus('error');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Não foi possível atualizar a preferência de e-mails.',
+      );
+    }
+  }
 
   useEffect(() => {
     if (authLoading) return;
@@ -492,12 +521,12 @@ export default function ConfiguracoesPage() {
           Ajuste tema, classificação indicativa, serviços de streaming, bloqueios e dados LGPD.
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
-          <Link
-            href="/login"
-            className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+          <a
+            href="/auth/login"
+            className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
-          </Link>
+          </a>
         </div>
       </Card>
     );
@@ -521,19 +550,19 @@ export default function ConfiguracoesPage() {
       mode: 'DARK',
       title: 'Cinema',
       subtitle: 'Escuro e imersivo',
-      swatchStyle: 'bg-[#0f1214]',
+      swatchStyle: 'bg-[#0b101b]',
     },
     {
       mode: 'LIGHT',
       title: 'Luz baixa',
       subtitle: 'Contraste claro suave',
-      swatchStyle: 'bg-[#efede8]',
+      swatchStyle: 'bg-[#f4f6fa]',
     },
     {
       mode: 'SYSTEM',
       title: 'Sistema',
       subtitle: 'Acompanha o dispositivo',
-      swatchStyle: 'bg-gradient-to-r from-[#0f1214] via-[#1c2127] to-[#efede8]',
+      swatchStyle: 'bg-gradient-to-r from-[#0b101b] via-[#1b2638] to-[#f4f6fa]',
     },
   ];
 
@@ -595,7 +624,7 @@ export default function ConfiguracoesPage() {
                 Salvo automaticamente
               </span>
             ) : autoSaveStatus === 'error' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 font-medium text-[var(--danger-text)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--danger-text)]/35 bg-[var(--danger-bg)] px-3 py-1.5 font-medium text-[var(--danger-text)]">
                 Falha ao salvar alterações
               </span>
             ) : (
@@ -649,9 +678,18 @@ export default function ConfiguracoesPage() {
                   </p>
                 </div>
 
-                {/* Aparência visual 3 cards Figma (sem dropdown duplicado) */}
-                <div className="space-y-3">
-                  <p className="eyebrow">APARÊNCIA</p>
+                {/* Aparência visual 3 cards Figma + Reduzir movimento + Densidade */}
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="eyebrow">APARÊNCIA</p>
+                    <Link
+                      href="/onboarding?force=1"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-[11px] font-semibold text-[var(--primary)] transition-colors hover:border-[var(--primary)]/50"
+                    >
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      Refazer personalização inicial
+                    </Link>
+                  </div>
                   <div className="grid gap-3.5 sm:grid-cols-3">
                     {themeCards.map((card) => {
                       const active = form.theme === card.mode;
@@ -661,20 +699,77 @@ export default function ConfiguracoesPage() {
                           type="button"
                           aria-pressed={active}
                           onClick={() => void handleSelectAppearanceCard(card.mode)}
-                          className={`rounded-[6px] border bg-[var(--bg-muted)] p-3 text-left transition-colors ${
+                          className={`rounded-[12px] border bg-[var(--bg-muted)] p-3 text-left transition-all ${
                             active
-                              ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]/50'
-                              : 'border-[var(--border)]/60 hover:border-[var(--gold)]/45'
+                              ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/25'
+                              : 'border-[var(--border)] hover:border-[var(--primary)]/45'
                           }`}
                         >
-                          <div className={`mb-3 flex h-[38px] items-center rounded-[4px] border border-[var(--border)]/40 px-2.5 ${card.swatchStyle}`}>
-                            <span className="h-[18px] w-[56px] rounded-[3px] bg-[var(--primary)]" />
+                          <div className={`mb-3 flex h-[48px] items-center justify-between rounded-[8px] border border-[var(--border)]/60 px-2.5 ${card.swatchStyle}`}>
+                            <div className="flex items-center gap-1.5">
+                              <span className="h-5 w-4 rounded-[3px] bg-[var(--primary)]/35" />
+                              <span className="h-5 w-9 rounded-[3px] bg-[var(--primary)]" />
+                            </div>
+                            <span
+                              className={`h-3 w-3 rounded-full border-2 ${
+                                active
+                                  ? 'border-[var(--primary)] bg-[var(--primary)]'
+                                  : 'border-[var(--border)] bg-transparent'
+                              }`}
+                            />
                           </div>
                           <p className="text-[13px] font-semibold text-[var(--text)]">{card.title}</p>
-                          <p className="text-[10px] text-[var(--text-muted)]">{card.subtitle}</p>
+                          <p className="text-[11px] text-[var(--text-muted)]">{card.subtitle}</p>
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
+                      <div className="space-y-0.5">
+                        <p className="text-[13px] font-medium text-[var(--text)]">Reduzir movimento</p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          Suaviza animações e transições da interface.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={Boolean(form.reducedMotion)}
+                        ariaLabel="Reduzir movimento"
+                        showStateLabel={false}
+                        size="sm"
+                        onChange={(checked) => updateFormImmediate({ reducedMotion: checked })}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
+                      <div className="space-y-0.5">
+                        <p className="text-[13px] font-medium text-[var(--text)]">Densidade da coleção</p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          Espaçamento entre cards nas grades.
+                        </p>
+                      </div>
+                      <div className="inline-flex rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5">
+                        {(['COMFORTABLE', 'COMPACT'] as const).map((density) => {
+                          const selected = (form.collectionDensity ?? 'COMFORTABLE') === density;
+                          return (
+                            <button
+                              key={density}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => updateFormImmediate({ collectionDensity: density })}
+                              className={`rounded-[6px] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                selected
+                                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                              }`}
+                            >
+                              {density === 'COMFORTABLE' ? 'Confortável' : 'Compacta'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -929,7 +1024,7 @@ export default function ConfiguracoesPage() {
                 </div>
               </div>
 
-              {/* Sequência exata: 1. Nome de exibição -> 2. Username -> 3. E-mail -> 4. Fuso horário -> 5. Alterar senha */}
+              {/* Sequência: 1. Nome de exibição -> 2. Username -> 3. E-mail -> 4. Fuso horário -> 5. E-mails transacionais -> 6. Vinculação de contas Clerk */}
               <div className="space-y-4">
                 <Input
                   label="Nome de exibição"
@@ -970,15 +1065,120 @@ export default function ConfiguracoesPage() {
                     void commitProfile(displayName, username, nextTz);
                   }}
                 />
-                <div className="border-t border-[var(--border)]/60 pt-3">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setPasswordModalOpen(true)}
-                  >
-                    <KeyRound className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
-                    Alterar senha
-                  </Button>
+                <div className="flex items-center justify-between gap-4 border-t border-[var(--border)]/60 pt-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Receber e-mails transacionais e alertas de lançamento
+                      </p>
+                    </div>
+                    <StatusIndicator
+                      active={emailNotificationsEnabled}
+                      activeLabel="E-mails ativados"
+                      inactiveLabel="E-mails desativados"
+                    />
+                  </div>
+                  <Switch
+                    checked={emailNotificationsEnabled}
+                    ariaLabel="Receber e-mails transacionais e alertas de lançamento"
+                    onChange={(checked) => void handleEmailNotificationsToggle(checked)}
+                  />
+                </div>
+                <LinkedAccountsSection />
+
+                {/* Integração Opcional Trakt */}
+                <div className="space-y-3 border-t border-[var(--border)]/60 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Integração com Trakt (opcional)
+                      </p>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        Conecte sua conta Trakt apenas se desejar importar títulos já assistidos sem sobrescrever suas avaliações do CineMatch.
+                      </p>
+                    </div>
+                    <Badge>
+                      {traktStatus?.connected
+                        ? `Conectado${traktStatus.traktUsername ? ` · @${traktStatus.traktUsername}` : ''}`
+                        : traktStatus?.apiConfigured
+                          ? 'Descoberta pública ativa'
+                          : 'Desconectado'}
+                    </Badge>
+                  </div>
+
+                  {traktStatus?.connected ? (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={traktBusy}
+                        onClick={() => {
+                          void (async () => {
+                            setTraktBusy(true);
+                            setError(null);
+                            try {
+                              const res = await importTraktHistory();
+                              setFeedback(`Histórico Trakt importado (${res.importedCount} novos títulos).`);
+                              const refreshed = await getTraktStatus().catch(() => null);
+                              if (refreshed) setTraktStatus(refreshed);
+                            } catch (err) {
+                              setError(err instanceof ApiError ? err.message : 'Falha ao importar histórico da Trakt.');
+                            } finally {
+                              setTraktBusy(false);
+                            }
+                          })();
+                        }}
+                      >
+                        Importar histórico assistido
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={traktBusy}
+                        onClick={() => {
+                          void (async () => {
+                            setTraktBusy(true);
+                            try {
+                              await disconnectTrakt();
+                              const refreshed = await getTraktStatus().catch(() => null);
+                              if (refreshed) setTraktStatus(refreshed);
+                              setFeedback('Conta Trakt desconectada.');
+                            } finally {
+                              setTraktBusy(false);
+                            }
+                          })();
+                        }}
+                      >
+                        Desconectar Trakt
+                      </Button>
+                    </div>
+                  ) : traktStatus?.oauthConfigured ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={traktBusy}
+                      onClick={() => {
+                        void (async () => {
+                          setTraktBusy(true);
+                          setError(null);
+                          try {
+                            const { authorizeUrl } = await getTraktConnectUrl();
+                            window.location.href = authorizeUrl;
+                          } catch (err) {
+                            setError(err instanceof ApiError ? err.message : 'Não foi possível iniciar OAuth da Trakt.');
+                            setTraktBusy(false);
+                          }
+                        })();
+                      }}
+                    >
+                      Conectar conta Trakt via OAuth
+                    </Button>
+                  ) : (
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Sincronização de conta via OAuth aguarda `TRAKT_CLIENT_SECRET` no servidor. Todas as tendências, listas e recomendações continuam funcionando normalmente sem conectar uma conta.
+                    </p>
+                  )}
                 </div>
               </div>
             </Card>
@@ -1054,19 +1254,27 @@ export default function ConfiguracoesPage() {
                   <div className="flex flex-wrap gap-2">
                     {visibleProviders.map((provider) => {
                       const checked = selectedProviderIds.includes(provider.id);
+                      const logoUrl = getProviderLogoUrl(provider.logoPath);
                       return (
                         <button
                           key={provider.id}
                           type="button"
                           aria-pressed={checked}
                           onClick={() => handleProviderToggle(provider.id)}
-                          className={`rounded-[6px] border px-3 py-2 text-[12px] font-medium transition-colors ${
+                          className={`inline-flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[12px] font-medium transition-colors ${
                             checked
                               ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
                               : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
                           }`}
                         >
-                          {provider.name}
+                          {logoUrl ? (
+                            <img
+                              src={logoUrl}
+                              alt=""
+                              className="h-4 w-4 shrink-0 rounded-[3px] object-cover"
+                            />
+                          ) : null}
+                          <span>{provider.name}</span>
                         </button>
                       );
                     })}
@@ -1245,14 +1453,6 @@ export default function ConfiguracoesPage() {
         saving={savingMedia === 'cover'}
         onSaveCover={handleSelectCover}
         onClose={() => setCoverModalOpen(false)}
-      />
-
-      <ChangePasswordModal
-        open={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-        onSuccess={() =>
-          setFeedback('Senha alterada com sucesso. Outras sessões ativas foram encerradas.')
-        }
       />
 
       <Modal

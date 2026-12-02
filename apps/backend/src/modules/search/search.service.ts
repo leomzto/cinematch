@@ -2,7 +2,11 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@cinematch/database';
 import type { ContentCardDto } from '@cinematch/shared';
 import { loadContentCardMap } from '../../common/content-card-loader';
-import { resolveLocalizedTranslation } from '../../common/content-helpers';
+import {
+  EXCLUDED_TV_GENRE_IDS,
+  hasExcludedRealityGenre,
+  resolveLocalizedTranslation,
+} from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { TmdbClient } from '../catalog/tmdb.client';
@@ -131,7 +135,15 @@ export class SearchService {
       status?: string;
     },
   ): Prisma.Sql[] {
-    const conditions: Prisma.Sql[] = [];
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`
+        NOT EXISTS (
+          SELECT 1 FROM "ContentGenre" cg_ex
+          WHERE cg_ex."contentId" = c."id"
+            AND cg_ex."genreId" = ANY(${[...EXCLUDED_TV_GENRE_IDS]}::int[])
+        )
+      `,
+    ];
 
     if (filters.type && filters.type !== 'ALL') {
       conditions.push(Prisma.sql`c."type" = ${filters.type}::"ContentType"`);
@@ -504,7 +516,6 @@ export class SearchService {
         chunk.map((c) =>
           this.catalogService.syncFromTmdb(c.type, c.tmdbId, {
             skipEpisodes: true,
-            skipOmdb: true,
           }),
         ),
       );
@@ -836,9 +847,11 @@ export class SearchService {
       effectiveBrAge: number | null;
       credits: Array<{ personId: number }>;
       franchises: Array<{ franchiseId: number }>;
+      genres?: Array<{ genreId: number }>;
     },
     ctx: UserSearchContext,
   ): boolean {
+    if (content.genres?.some((g) => hasExcludedRealityGenre([g.genreId]))) return false;
     if (ctx.blockedContentIds.includes(content.id)) return false;
     if (content.credits.some((c) => ctx.blockedPersonIds.includes(c.personId))) return false;
     if (content.franchises.some((f) => ctx.blockedFranchiseIds.includes(f.franchiseId))) {
@@ -917,6 +930,7 @@ export class SearchService {
                 effectiveBrAge: true,
                 tmdbPopularity: true,
                 releaseDate: true,
+                genres: { select: { genreId: true } },
                 credits: { select: { personId: true } },
                 franchises: { select: { franchiseId: true } },
               },
@@ -969,6 +983,7 @@ export class SearchService {
     ];
 
     for (const entry of combinedRawCredits) {
+      if (hasExcludedRealityGenre(entry.item.genre_ids)) continue;
       const type =
         entry.item.media_type === 'movie'
           ? 'MOVIE'
@@ -997,6 +1012,7 @@ export class SearchService {
               tmdbId: true,
               effectiveBrAge: true,
               tmdbPopularity: true,
+              genres: { select: { genreId: true } },
               credits: { select: { personId: true } },
               franchises: { select: { franchiseId: true } },
             },

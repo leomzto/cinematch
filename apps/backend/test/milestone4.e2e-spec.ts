@@ -7,16 +7,17 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { TmdbClient } from '../src/modules/catalog/tmdb.client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { createClerkE2EHarness, type ClerkE2EHarness } from './clerk-e2e.helper';
 
 describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let clerkHarness: ClerkE2EHarness;
 
   const runSuffix = `${Date.now()}`;
   const emailA = `m4-e2e-a-${runSuffix}@cinematch.local`;
   const emailB = `m4-e2e-b-${runSuffix}@cinematch.local`;
   const emailC = `m4-e2e-c-${runSuffix}@cinematch.local`;
-  const password = 'SenhaForteM4!123';
 
   const TEST_TMDB_IDS = [9910001, 9910002, 9910003, 9910004];
   const TEST_GENRE_ID = 999101;
@@ -70,14 +71,22 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
       .replace(/[^a-zA-Z0-9_]/g, '_')
       .toLowerCase()
       .slice(0, 24);
+    const token = await clerkHarness.signSessionToken({
+      sub: `user_${handle}_${Date.now()}`,
+      email,
+      emailVerified: true,
+      name,
+      username: handle,
+    });
     const res = await http()
-      .post('/api/v1/auth/register')
-      .send({ email, username: handle, password, displayName: name })
-      .expect(201);
-    return { token: res.body.accessToken as string, id: res.body.user.id as string };
+      .post('/api/v1/auth/sync')
+      .set(auth(token))
+      .expect(200);
+    return { token, id: res.body.id as string };
   }
 
   beforeAll(async () => {
+    clerkHarness = await createClerkE2EHarness();
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     app.use(helmet());
@@ -167,6 +176,7 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
     }
     await cleanupTestData();
     await app.close();
+    await clerkHarness.close();
   });
 
   describe('Module 9 — Stats & Exports', () => {
@@ -348,11 +358,8 @@ describe('Milestone 4 Backend (e2e - PostgreSQL 16 real)', () => {
     async function registerOutsider(): Promise<string> {
       const ts = Date.now();
       const email = `m4-e2e-x-${ts}@cinematch.local`;
-      const res = await http()
-        .post('/api/v1/auth/register')
-        .send({ email, username: `m4_out_${ts.toString().slice(-6)}`, password, displayName: 'Outsider' })
-        .expect(201);
-      return res.body.accessToken as string;
+      const out = await registerUser(email, 'Outsider');
+      return out.token;
     }
 
     it('records idempotent concurrent votes, detects the match and ends with TARGET_REACHED', async () => {

@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   ConnectedSocket,
@@ -10,12 +10,13 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import jwt from 'jsonwebtoken';
 import type { Namespace, Socket } from 'socket.io';
 import { createCorsOriginValidator } from '../../common/cors.util';
-import { extractBearerToken, type AccessTokenPayload } from '../../common/jwt-auth.guard';
+import { extractBearerToken } from '../../common/jwt-auth.guard';
 import type { AppEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthService } from '../auth/auth.service';
+import { ClerkTokenVerifierService } from '../auth/clerk-token-verifier.service';
 
 @WebSocketGateway({
   namespace: '/coop',
@@ -44,9 +45,16 @@ export class CoopGateway
   constructor(
     private readonly config: ConfigService<AppEnv, true>,
     private readonly prisma: PrismaService,
+    private readonly tokenVerifier: ClerkTokenVerifierService,
+    @Optional()
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService?: AuthService,
   ) {}
 
   afterInit(server: Namespace): void {
+    const corsOrigin = this.config.get('CORS_ORIGIN', { infer: true });
+    this.logger.debug(`CoopGateway inicializado (CORS_ORIGIN=${corsOrigin}).`);
+
     if (typeof server?.use === 'function') {
       server.use((socket, next) => {
         void this.ensureAuthenticated(socket)
@@ -67,6 +75,10 @@ export class CoopGateway
     if (typeof authToken === 'string' && authToken.trim().length > 0) {
       return authToken.startsWith('Bearer ') ? authToken.slice(7).trim() : authToken.trim();
     }
+    const queryToken = client.handshake.query?.token;
+    if (typeof queryToken === 'string' && queryToken.trim().length > 0) {
+      return queryToken.startsWith('Bearer ') ? queryToken.slice(7).trim() : queryToken.trim();
+    }
     const header = client.handshake.headers?.authorization;
     if (typeof header === 'string') {
       return extractBearerToken(header);
@@ -74,8 +86,17 @@ export class CoopGateway
     return null;
   }
 
+  private isTokenExpired(client: Socket): boolean {
+    const exp = client.data?.tokenExp;
+    return typeof exp !== 'number' || !Number.isFinite(exp) || Date.now() / 1000 >= exp;
+  }
+
   private async authenticateSocket(client: Socket): Promise<string | null> {
     if (typeof client.data?.userId === 'string' && client.data.userId) {
+      if (this.isTokenExpired(client)) {
+        client.data.userId = undefined;
+        return null;
+      }
       return client.data.userId;
     }
 
@@ -85,39 +106,72 @@ export class CoopGateway
     }
 
     try {
-      const secret = this.config.get('JWT_ACCESS_SECRET', { infer: true });
-      const payload = jwt.verify(token, secret, {
-        algorithms: ['HS256'],
-      }) as Partial<AccessTokenPayload>;
+      const claims = await this.tokenVerifier.verifySessionToken(token);
+      let userId: string | undefined;
 
-      if (payload.type !== 'access' || typeof payload.sub !== 'string' || !payload.sub) {
+      if (this.authService) {
+        const user = await this.authService.resolveOrProvisionUserFromClerkClaims(claims);
+        userId = user.id;
+      } else {
+        const user = await this.prisma.user.findUnique({
+          where: { clerkUserId: claims.sub },
+          select: { id: true },
+        });
+        userId = user?.id;
+      }
+
+      if (!userId) {
         return null;
       }
 
-      const user = await this.prisma.user.findUnique({
-        where: { id: payload.sub },
-        select: { id: true },
-      });
-      if (!user) {
-        return null;
-      }
-
-      client.data.userId = user.id;
-      return user.id;
+      client.data.userId = userId;
+      client.data.tokenExp = claims.exp;
+      return userId;
     } catch {
-      this.logger.debug('Conexão WebSocket /coop rejeitada: JWT inválido.');
+      this.logger.debug('Conexão WebSocket /coop rejeitada: token Clerk RS256 inválido.');
       return null;
     }
   }
 
   private ensureAuthenticated(client: Socket): Promise<string | null> {
     if (typeof client.data?.userId === 'string' && client.data.userId) {
+      if (this.isTokenExpired(client)) {
+        client.data.userId = undefined;
+        return Promise.resolve(null);
+      }
       return Promise.resolve(client.data.userId);
     }
     if (!client.data.authPromise) {
       client.data.authPromise = this.authenticateSocket(client);
     }
     return client.data.authPromise as Promise<string | null>;
+  }
+
+  private async assertAuthenticatedSocket(client: Socket): Promise<string | null> {
+    if (typeof client.data?.userId === 'string' && client.data.userId) {
+      if (this.isTokenExpired(client)) {
+        this.logger.debug(`Socket ${client.id} desconectado por expiração do token.`);
+        client.emit?.('auth_error', {
+          code: 'TOKEN_EXPIRED',
+          message: 'Sessão expirada. Reconecte-se com um novo token.',
+        });
+        client.data.userId = undefined;
+        client.disconnect(true);
+        return null;
+      }
+      return client.data.userId;
+    }
+
+    const userId = await this.ensureAuthenticated(client);
+    if (!userId) {
+      client.emit?.('auth_error', {
+        code: 'UNAUTHORIZED',
+        message: 'Não autenticado.',
+      });
+      client.disconnect(true);
+      return null;
+    }
+    return userId;
   }
 
   async handleConnection(client: Socket): Promise<void> {
@@ -136,10 +190,9 @@ export class CoopGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() body: { code?: string },
   ) {
-    const userId = await this.ensureAuthenticated(client);
+    const userId = await this.assertAuthenticatedSocket(client);
     if (!userId) {
-      client.disconnect(true);
-      return { ok: false, error: 'Não autenticado.' };
+      return { ok: false, error: 'Não autenticado ou token expirado.' };
     }
 
     const code = typeof body?.code === 'string' ? body.code.trim().toUpperCase() : '';
@@ -149,10 +202,13 @@ export class CoopGateway
 
     const room = await this.prisma.coopRoom.findUnique({
       where: { code },
-      select: { id: true, code: true },
+      select: { id: true, code: true, status: true },
     });
     if (!room) {
       return { ok: false, error: 'Sala não encontrada.' };
+    }
+    if (room.status !== 'OPEN') {
+      return { ok: false, error: 'Sala encerrada.' };
     }
 
     const participant = await this.prisma.coopParticipant.findFirst({
@@ -183,10 +239,9 @@ export class CoopGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() body: { code?: string },
   ) {
-    const userId = await this.ensureAuthenticated(client);
+    const userId = await this.assertAuthenticatedSocket(client);
     if (!userId) {
-      client.disconnect(true);
-      return { ok: false, error: 'Não autenticado.' };
+      return { ok: false, error: 'Não autenticado ou token expirado.' };
     }
     const code = typeof body?.code === 'string' ? body.code.trim().toUpperCase() : '';
     if (!code) {
@@ -211,6 +266,19 @@ export class CoopGateway
         if (socket.data?.userId === userId) {
           socket.leave(channel);
         }
+      }
+    } catch {
+      // Ignore socket eviction errors if adapter is shutting down
+    }
+  }
+
+  async evictRoom(code: string): Promise<void> {
+    if (!this.server) return;
+    const channel = `coop:${code}`;
+    try {
+      const sockets = await this.server.in(channel).fetchSockets();
+      for (const socket of sockets) {
+        socket.leave(channel);
       }
     } catch {
       // Ignore socket eviction errors if adapter is shutting down

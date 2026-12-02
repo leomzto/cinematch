@@ -32,6 +32,17 @@ export const discoveryQuerySchema = z.object({
         .filter((n) => Number.isInteger(n) && n > 0);
       return nums.length > 0 ? [...new Set(nums)] : undefined;
     }),
+  providerIds: z
+    .union([z.string(), z.array(z.union([z.string(), z.number()]))])
+    .optional()
+    .transform((val) => {
+      if (!val) return undefined;
+      const parts = Array.isArray(val) ? val : val.split(',');
+      const nums = parts
+        .map((p) => Number(String(p).trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      return nums.length > 0 ? [...new Set(nums)] : undefined;
+    }),
   yearFrom: z.coerce.number().int().min(1880).max(2100).optional(),
   yearTo: z.coerce.number().int().min(1880).max(2100).optional(),
   minTmdbRating: z.coerce.number().min(0).max(10).optional(),

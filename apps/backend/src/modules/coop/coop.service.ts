@@ -2,11 +2,13 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import {
   type CoopChoiceMethod,
@@ -16,14 +18,17 @@ import {
 } from '@cinematch/database';
 import { randomInt } from 'node:crypto';
 import { loadContentCardMap } from '../../common/content-card-loader';
+import { EXCLUDED_REALITY_VARIETY_WHERE } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { TmdbClient } from '../catalog/tmdb.client';
+import { MailService } from '../mail/mail.service';
 import {
   coopRoundFiltersSchema,
   type ChooseCoopRoundDto,
   type CoopRoundFilters,
   type CreateCoopRoomDto,
+  type InviteCoopRoomDto,
   type JoinCoopRoomDto,
   type SkipCoopRoundDto,
   type StartCoopRoundDto,
@@ -93,6 +98,7 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
     private readonly gateway: CoopGateway,
     private readonly tmdb: TmdbClient,
     private readonly catalogService: CatalogService,
+    @Optional() @Inject(MailService) private readonly mailService?: MailService,
   ) {}
 
   onModuleInit(): void {
@@ -380,6 +386,9 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
       reason: 'AUTO_CLOSE',
       closedAt: outcome.closedAt,
     });
+    if (typeof this.gateway.evictRoom === 'function') {
+      void this.gateway.evictRoom(outcome.roomCode);
+    }
   }
 
   async closeRoomIfAutoCloseDue(roomCodeOrId: string, now = new Date()): Promise<boolean> {
@@ -464,7 +473,7 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
     ];
 
     const allExcludedIds = [...new Set([...blockedContentIds, ...excludedContentIds])];
-    const andClauses: Prisma.ContentWhereInput[] = [];
+    const andClauses: Prisma.ContentWhereInput[] = [EXCLUDED_REALITY_VARIETY_WHERE];
 
     if (filters.type === 'MOVIE') {
       andClauses.push({ type: 'MOVIE' });
@@ -1169,11 +1178,19 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
         });
       }
 
+      const participants = await tx.coopParticipant.findMany({
+        where: { roomId: room.id, userId: { not: null } },
+        select: { userId: true },
+      });
+
       return {
         roomCode: room.code,
         activeRoundId: activeRound?.id ?? null,
         activeRoundMatchCount: activeRound?.matchCount ?? 0,
         roundEndedReason,
+        participantUserIds: participants
+          .map((p) => p.userId)
+          .filter((id): id is string => typeof id === 'string'),
       };
     });
 
@@ -1188,8 +1205,77 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
     this.gateway.emitToRoom(outcome.roomCode, 'room_closed', {
       roomCode: outcome.roomCode,
     });
+    for (const participantUserId of outcome.participantUserIds) {
+      await this.gateway.evictUserFromRoom(outcome.roomCode, participantUserId);
+    }
+    if (typeof this.gateway.evictRoom === 'function') {
+      await this.gateway.evictRoom(outcome.roomCode);
+    }
 
     return this.getRoomDetail(userId, outcome.roomCode);
+  }
+
+  async inviteByEmail(userId: string, code: string, dto: InviteCoopRoomDto) {
+    await this.closeRoomIfAutoCloseDue(code);
+
+    const room = await this.prisma.coopRoom.findUnique({
+      where: { code },
+      include: {
+        participants: {
+          where: { leftAt: null, anonymizedAt: null },
+          select: { userId: true },
+        },
+      },
+    });
+
+    if (!room) {
+      throw new NotFoundException('Sala Coop não encontrada.');
+    }
+    if (room.status !== 'OPEN') {
+      throw new ConflictException('Esta sala Coop já foi encerrada.');
+    }
+    if (room.inviteExpiresAt && room.inviteExpiresAt <= new Date()) {
+      throw new BadRequestException('O convite desta sala expirou.');
+    }
+
+    const isAllowed =
+      room.ownerId === userId || room.participants.some((p) => p.userId === userId);
+    if (!isAllowed) {
+      throw new ForbiddenException(
+        'Apenas o dono ou participantes ativos da sala podem enviar convites.',
+      );
+    }
+
+    const inviter = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { displayName: true, username: true },
+    });
+    const inviterName = inviter?.displayName?.trim() || inviter?.username || 'Alguém no CineMatch';
+    const dayKey = new Date().toISOString().slice(0, 10);
+
+    if (this.mailService) {
+      try {
+        await this.mailService.sendCoopInviteEmail({
+          inviterName,
+          recipientEmail: dto.email,
+          roomCode: room.code,
+          userId,
+          dedupeKey: `coop-invite:${room.id}:${dto.email}:${dayKey}`,
+        });
+      } catch (err) {
+        this.logger.warn(
+          `Falha ao enviar convite Coop para ${dto.email}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
+    }
+
+    return {
+      ok: true,
+      roomCode: room.code,
+      recipientEmail: dto.email,
+    };
   }
 
   async startRound(userId: string, code: string, dto: StartCoopRoundDto) {
@@ -1458,7 +1544,6 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
           try {
             const synced = await this.catalogService.syncFromTmdb(type, item.id, {
               skipEpisodes: true,
-              skipOmdb: true,
             });
             const syncedId = synced?.id;
             if (!syncedId || existingPoolSet.has(syncedId)) {

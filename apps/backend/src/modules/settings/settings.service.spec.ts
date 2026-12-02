@@ -56,4 +56,33 @@ describe('SettingsService & DTO (onboarding)', () => {
     expect(resetPending.onboardingStatus).toBe('PENDING');
     expect(resetPending.onboardingCompletedAt).toBeNull();
   });
+
+  it('valida e persiste reducedMotion e collectionDensity em updateSettings', async () => {
+    expect(
+      updateSettingsSchema.safeParse({
+        reducedMotion: true,
+        collectionDensity: 'COMPACT',
+      }).success,
+    ).toBe(true);
+    expect(
+      updateSettingsSchema.safeParse({
+        collectionDensity: 'GIANT',
+      }).success,
+    ).toBe(false);
+
+    const upsert = jest.fn().mockImplementation(async ({ update }) => ({
+      userId: 'u1',
+      ...update,
+    }));
+    const service = new SettingsService({
+      userSettings: { upsert },
+    } as unknown as PrismaService);
+
+    const updated = await service.updateSettings('u1', {
+      reducedMotion: true,
+      collectionDensity: 'COMPACT',
+    });
+    expect(updated.reducedMotion).toBe(true);
+    expect(updated.collectionDensity).toBe('COMPACT');
+  });
 });

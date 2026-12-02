@@ -26,9 +26,13 @@ export interface EngineCandidate {
   tmdbRating: number | null;
   tmdbVoteCount: number | null;
   tmdbPopularity: number | null;
+  traktRating?: number | null;
+  traktVotes?: number | null;
+  traktWatchers?: number | null;
   imdbRating: number | null;
-  metascore: number | null;
-  rottenTomatoes: number | null;
+  socialAffinityScore?: number;
+  socialSupporterCount?: number;
+  traktRecommendedFromTitle?: string | null;
   effectiveBrAge: number | null;
   genreIds: number[];
   genreNames: Map<number, string>;
@@ -92,8 +96,10 @@ export interface ScoredRecommendation {
 }
 
 export const SECTION_TITLES: Record<string, string> = {
-  BEST_MATCH: 'Melhores combinações para você',
+  BEST_MATCH: 'Recomendados para você',
   BECAUSE_YOU_LIKED: 'Porque você curtiu títulos parecidos',
+  SOCIAL_AFFINITY: 'Em alta entre perfis parecidos',
+  COMMUNITY_DISCOVERY: 'Descobertas da comunidade',
   EXPLORE_GENRES: 'Para explorar novos gêneros',
   HIDDEN_GEMS: 'Joias escondidas',
 };
@@ -111,10 +117,7 @@ export function computeCompatibilityLevel(score: number): CompatibilityLevel {
 }
 
 export function computeExternalRatingAverage(
-  candidate: Pick<
-    EngineCandidate,
-    'tmdbRating' | 'imdbRating' | 'metascore' | 'rottenTomatoes'
-  >,
+  candidate: Pick<EngineCandidate, 'tmdbRating' | 'traktRating' | 'imdbRating'>,
   sources: string[],
 ): number | null {
   const normalizedSources = sources.map((s) => s.toLowerCase());
@@ -124,21 +127,16 @@ export function computeExternalRatingAverage(
   if ((useAll || normalizedSources.includes('tmdb')) && typeof candidate.tmdbRating === 'number') {
     values.push(candidate.tmdbRating);
   }
+  if ((useAll || normalizedSources.includes('trakt')) && typeof candidate.traktRating === 'number') {
+    values.push(candidate.traktRating);
+  }
   if ((useAll || normalizedSources.includes('imdb')) && typeof candidate.imdbRating === 'number') {
     values.push(candidate.imdbRating);
-  }
-  if ((useAll || normalizedSources.includes('metascore')) && typeof candidate.metascore === 'number') {
-    values.push(candidate.metascore / 10);
-  }
-  if (
-    (useAll || normalizedSources.includes('rt') || normalizedSources.includes('rottentomatoes')) &&
-    typeof candidate.rottenTomatoes === 'number'
-  ) {
-    values.push(candidate.rottenTomatoes / 10);
   }
 
   if (values.length === 0) {
     if (typeof candidate.tmdbRating === 'number') return candidate.tmdbRating;
+    if (typeof candidate.traktRating === 'number') return candidate.traktRating;
     if (typeof candidate.imdbRating === 'number') return candidate.imdbRating;
     return null;
   }
@@ -198,6 +196,8 @@ export function scoreCandidatesDeterministically(params: {
     tasteImpact: number;
     exploreMatch: boolean;
     isHiddenGem: boolean;
+    isSocialMatch: boolean;
+    isCommunityDiscovery: boolean;
     factors: RecommendationFactors;
     flags: RecommendationFlags;
   }
@@ -497,6 +497,33 @@ export function scoreCandidatesDeterministically(params: {
       rawScore += 4;
     }
 
+    // 7b. Afinidade social (perfis com gostos parecidos / salas Coop) e descobertas Trakt
+    const socialScore = candidate.socialAffinityScore ?? 0;
+    const socialSupporters = candidate.socialSupporterCount ?? 0;
+    const isSocialMatch = socialSupporters > 0 && socialScore > 0;
+    if (isSocialMatch) {
+      const impact = Number(Math.min(12, socialScore * 4).toFixed(1));
+      rawScore += impact;
+      detailed.push({
+        dimension: 'SOCIAL',
+        label: `${socialSupporters} ${socialSupporters === 1 ? 'perfil compatível' : 'perfis compatíveis'}`,
+        impact,
+        reason: `Bem avaliado por ${socialSupporters} ${socialSupporters === 1 ? 'pessoa com gosto parecido' : 'pessoas com gostos parecidos'}`,
+      });
+    }
+
+    const isCommunityDiscovery = Boolean(candidate.traktRecommendedFromTitle) || (candidate.traktWatchers ?? 0) >= 50;
+    if (candidate.traktRecommendedFromTitle) {
+      const impact = 6.5;
+      rawScore += impact;
+      detailed.push({
+        dimension: 'COMMUNITY',
+        label: candidate.traktRecommendedFromTitle,
+        impact,
+        reason: `Conectado pela comunidade a "${candidate.traktRecommendedFromTitle}" que você curtiu`,
+      });
+    }
+
     // 8. RF138: séries abandonadas podem retornar com prioridade reduzida
     if (candidate.abandonedSeries) {
       rawScore -= 25;
@@ -529,6 +556,8 @@ export function scoreCandidatesDeterministically(params: {
       tasteImpact,
       exploreMatch,
       isHiddenGem,
+      isSocialMatch,
+      isCommunityDiscovery,
       factors: {
         simple,
         detailed: detailed.slice(0, 6),
@@ -572,8 +601,18 @@ export function scoreCandidatesDeterministically(params: {
   const perSection = Math.max(2, Math.ceil(limit / 4));
   pushToSection('BEST_MATCH', scored, bestMatchCount);
   pushToSection(
+    'SOCIAL_AFFINITY',
+    scored.filter((s) => s.isSocialMatch),
+    perSection,
+  );
+  pushToSection(
     'BECAUSE_YOU_LIKED',
     scored.filter((s) => s.tasteImpact > 0),
+    perSection,
+  );
+  pushToSection(
+    'COMMUNITY_DISCOVERY',
+    scored.filter((s) => s.isCommunityDiscovery),
     perSection,
   );
   pushToSection(
@@ -604,12 +643,14 @@ export function scoreCandidatesDeterministically(params: {
     });
   }
 
-  // Order sections consistently: BEST_MATCH first, then BECAUSE_YOU_LIKED, EXPLORE_GENRES, HIDDEN_GEMS
+  // Order sections consistently: BEST_MATCH first, then BECAUSE_YOU_LIKED, SOCIAL_AFFINITY, COMMUNITY_DISCOVERY, EXPLORE_GENRES, HIDDEN_GEMS
   const sectionOrder: Record<string, number> = {
     BEST_MATCH: 1,
     BECAUSE_YOU_LIKED: 2,
-    EXPLORE_GENRES: 3,
-    HIDDEN_GEMS: 4,
+    SOCIAL_AFFINITY: 3,
+    COMMUNITY_DISCOVERY: 4,
+    EXPLORE_GENRES: 5,
+    HIDDEN_GEMS: 6,
   };
 
   result.sort((a, b) => {

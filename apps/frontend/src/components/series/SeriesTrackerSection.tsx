@@ -188,7 +188,7 @@ export function SeriesTrackerSection({
         </div>
         <Link
           href="/login"
-          className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+          className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
         >
           Entrar para acompanhar
         </Link>
@@ -270,7 +270,7 @@ export function SeriesTrackerSection({
                   const val = event.target.value as SeriesStatus | '';
                   if (val) handleStatusChange(val);
                 }}
-                className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)]"
+                className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)]"
               >
                 <option value="">Definir status...</option>
                 {SERIES_STATUS_ORDER.map((st) => (
@@ -300,7 +300,7 @@ export function SeriesTrackerSection({
 
       {/* Next Episode Quick Action */}
       {progress.nextEpisode ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--gold)]/30 bg-[var(--gold-tint)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[var(--gold)]/30 bg-[var(--gold-tint)] p-4">
           <div className="space-y-0.5">
             <p className="eyebrow">
               Próximo episódio disponível
@@ -344,7 +344,7 @@ export function SeriesTrackerSection({
 
       {/* Seasons Accordion */}
       {progress.seasons.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-[var(--border)] p-6 text-center text-sm text-[var(--text-muted)]">
+        <p className="rounded-[6px] border border-dashed border-[var(--border)] p-6 text-center text-sm text-[var(--text-muted)]">
           Nenhuma temporada cadastrada para esta série ainda.
         </p>
       ) : (
@@ -359,7 +359,7 @@ export function SeriesTrackerSection({
             return (
               <div
                 key={season.id}
-                className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)]"
+                className="overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--bg)]"
               >
                 <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <button
@@ -368,7 +368,7 @@ export function SeriesTrackerSection({
                     onClick={() => toggleSeason(season.seasonNumber)}
                     className="flex flex-1 items-center gap-3 text-left"
                   >
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)]">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)]">
                       {isExpanded ? (
                         <ChevronUp className="h-4 w-4" aria-hidden="true" />
                       ) : (
@@ -481,7 +481,7 @@ export function SeriesTrackerSection({
 
                                 {/* Still or Spoiler Hidden placeholder */}
                                 {ep.spoilerHidden ? (
-                                  <div className="flex h-20 w-36 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg-muted)] p-2 text-center">
+                                  <div className="flex h-20 w-36 shrink-0 flex-col items-center justify-center gap-1 rounded-[6px] border border-dashed border-[var(--border)] bg-[var(--bg-muted)] p-2 text-center">
                                     <EyeOff
                                       className="h-4 w-4 text-[var(--text-muted)]"
                                       aria-hidden="true"
@@ -494,7 +494,7 @@ export function SeriesTrackerSection({
                                   <img
                                     src={stillUrl}
                                     alt={`Cena do episódio ${ep.episodeNumber}`}
-                                    className="h-20 w-36 shrink-0 rounded-xl border border-[var(--border)] object-cover"
+                                    className="h-20 w-36 shrink-0 rounded-[6px] border border-[var(--border)] object-cover"
                                   />
                                 ) : null}
                               </div>
@@ -610,14 +610,14 @@ export function SeriesTrackerSection({
 
                             {/* Existing comment display when collapsed */}
                             {!commentOpen && ep.comment ? (
-                              <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]">
+                              <p className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]">
                                 {ep.comment}
                               </p>
                             ) : null}
 
                             {/* Comment Editor */}
                             {commentOpen && isAuthenticated ? (
-                              <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+                              <div className="space-y-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
                                 <label
                                   htmlFor={`ep-comment-${ep.id}`}
                                   className="block text-xs font-medium text-[var(--text)]"
@@ -635,7 +635,7 @@ export function SeriesTrackerSection({
                                     }))
                                   }
                                   placeholder="Anotações rápidas sobre este episódio..."
-                                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]"
+                                  className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]"
                                 />
                                 <div className="flex justify-end gap-2">
                                   <Button

@@ -46,9 +46,10 @@ function makeContentRow(id: number, overrides: Record<string, unknown> = {}) {
     tmdbRating: 7.8,
     tmdbVoteCount: 800,
     tmdbPopularity: 60,
+    traktRating: 7.9,
+    traktVotes: 400,
+    traktWatchers: 20,
     imdbRating: 7.7,
-    metascore: 70,
-    rottenTomatoes: 80,
     effectiveBrAge: 12,
     translations: [{ language: 'pt-BR', title: `Filme ${id}`, overview: null }],
     genres: [{ genreId: 878, genre: { id: 878, name: 'Sci-Fi' } }],
@@ -346,7 +347,6 @@ describe('RecommendationsService', () => {
     expect(catalogService.syncFromTmdb).toHaveBeenCalledTimes(1);
     expect(catalogService.syncFromTmdb).toHaveBeenCalledWith('MOVIE', 55002, {
       skipEpisodes: true,
-      skipOmdb: true,
     });
     expect(res.totalItems).toBe(1);
     expect(res.emptyMessage).toContain('Exibindo 1 de 5');

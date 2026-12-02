@@ -1,35 +1,31 @@
 import {
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { ContentType, Prisma, ProductionStatus, ProviderKind } from '@cinematch/database';
+import type { ContentType, Prisma, ProductionStatus } from '@cinematch/database';
 import {
   computeEffectiveRating,
   normalizeCertificationToBrAge,
 } from '@cinematch/shared';
 import {
+  EXCLUDED_REALITY_VARIETY_WHERE,
+  EXCLUDED_TV_GENRE_IDS,
+  hasExcludedRealityGenre,
   resolveLocalizedTranslation,
   toContentCardDto,
 } from '../../common/content-helpers';
 import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { PopularContentsQueryDto } from './catalog.dto';
-import { OmdbClient, type OmdbEnrichment } from './omdb.client';
 import {
   TmdbClient,
   type TmdbMovieDetails,
   type TmdbSeriesDetails,
   type TmdbWatchProviderCountry,
 } from './tmdb.client';
-
-const PROVIDER_KIND_MAP: Array<[keyof TmdbWatchProviderCountry, ProviderKind]> = [
-  ['flatrate', 'SUBSCRIPTION'],
-  ['free', 'FREE'],
-  ['ads', 'ADS'],
-  ['rent', 'RENT'],
-  ['buy', 'BUY'],
-];
+import { WatchmodeService } from './watchmode.service';
 
 export function mapTmdbProductionStatus(raw: string | null | undefined): ProductionStatus {
   if (!raw) return 'UNKNOWN';
@@ -106,23 +102,28 @@ export class CatalogService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tmdb: TmdbClient,
-    private readonly omdb: OmdbClient,
     private readonly redis: RedisService,
+    @Optional() private readonly watchmodeService?: WatchmodeService,
   ) {}
 
   async getGenres() {
-    const cached = await this.redis.getJson<Array<{ id: number; name: string }>>('catalog:genres');
+    const cached = await this.redis.getJson<Array<{ id: number; name: string }>>('catalog:genres:v2');
     if (cached && cached.length > 0) {
-      return cached;
+      return cached.filter((g) => !hasExcludedRealityGenre([g.id]));
     }
 
-    let genres = await this.prisma.genre.findMany({ orderBy: { name: 'asc' } });
+    let genres = await this.prisma.genre.findMany({
+      where: { id: { notIn: [...EXCLUDED_TV_GENRE_IDS] } },
+      orderBy: { name: 'asc' },
+    });
     if (genres.length === 0 && this.tmdb.isConfigured()) {
       const [movieGenres, seriesGenres] = await Promise.all([
         this.tmdb.getGenres('MOVIE'),
         this.tmdb.getGenres('SERIES'),
       ]);
-      const combined = [...(movieGenres ?? []), ...(seriesGenres ?? [])];
+      const combined = [...(movieGenres ?? []), ...(seriesGenres ?? [])].filter(
+        (g) => !hasExcludedRealityGenre([g.id]),
+      );
       if (combined.length > 0) {
         const unique = new Map<number, string>();
         for (const g of combined) {
@@ -135,84 +136,48 @@ export class CatalogService {
             create: { id, name },
           });
         }
-        genres = await this.prisma.genre.findMany({ orderBy: { name: 'asc' } });
+        genres = await this.prisma.genre.findMany({
+          where: { id: { notIn: [...EXCLUDED_TV_GENRE_IDS] } },
+          orderBy: { name: 'asc' },
+        });
       }
     }
 
-    if (genres.length > 0) {
-      await this.redis.setJson('catalog:genres', genres, 3600);
+    const filtered = genres.filter((g) => !hasExcludedRealityGenre([g.id]));
+    if (filtered.length > 0) {
+      await this.redis.setJson('catalog:genres:v2', filtered, 3600);
     }
-    return genres;
+    return filtered;
   }
 
   async getProviders() {
-    const cached = await this.redis.getJson<
-      Array<{ id: number; name: string; logoPath: string | null }>
-    >('catalog:providers');
-    if (cached && cached.length > 0) {
-      return cached;
+    if (this.watchmodeService) {
+      return this.watchmodeService.getOfficialSources();
     }
 
-    let providers = await this.prisma.streamingProvider.findMany({ orderBy: { name: 'asc' } });
-    if (providers.length === 0 && this.tmdb.isConfigured()) {
-      const [movieProviders, seriesProviders] = await Promise.all([
-        this.tmdb.getWatchProviders('MOVIE', 'BR'),
-        this.tmdb.getWatchProviders('SERIES', 'BR'),
-      ]);
-      const combined = [...(movieProviders ?? []), ...(seriesProviders ?? [])];
-      if (combined.length > 0) {
-        const unique = new Map<number, { name: string; logoPath: string | null }>();
-        for (const p of combined) {
-          unique.set(p.provider_id, {
-            name: p.provider_name,
-            logoPath: p.logo_path ?? null,
-          });
-        }
-        for (const [id, data] of unique.entries()) {
-          await this.prisma.streamingProvider.upsert({
-            where: { id },
-            update: data,
-            create: { id, ...data },
-          });
-        }
-        providers = await this.prisma.streamingProvider.findMany({ orderBy: { name: 'asc' } });
-      }
-    }
-
-    if (providers.length > 0) {
-      await this.redis.setJson('catalog:providers', providers, 3600);
-    }
-    return providers;
+    return this.prisma.streamingProvider.findMany({
+      where: { isWatchmode: true },
+      orderBy: { name: 'asc' },
+    });
   }
 
   async syncFromTmdb(
     type: ContentType,
     tmdbId: number,
-    options?: { skipEpisodes?: boolean; skipOmdb?: boolean },
+    options?: { skipEpisodes?: boolean },
   ) {
     if (this.tmdb.isConfigured()) {
       if (type === 'MOVIE') {
         const details = await this.tmdb.getMovieDetails(tmdbId, 'pt-BR');
         if (details) {
-          const imdbId = details.external_ids?.imdb_id ?? details.imdb_id ?? null;
-          const omdbData =
-            !options?.skipOmdb && imdbId && this.omdb.isConfigured()
-              ? await this.omdb.getByImdbId(imdbId)
-              : null;
-          const saved = await this.upsertMovieFromTmdb(details, omdbData);
+          const saved = await this.upsertMovieFromTmdb(details);
           return this.getContentById(saved.id);
         }
       } else {
         const details = await this.tmdb.getSeriesDetails(tmdbId, 'pt-BR');
         if (details) {
-          const imdbId = details.external_ids?.imdb_id ?? null;
-          const omdbData =
-            !options?.skipOmdb && imdbId && this.omdb.isConfigured()
-              ? await this.omdb.getByImdbId(imdbId)
-              : null;
           const saved = await this.upsertSeriesFromTmdb(
             details,
-            omdbData,
             options?.skipEpisodes ?? false,
           );
           return this.getContentById(saved.id);
@@ -235,7 +200,7 @@ export class CatalogService {
     );
   }
 
-  private async upsertMovieFromTmdb(details: TmdbMovieDetails, omdb: OmdbEnrichment | null) {
+  private async upsertMovieFromTmdb(details: TmdbMovieDetails) {
     const releaseDate = parseDateOnly(details.release_date);
     const releaseYear = releaseDate ? releaseDate.getUTCFullYear() : null;
     const originCountries =
@@ -285,16 +250,6 @@ export class CatalogService {
           tmdbPopularity: details.popularity ?? null,
           effectiveBrAge,
           tmdbFetchedAt: now,
-          ...(omdb
-            ? {
-                imdbRating: omdb.imdbRating,
-                imdbVoteCount: omdb.imdbVoteCount,
-                metascore: omdb.metascore,
-                rottenTomatoes: omdb.rottenTomatoes,
-                awardsText: omdb.awardsText,
-                omdbFetchedAt: now,
-              }
-            : {}),
         },
         create: {
           type: 'MOVIE',
@@ -315,16 +270,6 @@ export class CatalogService {
           tmdbPopularity: details.popularity ?? null,
           effectiveBrAge,
           tmdbFetchedAt: now,
-          ...(omdb
-            ? {
-                imdbRating: omdb.imdbRating,
-                imdbVoteCount: omdb.imdbVoteCount,
-                metascore: omdb.metascore,
-                rottenTomatoes: omdb.rottenTomatoes,
-                awardsText: omdb.awardsText,
-                omdbFetchedAt: now,
-              }
-            : {}),
         },
       });
 
@@ -347,9 +292,10 @@ export class CatalogService {
         details.credits?.crew ?? [],
         [],
       );
-      await this.upsertAvailability(
+      await this.upsertTmdbBaselineAvailability(
         tx,
         content.id,
+        content.watchmodeCheckedAt,
         details['watch/providers']?.results?.BR,
       );
 
@@ -384,7 +330,6 @@ export class CatalogService {
 
   private async upsertSeriesFromTmdb(
     details: TmdbSeriesDetails,
-    omdb: OmdbEnrichment | null,
     skipEpisodes = false,
   ) {
     const releaseDate = parseDateOnly(details.first_air_date);
@@ -431,16 +376,6 @@ export class CatalogService {
           tmdbPopularity: details.popularity ?? null,
           effectiveBrAge,
           tmdbFetchedAt: now,
-          ...(omdb
-            ? {
-                imdbRating: omdb.imdbRating,
-                imdbVoteCount: omdb.imdbVoteCount,
-                metascore: omdb.metascore,
-                rottenTomatoes: omdb.rottenTomatoes,
-                awardsText: omdb.awardsText,
-                omdbFetchedAt: now,
-              }
-            : {}),
         },
         create: {
           type: 'SERIES',
@@ -461,16 +396,6 @@ export class CatalogService {
           tmdbPopularity: details.popularity ?? null,
           effectiveBrAge,
           tmdbFetchedAt: now,
-          ...(omdb
-            ? {
-                imdbRating: omdb.imdbRating,
-                imdbVoteCount: omdb.imdbVoteCount,
-                metascore: omdb.metascore,
-                rottenTomatoes: omdb.rottenTomatoes,
-                awardsText: omdb.awardsText,
-                omdbFetchedAt: now,
-              }
-            : {}),
         },
       });
 
@@ -512,7 +437,12 @@ export class CatalogService {
         details.credits?.crew ?? [],
         details.created_by ?? [],
       );
-      await this.upsertAvailability(tx, saved.id, details['watch/providers']?.results?.BR);
+      await this.upsertTmdbBaselineAvailability(
+        tx,
+        saved.id,
+        saved.watchmodeCheckedAt,
+        details['watch/providers']?.results?.BR,
+      );
 
       for (const s of details.seasons ?? []) {
         await tx.season.upsert({
@@ -728,6 +658,81 @@ export class CatalogService {
     }
   }
 
+  private async upsertTmdbBaselineAvailability(
+    tx: Prisma.TransactionClient,
+    contentId: number,
+    watchmodeCheckedAt: Date | null | undefined,
+    brCountry: TmdbWatchProviderCountry | undefined,
+  ) {
+    // Nunca sobrescreve dados já enriquecidos pela Watchmode API dentro do TTL
+    if (watchmodeCheckedAt || !brCountry || typeof tx.streamingProvider?.findMany !== 'function') {
+      return;
+    }
+
+    const bucketMap: Array<{
+      kind: 'SUBSCRIPTION' | 'FREE' | 'ADS' | 'RENT' | 'BUY';
+      items: Array<{ provider_name: string }> | undefined;
+    }> = [
+      { kind: 'SUBSCRIPTION', items: brCountry.flatrate },
+      { kind: 'FREE', items: brCountry.free },
+      { kind: 'ADS', items: brCountry.ads },
+      { kind: 'RENT', items: brCountry.rent },
+      { kind: 'BUY', items: brCountry.buy },
+    ];
+
+    const watchmodeProviders = await tx.streamingProvider.findMany({
+      where: { isWatchmode: true },
+      select: { id: true, name: true },
+    });
+    if (watchmodeProviders.length === 0) {
+      return;
+    }
+
+    const normalizeName = (raw: string) =>
+      raw
+        .toLowerCase()
+        .replace(/plus/g, '+')
+        .replace(/amazon prime video|amazon video/g, 'prime video')
+        .replace(/^max$/g, 'hbo max')
+        .replace(/apple tv\+|appletv\+/g, 'appletv+')
+        .replace(/\s+/g, '')
+        .trim();
+
+    const byNormName = new Map<string, number>();
+    for (const wp of watchmodeProviders) {
+      byNormName.set(normalizeName(wp.name), wp.id);
+    }
+
+    const now = new Date();
+    for (const bucket of bucketMap) {
+      for (const item of bucket.items ?? []) {
+        const providerId = byNormName.get(normalizeName(item.provider_name));
+        if (!providerId) continue;
+
+        await tx.contentAvailability.upsert({
+          where: {
+            contentId_providerId_country_kind: {
+              contentId,
+              providerId,
+              country: 'BR',
+              kind: bucket.kind,
+            },
+          },
+          update: {
+            checkedAt: now,
+          },
+          create: {
+            contentId,
+            providerId,
+            country: 'BR',
+            kind: bucket.kind,
+            checkedAt: now,
+          },
+        });
+      }
+    }
+  }
+
   private async upsertCredits(
     tx: Prisma.TransactionClient,
     contentId: number,
@@ -826,51 +831,6 @@ export class CatalogService {
     }
   }
 
-  private async upsertAvailability(
-    tx: Prisma.TransactionClient,
-    contentId: number,
-    brData: TmdbWatchProviderCountry | undefined,
-  ) {
-    if (!brData) return;
-    const now = new Date();
-    await tx.contentAvailability.deleteMany({
-      where: { contentId, country: 'BR' },
-    });
-
-    for (const [field, kind] of PROVIDER_KIND_MAP) {
-      const items = brData[field] ?? [];
-      for (const p of items) {
-        await tx.streamingProvider.upsert({
-          where: { id: p.provider_id },
-          update: { name: p.provider_name, logoPath: p.logo_path ?? null },
-          create: {
-            id: p.provider_id,
-            name: p.provider_name,
-            logoPath: p.logo_path ?? null,
-          },
-        });
-        await tx.contentAvailability.upsert({
-          where: {
-            contentId_providerId_country_kind: {
-              contentId,
-              providerId: p.provider_id,
-              country: 'BR',
-              kind,
-            },
-          },
-          update: { checkedAt: now },
-          create: {
-            contentId,
-            providerId: p.provider_id,
-            country: 'BR',
-            kind,
-            checkedAt: now,
-          },
-        });
-      }
-    }
-  }
-
   async getContentById(id: number, userId?: string) {
     const content = await this.prisma.content.findUnique({
       where: { id },
@@ -903,6 +863,31 @@ export class CatalogService {
 
     if (!content) {
       throw new NotFoundException('Conteúdo não encontrado.');
+    }
+
+    let availabilityRows = content.availability;
+    if (this.watchmodeService) {
+      const checkedBefore = content.watchmodeCheckedAt?.getTime() ?? null;
+      await this.watchmodeService
+        .ensureTitleAvailability({
+          id: content.id,
+          type: content.type,
+          tmdbId: content.tmdbId,
+          imdbId: content.imdbId,
+          watchmodeId: content.watchmodeId,
+          watchmodeCheckedAt: content.watchmodeCheckedAt,
+        })
+        .catch(() => undefined);
+
+      const shouldReloadAvailability =
+        !checkedBefore || Date.now() - checkedBefore >= 7 * 24 * 60 * 60 * 1000;
+      if (shouldReloadAvailability) {
+        availabilityRows = await this.prisma.contentAvailability.findMany({
+          where: { contentId: id },
+          include: { provider: true },
+          orderBy: [{ country: 'asc' }, { kind: 'asc' }],
+        });
+      }
     }
 
     let userContent: {
@@ -1036,11 +1021,13 @@ export class CatalogService {
       tmdbRating: content.tmdbRating,
       tmdbVoteCount: content.tmdbVoteCount,
       tmdbPopularity: content.tmdbPopularity,
+      traktId: content.traktId ?? null,
+      traktSlug: content.traktSlug ?? null,
+      traktRating: content.traktRating ?? null,
+      traktVotes: content.traktVotes ?? null,
+      traktWatchers: content.traktWatchers ?? null,
       imdbRating: content.imdbRating,
       imdbVoteCount: content.imdbVoteCount,
-      metascore: content.metascore,
-      rottenTomatoes: content.rottenTomatoes,
-      awardsText: content.awardsText,
       effectiveBrAge: content.effectiveBrAge,
       genres: content.genres.map((g) => g.genre),
       keywords: content.keywords.map((k) => k.keyword),
@@ -1057,14 +1044,31 @@ export class CatalogService {
         kind: v.kind,
         language: v.language,
       })),
-      availability: content.availability.map((a) => ({
-        providerId: a.providerId,
-        providerName: a.provider.name,
-        logoPath: a.provider.logoPath,
-        country: a.country,
-        kind: a.kind,
-        checkedAt: a.checkedAt.toISOString(),
-      })),
+      availability: (this.watchmodeService
+        ? this.watchmodeService.sortAvailability(
+            availabilityRows.map((a) => ({
+              providerId: a.providerId,
+              providerName: a.provider.name,
+              logoPath: a.provider.logoPath,
+              country: a.country,
+              kind: a.kind,
+              webUrl: a.webUrl ?? null,
+              format: a.format ?? null,
+              price: a.price ?? null,
+              checkedAt: a.checkedAt.toISOString(),
+            })),
+          )
+        : availabilityRows.map((a) => ({
+            providerId: a.providerId,
+            providerName: a.provider.name,
+            logoPath: a.provider.logoPath,
+            country: a.country,
+            kind: a.kind,
+            webUrl: a.webUrl ?? null,
+            format: a.format ?? null,
+            price: a.price ?? null,
+            checkedAt: a.checkedAt.toISOString(),
+          }))),
       credits: content.credits.map((c) => ({
         personId: c.person.id,
         tmdbId: c.person.tmdbId,
@@ -1240,7 +1244,7 @@ export class CatalogService {
 
     const candidates = await this.prisma.content.findMany({
       where: {
-        AND: [exclusionFilter, { OR: orConditions }],
+        AND: [exclusionFilter, EXCLUDED_REALITY_VARIETY_WHERE, { OR: orConditions }],
       },
       include: {
         translations: true,
@@ -1366,7 +1370,6 @@ export class CatalogService {
         for (const tmdbId of toSync) {
           await this.syncFromTmdb(targetType, tmdbId, {
             skipEpisodes: true,
-            skipOmdb: true,
           }).catch(() => null);
         }
       } catch {
@@ -1376,7 +1379,7 @@ export class CatalogService {
   }
 
   async getPopularContents(query: PopularContentsQueryDto, userId?: string) {
-    const and: Prisma.ContentWhereInput[] = [];
+    const and: Prisma.ContentWhereInput[] = [EXCLUDED_REALITY_VARIETY_WHERE];
     if (query.type !== 'ALL') {
       and.push({ type: query.type });
     }

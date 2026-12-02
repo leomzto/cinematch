@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acceptSmartCollectionSuggestion,
-  clearStoredTokens,
+  clearAccessTokenCache,
   createCollection,
   generateRecommendations,
   getApiAssetUrl,
@@ -13,7 +13,7 @@ import {
   reorderCollectionItems,
   resolveCollectionCoverUrl,
   sendRecommendationFeedback,
-  setStoredTokens,
+  setAccessTokenProvider,
   setTasteLearningEnabled,
   updateTasteProfileWeights,
   uploadCollectionCover,
@@ -21,25 +21,26 @@ import {
 
 describe('Phase 3 API helpers', () => {
   beforeEach(() => {
-    clearStoredTokens();
+    clearAccessTokenCache();
+    setAccessTokenProvider(async () => 'test-token');
     vi.restoreAllMocks();
-    setStoredTokens('test-token', 'test-refresh');
   });
 
   it('uploadCollectionCover envia FormData sem serializar JSON e sem definir Content-Type manual', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify({ id: 'col-1', name: 'Sci-Fi', items: [] }), {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+      return new Response(JSON.stringify({ id: 'col-1', name: 'Sci-Fi', items: [] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+      });
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     const file = new File(['fake-png-bytes'], 'cover.png', { type: 'image/png' });
     await uploadCollectionCover('col-1', file);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0]!;
+    const apiCalls = fetchMock.mock.calls;
+    expect(apiCalls).toHaveLength(1);
+    const [url, init] = apiCalls[0]!;
     expect(String(url)).toContain('/collections/col-1/cover');
     expect(init?.method).toBe('POST');
     expect(init?.body).toBeInstanceOf(FormData);
@@ -70,6 +71,7 @@ describe('Phase 3 API helpers', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await getSharedCollection('share-abc');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toContain('/collections/shared/share-abc');
     const headers = init?.headers as Headers;
@@ -77,12 +79,18 @@ describe('Phase 3 API helpers', () => {
   });
 
   it('helpers de Collections chamam endpoints congelados com método e payload corretos', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify({ items: [], id: 'col-1', itemsList: [] }), {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input) === '/auth/access-token') {
+        return new Response(JSON.stringify({ token: 'test-token', expires_in: 3600 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ items: [], id: 'col-1', itemsList: [] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+      });
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await getCollections({ includeDeleted: true, kind: 'SMART' });
@@ -95,11 +103,13 @@ describe('Phase 3 API helpers', () => {
     await recalculateCollection('col-1');
     await acceptSmartCollectionSuggestion('sug-1');
 
-    const calls = fetchMock.mock.calls.map(([url, init]) => ({
-      url: String(url),
-      method: init?.method ?? 'GET',
-      body: init?.body,
-    }));
+    const calls = fetchMock.mock.calls
+      .filter(([u]) => String(u) !== '/auth/access-token')
+      .map(([url, init]) => ({
+        url: String(url),
+        method: init?.method ?? 'GET',
+        body: init?.body,
+      }));
 
     expect(calls[0].url).toContain('/collections?includeDeleted=true&kind=SMART');
     expect(calls[1]).toMatchObject({
@@ -122,12 +132,21 @@ describe('Phase 3 API helpers', () => {
   });
 
   it('helpers de Taste Profile e Recommendations chamam endpoints congelados', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify({ learningEnabled: true, profiles: [], activeProfile: null, sections: [], totalItems: 0 }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input) === '/auth/access-token') {
+        return new Response(JSON.stringify({ token: 'test-token', expires_in: 3600 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({ learningEnabled: true, profiles: [], activeProfile: null, sections: [], totalItems: 0 }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      );
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await getTasteProfiles();
@@ -138,11 +157,13 @@ describe('Phase 3 API helpers', () => {
     await generateRecommendations({ profileId: 'prof-1', type: 'MOVIE', limit: 20 });
     await sendRecommendationFeedback({ contentId: 42, recommendationId: 'rec-1', value: 'RELEVANT' });
 
-    const calls = fetchMock.mock.calls.map(([url, init]) => ({
-      url: String(url),
-      method: init?.method ?? 'GET',
-      body: init?.body,
-    }));
+    const calls = fetchMock.mock.calls
+      .filter(([u]) => String(u) !== '/auth/access-token')
+      .map(([url, init]) => ({
+        url: String(url),
+        method: init?.method ?? 'GET',
+        body: init?.body,
+      }));
 
     expect(calls[0].url).toContain('/taste/profiles');
     expect(calls[1].url).toContain('/taste/profiles/prof-1/weights');

@@ -9,7 +9,7 @@ export interface PageHeaderProps {
 }
 
 /**
- * Editorial Cinema Noir page header aligned with Figma desktop & mobile specs.
+ * Editorial page header aligned with Figma desktop & mobile specs.
  */
 export function PageHeader({
   eyebrow,
@@ -24,11 +24,11 @@ export function PageHeader({
     >
       <div className="space-y-1.5">
         {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
-        <h1 className="font-display text-[36px] font-medium leading-[1.1] tracking-[-0.01em] text-[var(--text)] sm:text-[43px]">
+        <h1 className="font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.015em] text-[var(--text)] sm:text-[42px]">
           {title}
         </h1>
         {subtitle ? (
-          <p className="max-w-2xl text-[13px] leading-[1.5] text-[var(--text-muted)]">
+          <p className="max-w-2xl text-[13px] leading-[1.55] text-[var(--text-muted)]">
             {subtitle}
           </p>
         ) : null}

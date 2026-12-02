@@ -4,6 +4,9 @@ node_modules/
 # Bancos / serviços locais de desenvolvimento
 .local/
 postgres-data/
+*.db
+*.sqlite
+*.sqlite3
 uploads/
 apps/backend/retrospectives/
 apps/backend/exports/
@@ -36,3 +39,4 @@ blob-report/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+.neon

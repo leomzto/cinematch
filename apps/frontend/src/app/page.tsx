@@ -14,6 +14,8 @@ import {
   Sparkles,
   ThumbsUp,
 } from 'lucide-react';
+import { PosterCard } from '@/components/content/PosterCard';
+import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { RadarCarousel } from '@/components/home/RadarCarousel';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Button } from '@/components/ui/Button';
@@ -29,6 +31,7 @@ import {
   getTimeline,
   getTmdbBackdropUrl,
   getTmdbPosterUrl,
+  getTrends,
 } from '@/lib/api';
 import type {
   ContentCardDto,
@@ -37,6 +40,7 @@ import type {
   ReleaseAlertItemDto,
   StatsOverviewDto,
   TimelineItemDto,
+  TrendContentItemDto,
 } from '@/lib/types';
 
 type PopularFilterType = 'ALL' | ContentType;
@@ -115,6 +119,8 @@ export default function HomePage() {
   const [timeline, setTimeline] = useState<TimelineItemDto[]>([]);
   const [collectionsCount, setCollectionsCount] = useState<number | null>(null);
   const [releaseAlerts, setReleaseAlerts] = useState<ReleaseAlertItemDto[]>([]);
+  const [trendingPreview, setTrendingPreview] = useState<TrendContentItemDto[]>([]);
+  const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
 
   const loadPopular = useCallback(async (type: PopularFilterType) => {
     setPopularLoading(true);
@@ -171,7 +177,7 @@ export default function HomePage() {
     let cancelled = false;
 
     async function loadDashboardData() {
-      const [statsRes, recsRes, timelineRes, colsRes, alertsRes] = await Promise.all([
+      const [statsRes, recsRes, timelineRes, colsRes, alertsRes, trendsRes] = await Promise.all([
         typeof getStatsOverview === 'function' ? getStatsOverview().catch(() => null) : null,
         typeof getRecommendations === 'function' ? getRecommendations().catch(() => null) : null,
         typeof getTimeline === 'function'
@@ -181,6 +187,9 @@ export default function HomePage() {
           ? getCollections({ includeDeleted: false }).catch(() => null)
           : null,
         typeof getReleaseAlerts === 'function' ? getReleaseAlerts().catch(() => []) : [],
+        typeof getTrends === 'function'
+          ? getTrends({ type: 'ALL', category: 'TRENDING', limit: 6 }).catch(() => null)
+          : null,
       ]);
 
       if (cancelled) return;
@@ -197,6 +206,9 @@ export default function HomePage() {
       }
       if (Array.isArray(alertsRes)) {
         setReleaseAlerts(alertsRes);
+      }
+      if (trendsRes?.sections?.trending?.items) {
+        setTrendingPreview(trendsRes.sections.trending.items.slice(0, 6));
       }
     }
 
@@ -320,7 +332,7 @@ export default function HomePage() {
             ) : null}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0b0e]/95 via-[#0b0b0e]/75 to-[#0b0b0e]/20"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b101b]/95 via-[#0b101b]/75 to-[#0b101b]/20"
             />
 
             <div className="relative z-10 max-w-md space-y-3">
@@ -405,27 +417,14 @@ export default function HomePage() {
             </div>
 
             {chosenForYou.length > 0 ? (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
+              <div className="cm-density-grid grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
                 {chosenForYou.map(({ content, reason }) => (
-                  <Link
+                  <PosterCard
                     key={content.id}
-                    href={`/conteudo/${content.id}`}
-                    className="group space-y-2.5"
-                  >
-                    <div className="overflow-hidden rounded-[6px] border border-[var(--border)]/60 bg-[var(--bg-muted)]">
-                      <img
-                        src={getTmdbPosterUrl(content.posterPath, 'w500')}
-                        alt={`Pôster de ${content.title}`}
-                        className="aspect-[2/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <h3 className="line-clamp-1 text-[14px] font-semibold text-[var(--text)] group-hover:text-[var(--gold)] sm:text-[16px]">
-                        {content.title}
-                      </h3>
-                      <p className="line-clamp-1 text-[11px] text-[var(--text-muted)]">{reason}</p>
-                    </div>
-                  </Link>
+                    item={content}
+                    subtitleText={reason}
+                    onQuickActions={setQuickActionItem}
+                  />
                 ))}
               </div>
             ) : (
@@ -498,6 +497,64 @@ export default function HomePage() {
 
           <RadarCarousel alerts={releaseAlerts} />
         </section>
+
+        {trendingPreview.length > 0 ? (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                  Em alta agora
+                </h2>
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  Radar combinado TMDB e Trakt com atualizações em cache.
+                </p>
+              </div>
+              <div className="flex items-center gap-4 text-[12px] font-semibold">
+                <Link href="/tendencias" className="text-[var(--gold)] hover:underline">
+                  Ver tendências →
+                </Link>
+                <Link href="/calendario" className="text-[var(--text-muted)] hover:text-[var(--text)]">
+                  Calendário →
+                </Link>
+              </div>
+            </div>
+            <div className="cm-density-grid grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+              {trendingPreview.map((item) => (
+                <PosterCard
+                  key={item.id}
+                  item={item}
+                  subtitleText={
+                    typeof item.traktWatchers === 'number' && item.traktWatchers > 0
+                      ? `${item.traktWatchers} assistindo`
+                      : undefined
+                  }
+                  onQuickActions={setQuickActionItem}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <QuickActionsSheet
+          open={Boolean(quickActionItem)}
+          onClose={() => setQuickActionItem(null)}
+          item={quickActionItem}
+          isAuthenticated={isAuthenticated}
+          onItemUpdated={(updated) => {
+            setRecommendations((prev) =>
+              prev.map((rec) =>
+                rec.content.id === updated.id ? { ...rec, content: updated } : rec,
+              ),
+            );
+            setTrendingPreview((prev) =>
+              prev.map((it) => (it.id === updated.id ? { ...it, userState: updated.userState } : it)),
+            );
+          }}
+          onHidden={(hiddenId) => {
+            setRecommendations((prev) => prev.filter((rec) => rec.content.id !== hiddenId));
+            setTrendingPreview((prev) => prev.filter((it) => it.id !== hiddenId));
+          }}
+        />
       </div>
     );
   }
@@ -528,7 +585,7 @@ export default function HomePage() {
           ) : null}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0b0b0e]/25 via-[#0b0b0e]/75 to-[#0b0b0e] lg:bg-gradient-to-r lg:from-[#0b0b0e]/98 lg:via-[#0b0b0e]/75 lg:to-[#0b0b0e]/10"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0b101b]/25 via-[#0b101b]/75 to-[#0b101b] lg:bg-gradient-to-r lg:from-[#0b101b]/98 lg:via-[#0b101b]/75 lg:to-[#0b101b]/10"
           />
 
           <div className="relative z-10 flex h-full flex-col justify-between px-6 py-12 sm:px-12 lg:px-20 lg:py-16">
@@ -554,7 +611,7 @@ export default function HomePage() {
                 </Link>
                 <Link
                   href="/descoberta"
-                  className="inline-flex h-[50px] items-center justify-center gap-2 rounded-[7px] border border-[#f3f0ec]/20 bg-[#0b0b0e]/60 px-5 text-[13px] font-semibold text-[#f3f0ec] backdrop-blur transition-colors hover:border-[var(--gold)]/60"
+                  className="inline-flex h-[50px] items-center justify-center gap-2 rounded-[10px] border border-[#f4f6fc]/20 bg-[#0b101b]/65 px-5 text-[13px] font-semibold text-[#f4f6fc] backdrop-blur transition-colors hover:border-[var(--primary)]/60"
                 >
                   <Compass className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
                   <span>Explorar Descoberta</span>
@@ -715,7 +772,7 @@ export default function HomePage() {
                       />
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-[#0b0b0e]/95"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-[#0b101b]/95"
                       />
                       <h3 className="font-display absolute inset-x-4 bottom-3.5 line-clamp-2 text-[22px] font-medium leading-[1.1] text-[#f3f0ec] sm:text-[24px]">
                         {item.title}
@@ -862,7 +919,7 @@ export default function HomePage() {
                     <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary)] text-[11px] font-bold text-[var(--primary-foreground)] ring-2 ring-[var(--bg-muted)]">
                       MC
                     </span>
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--gold)] text-[11px] font-bold text-[#0b0b0e] ring-2 ring-[var(--bg-muted)]">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--gold)] text-[11px] font-bold text-[var(--primary-foreground)] ring-2 ring-[var(--bg-muted)]">
                       RL
                     </span>
                   </div>

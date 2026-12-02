@@ -183,11 +183,27 @@ export interface HealthResponse {
   timestamp: string;
 }
 
+export interface UserSocialLinksDto {
+  instagram?: string;
+  x?: string;
+  letterboxd?: string;
+  website?: string;
+}
+
 export interface UserProfileDto {
   id: string;
   email: string;
   username: string;
+  clerkUserId?: string | null;
+  emailVerified?: boolean;
+  emailNotificationsEnabled?: boolean;
   displayName: string | null;
+  bio?: string | null;
+  socialLinks?: UserSocialLinksDto | null;
+  isPrivateProfile?: boolean;
+  shareActivity?: boolean;
+  followersCount?: number;
+  followingCount?: number;
   avatarUrl?: string | null;
   coverUrl?: string | null;
   coverPositionX?: number;

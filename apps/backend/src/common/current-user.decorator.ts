@@ -4,6 +4,10 @@ import type { Request } from 'express';
 export interface AuthenticatedUser {
   id: string;
   email: string;
+  clerkUserId?: string;
+  scopes?: string[];
+  permissions?: string[];
+  tokenExp?: number;
 }
 
 export interface AuthenticatedRequest extends Request {

@@ -22,7 +22,10 @@ import { CollectionsModule } from './modules/collections/collections.module';
 import { RecommendationsModule } from './modules/recommendations/recommendations.module';
 import { StatsModule } from './modules/stats/stats.module';
 import { CoopModule } from './modules/coop/coop.module';
+import { MailModule } from './modules/mail/mail.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { TraktModule } from './modules/trakt/trakt.module';
+import { TrendsCalendarModule } from './modules/trends-calendar/trends-calendar.module';
 
 @Module({
   imports: [
@@ -72,6 +75,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     ]),
     PrismaModule,
     RedisModule,
+    MailModule,
     HealthModule,
     AuthModule,
     SettingsModule,
@@ -86,6 +90,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     StatsModule,
     CoopModule,
     NotificationsModule,
+    TraktModule,
+    TrendsCalendarModule,
   ],
   providers: [
     {

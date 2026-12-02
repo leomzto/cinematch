@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Award,
   Bell,
   BellRing,
   Bookmark,
@@ -48,6 +47,7 @@ import {
   deleteSession,
   getCollections,
   getContentDetail,
+  getProviderLogoUrl,
   getRelatedContents,
   getTmdbBackdropUrl,
   getTmdbLogoUrl,
@@ -535,7 +535,7 @@ export default function ConteudoDetailPage() {
   return (
     <div className="space-y-8">
       {/* Hero with optional backdrop */}
-      <section className="relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+      <section className="relative overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)]">
         {backdropUrl ? (
           <div className="relative h-52 w-full overflow-hidden sm:h-72">
             <img
@@ -631,10 +631,10 @@ export default function ConteudoDetailPage() {
               </div>
             ) : null}
 
-            {/* External Ratings & Awards */}
+            {/* External Ratings */}
             <div className="flex flex-wrap gap-3">
               {detail.tmdbRating !== null && detail.tmdbRating !== undefined ? (
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
+                <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
                   <span className="text-[var(--text-muted)]">TMDB</span>
                   <p className="mt-0.5 flex items-center gap-1 font-bold text-[var(--text)]">
                     <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
@@ -645,8 +645,20 @@ export default function ConteudoDetailPage() {
                   </p>
                 </div>
               ) : null}
+              {detail.traktRating !== null && detail.traktRating !== undefined ? (
+                <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
+                  <span className="text-[var(--text-muted)]">Trakt</span>
+                  <p className="mt-0.5 flex items-center gap-1 font-bold text-[var(--text)]">
+                    <Star className="h-3.5 w-3.5 fill-[var(--gold)] text-[var(--gold)]" aria-hidden="true" />
+                    {detail.traktRating.toFixed(1)}
+                    {detail.traktVotes ? (
+                      <span className="ml-1 font-normal text-[var(--text-muted)]">({detail.traktVotes})</span>
+                    ) : null}
+                  </p>
+                </div>
+              ) : null}
               {detail.imdbRating !== null && detail.imdbRating !== undefined ? (
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
+                <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
                   <span className="text-[var(--text-muted)]">IMDb</span>
                   <p className="mt-0.5 font-bold text-[var(--text)]">
                     {detail.imdbRating.toFixed(1)}
@@ -656,26 +668,7 @@ export default function ConteudoDetailPage() {
                   </p>
                 </div>
               ) : null}
-              {detail.metascore !== null && detail.metascore !== undefined ? (
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
-                  <span className="text-[var(--text-muted)]">Metascore</span>
-                  <p className="mt-0.5 font-bold text-[var(--text)]">{detail.metascore}/100</p>
-                </div>
-              ) : null}
-              {detail.rottenTomatoes !== null && detail.rottenTomatoes !== undefined ? (
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
-                  <span className="text-[var(--text-muted)]">Rotten Tomatoes</span>
-                  <p className="mt-0.5 font-bold text-[var(--text)]">{detail.rottenTomatoes}%</p>
-                </div>
-              ) : null}
             </div>
-
-            {detail.awardsText ? (
-              <p className="inline-flex items-center gap-1.5 text-xs text-amber-400">
-                <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{detail.awardsText}</span>
-              </p>
-            ) : null}
 
             {/* Synopsis */}
             <div className="space-y-1.5">
@@ -726,7 +719,7 @@ export default function ConteudoDetailPage() {
                   href={`https://www.youtube.com/watch?v=${encodeURIComponent(trailer.key)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+                  className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
                 >
                   Abrir no YouTube
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -738,7 +731,7 @@ export default function ConteudoDetailPage() {
 
         {showTrailerEmbed && trailer ? (
           <div className="border-t border-[var(--border)] p-4 sm:p-6">
-            <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
+            <div className="aspect-video w-full overflow-hidden rounded-[8px] bg-black">
               <iframe
                 title={trailer.name ?? `Trailer de ${detail.title}`}
                 src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailer.key)}`}
@@ -849,7 +842,7 @@ export default function ConteudoDetailPage() {
                 onClick={() => void handleReact(false)}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
                   userState?.liked === false
-                    ? 'border-rose-500/50 bg-rose-500/15 text-rose-400'
+                    ? 'border-[var(--danger-text)]/40 bg-[var(--danger-bg)] text-[var(--danger-text)]'
                     : 'border-[var(--border)] text-[var(--text-muted)]'
                 }`}
               >
@@ -909,7 +902,7 @@ export default function ConteudoDetailPage() {
                 value={generalNote}
                 onChange={(event) => setGeneralNote(event.target.value)}
                 placeholder="Suas impressões gerais sobre este título..."
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
+                className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
               />
               <div className="flex justify-end">
                 <Button
@@ -951,7 +944,7 @@ export default function ConteudoDetailPage() {
             {sessionFormOpen ? (
               <form
                 onSubmit={(event) => void handleCreateSession(event)}
-                className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4"
+                className="space-y-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-4"
               >
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
@@ -966,7 +959,7 @@ export default function ConteudoDetailPage() {
                         setNewSessionStatus(next);
                         if (next === 'OPEN') setNewSessionEndTime('');
                       }}
-                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
+                      className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
                     >
                       <option value="FINISHED">Concluída</option>
                       <option value="OPEN">Em aberto</option>
@@ -1015,7 +1008,7 @@ export default function ConteudoDetailPage() {
                     value={newSessionNote}
                     onChange={(event) => setNewSessionNote(event.target.value)}
                     placeholder="Com quem assistiu, cinema, comentários..."
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
+                    className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
                   />
                 </div>
 
@@ -1036,7 +1029,7 @@ export default function ConteudoDetailPage() {
             ) : null}
 
             {(detail.sessions ?? []).length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
+              <p className="rounded-[6px] border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
                 Nenhuma sessão registrada ainda.
               </p>
             ) : (
@@ -1044,7 +1037,7 @@ export default function ConteudoDetailPage() {
                 {detail.sessions.map((session) => (
                   <li
                     key={session.id}
-                    className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5"
+                    className="rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-3.5"
                   >
                     {editingSessionId === session.id ? (
                       <div className="space-y-3">
@@ -1057,7 +1050,7 @@ export default function ConteudoDetailPage() {
                               setEditStatus(next);
                               if (next === 'OPEN') setEditEndTime('');
                             }}
-                            className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
+                            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
                           >
                             <option value="FINISHED">Concluída</option>
                             <option value="OPEN">Em aberto</option>
@@ -1067,7 +1060,7 @@ export default function ConteudoDetailPage() {
                             type="date"
                             value={editDate}
                             onChange={(event) => setEditDate(event.target.value)}
-                            className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
+                            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
                           />
                         </div>
                         <div className="grid gap-2 sm:grid-cols-2">
@@ -1076,7 +1069,7 @@ export default function ConteudoDetailPage() {
                             type="time"
                             value={editStartTime}
                             onChange={(event) => setEditStartTime(event.target.value)}
-                            className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
+                            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
                           />
                           <input
                             aria-label="Hora de término"
@@ -1084,7 +1077,7 @@ export default function ConteudoDetailPage() {
                             value={editEndTime}
                             onChange={(event) => setEditEndTime(event.target.value)}
                             disabled={editStatus === 'OPEN'}
-                            className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)] disabled:opacity-50"
+                            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)] disabled:opacity-50"
                           />
                         </div>
                         <PopcornRating size="sm" value={editRating} onChange={setEditRating} />
@@ -1092,7 +1085,7 @@ export default function ConteudoDetailPage() {
                           rows={2}
                           value={editNote}
                           onChange={(event) => setEditNote(event.target.value)}
-                          className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
+                          className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text)]"
                         />
                         <div className="flex justify-end gap-2">
                           <Button
@@ -1178,7 +1171,7 @@ export default function ConteudoDetailPage() {
           </p>
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
@@ -1214,27 +1207,63 @@ export default function ConteudoDetailPage() {
             {Array.from(groupedAvailability.entries()).map(([kind, providers]) => (
               <div
                 key={kind}
-                className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5"
+                className="space-y-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-3.5"
               >
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   {PROVIDER_KIND_LABELS[kind]}
                 </h3>
                 <div className="flex flex-wrap gap-2">
                   {providers.map((p) => {
-                    const logoUrl = getTmdbLogoUrl(p.logoPath, 'w92');
-                    return (
-                      <div
-                        key={`${kind}-${p.providerId}`}
-                        className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)]"
-                      >
+                    const logoUrl = getProviderLogoUrl(p.logoPath) ?? getTmdbLogoUrl(p.logoPath, 'w92');
+                    const priceLabel =
+                      typeof p.price === 'number' && p.price > 0
+                        ? `R$ ${p.price.toFixed(2).replace('.', ',')}`
+                        : null;
+                    const badgeBody = (
+                      <>
                         {logoUrl ? (
                           <img
                             src={logoUrl}
                             alt=""
-                            className="h-5 w-5 rounded-md object-cover"
+                            className="h-5 w-5 shrink-0 rounded-md object-cover"
                           />
                         ) : null}
                         <span>{p.providerName}</span>
+                        {p.format ? (
+                          <span className="rounded bg-[var(--bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                            {p.format}
+                          </span>
+                        ) : null}
+                        {priceLabel ? (
+                          <span className="text-[11px] text-[var(--gold)]">{priceLabel}</span>
+                        ) : null}
+                        {p.webUrl ? (
+                          <ExternalLink className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                        ) : null}
+                      </>
+                    );
+
+                    if (p.webUrl) {
+                      return (
+                        <a
+                          key={`${kind}-${p.providerId}`}
+                          href={p.webUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Assistir em ${p.providerName}`}
+                          className="inline-flex items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--gold)] hover:bg-[var(--primary-tint)]"
+                        >
+                          {badgeBody}
+                        </a>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={`${kind}-${p.providerId}`}
+                        className="inline-flex items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)]"
+                      >
+                        {badgeBody}
                       </div>
                     );
                   })}
@@ -1277,7 +1306,7 @@ export default function ConteudoDetailPage() {
                     key={`${actor.personId}-${actor.character ?? ''}`}
                     type="button"
                     onClick={() => setSelectedPerson({ id: actor.personId, name: actor.name })}
-                    className="group cursor-pointer overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg)] text-left transition-colors hover:border-[var(--primary)]"
+                    className="group cursor-pointer overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--bg)] text-left transition-colors hover:border-[var(--primary)]"
                   >
                     <div className="aspect-[3/4] w-full overflow-hidden bg-[var(--bg-muted)]">
                       {profileUrl ? (
@@ -1317,7 +1346,7 @@ export default function ConteudoDetailPage() {
               <Link
                 key={item.id}
                 href={`/conteudo/${item.id}`}
-                className="group overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] transition-colors hover:border-[var(--primary)]/60"
+                className="group overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] transition-colors hover:border-[var(--primary)]/60"
               >
                 <img
                   src={getTmdbPosterUrl(item.posterPath, 'w342')}
@@ -1373,7 +1402,7 @@ export default function ConteudoDetailPage() {
               {userCollections.map((col) => (
                 <div
                   key={col.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-[var(--text)]">{col.name}</p>

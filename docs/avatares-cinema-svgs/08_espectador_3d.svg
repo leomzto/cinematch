@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#BFE6F7"/>
+  <!-- Rosto e Cabelo -->
+  <path d="M54 78 C54 44 146 44 146 78 L142 124 C138 148 118 158 100 158 C82 158 62 148 58 124 Z" fill="#FAD2BC"/>
+  <path d="M50 82 C46 40 154 40 150 82 C136 62 116 64 100 58 C84 64 64 62 50 82 Z" fill="#1E2D40"/>
+  <!-- Oculos 3D -->
+  <rect x="48" y="80" width="104" height="34" rx="5" fill="#FFFFFF"/>
+  <rect x="55" y="86" width="38" height="22" rx="2" fill="#E63946"/>
+  <rect x="107" y="86" width="38" height="22" rx="2" fill="#1D84B5"/>
+  <circle cx="74" cy="97" r="4" fill="#590D14"/>
+  <circle cx="126" cy="97" r="4" fill="#0A364A"/>
+  <!-- Boca Surpresa -->
+  <ellipse cx="100" cy="134" rx="10" ry="12" fill="#592323"/>
+  <!-- Balde de Pipoca na Frente -->
+  <g fill="#FFF3B0">
+    <circle cx="76" cy="158" r="11"/>
+    <circle cx="94" cy="154" r="12"/>
+    <circle cx="112" cy="155" r="12"/>
+    <circle cx="126" cy="160" r="10"/>
+  </g>
+  <polygon points="68,164 132,164 124,200 76,200" fill="#FFFFFF"/>
+  <polygon points="74,164 86,164 88,200 78,200" fill="#E63946"/>
+  <polygon points="96,164 108,164 108,200 96,200" fill="#E63946"/>
+  <polygon points="118,164 128,164 122,200 114,200" fill="#E63946"/>
+</svg>

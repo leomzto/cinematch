@@ -333,13 +333,13 @@ export default function HistoricoPage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -752,7 +752,7 @@ export default function HistoricoPage() {
                     value={diaryQuery}
                     onChange={(event) => setDiaryQuery(event.target.value)}
                     placeholder="Buscar anotações no diário (em português)..."
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] py-2.5 pr-4 pl-10 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:border-[var(--primary)] focus:outline-none"
+                    className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] py-2.5 pr-4 pl-10 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:border-[var(--primary)] focus:outline-none"
                   />
                 </div>
                 <Button type="submit" variant="secondary">
@@ -839,7 +839,7 @@ export default function HistoricoPage() {
                     value={newBody}
                     onChange={(event) => setNewBody(event.target.value)}
                     placeholder="Escreva suas impressões, análises ou lembranças sobre o que assistiu..."
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
+                    className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
                   />
                 </div>
                 <div className="flex justify-end gap-2">
@@ -896,7 +896,7 @@ export default function HistoricoPage() {
                         rows={4}
                         value={editBody}
                         onChange={(event) => setEditBody(event.target.value)}
-                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+                        className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
                       />
                       <div className="flex justify-end gap-2">
                         <Button

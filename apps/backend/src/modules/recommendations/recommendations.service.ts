@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   Prisma,
@@ -13,10 +14,15 @@ import {
   type TasteProfile,
 } from '@cinematch/database';
 import { loadContentCardMap } from '../../common/content-card-loader';
-import { isContentUnreleased } from '../../common/content-helpers';
+import {
+  EXCLUDED_REALITY_VARIETY_WHERE,
+  hasExcludedRealityGenre,
+  isContentUnreleased,
+} from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { TmdbClient } from '../catalog/tmdb.client';
+import { TraktService } from '../trakt/trakt.service';
 import type {
   CreateTasteProfileDto,
   GenerateRecommendationsDto,
@@ -45,7 +51,176 @@ export class RecommendationsService {
     private readonly prisma: PrismaService,
     private readonly tmdb: TmdbClient,
     private readonly catalogService: CatalogService,
+    @Optional() private readonly traktService?: TraktService,
   ) {}
+
+  private async computeSocialAffinityMap(
+    userId: string,
+    excludedIds: Set<number>,
+  ): Promise<Map<number, { score: number; supporterCount: number }>> {
+    const result = new Map<number, { score: number; supporterCount: number }>();
+    try {
+      if (typeof this.prisma.userContent?.findMany !== 'function') {
+        return result;
+      }
+
+      const myPositive = await this.prisma.userContent.findMany({
+        where: {
+          userId,
+          OR: [{ isFavorite: true }, { liked: true }, { rating: { gte: 5 } }],
+        },
+        select: { contentId: true },
+        take: 40,
+      });
+      const myPositiveIds = (myPositive ?? []).map((p) => p.contentId);
+
+      const peerWeight = new Map<string, number>();
+
+      if (typeof this.prisma.coopParticipant?.findMany === 'function') {
+        const myRooms = await this.prisma.coopParticipant.findMany({
+          where: { userId, anonymizedAt: null },
+          select: { roomId: true },
+          take: 15,
+        });
+        const roomIds = (myRooms ?? []).map((r) => r.roomId);
+        if (roomIds.length > 0) {
+          const coParticipants = await this.prisma.coopParticipant.findMany({
+            where: {
+              roomId: { in: roomIds },
+              userId: { not: null },
+              anonymizedAt: null,
+            },
+            select: { userId: true },
+          });
+          for (const cp of coParticipants ?? []) {
+            if (cp.userId && cp.userId !== userId) {
+              peerWeight.set(cp.userId, (peerWeight.get(cp.userId) ?? 0) + 1.5);
+            }
+          }
+        }
+      }
+
+      if (myPositiveIds.length > 0) {
+        const overlapping = await this.prisma.userContent.findMany({
+          where: {
+            userId: { not: userId },
+            contentId: { in: myPositiveIds },
+            OR: [{ isFavorite: true }, { liked: true }, { rating: { gte: 5 } }],
+          },
+          select: { userId: true },
+          take: 120,
+        });
+        const overlapCount = new Map<string, number>();
+        for (const row of overlapping ?? []) {
+          overlapCount.set(row.userId, (overlapCount.get(row.userId) ?? 0) + 1);
+        }
+        for (const [peerId, count] of overlapCount.entries()) {
+          if (count >= 2 || peerWeight.has(peerId)) {
+            peerWeight.set(peerId, (peerWeight.get(peerId) ?? 0) + Math.min(3, count * 0.75));
+          }
+        }
+      }
+
+      const topPeers = [...peerWeight.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 12);
+      if (topPeers.length === 0) {
+        return result;
+      }
+
+      const topPeerMap = new Map(topPeers);
+      const peerRecommendations = await this.prisma.userContent.findMany({
+        where: {
+          userId: { in: topPeers.map(([id]) => id) },
+          OR: [{ isFavorite: true }, { liked: true }, { rating: { gte: 5 } }],
+        },
+        select: { userId: true, contentId: true, rating: true, isFavorite: true },
+        take: 150,
+      });
+
+      const supportersByContent = new Map<number, Set<string>>();
+      for (const row of peerRecommendations ?? []) {
+        if (excludedIds.has(row.contentId)) continue;
+        const w = topPeerMap.get(row.userId) ?? 1;
+        const qualityBoost = row.isFavorite ? 1.4 : (row.rating ?? 4) >= 5 ? 1.2 : 1.0;
+        const prev = result.get(row.contentId) ?? { score: 0, supporterCount: 0 };
+        const peersSet = supportersByContent.get(row.contentId) ?? new Set<string>();
+        peersSet.add(row.userId);
+        supportersByContent.set(row.contentId, peersSet);
+        result.set(row.contentId, {
+          score: Number((prev.score + w * qualityBoost).toFixed(2)),
+          supporterCount: peersSet.size,
+        });
+      }
+    } catch (err) {
+      this.logger.debug(
+        `Afinidade social ignorada: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    return result;
+  }
+
+  private async collectTraktComplementaryCandidates(
+    userId: string,
+    excludedIds: Set<number>,
+    requestedType: 'ALL' | 'MOVIE' | 'SERIES',
+  ): Promise<Map<number, string>> {
+    const relatedMap = new Map<number, string>();
+    if (!this.traktService?.isConfigured()) {
+      return relatedMap;
+    }
+
+    try {
+      if (typeof this.prisma.userContent?.findMany !== 'function') {
+        return relatedMap;
+      }
+      const likedSeeds = await this.prisma.userContent.findMany({
+        where: {
+          userId,
+          OR: [{ isFavorite: true }, { liked: true }, { rating: { gte: 5 } }],
+          ...(requestedType !== 'ALL' ? { content: { type: requestedType } } : {}),
+        },
+        orderBy: [{ isFavorite: 'desc' }, { rating: 'desc' }, { updatedAt: 'desc' }],
+        take: 2,
+        include: {
+          content: {
+            select: {
+              type: true,
+              tmdbId: true,
+              originalTitle: true,
+              translations: {
+                where: { language: 'pt-BR' },
+                select: { title: true },
+                take: 1,
+              },
+            },
+          },
+        },
+      });
+
+      for (const seed of likedSeeds ?? []) {
+        if (!seed.content?.tmdbId) continue;
+        const anchorTitle = seed.content.translations?.[0]?.title ?? seed.content.originalTitle;
+        const related = await this.traktService.getRelatedForContent(
+          seed.content.type,
+          seed.content.tmdbId,
+          6,
+        );
+        for (const item of related) {
+          if (excludedIds.has(item.contentId)) continue;
+          if (!relatedMap.has(item.contentId)) {
+            relatedMap.set(item.contentId, anchorTitle);
+          }
+        }
+      }
+    } catch (err) {
+      this.logger.debug(
+        `Recomendações complementares da Trakt ignoradas: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    return relatedMap;
+  }
 
   private async ensureGeneralProfile(userId: string): Promise<TasteProfile> {
     const existing = await this.prisma.tasteProfile.findFirst({
@@ -772,7 +947,6 @@ export class RecommendationsService {
               chunk.map((tmdbId) =>
                 this.catalogService.syncFromTmdb(contentType, tmdbId, {
                   skipEpisodes: true,
-                  skipOmdb: true,
                 }),
               ),
             );
@@ -840,6 +1014,7 @@ export class RecommendationsService {
                 status: true,
                 releaseDate: true,
                 effectiveBrAge: true,
+                genres: { select: { genreId: true } },
                 credits: { select: { personId: true } },
                 franchises: { select: { franchiseId: true } },
               },
@@ -900,6 +1075,9 @@ export class RecommendationsService {
     const visibleRecs = recs.filter((rec) => {
       if (blockedContentIds.has(rec.contentId)) return false;
       if (excludedContentSet.has(rec.contentId)) return false;
+      if (rec.content.genres && hasExcludedRealityGenre(rec.content.genres.map((g) => g.genreId))) {
+        return false;
+      }
       if (isContentUnreleased(rec.content.status, rec.content.releaseDate)) return false;
       if (rec.content.credits.some((c) => blockedPersonIds.has(c.personId))) return false;
       if (rec.content.franchises.some((f) => blockedFranchiseIds.has(f.franchiseId))) return false;
@@ -1187,6 +1365,7 @@ export class RecommendationsService {
     };
 
     const and: Prisma.ContentWhereInput[] = [
+      EXCLUDED_REALITY_VARIETY_WHERE,
       { status: { notIn: ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'] } },
       { OR: [{ releaseDate: null }, { releaseDate: { lte: todayUtcEnd } }] },
     ];
@@ -1261,6 +1440,30 @@ export class RecommendationsService {
       }
     }
 
+    const excludedSet = new Set(excludedContentIds);
+    const [socialAffinityMap, traktRelatedMap] = await Promise.all([
+      this.computeSocialAffinityMap(userId, excludedSet),
+      this.collectTraktComplementaryCandidates(userId, excludedSet, dto.type),
+    ]);
+
+    const extraCandidateIds = [
+      ...new Set([...socialAffinityMap.keys(), ...traktRelatedMap.keys()]),
+    ].filter((cid) => !excludedSet.has(cid) && !rawCandidates.some((c) => c.id === cid));
+
+    if (extraCandidateIds.length > 0) {
+      const extraRows = await this.prisma.content.findMany({
+        where: {
+          AND: [...and, { id: { in: extraCandidateIds } }],
+        },
+        include: candidateInclude,
+      });
+      for (const extra of extraRows ?? []) {
+        if (!isContentUnreleased(extra.status, extra.releaseDate)) {
+          rawCandidates.push(extra);
+        }
+      }
+    }
+
     const labelMap = await this.resolveWeightLabels(activeWeights);
     const engineWeights: EngineWeightEntry[] = activeWeights.map((w) => ({
       dimension: w.dimension,
@@ -1301,6 +1504,7 @@ export class RecommendationsService {
       const ptTitle = c.translations.find(
         (t) => t.language.toLowerCase() === settings.languageContent.toLowerCase(),
       )?.title;
+      const socialSignal = socialAffinityMap.get(c.id);
 
       return {
         id: c.id,
@@ -1312,9 +1516,13 @@ export class RecommendationsService {
         tmdbRating: c.tmdbRating,
         tmdbVoteCount: c.tmdbVoteCount,
         tmdbPopularity: c.tmdbPopularity,
+        traktRating: c.traktRating ?? null,
+        traktVotes: c.traktVotes ?? null,
+        traktWatchers: c.traktWatchers ?? null,
         imdbRating: c.imdbRating,
-        metascore: c.metascore,
-        rottenTomatoes: c.rottenTomatoes,
+        socialAffinityScore: socialSignal?.score ?? 0,
+        socialSupporterCount: socialSignal?.supporterCount ?? 0,
+        traktRecommendedFromTitle: traktRelatedMap.get(c.id) ?? null,
         effectiveBrAge: c.effectiveBrAge,
         genreIds,
         genreNames,

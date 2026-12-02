@@ -89,3 +89,9 @@ export const chooseCoopRoundSchema = z
   });
 
 export type ChooseCoopRoundDto = z.infer<typeof chooseCoopRoundSchema>;
+
+export const inviteCoopRoomSchema = z.object({
+  email: z.string().trim().toLowerCase().email('E-mail de convite inválido.').max(255),
+});
+
+export type InviteCoopRoomDto = z.infer<typeof inviteCoopRoomSchema>;

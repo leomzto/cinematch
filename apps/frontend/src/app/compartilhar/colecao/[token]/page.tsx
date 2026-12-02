@@ -93,7 +93,7 @@ export default function SharedCollectionPage() {
         />
         <Link
           href="/"
-          className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+          className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
         >
           Ir para o início do CineMatch
         </Link>
@@ -152,7 +152,7 @@ export default function SharedCollectionPage() {
                   <img
                     src={getTmdbPosterUrl(c.posterPath, 'w342')}
                     alt={`Pôster de ${c.title}`}
-                    className="h-32 w-22 shrink-0 rounded-xl border border-[var(--border)] object-cover"
+                    className="h-32 w-22 shrink-0 rounded-[6px] border border-[var(--border)] object-cover"
                   />
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">

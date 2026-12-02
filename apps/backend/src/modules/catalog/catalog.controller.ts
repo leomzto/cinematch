@@ -18,10 +18,14 @@ import {
   type PopularContentsQueryDto,
 } from './catalog.dto';
 import { CatalogService } from './catalog.service';
+import { WatchmodeService } from './watchmode.service';
 
 @Controller('contents')
 export class CatalogController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(
+    private readonly catalogService: CatalogService,
+    private readonly watchmodeService: WatchmodeService,
+  ) {}
 
   @Get('genres')
   async getGenres() {
@@ -49,6 +53,14 @@ export class CatalogController {
     @CurrentUser() user?: AuthenticatedUser,
   ) {
     return this.catalogService.getPopularContents(query, user?.id);
+  }
+
+  @Get(':id/availability')
+  @UseGuards(OptionalJwtAuthGuard)
+  async getAvailability(
+    @Param('id', new ZodValidationPipe(contentIdParamSchema)) id: number,
+  ) {
+    return this.watchmodeService.getTitleAvailability(id);
   }
 
   @Get(':id/related')

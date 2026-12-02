@@ -12,6 +12,7 @@ const config: Config = {
     '^.+\\.ts$': 'ts-jest',
     '^.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true } }],
   },
+  transformIgnorePatterns: ['/node_modules/(?!(jose|oauth4webapi|openid-client)/)'],
   // pdfkit's default Node build pulls ESM-only deps (fontkit/unicode-properties) that Jest cannot
   // load as CommonJS; its standalone bundle is self-contained CommonJS.
   moduleNameMapper: {

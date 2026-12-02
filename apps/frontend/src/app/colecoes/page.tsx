@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
@@ -353,13 +354,13 @@ export default function ColecoesPage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -370,22 +371,18 @@ export default function ColecoesPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="eyebrow">Curadoria pessoal</p>
-          <h1 className="font-display mt-1 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
-            Coleções
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Organize títulos em listas manuais curadas ou coleções SMART atualizadas por regras.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Modo de visualização"
-            className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
-          >
+      <PageHeader
+        eyebrow="Curadoria pessoal"
+        title="Coleções"
+        subtitle="Organize títulos em listas manuais curadas ou coleções SMART atualizadas por regras."
+        className="border-b border-[var(--border-subtle)] pb-5"
+        actions={
+          <>
+            <div
+              role="group"
+              aria-label="Modo de visualização"
+              className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
+            >
             <button
               type="button"
               aria-label="Visualização em grade"
@@ -420,8 +417,9 @@ export default function ColecoesPage() {
             <Plus className="h-4 w-4" aria-hidden="true" />
             Nova coleção
           </Button>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
@@ -437,7 +435,7 @@ export default function ColecoesPage() {
               type="button"
               aria-selected={active}
               onClick={() => setTab(item.id)}
-              className={`rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors ${
+              className={`rounded-[6px] border px-3.5 py-2 text-sm font-medium transition-colors ${
                 active
                   ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
                   : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -591,7 +589,7 @@ export default function ColecoesPage() {
                     <>
                       <Link
                         href={`/colecoes/${col.id}`}
-                        className="inline-flex items-center rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+                        className="inline-flex items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
                       >
                         Abrir coleção
                       </Link>
@@ -628,7 +626,7 @@ export default function ColecoesPage() {
                           aria-label={`Mover ${col.name} para a lixeira`}
                           title="Mover para lixeira"
                           onClick={() => void handleSoftDelete(col)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-rose-500/50 hover:text-[var(--danger-text)] disabled:opacity-50"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--danger-text)]/50 hover:text-[var(--danger-text)] disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -789,7 +787,7 @@ export default function ColecoesPage() {
               value={newDescription}
               onChange={(e) => setNewDescription(e.target.value)}
               placeholder="Para maratonar no fim de semana..."
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
+              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
             />
           </div>
 
@@ -800,7 +798,7 @@ export default function ColecoesPage() {
                 type="button"
                 aria-pressed={newKind === 'MANUAL'}
                 onClick={() => setNewKind('MANUAL')}
-                className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${
+                className={`rounded-[6px] border px-3 py-2.5 text-left text-sm transition-colors ${
                   newKind === 'MANUAL'
                     ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]'
@@ -813,7 +811,7 @@ export default function ColecoesPage() {
                 type="button"
                 aria-pressed={newKind === 'SMART'}
                 onClick={() => setNewKind('SMART')}
-                className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${
+                className={`rounded-[6px] border px-3 py-2.5 text-left text-sm transition-colors ${
                   newKind === 'SMART'
                     ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]'
@@ -874,7 +872,7 @@ export default function ColecoesPage() {
           <Button
             disabled={busyId === permanentDeleteTarget?.id}
             onClick={() => void handleConfirmPermanentDelete()}
-            className="bg-rose-600 text-white hover:bg-rose-500"
+            className="border border-[var(--danger-text)]/40 bg-[var(--danger-bg)] text-[var(--danger-text)] hover:bg-[var(--danger-text)]/20"
           >
             Excluir definitivamente
           </Button>

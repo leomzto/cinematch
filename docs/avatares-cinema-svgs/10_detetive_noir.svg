@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#465866"/>
+  <!-- Sobretudo e Gola Levantada -->
+  <path d="M22 200 L44 134 L156 134 L178 200 Z" fill="#5D707F"/>
+  <polygon points="44,134 92,164 78,200 28,200" fill="#768B9C"/>
+  <polygon points="156,134 108,164 122,200 172,200" fill="#768B9C"/>
+  <!-- Rosto na Sombra -->
+  <path d="M64 88 L136 88 L130 132 C126 150 112 158 100 158 C88 158 74 150 70 132 Z" fill="#C4B6A6"/>
+  <!-- Sombra dos Olhos -->
+  <polygon points="62,88 138,88 134,108 66,108" fill="#232B32"/>
+  <!-- Chapeu Fedora -->
+  <path d="M58 74 C62 34 138 34 142 74 Z" fill="#323D47"/>
+  <ellipse cx="100" cy="76" rx="68" ry="13" fill="#232B32"/>
+  <rect x="60" y="64" width="80" height="8" fill="#1A2026"/>
+  <!-- Nariz e Boca -->
+  <path d="M100 106 L95 124 L104 124" stroke="#7A6E62" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M88 138 L112 136" stroke="#3B3530" stroke-width="3" stroke-linecap="round"/>
+  <!-- Fumaca Estilizada -->
+  <path d="M164 185 C154 165 176 150 162 128 C152 112 172 96 164 80" stroke="#DCE4EB" stroke-width="8" fill="none" stroke-linecap="round" opacity="0.55"/>
+</svg>

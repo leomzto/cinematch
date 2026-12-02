@@ -23,6 +23,17 @@ export const libraryListQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).default('desc'),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(24),
+  providerIds: z
+    .union([z.string(), z.array(z.union([z.string(), z.number()]))])
+    .optional()
+    .transform((val) => {
+      if (!val) return undefined;
+      const parts = Array.isArray(val) ? val : val.split(',');
+      const nums = parts
+        .map((p) => Number(String(p).trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      return nums.length > 0 ? [...new Set(nums)] : undefined;
+    }),
 });
 
 export const updateLibraryItemSchema = z

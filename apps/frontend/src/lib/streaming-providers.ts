@@ -1,86 +1,106 @@
 import type { StreamingProviderDto } from '@/lib/types';
 
-/**
- * Exact normalized-name priority map for major streaming platforms in Brazil.
- * Secondary add-on channels (e.g., "... Amazon Channel", "... with Ads") intentionally
- * do not match here so they are grouped under "Ver mais".
- */
-const FEATURED_STREAMING_RANK: Record<string, number> = {
-  netflix: 1,
-  'amazon prime video': 2,
-  'prime video': 3,
-  'disney plus': 4,
-  'disney+': 5,
-  'hbo max': 6,
-  max: 7,
-  'paramount plus': 8,
-  'paramount+': 9,
-  globoplay: 10,
-  'apple tv+': 11,
-  'apple tv plus': 12,
-  'apple tv': 13,
-  'star plus': 14,
-  'star+': 15,
-  crunchyroll: 16,
-  telecine: 17,
-  'mercado play': 18,
-  'pluto tv': 19,
-  'claro tv+': 20,
-  'claro video': 21,
-  mubi: 22,
-  looke: 23,
-  plex: 24,
+const SOURCE_TYPE_RANK: Record<string, number> = {
+  sub: 1,
+  free: 2,
+  tve: 3,
+  purchase: 4,
 };
 
-function getFeaturedRank(name: string): number | null {
-  const normalized = name.trim().toLowerCase();
-  return FEATURED_STREAMING_RANK[normalized] ?? null;
+const FAMOUS_STANDALONE_ORDER: ReadonlyArray<{ id?: number; pattern: RegExp }> = [
+  { id: 203, pattern: /^netflix$/i },
+  { id: 26, pattern: /^(?:amazon\s+)?prime\s*video$/i },
+  { id: 387, pattern: /^(?:hbo\s*)?max$/i },
+  { id: 444, pattern: /^paramount\s*(?:\+|plus)$/i },
+  { id: 371, pattern: /^apple\s*tv\s*(?:\+|plus)$/i },
+  { id: 372, pattern: /^disney\s*(?:\+|plus)$/i },
+  { id: 448, pattern: /^globo\s*play$/i },
+  { id: 80, pattern: /^crunchyroll(?:\s+premium)?$/i },
+  { id: 181, pattern: /^mubi$/i },
+  { id: 391, pattern: /^pluto\s*tv$/i },
+  { id: 549, pattern: /^claro\s*tv\+?$/i },
+  { id: 510, pattern: /^mercado\s*play$/i },
+];
+
+const MAX_FEATURED_PROVIDERS = 10;
+
+export function isStreamingVariant(name: string): boolean {
+  const trimmed = name.trim();
+  return (
+    /\(\s*via\s+/i.test(trimmed) ||
+    /\bamazon\s+channel\b/i.test(trimmed) ||
+    /\bchannel\b/i.test(trimmed) ||
+    /\bfree$/i.test(trimmed)
+  );
+}
+
+function getFamousRank(provider: StreamingProviderDto): number {
+  const sourceType = (provider.sourceType ?? '').trim().toLowerCase();
+  if (sourceType === 'purchase') return 900;
+  if (isStreamingVariant(provider.name)) return 500;
+  const trimmed = provider.name.trim();
+  const idx = FAMOUS_STANDALONE_ORDER.findIndex(
+    (entry) => (entry.id !== undefined && entry.id === provider.id) || entry.pattern.test(trimmed),
+  );
+  return idx >= 0 ? idx : 200;
+}
+
+function getSourceTypeRank(sourceType?: string | null): number {
+  const normalized = (sourceType ?? '').trim().toLowerCase();
+  return SOURCE_TYPE_RANK[normalized] ?? 10;
 }
 
 /**
- * Splits providers into popular featured services (ordered by prominence)
- * and remaining/channel services (sorted alphabetically).
+ * Particiona os provedores oficiais da Watchmode API entre plataformas famosas
+ * principais (Netflix, Prime Video, HBO Max, Paramount+, AppleTV+, Disney+...) e
+ * serviços menos conhecidos, variantes/canais ou lojas de compra/aluguel em "Ver mais".
  */
 export function partitionStreamingProviders(providers: StreamingProviderDto[]): {
   featured: StreamingProviderDto[];
   others: StreamingProviderDto[];
 } {
-  const featured: StreamingProviderDto[] = [];
-  const others: StreamingProviderDto[] = [];
-
-  for (const provider of providers) {
-    if (getFeaturedRank(provider.name) !== null) {
-      featured.push(provider);
-    } else {
-      others.push(provider);
-    }
-  }
-
-  featured.sort((a, b) => {
-    const rankA = getFeaturedRank(a.name) ?? 999;
-    const rankB = getFeaturedRank(b.name) ?? 999;
-    if (rankA !== rankB) return rankA - rankB;
-    return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+  const sorted = sortStreamingProviders(providers);
+  const famous = sorted.filter((p) => getFamousRank(p) < 200);
+  const nonVariantPrimary = sorted.filter((p) => {
+    const type = (p.sourceType ?? '').trim().toLowerCase();
+    return (
+      (type === '' || type === 'sub' || type === 'free') &&
+      !isStreamingVariant(p.name)
+    );
   });
 
-  others.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+  const featured =
+    famous.length > 0
+      ? famous.slice(0, MAX_FEATURED_PROVIDERS)
+      : nonVariantPrimary.slice(0, MAX_FEATURED_PROVIDERS);
 
-  if (featured.length === 0 && others.length > 10) {
-    return {
-      featured: others.slice(0, 10),
-      others: others.slice(10),
-    };
-  }
+  const featuredIds = new Set(featured.map((p) => p.id));
+  const others = sorted.filter((p) => !featuredIds.has(p.id));
 
   return { featured, others };
 }
 
 /**
- * Returns all streaming providers ordered with major popular services first.
+ * Ordena serviços de streaming por notoriedade/fama (Netflix, Prime Video, HBO Max,
+ * Paramount+, AppleTV+, Disney+, Globoplay, Crunchyroll, MUBI, Pluto TV...),
+ * seguidos pelos menos conhecidos, variantes de canais e lojas de compra/aluguel.
  */
 export function sortStreamingProviders(
   providers: StreamingProviderDto[],
 ): StreamingProviderDto[] {
-  const { featured, others } = partitionStreamingProviders(providers);
-  return [...featured, ...others];
+  return providers
+    .map((provider, index) => ({ provider, index }))
+    .sort((a, b) => {
+      const fameDiff = getFamousRank(a.provider) - getFamousRank(b.provider);
+      if (fameDiff !== 0) return fameDiff;
+      const typeDiff =
+        getSourceTypeRank(a.provider.sourceType) - getSourceTypeRank(b.provider.sourceType);
+      if (typeDiff !== 0) return typeDiff;
+      const alphaDiff = a.provider.name.localeCompare(b.provider.name, 'pt-BR', {
+        sensitivity: 'base',
+      });
+      if (alphaDiff !== 0) return alphaDiff;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.provider);
 }

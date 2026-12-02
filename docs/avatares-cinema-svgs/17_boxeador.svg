@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#B52B2B"/>
+  <!-- Ombros Musculosos -->
+  <path d="M24 200 C30 168 64 158 100 158 C136 158 170 168 176 200 Z" fill="#E39B78"/>
+  <!-- Pescoco e Rosto -->
+  <rect x="78" y="134" width="44" height="32" fill="#D68C69"/>
+  <path d="M58 68 C58 40 142 40 142 68 L138 122 C134 146 116 156 100 156 C84 156 66 146 62 122 Z" fill="#E8A482"/>
+  <!-- Capacete de Boxe -->
+  <path d="M54 88 C48 34 152 34 146 88 L142 126 L128 126 L128 84 C112 76 88 76 72 84 L72 126 L58 126 Z" fill="#7D1C1C"/>
+  <!-- Olho Roxo e Expressao -->
+  <ellipse cx="82" cy="98" rx="12" ry="9" fill="#5C2D50" opacity="0.65"/>
+  <path d="M70 88 L92 92" stroke="#2B1810" stroke-width="4" stroke-linecap="round"/>
+  <path d="M130 88 L108 92" stroke="#2B1810" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="82" cy="97" rx="7" ry="4.5" fill="#FFFFFF"/>
+  <circle cx="82" cy="97" r="3.5" fill="#2B1810"/>
+  <ellipse cx="118" cy="97" rx="7" ry="4.5" fill="#FFFFFF"/>
+  <circle cx="118" cy="97" r="3.5" fill="#2B1810"/>
+  <!-- Nariz e Boca -->
+  <path d="M100 94 L97 114 L104 114" stroke="#B86B49" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M84 134 Q100 126 116 134" stroke="#7A3B2E" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+</svg>

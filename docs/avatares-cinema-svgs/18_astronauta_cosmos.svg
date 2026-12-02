@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#1A2942"/>
+  <!-- Traje Espacial -->
+  <path d="M32 200 C38 168 68 158 100 158 C132 158 162 168 168 200 Z" fill="#E6ECF2"/>
+  <rect x="66" y="156" width="68" height="14" rx="6" fill="#8C9BA8"/>
+  <!-- Capacete -->
+  <circle cx="100" cy="100" r="64" fill="#FFFFFF"/>
+  <circle cx="100" cy="100" r="56" fill="#DCE4EC"/>
+  <!-- Visor Cosmico -->
+  <ellipse cx="100" cy="102" rx="44" ry="38" fill="#131B33"/>
+  <!-- Reflexo Galaxia e Estrelas -->
+  <ellipse cx="106" cy="116" rx="26" ry="8" transform="rotate(-18 106 116)" fill="#7B61FF" opacity="0.5"/>
+  <ellipse cx="106" cy="116" rx="14" ry="4" transform="rotate(-18 106 116)" fill="#FFFFFF" opacity="0.8"/>
+  <circle cx="74" cy="84" r="1.5" fill="#FFFFFF"/>
+  <circle cx="126" cy="82" r="2" fill="#FFFFFF"/>
+  <circle cx="132" cy="104" r="1.5" fill="#FFFFFF"/>
+  <!-- Olhos dentro do Visor -->
+  <path d="M80 94 L94 94" stroke="#E8A984" stroke-width="3" stroke-linecap="round"/>
+  <path d="M106 94 L120 94" stroke="#E8A984" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="87" cy="102" r="4.5" fill="#FFFFFF"/>
+  <circle cx="87" cy="102" r="2.5" fill="#1A1A1A"/>
+  <circle cx="113" cy="102" r="4.5" fill="#FFFFFF"/>
+  <circle cx="113" cy="102" r="2.5" fill="#1A1A1A"/>
+</svg>

@@ -40,8 +40,11 @@ export const updateSettingsSchema = z.object({
   boldness: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
   externalRatingInfluence: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
   externalRatingSources: z
-    .array(z.enum(['tmdb', 'imdb', 'metascore', 'rt']))
-    .max(4)
+    .array(z.enum(['tmdb', 'trakt', 'imdb', 'metascore', 'rt']))
+    .max(5)
+    .transform((sources) =>
+      sources.filter((s): s is 'tmdb' | 'trakt' | 'imdb' => s === 'tmdb' || s === 'trakt' || s === 'imdb'),
+    )
     .optional(),
   minExternalRating: z
     .number()
@@ -53,6 +56,8 @@ export const updateSettingsSchema = z.object({
   listViewMode: z.enum(['GRID', 'LIST']).optional(),
   searchViewMode: z.enum(['GRID', 'LIST']).optional(),
   collectionViewMode: z.enum(['GRID', 'LIST']).optional(),
+  reducedMotion: z.boolean().optional(),
+  collectionDensity: z.enum(['COMFORTABLE', 'COMPACT']).optional(),
   onboardingStatus: z.enum(['PENDING', 'COMPLETED', 'SKIPPED']).optional(),
 });
 

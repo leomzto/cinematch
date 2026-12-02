@@ -4,15 +4,18 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, type SwipeAction, type TasteDimension } from '@cinematch/database';
 import {
+  EXCLUDED_REALITY_VARIETY_WHERE,
   isContentUnreleased,
   toContentCardDto,
 } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { TmdbClient } from '../catalog/tmdb.client';
+import { WatchmodeService } from '../catalog/watchmode.service';
 import type { DiscoveryQueryDto, SwipeBodyDto, UndoBodyDto } from './discovery.dto';
 
 interface UserContentSnapshot {
@@ -39,6 +42,7 @@ export class DiscoveryService {
     private readonly prisma: PrismaService,
     private readonly tmdb: TmdbClient,
     private readonly catalogService: CatalogService,
+    @Optional() private readonly watchmodeService?: WatchmodeService,
   ) {}
 
   private buildCatalogWhere(
@@ -50,7 +54,10 @@ export class DiscoveryService {
       blockedFranchiseIds: number[];
     },
   ): Prisma.ContentWhereInput {
-    const and: Prisma.ContentWhereInput[] = [{ type: query.type }];
+    const and: Prisma.ContentWhereInput[] = [
+      { type: query.type },
+      EXCLUDED_REALITY_VARIETY_WHERE,
+    ];
 
     if (exclusions?.excludedContentIds.length) {
       and.push({ id: { notIn: exclusions.excludedContentIds } });
@@ -63,6 +70,15 @@ export class DiscoveryService {
     }
     if (query.genreIds && query.genreIds.length > 0) {
       and.push({ genres: { some: { genreId: { in: query.genreIds } } } });
+    }
+    if (query.providerIds && query.providerIds.length > 0) {
+      and.push({
+        availability: {
+          some: {
+            providerId: { in: query.providerIds },
+          },
+        },
+      });
     }
     if (query.yearFrom !== undefined || query.yearTo !== undefined) {
       and.push({
@@ -96,6 +112,7 @@ export class DiscoveryService {
     return {
       type: query.type,
       genreIds: query.genreIds ?? [],
+      providerIds: query.providerIds ?? [],
       yearFrom: query.yearFrom ?? null,
       yearTo: query.yearTo ?? null,
       minTmdbRating: query.minTmdbRating ?? null,
@@ -120,7 +137,23 @@ export class DiscoveryService {
       orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }, { id: 'asc' }],
     });
 
-    if (this.tmdb.isConfigured() && candidates.length < 6) {
+    if (
+      query.providerIds &&
+      query.providerIds.length > 0 &&
+      candidates.length < 6 &&
+      this.watchmodeService?.isConfigured()
+    ) {
+      await this.tryReplenishByWatchmodeSources(query, 6);
+      candidates = await this.prisma.content.findMany({
+        where,
+        include: {
+          translations: true,
+          genres: { include: { genre: true } },
+        },
+        take: query.limit,
+        orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }, { id: 'asc' }],
+      });
+    } else if (this.tmdb.isConfigured() && candidates.length < 6) {
       await this.tryReplenishFromTmdb(query, 8);
       candidates = await this.prisma.content.findMany({
         where,
@@ -249,7 +282,25 @@ export class DiscoveryService {
       orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
     });
 
-    if (this.tmdb.isConfigured()) {
+    if (
+      query.providerIds &&
+      query.providerIds.length > 0 &&
+      candidates.length < 6 &&
+      this.watchmodeService?.isConfigured()
+    ) {
+      await this.tryReplenishByWatchmodeSources(query, 6);
+      candidates = await this.prisma.content.findMany({
+        where,
+        include: {
+          translations: true,
+          genres: { include: { genre: true } },
+          credits: { select: { personId: true } },
+          franchises: { select: { franchiseId: true } },
+        },
+        take: Math.max(query.limit * 4, 80),
+        orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
+      });
+    } else if (this.tmdb.isConfigured()) {
       if (candidates.length < 6) {
         await this.tryReplenishFromTmdb(query, 8);
         candidates = await this.prisma.content.findMany({
@@ -382,11 +433,76 @@ export class DiscoveryService {
     return [
       query.type,
       (query.genreIds ?? []).join(','),
+      (query.providerIds ?? []).join(','),
       query.yearFrom ?? '',
       query.yearTo ?? '',
       query.minTmdbRating ?? '',
       query.country ?? '',
     ].join(':');
+  }
+
+  private async tryReplenishByWatchmodeSources(
+    query: DiscoveryQueryDto,
+    maxToSync: number,
+  ): Promise<void> {
+    if (!this.watchmodeService || !query.providerIds?.length) return;
+    try {
+      const tmdbIds = await this.watchmodeService.getTmdbIdsForSources(
+        query.type,
+        query.providerIds,
+      );
+      if (tmdbIds.length === 0) return;
+
+      const slice = tmdbIds.slice(0, Math.min(maxToSync, 8));
+      for (const tmdbId of slice) {
+        try {
+          let existing = await this.prisma.content.findUnique({
+            where: { type_tmdbId: { type: query.type, tmdbId } },
+            select: {
+              id: true,
+              type: true,
+              tmdbId: true,
+              imdbId: true,
+              watchmodeId: true,
+              watchmodeCheckedAt: true,
+            },
+          });
+
+          if (!existing && this.tmdb.isConfigured()) {
+            await this.catalogService.syncFromTmdb(query.type, tmdbId, {
+              skipEpisodes: true,
+            });
+            existing = await this.prisma.content.findUnique({
+              where: { type_tmdbId: { type: query.type, tmdbId } },
+              select: {
+                id: true,
+                type: true,
+                tmdbId: true,
+                imdbId: true,
+                watchmodeId: true,
+                watchmodeCheckedAt: true,
+              },
+            });
+          }
+
+          if (existing) {
+            await this.watchmodeService.ensureTitleAvailability(existing);
+          }
+        } catch (err) {
+          this.logger.debug(
+            `Falha ao sincronizar título TMDB=${tmdbId} para filtro Watchmode: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Falha ao repor descoberta por streaming Watchmode: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
   }
 
   private async replenishInBackground(query: DiscoveryQueryDto, maxToSync: number): Promise<void> {
@@ -446,7 +562,6 @@ export class DiscoveryService {
             chunk.map((tmdbId) =>
               this.catalogService.syncFromTmdb(query.type, tmdbId, {
                 skipEpisodes: true,
-                skipOmdb: true,
               }),
             ),
           );

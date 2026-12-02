@@ -19,6 +19,8 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
+import { PosterCard } from '@/components/content/PosterCard';
+import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
@@ -43,6 +45,7 @@ import {
   updateLibraryItem,
 } from '@/lib/api';
 import type {
+  ContentCardDto,
   ContentType,
   RecommendationFeedbackValue,
   RecommendationHistoryItemDto,
@@ -136,6 +139,7 @@ export default function RecomendacoesPage() {
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
 
   function syncWishlistMapFromResponse(recs: RecommendationsResponseDto) {
     const nextMap: Record<number, boolean> = {};
@@ -379,13 +383,13 @@ export default function RecomendacoesPage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -763,16 +767,12 @@ export default function RecomendacoesPage() {
                       }`}
                     >
                       <div className="flex gap-4">
-                        <Link
-                          href={`/conteudo/${item.content.id}`}
-                          className="shrink-0 overflow-hidden rounded-[6px] border border-[var(--border)]"
-                        >
-                          <img
-                            src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
-                            alt={`Pôster de ${item.content.title}`}
-                            className="h-[190px] w-[124px] object-cover"
-                          />
-                        </Link>
+                        <PosterCard
+                          item={item.content}
+                          showSubtitle={false}
+                          onQuickActions={setQuickActionItem}
+                          className="w-[124px] shrink-0"
+                        />
 
                         <div className="min-w-0 flex-1 space-y-2">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -866,7 +866,7 @@ export default function RecomendacoesPage() {
                                   </div>
                                   <span
                                     className={`shrink-0 font-bold ${
-                                      factor.impact >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                      factor.impact >= 0 ? 'text-[var(--success-text)]' : 'text-[var(--danger-text)]'
                                     }`}
                                   >
                                     {factor.impact >= 0 ? '+' : ''}
@@ -952,7 +952,7 @@ export default function RecomendacoesPage() {
                             onClick={() => void handleFeedback(item, 'IRRELEVANT')}
                             className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                               item.feedback === 'IRRELEVANT'
-                                ? 'border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[#f5a3b0]'
+                                ? 'border-[var(--danger-text)]/40 bg-[var(--danger-bg)] text-[var(--danger-text)]'
                                 : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                             }`}
                           >
@@ -993,6 +993,14 @@ export default function RecomendacoesPage() {
         isSubmitting={busyFeedbackId !== null}
         onClose={() => setPendingMarkWatched(null)}
         onConfirm={(liked) => handleConfirmWatched(liked)}
+      />
+
+      <QuickActionsSheet
+        open={Boolean(quickActionItem)}
+        onClose={() => setQuickActionItem(null)}
+        item={quickActionItem}
+        onItemUpdated={() => void loadAll()}
+        onHidden={(hiddenId) => removeItemFromRecommendations(hiddenId)}
       />
     </div>
   );

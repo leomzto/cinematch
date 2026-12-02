@@ -7,6 +7,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { TmdbClient } from '../src/modules/catalog/tmdb.client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { createClerkE2EHarness, type ClerkE2EHarness } from './clerk-e2e.helper';
 
 const VALID_PNG_BYTES = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -24,11 +25,13 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let tmdbClient: TmdbClient;
+  let clerkHarness: ClerkE2EHarness;
 
   const runSuffix = `${Date.now()}`;
   const emailA = `m3-e2e-a-${runSuffix}@cinematch.local`;
   const emailB = `m3-e2e-b-${runSuffix}@cinematch.local`;
-  const password = 'SenhaForteM3!123';
+  const subA = `user_m3_a_${runSuffix}`;
+  const subB = `user_m3_b_${runSuffix}`;
 
   const TEST_GENRE_SCIFI = 999001;
   const TEST_GENRE_DRAMA = 999002;
@@ -112,6 +115,8 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
   }
 
   beforeAll(async () => {
+    clerkHarness = await createClerkE2EHarness();
+
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -128,29 +133,31 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
 
     await cleanupTestData();
 
+    accessTokenA = await clerkHarness.signSessionToken({
+      sub: subA,
+      email: emailA,
+      emailVerified: true,
+      name: 'User A M3',
+      username: `m3_user_a_${Date.now().toString().slice(-6)}`,
+    });
     const regA = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({
-        email: emailA,
-        username: `m3_user_a_${Date.now().toString().slice(-6)}`,
-        password,
-        displayName: 'User A M3',
-      })
-      .expect(201);
-    userAId = regA.body.user.id;
-    accessTokenA = regA.body.accessToken;
+      .post('/api/v1/auth/sync')
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .expect(200);
+    userAId = regA.body.id;
 
+    accessTokenB = await clerkHarness.signSessionToken({
+      sub: subB,
+      email: emailB,
+      emailVerified: true,
+      name: 'User B M3',
+      username: `m3_user_b_${Date.now().toString().slice(-6)}`,
+    });
     const regB = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({
-        email: emailB,
-        username: `m3_user_b_${Date.now().toString().slice(-6)}`,
-        password,
-        displayName: 'User B M3',
-      })
-      .expect(201);
-    userBId = regB.body.user.id;
-    accessTokenB = regB.body.accessToken;
+      .post('/api/v1/auth/sync')
+      .set('Authorization', `Bearer ${accessTokenB}`)
+      .expect(200);
+    userBId = regB.body.id;
 
     await prisma.genre.createMany({
       data: [
@@ -412,6 +419,7 @@ describe('Milestone 3 Backend (e2e - PostgreSQL 16 real)', () => {
     }
     await cleanupTestData();
     await app.close();
+    await clerkHarness.close();
   });
 
   describe('Module 5 — Collections', () => {

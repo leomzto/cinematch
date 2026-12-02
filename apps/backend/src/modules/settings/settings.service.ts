@@ -141,6 +141,10 @@ export class SettingsService {
       ...(dto.collectionViewMode !== undefined
         ? { collectionViewMode: dto.collectionViewMode }
         : {}),
+      ...(dto.reducedMotion !== undefined ? { reducedMotion: dto.reducedMotion } : {}),
+      ...(dto.collectionDensity !== undefined
+        ? { collectionDensity: dto.collectionDensity }
+        : {}),
       ...(dto.onboardingStatus !== undefined
         ? {
             onboardingStatus: dto.onboardingStatus,

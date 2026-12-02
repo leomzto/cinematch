@@ -1,121 +1,186 @@
 import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '@/lib/api';
 import LoginPage from '../page';
 
-const pushMock = vi.fn();
-const loginMock = vi.fn();
+const replaceMock = vi.fn();
+const logoutMock = vi.fn();
+const passwordMock = vi.fn();
+const ssoMock = vi.fn();
+const finalizeMock = vi.fn();
+const mfaSendEmailCodeMock = vi.fn();
+const mfaVerifyEmailCodeMock = vi.fn();
+const resetMock = vi.fn();
+
+let mockSignInStatus = 'needs_identifier';
+let mockIsAuthenticated = false;
+let mockIsLoading = false;
+let mockAuthError: string | null = null;
+let mockUser: { id: string; email: string; username: string; displayName?: string | null } | null = null;
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ replace: replaceMock, push: vi.fn() }),
 }));
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
-    login: loginMock,
+    user: mockUser,
+    isAuthenticated: mockIsAuthenticated,
+    isLoading: mockIsLoading,
+    authError: mockAuthError,
+    logout: logoutMock,
   }),
 }));
 
-describe('LoginPage', () => {
+vi.mock('@clerk/nextjs', () => ({
+  useSignIn: () => ({
+    fetchStatus: 'idle',
+    errors: { fields: {}, global: null, raw: null },
+    signIn: {
+      get status() {
+        return mockSignInStatus;
+      },
+      password: passwordMock,
+      sso: ssoMock,
+      finalize: finalizeMock,
+      reset: resetMock,
+      mfa: {
+        sendEmailCode: mfaSendEmailCodeMock,
+        verifyEmailCode: mfaVerifyEmailCodeMock,
+      },
+    },
+  }),
+}));
+
+describe('LoginPage (Clerk Golden-Amber Custom Flow)', () => {
   beforeEach(() => {
-    pushMock.mockReset();
-    loginMock.mockReset();
-  });
+    replaceMock.mockReset();
+    logoutMock.mockReset();
+    passwordMock.mockReset();
+    ssoMock.mockReset();
+    finalizeMock.mockReset();
+    mfaSendEmailCodeMock.mockReset();
+    mfaVerifyEmailCodeMock.mockReset();
+    resetMock.mockReset();
 
-  it('renderiza campos de e-mail, senha e links para cadastro e recuperação', () => {
-    render(<LoginPage />);
-    expect(screen.getByRole('heading', { name: 'Entrar no CineMatch' })).toBeInTheDocument();
-    expect(screen.getByLabelText('E-mail')).toBeInTheDocument();
-    expect(screen.getByLabelText('Senha')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Criar conta' })).toHaveAttribute('href', '/cadastro');
-    expect(screen.getByRole('link', { name: 'Esqueci minha senha' })).toHaveAttribute('href', '/esqueci-senha');
-  });
-
-  it('valida campos no cliente antes de chamar API', async () => {
-    render(<LoginPage />);
-    fireEvent.submit(screen.getByRole('button', { name: 'Entrar' }).closest('form')!);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/e-mail válido/i);
-    expect(loginMock).not.toHaveBeenCalled();
-  });
-
-  it('autentica usuário e redireciona para /descoberta em caso de sucesso', async () => {
-    loginMock.mockResolvedValueOnce({ id: 'u1', email: 'cine@match.dev' });
-    render(<LoginPage />);
-
-    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'cine@match.dev' } });
-    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'senhaSegura123' } });
-    fireEvent.submit(screen.getByRole('button', { name: 'Entrar' }).closest('form')!);
-
-    await waitFor(() => {
-      expect(loginMock).toHaveBeenCalledWith({ email: 'cine@match.dev', password: 'senhaSegura123' });
-      expect(pushMock).toHaveBeenCalledWith('/descoberta');
-    });
-  });
-
-  it('exibe mensagem de erro retornada pelo backend', async () => {
-    loginMock.mockRejectedValueOnce(
-      new ApiError({ statusCode: 401, error: 'Unauthorized', message: 'Credenciais inválidas.' }),
-    );
-    render(<LoginPage />);
-
-    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'cine@match.dev' } });
-    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'errada' } });
-    fireEvent.submit(screen.getByRole('button', { name: 'Entrar' }).closest('form')!);
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Credenciais inválidas.');
-  });
-
-  it('permite mostrar/ocultar senha e exibe alerta quando Caps Lock está ativado', () => {
-    render(<LoginPage />);
-
-    const passwordInput = screen.getByLabelText('Senha') as HTMLInputElement;
-    expect(passwordInput.type).toBe('password');
-
-    const toggleBtn = screen.getByRole('button', { name: 'Mostrar senha' });
-    fireEvent.click(toggleBtn);
-    expect(passwordInput.type).toBe('text');
-    expect(screen.getByRole('button', { name: 'Ocultar senha' })).toBeInTheDocument();
-
-    const capsOnEvent = new KeyboardEvent('keydown', { key: 'A', bubbles: true, cancelable: true });
-    Object.defineProperty(capsOnEvent, 'getModifierState', {
-      value: (key: string) => key === 'CapsLock',
-    });
-    fireEvent(passwordInput, capsOnEvent);
-    expect(screen.getByText('Caps Lock ativado')).toBeInTheDocument();
-
-    const capsOffEvent = new KeyboardEvent('keyup', {
-      key: 'CapsLock',
-      bubbles: true,
-      cancelable: true,
-    });
-    Object.defineProperty(capsOffEvent, 'getModifierState', {
-      value: () => false,
-    });
-    fireEvent(passwordInput, capsOffEvent);
-    expect(screen.queryByText('Caps Lock ativado')).not.toBeInTheDocument();
-  });
-
-  it('respeita parâmetro ?next= seguro após login e ignora URL externa', async () => {
-    loginMock.mockResolvedValue({ id: 'u1', email: 'cine@match.dev' });
-    window.history.pushState({}, '', '/login?next=/configuracoes');
-
-    render(<LoginPage />);
-    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'cine@match.dev' } });
-    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'senhaSegura123' } });
-    fireEvent.submit(screen.getByRole('button', { name: 'Entrar' }).closest('form')!);
-
-    await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith('/configuracoes');
-    });
-
-    window.history.pushState({}, '', '/login?next=//evil.example.com');
-    fireEvent.submit(screen.getByRole('button', { name: 'Entrar' }).closest('form')!);
-
-    await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith('/descoberta');
-    });
-
+    mockSignInStatus = 'needs_identifier';
+    mockIsAuthenticated = false;
+    mockIsLoading = false;
+    mockAuthError = null;
+    mockUser = null;
     window.history.pushState({}, '', '/login');
+  });
+
+  it('oferece alternância inline @Username / E-mail, normaliza @manzato e aciona signIn.password + finalize', async () => {
+    passwordMock.mockImplementation(async () => {
+      mockSignInStatus = 'complete';
+      return { error: null };
+    });
+    finalizeMock.mockImplementation(async ({ navigate }) => {
+      await navigate({ session: null, decorateUrl: (u: string) => u });
+      return { error: null };
+    });
+
+    render(<LoginPage />);
+
+    expect(screen.getByRole('heading', { name: 'Entrar no CineMatch' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '@Username' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: /Continuar com Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continuar com Apple/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Esqueci minha senha' })).toHaveAttribute(
+      'href',
+      '/esqueci-senha',
+    );
+    expect(screen.getByRole('link', { name: 'Criar conta' })).toHaveAttribute('href', '/cadastro');
+
+    fireEvent.change(screen.getByLabelText('@Username'), { target: { value: '  @Manzato ' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'SenhaForte123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Entrar no CineMatch/i }));
+
+    await waitFor(() => {
+      expect(passwordMock).toHaveBeenCalledWith({
+        identifier: 'manzato',
+        password: 'SenhaForte123',
+      });
+    });
+    await waitFor(() => {
+      expect(finalizeMock).toHaveBeenCalledTimes(1);
+      expect(replaceMock).toHaveBeenCalledWith('/perfil');
+    });
+  });
+
+  it('permite alternar para E-mail na mesma tela e acionar Google / Apple SSO', async () => {
+    ssoMock.mockResolvedValue({ error: null });
+
+    const { unmount } = render(<LoginPage />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'E-mail' }));
+    expect(screen.getByLabelText('E-mail')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Continuar com Google/i }));
+    await waitFor(() => {
+      expect(ssoMock).toHaveBeenCalledWith({
+        strategy: 'oauth_google',
+        redirectUrl: '/perfil',
+        redirectCallbackUrl: '/sso-callback',
+      });
+    });
+    unmount();
+
+    render(<LoginPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Continuar com Apple/i }));
+    await waitFor(() => {
+      expect(ssoMock).toHaveBeenCalledWith({
+        strategy: 'oauth_apple',
+        redirectUrl: '/perfil',
+        redirectCallbackUrl: '/sso-callback',
+      });
+    });
+  });
+
+  it('trata Device Trust (needs_client_trust) com código por e-mail e exibe erros sem travar', async () => {
+    passwordMock.mockImplementation(async () => {
+      mockSignInStatus = 'needs_client_trust';
+      return { error: null };
+    });
+    mfaSendEmailCodeMock.mockResolvedValue({ error: null });
+
+    const { rerender } = render(<LoginPage />);
+
+    fireEvent.change(screen.getByLabelText('@Username'), { target: { value: 'manzato' } });
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'SenhaForte123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Entrar no CineMatch/i }));
+
+    await waitFor(() => {
+      expect(mfaSendEmailCodeMock).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(<LoginPage />);
+    expect(screen.getByLabelText(/Código de verificação/i)).toBeInTheDocument();
+
+    mockAuthError = 'Falha externa na sessão';
+    mockSignInStatus = 'needs_identifier';
+    rerender(<LoginPage />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Falha externa na sessão');
+  });
+
+  it('exibe sessão ativa com botão de sair quando autenticado', async () => {
+    mockIsAuthenticated = true;
+    mockUser = {
+      id: 'u1',
+      email: 'cine@match.dev',
+      username: 'cinefilo',
+      displayName: 'Cinéfilo',
+    };
+
+    render(<LoginPage />);
+
+    expect(screen.getByRole('heading', { name: 'Você já está conectado' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sair desta conta/i }));
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalledWith('/perfil');
+    });
   });
 });

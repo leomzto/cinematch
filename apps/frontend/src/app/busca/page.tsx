@@ -22,6 +22,9 @@ import {
 } from 'lucide-react';
 import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
 import { PersonProfileModal } from '@/components/content/PersonProfileModal';
+import { PosterCard } from '@/components/content/PosterCard';
+import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
+import { StreamingFilterBar } from '@/components/content/StreamingFilterBar';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
@@ -29,6 +32,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { sortStreamingProviders } from '@/lib/streaming-providers';
 import {
@@ -220,6 +224,7 @@ function BuscaPageContent() {
   const [franchiseModalOpen, setFranchiseModalOpen] = useState(false);
   const [franchiseDetail, setFranchiseDetail] = useState<FranchiseDetailDto | null>(null);
   const [loadingFranchise, setLoadingFranchise] = useState(false);
+  const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
 
   useEffect(() => {
     if (settings && !viewInitialized) {
@@ -467,15 +472,6 @@ function BuscaPageContent() {
     }));
   }
 
-  function toggleProvider(providerId: number) {
-    setFilters((prev) => ({
-      ...prev,
-      providerIds: prev.providerIds.includes(providerId)
-        ? prev.providerIds.filter((id) => id !== providerId)
-        : [...prev.providerIds, providerId],
-    }));
-  }
-
   function handleOpenPerson(personId: number, personName?: string | null) {
     setSuggestionsOpen(false);
     setSelectedPerson({ id: personId, name: personName ?? null });
@@ -565,57 +561,53 @@ function BuscaPageContent() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="eyebrow">Catálogo</p>
-          <h1 className="font-display mt-1 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
-            Busca Unificada
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Pesquise filmes, séries, elenco, diretores e franquias com filtros por faixa etária BR e plataformas.
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="Catálogo"
+        title="Busca Unificada"
+        subtitle="Pesquise filmes, séries, elenco, diretores e franquias com filtros por faixa etária BR e plataformas."
+        className="border-b border-[var(--border-subtle)] pb-5"
+        actions={
+          <>
+            <div className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
+              <button
+                type="button"
+                aria-label="Visualização em grade"
+                aria-pressed={viewMode === 'GRID'}
+                onClick={() => void handleToggleViewMode('GRID')}
+                className={`inline-flex items-center gap-1 rounded-[5px] px-2.5 py-1.5 text-xs font-medium ${
+                  viewMode === 'GRID'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                Grade
+              </button>
+              <button
+                type="button"
+                aria-label="Visualização em lista"
+                aria-pressed={viewMode === 'LIST'}
+                onClick={() => void handleToggleViewMode('LIST')}
+                className={`inline-flex items-center gap-1 rounded-[5px] px-2.5 py-1.5 text-xs font-medium ${
+                  viewMode === 'LIST'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                Lista
+              </button>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
-            <button
-              type="button"
-              aria-label="Visualização em grade"
-              aria-pressed={viewMode === 'GRID'}
-              onClick={() => void handleToggleViewMode('GRID')}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-                viewMode === 'GRID'
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-              Grade
-            </button>
-            <button
-              type="button"
-              aria-label="Visualização em lista"
-              aria-pressed={viewMode === 'LIST'}
-              onClick={() => void handleToggleViewMode('LIST')}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-                viewMode === 'LIST'
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              Lista
-            </button>
-          </div>
-
-          {isAuthenticated ? (
-            <Button variant="secondary" onClick={() => setSaveModalOpen(true)}>
-              <Bookmark className="h-4 w-4" aria-hidden="true" />
-              Salvar busca
-            </Button>
-          ) : null}
-        </div>
-      </header>
+            {isAuthenticated ? (
+              <Button variant="secondary" onClick={() => setSaveModalOpen(true)}>
+                <Bookmark className="h-4 w-4" aria-hidden="true" />
+                Salvar busca
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {/* Search Bar & Autocomplete */}
       <Card className="space-y-4">
@@ -642,7 +634,7 @@ function BuscaPageContent() {
                   }
                 }}
                 placeholder="Ex.: Interestelar, Christopher Nolan, Matrix..."
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] py-2.5 pr-4 pl-10 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:border-[var(--primary)] focus:outline-none"
+                className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] py-2.5 pr-4 pl-10 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:border-[var(--primary)] focus:outline-none"
               />
             </div>
 
@@ -668,7 +660,7 @@ function BuscaPageContent() {
             <div
               role="region"
               aria-label="Sugestões de busca"
-              className="absolute right-0 left-0 z-30 mt-2 max-h-96 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 shadow-2xl"
+              className="absolute right-0 left-0 z-30 mt-2 max-h-96 overflow-y-auto rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3 shadow-2xl"
             >
               {loadingSuggestions ? (
                 <p className="px-2 py-2 text-xs text-[var(--text-muted)]">Buscando sugestões...</p>
@@ -689,7 +681,7 @@ function BuscaPageContent() {
                             <Link
                               href={`/conteudo/${c.id}`}
                               onClick={() => setSuggestionsOpen(false)}
-                              className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                              className="flex items-center gap-3 rounded-[6px] px-2 py-1.5 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
                             >
                               <img
                                 src={getTmdbPosterUrl(c.posterPath, 'w342')}
@@ -721,7 +713,7 @@ function BuscaPageContent() {
                             <button
                               type="button"
                               onClick={() => void handleOpenPerson(person.id)}
-                              className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                              className="flex w-full items-center gap-3 rounded-[6px] px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
                             >
                               {getTmdbProfileUrl(person.profilePath, 'w185') ? (
                                 <img
@@ -753,7 +745,7 @@ function BuscaPageContent() {
                             <button
                               type="button"
                               onClick={() => void handleOpenFranchise(fr.id)}
-                              className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                              className="flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
                             >
                               <Layers className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                               <span className="truncate font-medium">{fr.name}</span>
@@ -782,7 +774,7 @@ function BuscaPageContent() {
                   setFilters(next);
                   void executeSearch({ nextFilters: next, nextPage: 1, saveHistory: false });
                 }}
-                className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`rounded-[6px] px-3 py-1.5 text-xs font-medium transition-colors ${
                   filters.type === opt.value
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -805,7 +797,7 @@ function BuscaPageContent() {
                 setFilters(next);
                 void executeSearch({ nextFilters: next, nextPage: 1, saveHistory: false });
               }}
-              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--text)]"
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--text)]"
             >
               {SORT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -872,7 +864,7 @@ function BuscaPageContent() {
                   onChange={(event) =>
                     setFilters((prev) => ({ ...prev, maxBrAge: event.target.value }))
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+                  className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
                 >
                   <option value="">Sem limite etário</option>
                   {BR_AGE_SCALE.map((age) => (
@@ -890,7 +882,7 @@ function BuscaPageContent() {
                   id="filter-status"
                   value={filters.status}
                   onChange={(event) => setFilters((prev) => ({ ...prev, status: event.target.value }))}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+                  className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
                 >
                   {STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -944,31 +936,19 @@ function BuscaPageContent() {
             ) : null}
 
             {providers.length > 0 ? (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Plataformas de streaming (BR)
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {providers.slice(0, 24).map((provider) => {
-                    const selected = filters.providerIds.includes(provider.id);
-                    return (
-                      <button
-                        key={provider.id}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => toggleProvider(provider.id)}
-                        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                          selected
-                            ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
-                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        {provider.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <StreamingFilterBar
+                providers={providers}
+                selectedProviderIds={filters.providerIds}
+                myProviderIds={(settings?.streamingProviders ?? []).map((sp) => sp.providerId)}
+                onChange={(nextIds) =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    providerIds: nextIds,
+                  }))
+                }
+                label="Plataformas de streaming (BR)"
+                compact
+              />
             ) : null}
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
@@ -1168,17 +1148,17 @@ function BuscaPageContent() {
           </div>
         </Card>
       ) : viewMode === 'GRID' ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="cm-density-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {items.map((item) => (
             <Card key={item.id} className="flex flex-col overflow-hidden p-0">
-              <Link href={`/conteudo/${item.id}`} className="group relative block aspect-[2/3] w-full overflow-hidden bg-[var(--bg-muted)]">
-                <img
-                  src={getTmdbPosterUrl(item.posterPath, 'w500')}
-                  alt={`Pôster de ${item.title}`}
-                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+              <div className="relative">
+                <PosterCard
+                  item={item}
+                  showSubtitle={false}
+                  onQuickActions={setQuickActionItem}
                 />
-                <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
-                  <Badge className="bg-black/75 text-white border-white/15">
+                <div className="pointer-events-none absolute bottom-2.5 left-2.5">
+                  <Badge className="bg-[#0b101b]/75 text-white border-white/15">
                     {item.type === 'MOVIE' ? (
                       <Film className="mr-1 h-3 w-3" aria-hidden="true" />
                     ) : (
@@ -1187,10 +1167,12 @@ function BuscaPageContent() {
                     {item.type === 'MOVIE' ? 'Filme' : 'Série'}
                   </Badge>
                 </div>
-                <div className="absolute top-2.5 right-2.5">
-                  <BrAgeBadge age={item.effectiveBrAge} />
-                </div>
-              </Link>
+                {item.effectiveBrAge !== null && item.effectiveBrAge !== undefined ? (
+                  <div className="pointer-events-none absolute top-11 right-2">
+                    <BrAgeBadge age={item.effectiveBrAge} />
+                  </div>
+                ) : null}
+              </div>
 
               <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                 <div className="space-y-1.5">
@@ -1223,7 +1205,7 @@ function BuscaPageContent() {
 
                 <Link
                   href={`/conteudo/${item.id}`}
-                  className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
+                  className="inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
                 >
                   Ver ficha completa
                 </Link>
@@ -1239,7 +1221,7 @@ function BuscaPageContent() {
                 <img
                   src={getTmdbPosterUrl(item.posterPath, 'w342')}
                   alt={`Pôster de ${item.title}`}
-                  className="h-28 w-20 rounded-xl border border-[var(--border)] object-cover"
+                  className="h-28 w-20 rounded-[6px] border border-[var(--border)] object-cover"
                 />
               </Link>
               <div className="min-w-0 flex-1 space-y-1.5">
@@ -1269,7 +1251,7 @@ function BuscaPageContent() {
               </div>
               <Link
                 href={`/conteudo/${item.id}`}
-                className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+                className="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
               >
                 Abrir título
               </Link>
@@ -1367,7 +1349,7 @@ function BuscaPageContent() {
                       <Link
                         href={`/conteudo/${card.id}`}
                         onClick={() => setFranchiseModalOpen(false)}
-                        className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2.5 transition-colors hover:border-[var(--primary)]/60"
+                        className="flex items-center gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] p-2.5 transition-colors hover:border-[var(--primary)]/60"
                       >
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-muted)] text-xs font-bold text-[var(--primary)]">
                           {releaseOrder ?? index + 1}
@@ -1402,6 +1384,19 @@ function BuscaPageContent() {
           </div>
         ) : null}
       </Modal>
+
+      <QuickActionsSheet
+        open={Boolean(quickActionItem)}
+        onClose={() => setQuickActionItem(null)}
+        item={quickActionItem}
+        isAuthenticated={isAuthenticated}
+        onItemUpdated={(updated) => {
+          setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+        }}
+        onHidden={(hiddenId) => {
+          setItems((prev) => prev.filter((it) => it.id !== hiddenId));
+        }}
+      />
     </div>
   );
 }

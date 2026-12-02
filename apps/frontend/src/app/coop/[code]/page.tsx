@@ -44,7 +44,7 @@ import {
   getApiOrigin,
   getCoopRoom,
   getGenres,
-  getStoredTokens,
+  getSocketAccessToken,
   getTmdbPosterUrl,
   joinCoopRoom,
   kickCoopParticipant,
@@ -169,8 +169,13 @@ export default function CoopRoomPage() {
 
     setSocketStatus('connecting');
     const socket = io(socketUrl, {
-      auth: (cb) => cb({ token: getStoredTokens().accessToken ?? '' }),
-      transports: ['websocket', 'polling'],
+      path: '/socket.io/stream',
+      auth: (cb) => {
+        void getSocketAccessToken()
+          .then((token) => cb({ token: token ?? '' }))
+          .catch(() => cb({ token: '' }));
+      },
+      transports: ['polling', 'websocket'],
     });
     socketRef.current = socket;
 
@@ -573,13 +578,13 @@ export default function CoopRoomPage() {
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -623,7 +628,7 @@ export default function CoopRoomPage() {
                 className={
                   room.status === 'OPEN'
                     ? 'border-emerald-500/40 text-emerald-400'
-                    : 'border-rose-500/40 text-rose-400'
+                    : 'border-[var(--danger-text)]/35 text-[var(--danger-text)]'
                 }
               >
                 {room.status === 'OPEN' ? 'Sala aberta' : 'Sala encerrada'}
@@ -713,7 +718,7 @@ export default function CoopRoomPage() {
                 variant="ghost"
                 disabled={busyAction !== null}
                 onClick={() => void handleCloseRoom()}
-                className="border border-rose-500/40 bg-[var(--danger-bg)] px-3 py-1.5 text-xs text-[var(--danger-text)]"
+                className="border border-[var(--danger-text)]/35 bg-[var(--danger-bg)] px-3 py-1.5 text-xs text-[var(--danger-text)]"
               >
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 Encerrar sala
@@ -768,7 +773,7 @@ export default function CoopRoomPage() {
                   return (
                     <li
                       key={p.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
+                      className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -828,7 +833,7 @@ export default function CoopRoomPage() {
                 {room.recentRounds.map((r) => (
                   <li
                     key={r.id}
-                    className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-xs"
+                    className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[var(--text)]">Rodada #{r.number}</span>
@@ -891,7 +896,7 @@ export default function CoopRoomPage() {
                     onClick={() => void handleEndRound()}
                     className="px-3 py-1.5 text-xs"
                   >
-                    <StopCircle className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />
+                    <StopCircle className="h-3.5 w-3.5 text-[var(--danger-text)]" aria-hidden="true" />
                     Encerrar rodada
                   </Button>
                 ) : null}
@@ -979,9 +984,9 @@ export default function CoopRoomPage() {
                               variant="secondary"
                               disabled={votingContentId !== null}
                               onClick={() => void handleVote(false)}
-                              className="flex-1 border-rose-500/40 hover:bg-rose-500/10"
+                              className="flex-1 border-[var(--danger-text)]/40 hover:bg-[var(--danger-bg)]"
                             >
-                              <ThumbsDown className="h-4 w-4 text-rose-400" aria-hidden="true" />
+                              <ThumbsDown className="h-4 w-4 text-[var(--danger-text)]" aria-hidden="true" />
                               Não gostei (←)
                             </Button>
                             <Button
@@ -1011,7 +1016,7 @@ export default function CoopRoomPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-6 text-center text-sm text-[var(--text-muted)]">
+                  <div className="rounded-[8px] border border-dashed border-[var(--border)] bg-[var(--bg)] p-6 text-center text-sm text-[var(--text-muted)]">
                     Você já votou em todos os títulos desta rodada (
                     {displayRound.myVotesCount ?? 0}/
                     {(displayRound.myVotesCount ?? 0) + (displayRound.deck?.length ?? 0)}).
@@ -1085,7 +1090,7 @@ export default function CoopRoomPage() {
                 </div>
 
                 {displayRound.matches.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
+                  <p className="rounded-[6px] border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
                     Ainda não há matches nesta rodada.
                   </p>
                 ) : (
@@ -1095,7 +1100,7 @@ export default function CoopRoomPage() {
                       return (
                         <div
                           key={match.contentId}
-                          className={`flex gap-3 rounded-2xl border p-3 ${
+                          className={`flex gap-3 rounded-[8px] border p-3 ${
                             isChosen
                               ? 'border-[var(--primary)] bg-[var(--primary)]/10'
                               : 'border-[var(--border)] bg-[var(--bg)]'
@@ -1104,7 +1109,7 @@ export default function CoopRoomPage() {
                           <img
                             src={getTmdbPosterUrl(match.content.posterPath, 'w342')}
                             alt={`Pôster de ${match.content.title}`}
-                            className="h-24 w-16 shrink-0 rounded-xl object-cover"
+                            className="h-24 w-16 shrink-0 rounded-[6px] object-cover"
                           />
                           <div className="flex min-w-0 flex-1 flex-col justify-between">
                             <div>
@@ -1182,7 +1187,7 @@ export default function CoopRoomPage() {
                         id="coop-type"
                         value={filterType}
                         onChange={(e) => setFilterType(e.target.value as 'ALL' | 'MOVIE' | 'SERIES')}
-                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+                        className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
                       >
                         <option value="ALL">Filmes e Séries</option>
                         <option value="MOVIE">Somente Filmes</option>
@@ -1197,7 +1202,7 @@ export default function CoopRoomPage() {
                         id="coop-age"
                         value={maxBrAge}
                         onChange={(e) => setMaxBrAge(e.target.value)}
-                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+                        className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
                       >
                         <option value="">Sem limite</option>
                         {BR_AGE_SCALE.map((age) => (

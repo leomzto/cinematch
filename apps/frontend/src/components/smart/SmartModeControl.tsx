@@ -125,7 +125,7 @@ function FastConfigGroup<T extends string>({
       <div
         role="group"
         aria-label={label}
-        className="inline-flex w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5"
+        className="inline-flex w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] p-0.5"
       >
         {options.map((opt) => {
           const active = value === opt.value;
@@ -211,7 +211,7 @@ export function SmartModeControl({
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3">
+    <div className="space-y-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3">
       {/* Cabeçalho com Switch ON/OFF, toggle do Fast Config e ações extras */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -268,7 +268,7 @@ export function SmartModeControl({
           id={descriptionId}
           role="region"
           aria-label="Detalhes do Modo SMART"
-          className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-muted)]"
+          className="space-y-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-muted)]"
         >
           <div className="flex items-start gap-2">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" aria-hidden="true" />
@@ -315,7 +315,7 @@ export function SmartModeControl({
 
       {/* Painel de Fast Config expansível */}
       {fastConfigOpen ? (
-        <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg)]/70 p-3">
+        <div className="space-y-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg)]/70 p-3">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">

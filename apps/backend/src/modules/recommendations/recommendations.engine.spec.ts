@@ -16,9 +16,10 @@ function makeCandidate(overrides: Partial<EngineCandidate> & { id: number }): En
     tmdbRating: 7.5,
     tmdbVoteCount: 1000,
     tmdbPopularity: 50,
+    traktRating: 7.6,
+    traktVotes: 500,
+    traktWatchers: 10,
     imdbRating: 7.4,
-    metascore: 72,
-    rottenTomatoes: 80,
     effectiveBrAge: 12,
     genreIds: [28],
     genreNames: new Map([[28, 'Ação']]),
@@ -189,5 +190,43 @@ describe('recommendations.engine', () => {
     expect(abandonedRec).toBeDefined();
     expect(abandonedRec?.flags.isAbandonedSeries).toBe(true);
     expect(abandonedRec!.score).toBeLessThan(regularRec!.score);
+  });
+
+  it('atribui afinidade social e descoberta Trakt complementar às seções correspondentes', () => {
+    const scored = scoreCandidatesDeterministically({
+      candidates: [
+        makeCandidate({
+          id: 1,
+          tmdbRating: 9.8,
+          traktRating: 9.5,
+          imdbRating: 9.4,
+        }),
+        makeCandidate({
+          id: 2,
+          socialAffinityScore: 0.8,
+          socialSupporterCount: 3,
+          tmdbRating: 6.2,
+          traktRating: 6.2,
+          imdbRating: null,
+        }),
+        makeCandidate({
+          id: 3,
+          traktRecommendedFromTitle: 'Matrix',
+          traktWatchers: 120,
+          tmdbRating: 6.1,
+          traktRating: 6.1,
+          imdbRating: null,
+        }),
+      ],
+      weights: [],
+      settings: DEFAULT_SETTINGS,
+      genrePreferences: [],
+      limit: 3,
+    });
+
+    const sectionsById = new Map(scored.map((s) => [s.contentId, s.section]));
+    expect(sectionsById.get(1)).toBe('BEST_MATCH');
+    expect(sectionsById.get(2)).toBe('SOCIAL_AFFINITY');
+    expect(sectionsById.get(3)).toBe('COMMUNITY_DISCOVERY');
   });
 });

@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  clearStoredTokens,
+  clearAccessTokenCache,
   createDiaryEntry,
   getSeriesList,
   getSeriesProgress,
@@ -11,21 +11,21 @@ import {
   rateSeriesSeason,
   restoreTimelineActivity,
   searchCatalog,
-  setStoredTokens,
+  setAccessTokenProvider,
   updateEpisodeProgress,
   updateSeriesStatus,
 } from '../api';
 
 describe('Phase 2 API helpers', () => {
   beforeEach(() => {
-    clearStoredTokens();
+    clearAccessTokenCache();
+    setAccessTokenProvider(async () => 'test-token');
     vi.restoreAllMocks();
-    setStoredTokens('test-token', 'test-refresh');
   });
 
   it('searchCatalog serializa filtros csv (genreIds, providerIds) e maxBrAge corretamente', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+      return new Response(
         JSON.stringify({
           items: [],
           people: [],
@@ -35,8 +35,8 @@ describe('Phase 2 API helpers', () => {
           limit: 20,
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+      );
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await searchCatalog({
@@ -49,7 +49,8 @@ describe('Phase 2 API helpers', () => {
       saveHistory: true,
     });
 
-    const calledUrl = String(fetchMock.mock.calls[0]?.[0] ?? '');
+    const apiCalls = fetchMock.mock.calls.filter(([u]) => String(u) !== '/auth/access-token');
+    const calledUrl = String(apiCalls[0]?.[0] ?? '');
     expect(calledUrl).toContain('/search?');
     expect(calledUrl).toContain('q=matrix');
     expect(calledUrl).toContain('type=MOVIE');
@@ -61,12 +62,18 @@ describe('Phase 2 API helpers', () => {
   });
 
   it('helpers de Séries e Episódios chamam os endpoints congelados com método e payload corretos', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify({ items: [], counts: {} }), {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input) === '/auth/access-token') {
+        return new Response(JSON.stringify({ token: 'test-token', expires_in: 3600 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ items: [], counts: {} }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+      });
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await getSeriesList('WATCHING');
@@ -77,11 +84,13 @@ describe('Phase 2 API helpers', () => {
     await markSeasonWatched(55, 2);
     await markUpToEpisode(55, 905);
 
-    const calls = fetchMock.mock.calls.map(([url, init]) => ({
-      url: String(url),
-      method: init?.method ?? 'GET',
-      body: init?.body,
-    }));
+    const calls = fetchMock.mock.calls
+      .filter(([u]) => String(u) !== '/auth/access-token')
+      .map(([url, init]) => ({
+        url: String(url),
+        method: init?.method ?? 'GET',
+        body: init?.body,
+      }));
 
     expect(calls[0].url).toContain('/series?status=WATCHING');
     expect(calls[1].url).toContain('/series/55/progress');
@@ -104,23 +113,31 @@ describe('Phase 2 API helpers', () => {
   });
 
   it('helpers de Timeline e Diário chamam GET/POST corretamente', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify({ items: [], total: 0, page: 1, limit: 20 }), {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input) === '/auth/access-token') {
+        return new Response(JSON.stringify({ token: 'test-token', expires_in: 3600 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ items: [], total: 0, page: 1, limit: 20 }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+      });
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await getTimeline({ type: 'EPISODE_WATCHED', page: 2 });
     await restoreTimelineActivity('act-1');
     await createDiaryEntry({ body: 'Maratona de domingo', entryDate: '2026-11-29', contentId: 10 });
 
-    const calls = fetchMock.mock.calls.map(([url, init]) => ({
-      url: String(url),
-      method: init?.method ?? 'GET',
-      body: init?.body,
-    }));
+    const calls = fetchMock.mock.calls
+      .filter(([u]) => String(u) !== '/auth/access-token')
+      .map(([url, init]) => ({
+        url: String(url),
+        method: init?.method ?? 'GET',
+        body: init?.body,
+      }));
 
     expect(calls[0].url).toContain('/timeline?type=EPISODE_WATCHED&page=2');
     expect(calls[1].url).toContain('/timeline/act-1/restore');

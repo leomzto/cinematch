@@ -9,6 +9,17 @@ function isValidTimeZone(tz: string): boolean {
   }
 }
 
+export const TMDB_COVER_URL_REGEX =
+  /^https:\/\/image\.tmdb\.org\/t\/p\/(original|w[0-9]{2,4})(\/[A-Za-z0-9_.-]+\.(?:jpg|jpeg|png|webp))$/;
+
+const DICEBEAR_AVATAR_REGEX =
+  /^https:\/\/api\.dicebear\.com\/9\.x\/[a-z0-9-]+\/(?:svg|png|webp)(?:\?[A-Za-z0-9_=&%.-]+)?$/i;
+
+const LOCAL_AVATAR_REGEX = /^\/avatars\/[a-z0-9-]+\.svg$/i;
+
+const SAFE_RASTER_DATA_IMAGE_REGEX =
+  /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
 export const usernameSchema = z
   .string()
   .trim()
@@ -25,79 +36,65 @@ export const checkUsernameQuerySchema = z.object({
   username: usernameSchema,
 });
 
-export const registerSchema = z.object({
-  email: z.string().trim().toLowerCase().email('E-mail inválido.').max(255),
-  username: usernameSchema,
-  password: z
-    .string()
-    .min(8, 'A senha deve ter pelo menos 8 caracteres.')
-    .max(128, 'A senha pode ter no máximo 128 caracteres.'),
-  displayName: z.string().trim().min(1).max(100).optional(),
-  timeZone: z
-    .string()
-    .trim()
-    .refine(isValidTimeZone, 'Fuso horário IANA inválido.')
-    .default('America/Sao_Paulo'),
-});
+export function isValidAvatarUrl(value: string): boolean {
+  return (
+    DICEBEAR_AVATAR_REGEX.test(value) ||
+    LOCAL_AVATAR_REGEX.test(value) ||
+    SAFE_RASTER_DATA_IMAGE_REGEX.test(value)
+  );
+}
 
-export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email('E-mail inválido.'),
-  password: z.string().min(1, 'Senha obrigatória.'),
-});
+export function isValidCoverUrl(value: string): boolean {
+  return TMDB_COVER_URL_REGEX.test(value);
+}
 
-export const refreshSchema = z.object({
-  refreshToken: z.string().min(1, 'Refresh token obrigatório.'),
-});
+export function extractTmdbCoverPath(value: string): string | null {
+  const match = value.match(TMDB_COVER_URL_REGEX);
+  return match?.[2] ?? null;
+}
 
-export const logoutSchema = z.object({
-  refreshToken: z.string().min(1, 'Refresh token obrigatório.'),
-});
+const SAFE_SOCIAL_LINK_REGEX = /^(?!javascript:|data:|vbscript:).{1,120}$/i;
 
-export const forgotPasswordSchema = z.object({
-  email: z.string().trim().toLowerCase().email('E-mail inválido.'),
-});
-
-export const resetPasswordSchema = z.object({
-  token: z.string().min(1, 'Token obrigatório.'),
-  newPassword: z
-    .string()
-    .min(8, 'A nova senha deve ter pelo menos 8 caracteres.')
-    .max(128, 'A nova senha pode ter no máximo 128 caracteres.'),
-});
-
-export const changePasswordSchema = z
+export const socialLinksSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Senha atual obrigatória.'),
-    newPassword: z
+    instagram: z
       .string()
-      .min(8, 'A nova senha deve ter pelo menos 8 caracteres.')
-      .max(128, 'A nova senha pode ter no máximo 128 caracteres.'),
-    confirmPassword: z.string().min(1, 'Confirmação da nova senha obrigatória.'),
-    refreshToken: z.string().min(1).optional(),
+      .trim()
+      .max(120)
+      .refine((v) => v === '' || SAFE_SOCIAL_LINK_REGEX.test(v), 'Link do Instagram inválido.')
+      .optional(),
+    x: z
+      .string()
+      .trim()
+      .max(120)
+      .refine((v) => v === '' || SAFE_SOCIAL_LINK_REGEX.test(v), 'Link do X inválido.')
+      .optional(),
+    letterboxd: z
+      .string()
+      .trim()
+      .max(120)
+      .refine((v) => v === '' || SAFE_SOCIAL_LINK_REGEX.test(v), 'Link do Letterboxd inválido.')
+      .optional(),
+    website: z
+      .string()
+      .trim()
+      .max(120)
+      .refine(
+        (v) => v === '' || /^https?:\/\/.+/i.test(v),
+        'O site pessoal deve começar com http:// ou https://.',
+      )
+      .optional(),
   })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    path: ['confirmPassword'],
-    message: 'A confirmação da nova senha não confere.',
-  });
-
-function isValidAvatarUrl(value: string): boolean {
-  if (/^https?:\/\/\S+$/i.test(value)) {
-    return true;
-  }
-  if (/^\/avatars\/[a-z0-9-]+\.svg$/i.test(value)) {
-    return true;
-  }
-  return /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value);
-}
-
-function isValidCoverUrl(value: string): boolean {
-  return /^https?:\/\/\S+$/i.test(value);
-}
+  .strict();
 
 export const updateProfileSchema = z
   .object({
     username: usernameSchema.optional(),
     displayName: z.string().trim().min(1).max(100).nullable().optional(),
+    bio: z.string().trim().max(160, 'A biografia deve ter no máximo 160 caracteres.').nullable().optional(),
+    socialLinks: socialLinksSchema.nullable().optional(),
+    isPrivateProfile: z.boolean().optional(),
+    shareActivity: z.boolean().optional(),
     avatarUrl: z
       .string()
       .trim()
@@ -108,8 +105,8 @@ export const updateProfileSchema = z
     coverUrl: z
       .string()
       .trim()
-      .max(2_500_000, 'Imagem de capa excede o tamanho máximo permitido.')
-      .refine(isValidCoverUrl, 'A capa do perfil deve vir dos seus favoritos.')
+      .max(512, 'URL de capa excede o tamanho máximo permitido.')
+      .refine(isValidCoverUrl, 'A capa do perfil deve ser uma URL válida do TMDB.')
       .nullable()
       .optional(),
     coverPositionX: z.number().int().min(0).max(100).optional(),
@@ -119,28 +116,27 @@ export const updateProfileSchema = z
       .trim()
       .refine(isValidTimeZone, 'Fuso horário IANA inválido.')
       .optional(),
+    emailNotificationsEnabled: z.boolean().optional(),
   })
   .strict()
   .refine(
     (data) =>
       data.username !== undefined ||
       data.displayName !== undefined ||
+      data.bio !== undefined ||
+      data.socialLinks !== undefined ||
+      data.isPrivateProfile !== undefined ||
+      data.shareActivity !== undefined ||
       data.timeZone !== undefined ||
       data.avatarUrl !== undefined ||
       data.coverUrl !== undefined ||
       data.coverPositionX !== undefined ||
-      data.coverPositionY !== undefined,
+      data.coverPositionY !== undefined ||
+      data.emailNotificationsEnabled !== undefined,
     {
       message: 'Informe ao menos um campo para atualizar.',
     },
   );
 
-export type RegisterDto = z.infer<typeof registerSchema>;
 export type CheckUsernameQueryDto = z.infer<typeof checkUsernameQuerySchema>;
-export type LoginDto = z.infer<typeof loginSchema>;
-export type RefreshDto = z.infer<typeof refreshSchema>;
-export type LogoutDto = z.infer<typeof logoutSchema>;
-export type ForgotPasswordDto = z.infer<typeof forgotPasswordSchema>;
-export type ResetPasswordDto = z.infer<typeof resetPasswordSchema>;
-export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 export type UpdateProfileDto = z.infer<typeof updateProfileSchema>;

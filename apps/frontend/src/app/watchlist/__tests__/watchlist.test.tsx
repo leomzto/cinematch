@@ -7,11 +7,15 @@ const updateLibraryItemMock = vi.fn();
 const getReleaseAlertsMock = vi.fn();
 const activateReleaseAlertMock = vi.fn();
 const deactivateReleaseAlertMock = vi.fn();
+const getProvidersMock = vi.fn();
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     isAuthenticated: true,
     isLoading: false,
+    settings: {
+      streamingProviders: [{ providerId: 203 }],
+    },
   }),
 }));
 
@@ -24,6 +28,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getReleaseAlerts: (...args: unknown[]) => getReleaseAlertsMock(...args),
     activateReleaseAlert: (...args: unknown[]) => activateReleaseAlertMock(...args),
     deactivateReleaseAlert: (...args: unknown[]) => deactivateReleaseAlertMock(...args),
+    getProviders: (...args: unknown[]) => getProvidersMock(...args),
   };
 });
 
@@ -63,7 +68,26 @@ describe('WatchlistPage', () => {
     getReleaseAlertsMock.mockReset();
     activateReleaseAlertMock.mockReset();
     deactivateReleaseAlertMock.mockReset();
+    getProvidersMock.mockReset();
     getReleaseAlertsMock.mockResolvedValue([]);
+    getProvidersMock.mockResolvedValue([
+      {
+        id: 203,
+        name: 'Netflix',
+        logoPath: 'https://cdn.watchmode.com/provider_logos/netflix_100px.png',
+        sourceType: 'sub',
+        regions: ['BR'],
+        displayPriority: 1,
+      },
+      {
+        id: 157,
+        name: 'Amazon Prime Video',
+        logoPath: 'https://cdn.watchmode.com/provider_logos/prime_100px.png',
+        sourceType: 'sub',
+        regions: ['BR'],
+        displayPriority: 2,
+      },
+    ]);
   });
 
   it('renderiza itens da Watchlist e exige Gostei/Não gostei ao marcar como Já assisti', async () => {
@@ -151,6 +175,53 @@ describe('WatchlistPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reativar' }));
     await waitFor(() => {
       expect(activateReleaseAlertMock).toHaveBeenCalledWith(888);
+    });
+  });
+
+  it('filtra a watchlist por streaming oficial da Watchmode e por Meus streamings', async () => {
+    getLibraryMock.mockResolvedValue({
+      items: [SAMPLE_WATCHLIST_ITEM],
+      total: 1,
+    });
+
+    render(<WatchlistPage />);
+
+    expect(await screen.findByText('Duna: Parte Dois')).toBeInTheDocument();
+
+    const netflixButton = await screen.findByRole('button', { name: /Netflix/i });
+    fireEvent.click(netflixButton);
+
+    await waitFor(() => {
+      expect(getLibraryMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          tab: 'wishlist',
+          providerIds: [203],
+        }),
+      );
+    });
+
+    const primeButton = await screen.findByRole('button', { name: /Amazon Prime Video/i });
+    fireEvent.click(primeButton);
+
+    await waitFor(() => {
+      expect(getLibraryMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          tab: 'wishlist',
+          providerIds: [203, 157],
+        }),
+      );
+    });
+
+    const myStreamingsButton = screen.getByRole('button', { name: /Meus streamings \(1\)/i });
+    fireEvent.click(myStreamingsButton);
+
+    await waitFor(() => {
+      expect(getLibraryMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          tab: 'wishlist',
+          providerIds: [203],
+        }),
+      );
     });
   });
 });

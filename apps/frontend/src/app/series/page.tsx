@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
@@ -138,13 +139,13 @@ export default function SeriesPage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -155,23 +156,20 @@ export default function SeriesPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="eyebrow">Acompanhamento</p>
-          <h1 className="font-display mt-1 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
-            Minhas Séries
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Controle de status, progresso de episódios exibidos e avanço rápido em 1 clique.
-          </p>
-        </div>
-        <Link
-          href="/busca"
-          className="inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
-        >
-          Buscar novas séries
-        </Link>
-      </header>
+      <PageHeader
+        eyebrow="Acompanhamento"
+        title="Minhas Séries"
+        subtitle="Controle de status, progresso de episódios exibidos e avanço rápido em 1 clique."
+        className="border-b border-[var(--border-subtle)] pb-5"
+        actions={
+          <Link
+            href="/busca"
+            className="inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
+          >
+            Buscar novas séries
+          </Link>
+        }
+      />
 
       {/* Status Filter Tabs with Live Counts */}
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrar séries por status">
@@ -185,7 +183,7 @@ export default function SeriesPage() {
               role="tab"
               aria-selected={active}
               onClick={() => setStatusFilter(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-[6px] border px-3.5 py-2 text-xs font-medium transition-colors ${
                 active
                   ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
                   : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -223,13 +221,13 @@ export default function SeriesPage() {
           <div className="flex justify-center gap-3 pt-1">
             <Link
               href="/descoberta"
-              className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+              className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
             >
               Ir para Descoberta
             </Link>
             <Link
               href="/busca"
-              className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
             >
               Buscar séries
             </Link>
@@ -247,7 +245,7 @@ export default function SeriesPage() {
                   <img
                     src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                     alt={`Pôster de ${item.content.title}`}
-                    className="h-44 w-28 rounded-xl border border-[var(--border)] object-cover"
+                    className="h-44 w-28 rounded-[6px] border border-[var(--border)] object-cover"
                   />
                 </Link>
 
@@ -303,7 +301,7 @@ export default function SeriesPage() {
 
                     {/* Next Episode Badge */}
                     {item.nextEpisode ? (
-                      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
+                      <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
                         <span className="font-semibold text-[var(--primary)]">
                           Próximo: T{item.nextEpisode.seasonNumber}E{item.nextEpisode.episodeNumber}
                         </span>
@@ -340,7 +338,7 @@ export default function SeriesPage() {
                         onChange={(event) =>
                           void handleStatusChange(item, event.target.value as SeriesStatus)
                         }
-                        className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--text)]"
+                        className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--text)]"
                       >
                         {SERIES_STATUS_ORDER.map((st) => (
                           <option key={st} value={st}>

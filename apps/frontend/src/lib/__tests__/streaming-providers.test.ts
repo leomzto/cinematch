@@ -4,40 +4,38 @@ import {
   sortStreamingProviders,
 } from '../streaming-providers';
 
-describe('streaming-providers', () => {
-  it('prioriza os streamings famosos primeiro e separa canais secundários em others', () => {
+describe('streaming-providers (Watchmode API attributes)', () => {
+  it('ordena plataformas famosas primeiro (Netflix, Prime Video, HBO Max, Paramount+, AppleTV+, Disney+) e envia menos conhecidos, variantes e compras para others', () => {
     const raw = [
-      { id: 1, name: 'Artiflix', logoPath: null },
-      { id: 2, name: 'HBO Max Amazon Channel', logoPath: null },
-      { id: 3, name: 'Paramount Plus', logoPath: null },
-      { id: 4, name: 'Amazon Prime Video with Ads', logoPath: null },
-      { id: 5, name: 'Disney Plus', logoPath: null },
-      { id: 6, name: 'Netflix', logoPath: null },
-      { id: 7, name: 'Oldflix', logoPath: null },
-      { id: 8, name: 'HBO Max', logoPath: null },
-      { id: 9, name: 'Amazon Prime Video', logoPath: null },
-      { id: 10, name: 'Globoplay', logoPath: null },
-      { id: 11, name: 'Apple TV', logoPath: null },
-      { id: 12, name: 'Crunchyroll', logoPath: null },
+      { id: 349, name: 'AppleTV', logoPath: 'https://cdn.watchmode.com/provider_logos/appletv_100px.png', sourceType: 'purchase' },
+      { id: 490, name: 'HBO Max (Via Amazon Prime)', logoPath: 'https://cdn.watchmode.com/provider_logos/hbomax_100px.png', sourceType: 'sub' },
+      { id: 372, name: 'Disney+', logoPath: 'https://cdn.watchmode.com/provider_logos/disney_100px.png', sourceType: 'sub' },
+      { id: 421, name: 'Curiosity Stream', logoPath: 'https://cdn.watchmode.com/provider_logos/curiosity_100px.png', sourceType: 'sub' },
+      { id: 371, name: 'AppleTV+', logoPath: 'https://cdn.watchmode.com/provider_logos/appletvplus_100px.png', sourceType: 'sub' },
+      { id: 444, name: 'Paramount+', logoPath: 'https://cdn.watchmode.com/provider_logos/paramount_100px.png', sourceType: 'sub' },
+      { id: 387, name: 'HBO Max', logoPath: 'https://cdn.watchmode.com/provider_logos/hbomax_100px.png', sourceType: 'sub' },
+      { id: 26, name: 'Prime Video', logoPath: 'https://cdn.watchmode.com/provider_logos/prime_video_100px.png', sourceType: 'sub' },
+      { id: 203, name: 'Netflix', logoPath: 'https://cdn.watchmode.com/provider_logos/netflix_100px.png', sourceType: 'sub' },
+      { id: 454, name: 'HBO MAX Free', logoPath: 'https://cdn.watchmode.com/provider_logos/hbomax_100px.png', sourceType: 'free' },
+      { id: 3, name: 'Google Play', logoPath: 'https://cdn.watchmode.com/provider_logos/google_play_100px.png', sourceType: 'purchase' },
     ];
 
     const { featured, others } = partitionStreamingProviders(raw);
 
     expect(featured.map((p) => p.name)).toEqual([
       'Netflix',
-      'Amazon Prime Video',
-      'Disney Plus',
+      'Prime Video',
       'HBO Max',
-      'Paramount Plus',
-      'Globoplay',
-      'Apple TV',
-      'Crunchyroll',
+      'Paramount+',
+      'AppleTV+',
+      'Disney+',
     ]);
     expect(others.map((p) => p.name)).toEqual([
-      'Amazon Prime Video with Ads',
-      'Artiflix',
-      'HBO Max Amazon Channel',
-      'Oldflix',
+      'Curiosity Stream',
+      'HBO Max (Via Amazon Prime)',
+      'HBO MAX Free',
+      'AppleTV',
+      'Google Play',
     ]);
 
     expect(sortStreamingProviders(raw).map((p) => p.name)).toEqual([

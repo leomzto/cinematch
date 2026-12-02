@@ -8,7 +8,6 @@ import {
   computeEffectiveBrAge,
   mapTmdbProductionStatus,
 } from './catalog.service';
-import { OmdbClient } from './omdb.client';
 import { TmdbClient } from './tmdb.client';
 
 describe('CatalogService & External Clients', () => {
@@ -64,14 +63,12 @@ describe('CatalogService & External Clients', () => {
     });
   });
 
-  describe('Fallback gracioso de TMDB/OMDb sem vazar segredos', () => {
+  describe('Fallback gracioso de TMDB sem vazar segredos', () => {
     const secretTmdb = 'super-secret-tmdb-key-12345';
-    const secretOmdb = 'super-secret-omdb-key-67890';
 
     const mockConfig = {
       get: jest.fn((key: string) => {
         if (key === 'TMDB_API_KEY') return secretTmdb;
-        if (key === 'OMDB_API_KEY') return secretOmdb;
         return undefined;
       }),
     } as unknown as ConfigService<AppEnv, true>;
@@ -80,19 +77,16 @@ describe('CatalogService & External Clients', () => {
       jest.restoreAllMocks();
     });
 
-    it('TmdbClient e OmdbClient retornam null em falha de rede sem lançar chave secreta', async () => {
+    it('TmdbClient retorna null em falha de rede sem lançar chave secreta', async () => {
       jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'));
 
       const tmdb = new TmdbClient(mockConfig);
-      const omdb = new OmdbClient(mockConfig);
 
       await expect(tmdb.getMovieDetails(100)).resolves.toBeNull();
-      await expect(omdb.getByImdbId('tt0133093')).resolves.toBeNull();
     });
 
     it('CatalogService usa cache local quando TMDB está indisponível', async () => {
       const tmdb = new TmdbClient(mockConfig);
-      const omdb = new OmdbClient(mockConfig);
       jest.spyOn(tmdb, 'isConfigured').mockReturnValue(false);
 
       const mockContent = {
@@ -113,11 +107,13 @@ describe('CatalogService & External Clients', () => {
         tmdbRating: 8.2,
         tmdbVoteCount: 25000,
         tmdbPopularity: 90,
+        traktId: 481,
+        traktSlug: 'the-matrix-1999',
+        traktRating: 8.6,
+        traktVotes: 40000,
+        traktWatchers: 120,
         imdbRating: 8.7,
         imdbVoteCount: 2000000,
-        metascore: 73,
-        rottenTomatoes: 83,
-        awardsText: 'Won 4 Oscars',
         effectiveBrAge: 14,
         translations: [{ language: 'pt-BR', title: 'Matrix', overview: 'Neo', tagline: null }],
         genres: [],
@@ -144,7 +140,7 @@ describe('CatalogService & External Clients', () => {
         setJson: jest.fn().mockResolvedValue(undefined),
       } as unknown as RedisService;
 
-      const service = new CatalogService(mockPrisma, tmdb, omdb, mockRedis);
+      const service = new CatalogService(mockPrisma, tmdb, mockRedis);
       const result = await service.syncFromTmdb('MOVIE', 603);
 
       expect(result.id).toBe(42);
@@ -154,7 +150,6 @@ describe('CatalogService & External Clients', () => {
 
     it('CatalogService lança 503 quando TMDB está offline e não há cache local', async () => {
       const tmdb = new TmdbClient(mockConfig);
-      const omdb = new OmdbClient(mockConfig);
       jest.spyOn(tmdb, 'isConfigured').mockReturnValue(false);
 
       const mockPrisma = {
@@ -164,7 +159,7 @@ describe('CatalogService & External Clients', () => {
       } as unknown as PrismaService;
 
       const mockRedis = {} as unknown as RedisService;
-      const service = new CatalogService(mockPrisma, tmdb, omdb, mockRedis);
+      const service = new CatalogService(mockPrisma, tmdb, mockRedis);
 
       await expect(service.syncFromTmdb('MOVIE', 999999)).rejects.toThrow(
         ServiceUnavailableException,
@@ -202,7 +197,6 @@ describe('CatalogService & External Clients', () => {
 
     it('retorna itens locais populares para visitante sem consultar TMDB quando há itens suficientes', async () => {
       const tmdb = new TmdbClient(mockConfig);
-      const omdb = new OmdbClient(mockConfig);
       const discoverSpy = jest.spyOn(tmdb, 'discover');
 
       const mockPrisma = {
@@ -214,7 +208,7 @@ describe('CatalogService & External Clients', () => {
         },
       } as unknown as PrismaService;
 
-      const service = new CatalogService(mockPrisma, tmdb, omdb, {} as RedisService);
+      const service = new CatalogService(mockPrisma, tmdb, {} as RedisService);
       const res = await service.getPopularContents({ type: 'ALL', limit: 2, excludeInteracted: false });
 
       expect(res.total).toBe(2);
@@ -225,7 +219,6 @@ describe('CatalogService & External Clients', () => {
 
     it('sincroniza populares via TMDB quando catálogo local tem menos que limit', async () => {
       const tmdb = new TmdbClient(mockConfig);
-      const omdb = new OmdbClient(mockConfig);
       jest.spyOn(tmdb, 'isConfigured').mockReturnValue(true);
       const discoverSpy = jest.spyOn(tmdb, 'discover').mockResolvedValue({
         page: 1,
@@ -252,7 +245,7 @@ describe('CatalogService & External Clients', () => {
         },
       } as unknown as PrismaService;
 
-      const service = new CatalogService(mockPrisma, tmdb, omdb, {} as RedisService);
+      const service = new CatalogService(mockPrisma, tmdb, {} as RedisService);
       const syncSpy = jest
         .spyOn(service, 'syncFromTmdb')
         .mockResolvedValue({} as Awaited<ReturnType<CatalogService['syncFromTmdb']>>);
@@ -261,14 +254,13 @@ describe('CatalogService & External Clients', () => {
 
       expect(discoverSpy).toHaveBeenCalledWith('MOVIE', expect.objectContaining({ sort_by: 'popularity.desc' }));
       expect(syncSpy).toHaveBeenCalledTimes(1);
-      expect(syncSpy).toHaveBeenCalledWith('MOVIE', 27205, { skipEpisodes: true, skipOmdb: true });
+      expect(syncSpy).toHaveBeenCalledWith('MOVIE', 27205, { skipEpisodes: true });
       expect(res.total).toBe(2);
       expect(res.items.map((i) => i.title)).toEqual(['Clube da Luta', 'A Origem']);
     });
 
     it('não falha se TMDB estiver offline durante sincronização de populares', async () => {
       const tmdb = new TmdbClient(mockConfig);
-      const omdb = new OmdbClient(mockConfig);
       jest.spyOn(tmdb, 'isConfigured').mockReturnValue(true);
       jest.spyOn(tmdb, 'discover').mockRejectedValue(new Error('TMDB timeout'));
 
@@ -279,7 +271,7 @@ describe('CatalogService & External Clients', () => {
         },
       } as unknown as PrismaService;
 
-      const service = new CatalogService(mockPrisma, tmdb, omdb, {} as RedisService);
+      const service = new CatalogService(mockPrisma, tmdb, {} as RedisService);
       const res = await service.getPopularContents({ type: 'MOVIE', limit: 6, excludeInteracted: false });
 
       expect(res.total).toBe(1);
@@ -288,7 +280,6 @@ describe('CatalogService & External Clients', () => {
 
     it('exclui títulos já interagidos quando excludeInteracted=true e hidrata userState', async () => {
       const tmdb = new TmdbClient(mockConfig);
-      const omdb = new OmdbClient(mockConfig);
       jest.spyOn(tmdb, 'isConfigured').mockReturnValue(false);
 
       const eligibleRow = makeCatalogRow(20, 'SERIES', 3001, 'Série Elegível');
@@ -324,7 +315,7 @@ describe('CatalogService & External Clients', () => {
         content: { findMany: findManyContentMock },
       } as unknown as PrismaService;
 
-      const service = new CatalogService(mockPrisma, tmdb, omdb, {} as RedisService);
+      const service = new CatalogService(mockPrisma, tmdb, {} as RedisService);
       const res = await service.getPopularContents(
         { type: 'ALL', limit: 12, excludeInteracted: true },
         'user-1',

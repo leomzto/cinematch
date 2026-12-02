@@ -9,17 +9,27 @@ const EXTRA_DEV_ORIGINS = (process.env.ALLOWED_DEV_ORIGINS ?? '')
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@cinematch/shared'],
+  skipTrailingSlashRedirect: true,
   allowedDevOrigins: [
     'localhost',
+    '*.localhost',
+    'cinematch.localhost',
     '127.0.0.1',
     '::1',
     '*.local',
     '192.168.*.*',
     '10.*.*.*',
+    '*.ngrok-free.app',
+    '*.ngrok-free.dev',
+    '*.ngrok.app',
+    '*.ngrok.io',
     ...LAN_172_DEV_ORIGINS,
     ...EXTRA_DEV_ORIGINS,
   ],
   async rewrites() {
+    if (process.env.VERCEL === '1') {
+      return [];
+    }
     const backendInternalUrl = (
       process.env.BACKEND_INTERNAL_URL?.trim() || 'http://127.0.0.1:3001'
     ).replace(/\/+$/, '');
@@ -28,6 +38,18 @@ const nextConfig: NextConfig = {
       {
         source: '/api/v1/:path*',
         destination: `${backendInternalUrl}/api/v1/:path*`,
+      },
+      {
+        source: '/socket.io',
+        destination: `${backendInternalUrl}/socket.io/`,
+      },
+      {
+        source: '/socket.io/',
+        destination: `${backendInternalUrl}/socket.io/`,
+      },
+      {
+        source: '/socket.io/:path*',
+        destination: `${backendInternalUrl}/socket.io/:path*`,
       },
     ];
   },

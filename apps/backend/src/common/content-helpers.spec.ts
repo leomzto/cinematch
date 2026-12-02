@@ -1,5 +1,7 @@
 import {
+  hasExcludedRealityGenre,
   isContentUnreleased,
+  isExcludedRealitySeriesMeta,
   parseDurationToMs,
   resolveLocalizedTranslation,
   toContentCardDto,
@@ -70,5 +72,18 @@ describe('content-helpers', () => {
   it('converte expressões de duração em milissegundos', () => {
     expect(parseDurationToMs('15m')).toBe(15 * 60_000);
     expect(parseDurationToMs('7d')).toBe(7 * 86_400_000);
+  });
+
+  it('identifica reality shows e talk/variedades pelos gêneros ou tipo TMDB', () => {
+    expect(hasExcludedRealityGenre([10764])).toBe(true); // Reality (The Voice)
+    expect(hasExcludedRealityGenre([18, 10767])).toBe(true); // Talk (Jimmy Fallon)
+    expect(hasExcludedRealityGenre([18, 10765])).toBe(false); // Drama + Sci-Fi
+
+    expect(isExcludedRealitySeriesMeta({ type: 'Reality' })).toBe(true);
+    expect(isExcludedRealitySeriesMeta({ type: 'Talk Show' })).toBe(true);
+    expect(isExcludedRealitySeriesMeta({ genres: [{ id: 10764 }] })).toBe(true);
+    expect(
+      isExcludedRealitySeriesMeta({ type: 'Scripted', genres: [{ id: 18 }, { id: 10765 }] }),
+    ).toBe(false);
   });
 });

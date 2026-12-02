@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#6E4799"/>
+  <!-- Capa e Camisa -->
+  <path d="M28 200 C34 172 66 162 100 162 C134 162 166 172 172 200 Z" fill="#1A1A1A"/>
+  <polygon points="82,162 100,192 118,162" fill="#FFFFFF"/>
+  <!-- Rosto -->
+  <path d="M62 74 L138 74 L134 120 C130 142 116 152 100 152 C84 152 70 142 66 120 Z" fill="#F2C1A6"/>
+  <!-- Mascara -->
+  <rect x="62" y="82" width="76" height="24" rx="4" fill="#1A1A1A"/>
+  <ellipse cx="81" cy="94" rx="9" ry="5.5" fill="#FFFFFF"/>
+  <circle cx="81" cy="94" r="4" fill="#3B2314"/>
+  <ellipse cx="119" cy="94" rx="9" ry="5.5" fill="#FFFFFF"/>
+  <circle cx="119" cy="94" r="4" fill="#3B2314"/>
+  <!-- Chapeu Cordobes -->
+  <path d="M62 64 C66 32 134 32 138 64 Z" fill="#1A1A1A"/>
+  <ellipse cx="100" cy="66" rx="76" ry="11" fill="#111111"/>
+  <!-- Bigode Fino -->
+  <path d="M80 124 Q90 118 100 123 Q110 118 120 124" stroke="#1A1A1A" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path d="M88 134 Q100 139 112 134" stroke="#9E5E44" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+</svg>

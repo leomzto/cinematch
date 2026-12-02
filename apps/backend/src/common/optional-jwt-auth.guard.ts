@@ -1,16 +1,25 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import jwt from 'jsonwebtoken';
-import type { AppEnv } from '../config/env.schema';
-import { PrismaService } from '../prisma/prisma.service';
+import {
+  CanActivate,
+  ExecutionContext,
+  Inject,
+  Injectable,
+  Logger,
+  forwardRef,
+} from '@nestjs/common';
+import { AuthService } from '../modules/auth/auth.service';
+import { ClerkTokenVerifierService } from '../modules/auth/clerk-token-verifier.service';
 import type { AuthenticatedRequest } from './current-user.decorator';
-import { type AccessTokenPayload, extractBearerToken } from './jwt-auth.guard';
+import { extractBearerToken } from './jwt-auth.guard';
 
 @Injectable()
 export class OptionalJwtAuthGuard implements CanActivate {
+  private readonly logger = new Logger(OptionalJwtAuthGuard.name);
+
   constructor(
-    private readonly config: ConfigService<AppEnv, true>,
-    private readonly prisma: PrismaService,
+    @Inject(ClerkTokenVerifierService)
+    private readonly tokenVerifier: ClerkTokenVerifierService,
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -22,25 +31,23 @@ export class OptionalJwtAuthGuard implements CanActivate {
     }
 
     try {
-      const secret = this.config.get('JWT_ACCESS_SECRET', { infer: true });
-      const decoded = jwt.verify(token, secret, {
-        algorithms: ['HS256'],
-      }) as Partial<AccessTokenPayload>;
-      if (decoded.type === 'access' && typeof decoded.sub === 'string' && decoded.sub) {
-        const user = await this.prisma.user.findUnique({
-          where: { id: decoded.sub },
-          select: { id: true, email: true },
-        });
-        if (user) {
-          request.user = { id: user.id, email: user.email };
-          return true;
-        }
-      }
-    } catch {
-      // Optional auth ignores expired/invalid tokens and proceeds anonymously
+      const claims = await this.tokenVerifier.verifySessionToken(token);
+      const user = await this.authService.resolveOrProvisionUserFromClerkClaims(claims);
+      request.user = {
+        id: user.id,
+        email: user.email,
+        clerkUserId: user.clerkUserId ?? claims.sub,
+        scopes: claims.scopes,
+        permissions: claims.permissions,
+        tokenExp: claims.exp,
+      };
+      return true;
+    } catch (err) {
+      this.logger.debug(
+        `Token opcional ignorado: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      request.user = undefined;
+      return true;
     }
-
-    request.user = undefined;
-    return true;
   }
 }

@@ -51,6 +51,8 @@ function makeDetail(overrides?: {
     backdropPath: null,
     tmdbRating: 8.4,
     tmdbVoteCount: 28000,
+    traktRating: 8.6,
+    traktVotes: 42000,
     imdbRating: 8.8,
     effectiveBrAge: 18,
     genres: [{ id: 18, name: 'Drama' }],
@@ -182,5 +184,53 @@ describe('ConteudoDetailPage', () => {
     await waitFor(() => {
       expect(updateLibraryItemMock).toHaveBeenLastCalledWith(101, { rating: 6 });
     });
+  });
+
+  it('exibe serviços da Watchmode com links diretos web_url e logos oficiais', async () => {
+    const base = makeDetail({ isWatched: false });
+    getContentDetailMock.mockResolvedValueOnce({
+      ...base,
+      availability: [
+        {
+          providerId: 203,
+          providerName: 'Netflix',
+          logoPath: 'https://cdn.watchmode.com/provider_logos/netflix_100px.png',
+          country: 'BR',
+          kind: 'SUBSCRIPTION',
+          webUrl: 'https://www.netflix.com/watch/20557937',
+          format: '4K',
+          price: null,
+          checkedAt: '2026-12-02T00:00:00.000Z',
+        },
+        {
+          providerId: 349,
+          providerName: 'AppleTV',
+          logoPath: 'https://cdn.watchmode.com/provider_logos/appletv_100px.png',
+          country: 'BR',
+          kind: 'RENT',
+          webUrl: 'https://tv.apple.com/br/movie/fight-club/123',
+          format: 'HD',
+          price: 14.9,
+          checkedAt: '2026-12-02T00:00:00.000Z',
+        },
+      ],
+    });
+
+    const { container } = render(<ConteudoDetailPage />);
+    expect(await screen.findByText('Onde assistir (BR)')).toBeInTheDocument();
+    expect(screen.getByText('Trakt')).toBeInTheDocument();
+    expect(screen.getByText('8.6')).toBeInTheDocument();
+
+    const netflixLink = screen.getByRole('link', { name: /Netflix/i });
+    expect(netflixLink).toHaveAttribute('href', 'https://www.netflix.com/watch/20557937');
+    expect(netflixLink).toHaveAttribute('target', '_blank');
+    expect(netflixLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const appleLink = screen.getByRole('link', { name: /AppleTV/i });
+    expect(appleLink).toHaveAttribute('href', 'https://tv.apple.com/br/movie/fight-club/123');
+    expect(screen.getByText('R$ 14,90')).toBeInTheDocument();
+    expect(
+      container.querySelector('img[src="https://cdn.watchmode.com/provider_logos/netflix_100px.png"]'),
+    ).toBeInTheDocument();
   });
 });

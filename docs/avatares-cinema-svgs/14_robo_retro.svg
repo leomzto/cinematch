@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#466885"/>
+  <!-- Corpo -->
+  <rect x="44" y="156" width="112" height="44" rx="10" fill="#9EB0BD"/>
+  <rect x="74" y="170" width="52" height="20" rx="4" fill="#5D7282"/>
+  <!-- Pescoco -->
+  <rect x="82" y="136" width="36" height="22" fill="#5D7282"/>
+  <!-- Antena e Orelhas -->
+  <line x1="100" y1="22" x2="100" y2="48" stroke="#DCE6ED" stroke-width="5"/>
+  <circle cx="100" cy="20" r="6" fill="#E63946"/>
+  <rect x="42" y="78" width="12" height="36" rx="4" fill="#7A8F9E"/>
+  <rect x="146" y="78" width="12" height="36" rx="4" fill="#7A8F9E"/>
+  <!-- Cabeca Quadrada -->
+  <rect x="54" y="48" width="92" height="92" rx="14" fill="#B8C7D1"/>
+  <!-- Olhos Mostrador -->
+  <circle cx="80" cy="86" r="14" fill="#3E4E59"/>
+  <circle cx="80" cy="86" r="10" fill="#FFF8D6"/>
+  <circle cx="80" cy="86" r="4" fill="#1A1A1A"/>
+  <circle cx="120" cy="86" r="14" fill="#3E4E59"/>
+  <circle cx="120" cy="86" r="10" fill="#FFF8D6"/>
+  <circle cx="120" cy="86" r="4" fill="#1A1A1A"/>
+  <!-- Boca Grade -->
+  <rect x="74" y="114" width="52" height="14" rx="4" fill="#3E4E59"/>
+  <line x1="87" y1="114" x2="87" y2="128" stroke="#B8C7D1" stroke-width="2.5"/>
+  <line x1="100" y1="114" x2="100" y2="128" stroke="#B8C7D1" stroke-width="2.5"/>
+  <line x1="113" y1="114" x2="113" y2="128" stroke="#B8C7D1" stroke-width="2.5"/>
+</svg>

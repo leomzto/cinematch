@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import {
   isContentReleasedForAlert,
   isEpisodeAired,
@@ -17,14 +18,23 @@ describe('Notifications (Module 11 - N6/S2)', () => {
     expect(isEpisodeAired(null, ref)).toBe(false);
   });
 
-  it('evaluates UserReleaseAlert independently of global preference (N6) and respects dedupeKey idempotency', async () => {
+  it('evaluates UserReleaseAlert independently of global preference (N6), dispatches release email and isolates email errors', async () => {
     const createManyMock = jest.fn().mockResolvedValue({ count: 1 });
     const mockPrisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'u1',
+          email: 'u1@cinematch.dev',
+          displayName: 'Usuário',
+          emailUnsubscribeToken: 'unsub-1',
+          emailNotificationsEnabled: true,
+        }),
+      },
       userSettings: { findUnique: jest.fn().mockResolvedValue({ languageContent: 'pt-BR' }) },
       notificationPreference: {
         findMany: jest.fn().mockResolvedValue([
-          { category: 'UPCOMING_RELEASE', enabled: false },
-          { category: 'NEW_EPISODE', enabled: false },
+          { category: 'UPCOMING_RELEASE', enabled: false, frequency: 'OFF' },
+          { category: 'NEW_EPISODE', enabled: true, frequency: 'OFF' },
         ]),
       },
       userReleaseAlert: {
@@ -34,6 +44,8 @@ describe('Notifications (Module 11 - N6/S2)', () => {
             contentId: 500,
             content: {
               id: 500,
+              type: 'MOVIE',
+              tmdbId: 99500,
               status: 'RELEASED',
               releaseDate: new Date('2026-11-20T00:00:00Z'),
               originalTitle: 'Duna 3',
@@ -55,7 +67,7 @@ describe('Notifications (Module 11 - N6/S2)', () => {
               title: 'Lançamento disponível: Duna: Parte Três',
               body: 'Duna: Parte Três já está disponível/lançado.',
               contentId: 500,
-              link: '/titulo/500',
+              link: '/conteudo/500',
               dedupeKey: 'release:500',
               readAt: null,
               createdAt: new Date('2026-11-29T12:00:00Z'),
@@ -65,7 +77,11 @@ describe('Notifications (Module 11 - N6/S2)', () => {
       },
     };
 
-    const service = new NotificationsService(mockPrisma as never);
+    const mailMock = {
+      sendReleaseAlertEmail: jest.fn().mockRejectedValue(new Error('Resend unavailable')),
+    };
+
+    const service = new NotificationsService(mockPrisma as never, mailMock as never);
     const result = await service.evaluateNotifications('u1');
 
     expect(result.createdCount).toBe(1);
@@ -82,5 +98,133 @@ describe('Notifications (Module 11 - N6/S2)', () => {
         ],
       }),
     );
+    expect(mailMock.sendReleaseAlertEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'u1',
+        email: 'u1@cinematch.dev',
+        title: 'Duna: Parte Três',
+        contentType: 'MOVIE',
+        contentId: 500,
+        dedupeKey: 'release-email:u1:release:500',
+      }),
+    );
+  });
+
+  it('ignores global NEW_EPISODE notifications when frequency === OFF and respects email opt-out', async () => {
+    const mockPrisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'u1',
+          email: 'u1@cinematch.dev',
+          emailNotificationsEnabled: false,
+        }),
+      },
+      userSettings: { findUnique: jest.fn().mockResolvedValue({ languageContent: 'pt-BR' }) },
+      notificationPreference: {
+        findMany: jest.fn().mockResolvedValue([
+          { category: 'NEW_EPISODE', enabled: true, frequency: 'OFF' },
+          { category: 'UPCOMING_RELEASE', enabled: true, frequency: 'INSTANT' },
+        ]),
+      },
+      userReleaseAlert: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            userId: 'u1',
+            contentId: 501,
+            content: {
+              id: 501,
+              type: 'MOVIE',
+              tmdbId: 99501,
+              status: 'RELEASED',
+              releaseDate: new Date('2026-11-20T00:00:00Z'),
+              originalTitle: 'Filme X',
+              translations: [],
+            },
+          },
+        ]),
+      },
+      userContent: { findMany: jest.fn().mockResolvedValue([]) },
+      userSeries: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            seriesId: 600,
+            notifyNewEpisodes: true,
+            createdAt: new Date('2026-01-01T00:00:00Z'),
+            series: {
+              content: { tmdbId: 600, originalTitle: 'Série Y', translations: [] },
+              seasons: [
+                {
+                  id: 1,
+                  seasonNumber: 1,
+                  episodes: [
+                    {
+                      id: 10,
+                      episodeNumber: 1,
+                      airDate: new Date('2026-11-01T00:00:00Z'),
+                      userProgress: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ]),
+      },
+      notification: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([
+            {
+              id: 'n2',
+              category: 'UPCOMING_RELEASE',
+              title: 'Lançamento disponível: Filme X',
+              body: 'Filme X já está disponível/lançado.',
+              contentId: 501,
+              link: '/conteudo/501',
+              dedupeKey: 'release:501',
+              readAt: null,
+              createdAt: new Date('2026-11-29T12:00:00Z'),
+            },
+          ]),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const mailMock = {
+      sendReleaseAlertEmail: jest.fn(),
+    };
+
+    const service = new NotificationsService(mockPrisma as never, mailMock as never);
+    const res = await service.evaluateNotifications('u1');
+
+    // Only UPCOMING_RELEASE created, NOT NEW_EPISODE (because frequency === 'OFF')
+    expect(res.createdCount).toBe(1);
+    expect(mailMock.sendReleaseAlertEmail).not.toHaveBeenCalled();
+  });
+
+  it('prevents cross-user push device fcmToken hijack by throwing ConflictException', async () => {
+    const mockPrisma = {
+      pushDevice: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'dev-1',
+          userId: 'victim-user-id',
+        }),
+        update: jest.fn(),
+        create: jest.fn(),
+      },
+    };
+
+    const service = new NotificationsService(mockPrisma as never);
+
+    await expect(
+      service.registerPushDevice('attacker-user-id', {
+        fcmToken: 'fcm-token-12345678',
+        platform: 'WEB',
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    expect(mockPrisma.pushDevice.update).not.toHaveBeenCalled();
+    expect(mockPrisma.pushDevice.create).not.toHaveBeenCalled();
   });
 });

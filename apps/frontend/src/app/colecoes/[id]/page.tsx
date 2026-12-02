@@ -450,7 +450,7 @@ export default function ColecaoDetailPage() {
         </p>
         <Link
           href="/login"
-          className="inline-flex rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+          className="inline-flex rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
         >
           Entrar
         </Link>
@@ -577,7 +577,7 @@ export default function ColecaoDetailPage() {
                     rows={2}
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--text)]"
+                    className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-sm text-[var(--text)]"
                   />
                 </div>
                 <div className="flex gap-2">
@@ -633,7 +633,7 @@ export default function ColecaoDetailPage() {
                 aria-pressed={coverModeDraft === opt.mode}
                 disabled={busy}
                 onClick={() => void handleApplyCoverMode(opt.mode)}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                className={`rounded-[6px] border px-3 py-2 text-xs font-semibold transition-colors ${
                   coverModeDraft === opt.mode
                     ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -665,7 +665,7 @@ export default function ColecaoDetailPage() {
                     setCoverContentIdDraft(nextId);
                     void handleApplyCoverMode('POSTER', nextId);
                   }}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
+                  className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
                 >
                   {includedItems.map((item) => (
                     <option key={item.contentId} value={item.contentId}>
@@ -681,7 +681,7 @@ export default function ColecaoDetailPage() {
             <div className="space-y-2">
               <label
                 htmlFor="custom-cover-upload"
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[var(--primary)]/60 bg-[var(--bg)] px-4 py-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] border border-dashed border-[var(--primary)]/60 bg-[var(--bg)] px-4 py-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--bg-muted)]"
               >
                 <Upload className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                 <span>
@@ -716,7 +716,7 @@ export default function ColecaoDetailPage() {
 
           {shareUrl ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
+              <div className="flex items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
                 <Link2 className="h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
                 <input
                   type="text"
@@ -749,7 +749,7 @@ export default function ColecaoDetailPage() {
                   href={`/compartilhar/colecao/${collection.shareToken}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+                  className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
                 >
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   Abrir página pública
@@ -820,7 +820,7 @@ export default function ColecaoDetailPage() {
       <Card className="space-y-3">
         <h2 className="text-lg font-bold text-[var(--text)]">Adicionar título à coleção</h2>
         <div className="relative">
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5">
+          <div className="flex items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5">
             <Search className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
             <input
               type="search"
@@ -837,7 +837,7 @@ export default function ColecaoDetailPage() {
           ) : suggestions.length > 0 ? (
             <ul
               aria-label="Resultados para adicionar"
-              className="mt-2 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+              className="mt-2 divide-y divide-[var(--border)] rounded-[6px] border border-[var(--border)] bg-[var(--bg)]"
             >
               {suggestions.map((item) => {
                 const alreadyIncluded = includedIdsSet.has(item.id);

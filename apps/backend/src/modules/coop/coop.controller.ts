@@ -15,6 +15,7 @@ import {
   chooseCoopRoundSchema,
   coopUuidParamSchema,
   createCoopRoomSchema,
+  inviteCoopRoomSchema,
   joinCoopRoomSchema,
   roomCodeParamSchema,
   skipCoopRoundSchema,
@@ -22,6 +23,7 @@ import {
   voteCoopRoundSchema,
   type ChooseCoopRoundDto,
   type CreateCoopRoomDto,
+  type InviteCoopRoomDto,
   type JoinCoopRoomDto,
   type SkipCoopRoundDto,
   type StartCoopRoundDto,
@@ -100,6 +102,16 @@ export class CoopController {
     @Param('code', new ZodValidationPipe(roomCodeParamSchema)) code: string,
   ) {
     return this.coopService.closeRoom(user.id, code);
+  }
+
+  @Post(':code/invite')
+  @HttpCode(HttpStatus.OK)
+  async inviteByEmail(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('code', new ZodValidationPipe(roomCodeParamSchema)) code: string,
+    @Body(new ZodValidationPipe(inviteCoopRoomSchema)) dto: InviteCoopRoomDto,
+  ) {
+    return this.coopService.inviteByEmail(user.id, code, dto);
   }
 
   @Post(':code/rounds')

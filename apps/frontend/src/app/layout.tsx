@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Cormorant_Garamond, Manrope } from 'next/font/google';
+import { ClerkProvider } from '@clerk/nextjs';
 import { AppShell } from '@/components/layout/AppShell';
 import './globals.css';
 
@@ -30,9 +31,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={`${manrope.variable} ${cormorant.variable}`}>
-      <body className="antialiased selection:bg-[#a83246]/35 selection:text-[#f3f0ec]">
-        <AppShell>{children}</AppShell>
+    <html lang="pt-BR" suppressHydrationWarning className={`${manrope.variable} ${cormorant.variable}`}>
+      <body className="antialiased selection:bg-[var(--primary-tint)] selection:text-[var(--text)]">
+        <ClerkProvider
+          signInUrl="/login"
+          signUpUrl="/cadastro"
+          signInFallbackRedirectUrl="/perfil"
+          signUpFallbackRedirectUrl="/cadastro?complete=1"
+        >
+          <AppShell>{children}</AppShell>
+        </ClerkProvider>
       </body>
     </html>
   );

@@ -225,7 +225,7 @@ export function CoverPickerModal({
                   />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-[#0b0b0e]/25"
+                    className="pointer-events-none absolute inset-0 bg-[#0b101b]/25"
                   />
                   <span className="pointer-events-none absolute bottom-2.5 left-3 rounded bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
                     Posição: {posX}% × {posY}%

@@ -1,7 +1,8 @@
 import type {
   ApiErrorResponse,
-  AuthResponseDto,
   BlockTarget,
+  CalendarPeriod,
+  CalendarResponseDto,
   CollectionCoverMode,
   CollectionDetailDto,
   CollectionKind,
@@ -58,16 +59,17 @@ import type {
   TasteProfilesResponseDto,
   TimelineQueryParams,
   TimelineResponseDto,
+  TraktConnectionStatusDto,
+  TrendsCategory,
+  TrendsResponseDto,
   UndoSwipeResponseDto,
   UserProfileDto,
+  UserSocialLinksDto,
   UserSettingsDto,
   WatchSessionDto,
   WishlistDrawQueryParams,
   WishlistDrawResponseDto,
 } from './types';
-
-export const ACCESS_TOKEN_KEY = 'cinematch_access_token';
-export const REFRESH_TOKEN_KEY = 'cinematch_refresh_token';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:3001/api/v1';
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
@@ -119,11 +121,18 @@ export function getApiBaseUrl(): string {
 
 export function getApiOrigin(): string {
   const configured = getConfiguredApiBaseUrl();
+  if (configured.startsWith('/')) {
+    return typeof window !== 'undefined' ? window.location.origin : '';
+  }
   try {
     const parsed = new URL(configured);
     if (typeof window !== 'undefined') {
       const browserHost = window.location.hostname;
       if (browserHost && !isLocalHostname(browserHost) && isLocalHostname(parsed.hostname)) {
+        // Quando acessado via tunel HTTPS (ex.: ngrok), reutiliza o proxy da mesma origem
+        if (window.location.protocol === 'https:') {
+          return window.location.origin;
+        }
         const portPart = parsed.port ? `:${parsed.port}` : '';
         return `${parsed.protocol}//${browserHost}${portPart}`;
       }
@@ -131,7 +140,7 @@ export function getApiOrigin(): string {
     return parsed.origin;
   } catch {
     if (typeof window !== 'undefined' && window.location.hostname) {
-      return `${window.location.protocol}//${window.location.hostname}:3001`;
+      return window.location.origin;
     }
     return '';
   }
@@ -213,6 +222,16 @@ export function getTmdbLogoUrl(path: string | null | undefined, size: 'w92' | 'w
   return `${TMDB_IMAGE_BASE}/${size}${normalizeTmdbPath(path)}`;
 }
 
+export function getProviderLogoUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  const trimmed = path.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return trimmed;
+  }
+  return getTmdbLogoUrl(trimmed, 'w92');
+}
+
 export function getTmdbStillUrl(path: string | null | undefined, size: 'w300' | 'w780' = 'w300'): string | null {
   if (!path) return null;
   if (path.startsWith('http://') || path.startsWith('https://')) return path;
@@ -244,49 +263,136 @@ export class ApiError extends Error {
   }
 }
 
-export function getStoredTokens(): { accessToken: string | null; refreshToken: string | null } {
-  if (typeof window === 'undefined') {
-    return { accessToken: null, refreshToken: null };
+export { ApiError as ApiRequestError };
+
+const TOKEN_EXPIRY_SKEW_MS = 30_000;
+const FALLBACK_TOKEN_CACHE_TTL_MS = 55_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 12_000;
+
+export type AccessTokenProvider = (forceRefresh?: boolean) => Promise<string | null>;
+
+let cachedAccessToken: string | null = null;
+let cachedAccessTokenExpiresAtMs = 0;
+let inFlightTokenPromise: Promise<string | null> | null = null;
+let registeredTokenProvider: AccessTokenProvider | null = null;
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+): Promise<Response> {
+  if (init.signal) {
+    return fetch(input, init);
   }
-  return {
-    accessToken: window.localStorage.getItem(ACCESS_TOKEN_KEY),
-    refreshToken: window.localStorage.getItem(REFRESH_TOKEN_KEY),
-  };
-}
-
-export function setStoredTokens(accessToken: string, refreshToken: string): void {
-  if (typeof window === 'undefined') return;
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-  window.localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-}
-
-export function clearStoredTokens(): void {
-  if (typeof window === 'undefined') return;
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  window.localStorage.removeItem(REFRESH_TOKEN_KEY);
-}
-
-type SessionListener = () => void;
-const sessionExpiredListeners = new Set<SessionListener>();
-
-export function onSessionExpired(listener: SessionListener): () => void {
-  sessionExpiredListeners.add(listener);
-  return () => {
-    sessionExpiredListeners.delete(listener);
-  };
-}
-
-function notifySessionExpired(): void {
-  for (const listener of sessionExpiredListeners) {
-    listener();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-/**
- * Mutex compartilhado para evitar múltiplos POST /auth/refresh simultâneos
- * quando várias requisições retornam 401 ao mesmo tempo.
- */
-let activeRefreshPromise: Promise<AuthResponseDto | null> | null = null;
+function withTokenTimeout<T>(promise: Promise<T>, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Tempo limite ao obter token de sessão.')), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+function decodeJwtExpMs(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const json =
+      typeof atob === 'function'
+        ? atob(padded)
+        : Buffer.from(padded, 'base64').toString('utf-8');
+    const payload = JSON.parse(json) as { exp?: unknown };
+    return typeof payload.exp === 'number' && Number.isFinite(payload.exp)
+      ? payload.exp * 1000
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAccessTokenProvider(provider: AccessTokenProvider | null): void {
+  registeredTokenProvider = provider;
+  if (!provider) {
+    clearAccessTokenCache();
+  }
+}
+
+export function clearAccessTokenCache(): void {
+  cachedAccessToken = null;
+  cachedAccessTokenExpiresAtMs = 0;
+  inFlightTokenPromise = null;
+}
+
+export async function getClientAccessToken(forceRefresh = false): Promise<string | null> {
+  if (typeof window === 'undefined' || !registeredTokenProvider) {
+    return null;
+  }
+
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    cachedAccessToken &&
+    now < cachedAccessTokenExpiresAtMs - TOKEN_EXPIRY_SKEW_MS
+  ) {
+    return cachedAccessToken;
+  }
+
+  if (inFlightTokenPromise) {
+    return inFlightTokenPromise;
+  }
+
+  if (forceRefresh) {
+    cachedAccessToken = null;
+    cachedAccessTokenExpiresAtMs = 0;
+  }
+
+  const provider = registeredTokenProvider;
+  inFlightTokenPromise = (async () => {
+    try {
+      const token = await withTokenTimeout(provider(forceRefresh));
+      if (!token) {
+        cachedAccessToken = null;
+        cachedAccessTokenExpiresAtMs = 0;
+        return null;
+      }
+
+      const expFromJwt = decodeJwtExpMs(token);
+      cachedAccessToken = token;
+      cachedAccessTokenExpiresAtMs = expFromJwt ?? Date.now() + FALLBACK_TOKEN_CACHE_TTL_MS;
+      return token;
+    } catch {
+      cachedAccessToken = null;
+      cachedAccessTokenExpiresAtMs = 0;
+      return null;
+    } finally {
+      inFlightTokenPromise = null;
+    }
+  })();
+
+  return inFlightTokenPromise;
+}
+
+export async function getSocketAccessToken(): Promise<string | null> {
+  return getClientAccessToken(false);
+}
 
 async function parseErrorResponse(response: Response): Promise<ApiError> {
   const contentType = response.headers.get('content-type') ?? '';
@@ -312,51 +418,12 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
   });
 }
 
-async function performRefreshToken(): Promise<AuthResponseDto | null> {
-  if (activeRefreshPromise) {
-    return activeRefreshPromise;
-  }
-
-  const { refreshToken } = getStoredTokens();
-  if (!refreshToken) {
-    return null;
-  }
-
-  activeRefreshPromise = (async () => {
-    try {
-      const response = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      });
-
-      if (!response.ok) {
-        clearStoredTokens();
-        notifySessionExpired();
-        return null;
-      }
-
-      const data = (await response.json()) as AuthResponseDto;
-      setStoredTokens(data.accessToken, data.refreshToken);
-      return data;
-    } catch {
-      return null;
-    } finally {
-      activeRefreshPromise = null;
-    }
-  })();
-
-  return activeRefreshPromise;
-}
-
 export interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
   skipAuth?: boolean;
   skipRefresh?: boolean;
   responseType?: 'json' | 'text' | 'void';
 }
-
-const AUTH_NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/forgot-password', '/auth/reset-password'];
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, skipAuth = false, skipRefresh = false, responseType = 'json', headers, ...rest } = options;
@@ -366,32 +433,34 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const serializedBody: BodyInit | undefined =
     body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body);
 
-  const makeHeaders = (tokenOverride?: string | null): Headers => {
+  const makeHeaders = (token: string | null): Headers => {
     const h = new Headers(headers);
     if (body !== undefined && !isFormData && !h.has('Content-Type')) {
       h.set('Content-Type', 'application/json');
     }
-    if (!skipAuth) {
-      const token = tokenOverride ?? getStoredTokens().accessToken;
-      if (token) {
-        h.set('Authorization', `Bearer ${token}`);
-      }
+    if (!skipAuth && token) {
+      h.set('Authorization', `Bearer ${token}`);
     }
     return h;
   };
 
+  const initialToken = skipAuth ? null : await getClientAccessToken(false);
+
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchWithTimeout(url, {
       ...rest,
-      headers: makeHeaders(),
+      headers: makeHeaders(initialToken),
       body: serializedBody,
     });
-  } catch {
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
     throw new ApiError({
       statusCode: 0,
-      error: 'NetworkError',
-      message: 'Não foi possível conectar ao servidor do CineMatch. Verifique se a API está ativa.',
+      error: isTimeout ? 'TimeoutError' : 'NetworkError',
+      message: isTimeout
+        ? 'A conexão com o servidor do CineMatch excedeu o tempo limite. Tente novamente.'
+        : 'Não foi possível conectar ao servidor do CineMatch. Verifique se a API está ativa.',
     });
   }
 
@@ -399,16 +468,28 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     response.status === 401 &&
     !skipAuth &&
     !skipRefresh &&
-    !AUTH_NO_REFRESH_PATHS.some((p) => normalizedPath.startsWith(p));
+    Boolean(initialToken);
 
-  if (canAttemptRefresh) {
-    const refreshed = await performRefreshToken();
-    if (refreshed?.accessToken) {
-      response = await fetch(url, {
+  if (canAttemptRefresh && initialToken) {
+    const hasNewerCachedToken =
+      Boolean(cachedAccessToken) &&
+      cachedAccessToken !== initialToken &&
+      Date.now() < cachedAccessTokenExpiresAtMs - TOKEN_EXPIRY_SKEW_MS;
+
+    const refreshedToken = hasNewerCachedToken
+      ? cachedAccessToken
+      : await getClientAccessToken(true);
+
+    if (refreshedToken) {
+      response = await fetchWithTimeout(url, {
         ...rest,
-        headers: makeHeaders(refreshed.accessToken),
+        headers: makeHeaders(refreshedToken),
         body: serializedBody,
       });
+    }
+
+    if (response.status === 401) {
+      clearAccessTokenCache();
     }
   }
 
@@ -431,24 +512,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 }
 
 // =====================================================================
-// Auth
+// Auth & Profile
 // =====================================================================
-
-export async function registerUser(payload: {
-  email: string;
-  username: string;
-  password: string;
-  displayName?: string;
-  timeZone?: string;
-}): Promise<AuthResponseDto> {
-  const res = await apiRequest<AuthResponseDto>('/auth/register', {
-    method: 'POST',
-    body: payload,
-    skipAuth: true,
-  });
-  setStoredTokens(res.accessToken, res.refreshToken);
-  return res;
-}
 
 export async function checkUsernameAvailability(username: string): Promise<{
   username: string;
@@ -466,67 +531,6 @@ export async function getFavoriteCovers(): Promise<FavoriteCoverOptionDto[]> {
   return res?.items ?? [];
 }
 
-export async function loginUser(payload: { email: string; password: string }): Promise<AuthResponseDto> {
-  const res = await apiRequest<AuthResponseDto>('/auth/login', {
-    method: 'POST',
-    body: payload,
-    skipAuth: true,
-  });
-  setStoredTokens(res.accessToken, res.refreshToken);
-  return res;
-}
-
-export async function refreshAuthSession(): Promise<AuthResponseDto | null> {
-  return performRefreshToken();
-}
-
-export async function logoutUser(): Promise<void> {
-  const { refreshToken } = getStoredTokens();
-  try {
-    if (refreshToken) {
-      await apiRequest<void>('/auth/logout', {
-        method: 'POST',
-        body: { refreshToken },
-        skipRefresh: true,
-        responseType: 'void',
-      });
-    }
-  } finally {
-    clearStoredTokens();
-  }
-}
-
-export async function forgotPassword(email: string): Promise<{ message?: string }> {
-  return apiRequest<{ message?: string }>('/auth/forgot-password', {
-    method: 'POST',
-    body: { email },
-    skipAuth: true,
-  });
-}
-
-export async function resetPassword(payload: { token: string; newPassword: string }): Promise<{ message?: string }> {
-  return apiRequest<{ message?: string }>('/auth/reset-password', {
-    method: 'POST',
-    body: payload,
-    skipAuth: true,
-  });
-}
-
-export async function changePassword(payload: {
-  currentPassword: string;
-  newPassword: string;
-  confirmPassword: string;
-}): Promise<{ ok: true }> {
-  const { refreshToken } = getStoredTokens();
-  return apiRequest<{ ok: true }>('/auth/change-password', {
-    method: 'POST',
-    body: {
-      ...payload,
-      ...(refreshToken ? { refreshToken } : {}),
-    },
-  });
-}
-
 export async function getMe(): Promise<UserProfileDto> {
   return apiRequest<UserProfileDto>('/auth/me');
 }
@@ -534,11 +538,16 @@ export async function getMe(): Promise<UserProfileDto> {
 export async function updateMe(payload: {
   username?: string;
   displayName?: string | null;
+  bio?: string | null;
+  socialLinks?: UserSocialLinksDto | null;
+  isPrivateProfile?: boolean;
+  shareActivity?: boolean;
   timeZone?: string;
   avatarUrl?: string | null;
   coverUrl?: string | null;
   coverPositionX?: number;
   coverPositionY?: number;
+  emailNotificationsEnabled?: boolean;
 }): Promise<UserProfileDto> {
   return apiRequest<UserProfileDto>('/auth/me', {
     method: 'PATCH',
@@ -551,7 +560,7 @@ export async function deleteMe(): Promise<void> {
     method: 'DELETE',
     responseType: 'void',
   });
-  clearStoredTokens();
+  clearAccessTokenCache();
 }
 
 // =====================================================================
@@ -715,6 +724,9 @@ export async function getDiscovery(params: DiscoveryQueryParams = {}): Promise<D
   if (params.genreIds && params.genreIds.length > 0) {
     query.set('genreIds', params.genreIds.join(','));
   }
+  if (params.providerIds && params.providerIds.length > 0) {
+    query.set('providerIds', params.providerIds.join(','));
+  }
   if (params.yearFrom !== undefined) query.set('yearFrom', String(params.yearFrom));
   if (params.yearTo !== undefined) query.set('yearTo', String(params.yearTo));
   if (params.minRating !== undefined && params.minRating > 0) {
@@ -807,6 +819,7 @@ export async function getLibrary(params: {
   order?: SortOrder;
   page?: number;
   limit?: number;
+  providerIds?: number[];
 } = {}): Promise<LibraryResponseDto> {
   const query = new URLSearchParams();
   if (params.tab) query.set('tab', params.tab);
@@ -815,6 +828,9 @@ export async function getLibrary(params: {
   if (params.order) query.set('order', params.order);
   if (params.page !== undefined) query.set('page', String(params.page));
   if (params.limit !== undefined) query.set('limit', String(params.limit));
+  if (params.providerIds && params.providerIds.length > 0) {
+    query.set('providerIds', params.providerIds.join(','));
+  }
 
   const qs = query.toString();
   const data = await apiRequest<
@@ -1722,6 +1738,9 @@ export async function drawWishlistWithFilters(
   if (params.genreIds && params.genreIds.length > 0) {
     query.set('genreIds', params.genreIds.join(','));
   }
+  if (params.providerIds && params.providerIds.length > 0) {
+    query.set('providerIds', params.providerIds.join(','));
+  }
   if (params.maxBrAge !== undefined) query.set('maxBrAge', String(params.maxBrAge));
   if (params.maxRuntimeMinutes !== undefined) {
     query.set('maxRuntimeMinutes', String(params.maxRuntimeMinutes));
@@ -1732,4 +1751,80 @@ export async function drawWishlistWithFilters(
     item: res?.item ?? null,
     totalCandidates: res?.totalCandidates ?? (res?.item ? 1 : 0),
   };
+}
+
+export interface LinkedAuthAccountsDto {
+  clerkUserId: string | null;
+  username: string;
+  email: string;
+  hasPassword: boolean;
+  canUnlinkExternal: boolean;
+  externalAccounts: Array<{
+    id: string;
+    provider: string;
+    emailAddress?: string;
+    isPrivateRelay: boolean;
+  }>;
+}
+
+export async function getLinkedAccounts(): Promise<LinkedAuthAccountsDto> {
+  return apiRequest<LinkedAuthAccountsDto>('/auth/linked-accounts');
+}
+
+// =====================================================================
+// Trends, Release Calendar & Trakt Integration
+// =====================================================================
+
+export async function getTrends(
+  params: { type?: 'ALL' | ContentType; category?: TrendsCategory; limit?: number } = {},
+): Promise<TrendsResponseDto> {
+  const query = new URLSearchParams();
+  if (params.type) query.set('type', params.type);
+  if (params.category) query.set('category', params.category);
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
+  const qs = query.toString();
+  return apiRequest<TrendsResponseDto>(`/trends${qs ? `?${qs}` : ''}`);
+}
+
+export async function getCalendar(
+  params: {
+    type?: 'ALL' | ContentType;
+    period?: CalendarPeriod;
+    onlyTracked?: boolean;
+    onlyCompatible?: boolean;
+    limit?: number;
+  } = {},
+): Promise<CalendarResponseDto> {
+  const query = new URLSearchParams();
+  if (params.type) query.set('type', params.type);
+  if (params.period) query.set('period', params.period);
+  if (params.onlyTracked) query.set('onlyTracked', 'true');
+  if (params.onlyCompatible) query.set('onlyCompatible', 'true');
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
+  const qs = query.toString();
+  return apiRequest<CalendarResponseDto>(`/calendar${qs ? `?${qs}` : ''}`);
+}
+
+export async function getTraktStatus(): Promise<TraktConnectionStatusDto> {
+  return apiRequest<TraktConnectionStatusDto>('/integrations/trakt/status');
+}
+
+export async function getTraktConnectUrl(): Promise<{ authorizeUrl: string }> {
+  return apiRequest<{ authorizeUrl: string }>('/integrations/trakt/connect');
+}
+
+export async function importTraktHistory(): Promise<{
+  importedCount: number;
+  lastSyncedAt: string;
+}> {
+  return apiRequest<{ importedCount: number; lastSyncedAt: string }>(
+    '/integrations/trakt/import',
+    { method: 'POST' },
+  );
+}
+
+export async function disconnectTrakt(): Promise<{ disconnected: boolean }> {
+  return apiRequest<{ disconnected: boolean }>('/integrations/trakt/disconnect', {
+    method: 'DELETE',
+  });
 }

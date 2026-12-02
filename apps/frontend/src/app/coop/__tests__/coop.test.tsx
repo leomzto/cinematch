@@ -24,14 +24,19 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ code: 'CINE99' }),
 }));
 
+const ioOptionsMock = vi.fn();
+
 vi.mock('socket.io-client', () => ({
-  io: () => ({
-    connected: true,
-    on: (...args: unknown[]) => socketOnMock(...args),
-    off: (...args: unknown[]) => socketOffMock(...args),
-    emit: (...args: unknown[]) => socketEmitMock(...args),
-    disconnect: (...args: unknown[]) => socketDisconnectMock(...args),
-  }),
+  io: (_url: string, opts?: unknown) => {
+    ioOptionsMock(opts);
+    return {
+      connected: true,
+      on: (...args: unknown[]) => socketOnMock(...args),
+      off: (...args: unknown[]) => socketOffMock(...args),
+      emit: (...args: unknown[]) => socketEmitMock(...args),
+      disconnect: (...args: unknown[]) => socketDisconnectMock(...args),
+    };
+  },
 }));
 
 vi.mock('@/context/AuthContext', () => ({
@@ -46,7 +51,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
     ...actual,
-    getStoredTokens: () => ({ accessToken: 'tok-coop', refreshToken: 'ref-coop' }),
+    getSocketAccessToken: async () => 'tok-coop',
     getCoopRooms: (...args: unknown[]) => getCoopRoomsMock(...args),
     createCoopRoom: (...args: unknown[]) => createCoopRoomMock(...args),
     joinCoopRoom: (...args: unknown[]) => joinCoopRoomMock(...args),
@@ -215,6 +220,14 @@ describe('Modo Coop pages', () => {
 
     expect(await screen.findByText('Clube da Luta')).toBeInTheDocument();
     expect(socketEmitMock).toHaveBeenCalledWith('join_room', { code: 'CINE99' });
+
+    const ioOpts = ioOptionsMock.mock.calls[0]?.[0] as {
+      auth?: (cb: (payload: { token: string }) => void) => void;
+    };
+    const authPayload = await new Promise<{ token: string }>((resolve) => {
+      ioOpts.auth?.(resolve);
+    });
+    expect(authPayload).toEqual({ token: 'tok-coop' });
     expect(socketOnMock).toHaveBeenCalledWith('room_auto_close_scheduled', expect.any(Function));
     expect(socketOnMock).toHaveBeenCalledWith('pool_candidate_added', expect.any(Function));
     expect(screen.getByText('Tempo real conectado')).toBeInTheDocument();

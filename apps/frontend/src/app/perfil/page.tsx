@@ -1,27 +1,40 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   BarChart3,
   Camera,
   Check,
+  ChevronRight,
   Edit3,
+  Film,
+  Globe,
   ImagePlus,
   Loader2,
+  Lock,
+  Settings,
+  Share2,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
+  Tv,
   User as UserIcon,
   X,
 } from 'lucide-react';
+import { PosterCard, libraryItemToContentCard } from '@/components/content/PosterCard';
+import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
 import { CoverPickerModal, type CoverPickerSavePayload } from '@/components/profile/CoverPickerModal';
+import { ShareProfileCardModal } from '@/components/profile/ShareProfileCardModal';
 import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { Switch } from '@/components/ui/Switch';
 import { useAuth } from '@/context/AuthContext';
 import { resolveAvatarUrl } from '@/lib/native-avatars';
 import {
@@ -33,26 +46,67 @@ import {
   getTmdbBackdropUrl,
   getTmdbPosterUrl,
 } from '@/lib/api';
-import type { LibraryItemDto, StatsOverviewDto } from '@/lib/types';
+import type {
+  ContentCardDto,
+  LibraryItemDto,
+  StatsOverviewDto,
+  UserSocialLinksDto,
+} from '@/lib/types';
 
 const USERNAME_REGEX = /^[a-z0-9_]{3,24}$/;
+const BIO_MAX_LENGTH = 160;
 
 function normalizeUsername(raw: string): string {
   return raw.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
+}
+
+function formatWatchTime(totalMinutes: number): string {
+  if (!totalMinutes || totalMinutes <= 0) return '0h';
+  const totalHours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (totalHours >= 24) {
+    const days = Math.floor(totalHours / 24);
+    const remHours = totalHours % 24;
+    return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  }
+  return mins > 0 ? `${totalHours}h ${mins}m` : `${totalHours}h`;
+}
+
+function normalizeSocialHref(platform: keyof UserSocialLinksDto, value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const cleanHandle = trimmed.replace(/^@+/, '');
+  if (platform === 'instagram') return `https://instagram.com/${cleanHandle}`;
+  if (platform === 'x') return `https://x.com/${cleanHandle}`;
+  if (platform === 'letterboxd') return `https://letterboxd.com/${cleanHandle}`;
+  return null;
 }
 
 export default function PerfilPage() {
   const { user, isAuthenticated, isLoading: authLoading, updateProfile } = useAuth();
   const [stats, setStats] = useState<StatsOverviewDto | null>(null);
   const [favorites, setFavorites] = useState<LibraryItemDto[]>([]);
+  const [watchedSeries, setWatchedSeries] = useState<LibraryItemDto[]>([]);
+  const [watchedMovies, setWatchedMovies] = useState<LibraryItemDto[]>([]);
   const [collectionsCount, setCollectionsCount] = useState<number>(0);
 
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [shareCardOpen, setShareCardOpen] = useState(false);
+  const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
 
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editUsername, setEditUsername] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [editInstagram, setEditInstagram] = useState('');
+  const [editX, setEditX] = useState('');
+  const [editLetterboxd, setEditLetterboxd] = useState('');
+  const [editWebsite, setEditWebsite] = useState('');
+  const [editPrivateProfile, setEditPrivateProfile] = useState(false);
+  const [editShareActivity, setEditShareActivity] = useState(true);
+
   const [usernameStatus, setUsernameStatus] = useState<
     'idle' | 'invalid' | 'checking' | 'available' | 'taken'
   >('idle');
@@ -67,13 +121,22 @@ export default function PerfilPage() {
     if (!editProfileOpen || !user) return;
     setEditDisplayName(user.displayName ?? '');
     setEditUsername(user.username ?? '');
+    setEditBio(user.bio ?? '');
+    setEditInstagram(user.socialLinks?.instagram ?? '');
+    setEditX(user.socialLinks?.x ?? '');
+    setEditLetterboxd(user.socialLinks?.letterboxd ?? '');
+    setEditWebsite(user.socialLinks?.website ?? '');
+    setEditPrivateProfile(Boolean(user.isPrivateProfile));
+    setEditShareActivity(user.shareActivity ?? true);
     setUsernameStatus('idle');
     setProfileEditError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editProfileOpen]);
 
+  const currentUsernameLower = (user?.username ?? '').toLowerCase();
+
   useEffect(() => {
-    if (!editProfileOpen || !user) return;
+    if (!editProfileOpen || !currentUsernameLower) return;
     const clean = normalizeUsername(editUsername);
     if (!clean) {
       setUsernameStatus('idle');
@@ -83,7 +146,7 @@ export default function PerfilPage() {
       setUsernameStatus('invalid');
       return;
     }
-    if (clean === (user.username ?? '').toLowerCase()) {
+    if (clean === currentUsernameLower) {
       setUsernameStatus('available');
       return;
     }
@@ -107,40 +170,57 @@ export default function PerfilPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [editUsername, editProfileOpen, user]);
+  }, [editUsername, editProfileOpen, currentUsernameLower]);
+
+  const loadProfileShowcase = useCallback(async () => {
+    if (!isAuthenticated) return;
+    const [statsRes, favRes, seriesRes, moviesRes, colsRes] = await Promise.all([
+      typeof getStatsOverview === 'function' ? getStatsOverview().catch(() => null) : null,
+      typeof getLibrary === 'function'
+        ? getLibrary({ tab: 'favorites', page: 1, limit: 8 }).catch(() => null)
+        : null,
+      typeof getLibrary === 'function'
+        ? getLibrary({ tab: 'watched', type: 'SERIES', page: 1, limit: 12 }).catch(() => null)
+        : null,
+      typeof getLibrary === 'function'
+        ? getLibrary({ tab: 'watched', type: 'MOVIE', page: 1, limit: 12 }).catch(() => null)
+        : null,
+      typeof getCollections === 'function'
+        ? getCollections({ includeDeleted: false }).catch(() => [])
+        : [],
+    ]);
+
+    if (statsRes) setStats(statsRes);
+    if (favRes?.items) {
+      setFavorites(favRes.items.slice(0, 4));
+    }
+    if (seriesRes?.items) {
+      setWatchedSeries(seriesRes.items.filter((i) => i.content.type === 'SERIES'));
+    }
+    if (moviesRes?.items) {
+      setWatchedMovies(moviesRes.items.filter((i) => i.content.type === 'MOVIE'));
+    }
+    if (Array.isArray(colsRes)) setCollectionsCount(colsRes.length);
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
-    let cancelled = false;
-
-    async function loadProfileShowcase() {
-      const [statsRes, favRes, colsRes] = await Promise.all([
-        typeof getStatsOverview === 'function' ? getStatsOverview().catch(() => null) : null,
-        typeof getLibrary === 'function'
-          ? getLibrary({ tab: 'favorites', page: 1, limit: 4 }).catch(() => null)
-          : null,
-        typeof getCollections === 'function'
-          ? getCollections({ includeDeleted: false }).catch(() => [])
-          : [],
-      ]);
-
-      if (cancelled) return;
-      if (statsRes) setStats(statsRes);
-      if (favRes?.items) setFavorites(favRes.items.slice(0, 4));
-      if (Array.isArray(colsRes)) setCollectionsCount(colsRes.length);
-    }
-
     void loadProfileShowcase();
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated]);
+  }, [loadProfileShowcase]);
+
+  const topGenresText = useMemo(() => {
+    return stats?.topGenres?.length
+      ? `Com afinidade especial por ${stats.topGenres
+          .slice(0, 2)
+          .map((g) => g.name)
+          .join(' e ')}.`
+      : 'Seu repertório cinematográfico em construção.';
+  }, [stats]);
 
   if (authLoading) {
     return (
       <div className="space-y-6">
-        <div className="h-24 animate-pulse rounded-[8px] bg-[var(--bg-elevated)]" />
-        <div className="h-64 animate-pulse rounded-[8px] bg-[var(--bg-elevated)]" />
+        <div className="h-24 animate-pulse rounded-[14px] bg-[var(--bg-elevated)]" />
+        <div className="h-64 animate-pulse rounded-[14px] bg-[var(--bg-elevated)]" />
       </div>
     );
   }
@@ -156,18 +236,18 @@ export default function PerfilPage() {
         <Card className="max-w-lg space-y-4">
           <p className="text-[14px] text-[var(--text-muted)]">
             Entre na sua conta para visualizar suas estatísticas, favoritos que definem seu gosto e
-            atalhos para preferências.
+            seu cartão compartilhável.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
               href="/login"
-              className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-[13px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+              className="rounded-[10px] bg-[var(--primary)] px-5 py-2.5 text-[13px] font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
             >
               Entrar
             </Link>
             <Link
               href="/cadastro"
-              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-[13px] font-semibold text-[var(--text)]"
+              className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-[13px] font-semibold text-[var(--text)]"
             >
               Criar conta
             </Link>
@@ -200,6 +280,32 @@ export default function PerfilPage() {
   const coverBackdrop = activeCoverUrl || fallbackCoverBackdrop;
   const coverPosX = user.coverPositionX ?? 50;
   const coverPosY = user.coverPositionY ?? 50;
+
+  const totalWatchMinutes =
+    stats?.totals?.totalWatchMinutes ?? stats?.yearTotals?.totalWatchMinutes ?? 0;
+  const watchTimeLabel = formatWatchTime(totalWatchMinutes);
+  const totalWatched =
+    (stats?.totals?.watchedMovies ?? 0) + (stats?.totals?.watchedSeries ?? 0);
+  const totalRatings = stats?.ratings?.ratedCount ?? favorites.length;
+  const followersCount = user.followersCount ?? 0;
+  const followingCount = user.followingCount ?? 0;
+
+  const activeSocialChips = (
+    [
+      { key: 'instagram', label: 'Instagram', raw: user.socialLinks?.instagram },
+      { key: 'x', label: 'X', raw: user.socialLinks?.x },
+      { key: 'letterboxd', label: 'Letterboxd', raw: user.socialLinks?.letterboxd },
+      { key: 'website', label: 'Site', raw: user.socialLinks?.website },
+    ] as const
+  )
+    .map((entry) => {
+      if (!entry.raw?.trim()) return null;
+      return {
+        ...entry,
+        href: normalizeSocialHref(entry.key, entry.raw),
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
 
   async function handleSaveAvatar(nextAvatarUrl: string | null) {
     setMediaError(null);
@@ -243,15 +349,14 @@ export default function PerfilPage() {
     }
   }
 
-  async function handleSaveProfileEdit(event: FormEvent<HTMLFormElement>) {
+  async function handleSaveProfileEdit(event: FormEvent) {
     event.preventDefault();
+    if (!user) return;
     setProfileEditError(null);
-    setMediaFeedback(null);
+
     const cleanUsername = normalizeUsername(editUsername);
     if (!USERNAME_REGEX.test(cleanUsername)) {
-      setProfileEditError(
-        'O @username deve ter de 3 a 24 caracteres usando apenas letras, números e underline.',
-      );
+      setProfileEditError('Use de 3 a 24 caracteres (letras, números e underline) no @username.');
       return;
     }
     if (usernameStatus === 'taken') {
@@ -259,59 +364,73 @@ export default function PerfilPage() {
       return;
     }
 
+    const trimmedName = editDisplayName.trim();
+    const trimmedBio = editBio.trim();
+    const nextSocialLinks: UserSocialLinksDto = {};
+    if (editInstagram.trim()) nextSocialLinks.instagram = editInstagram.trim();
+    if (editX.trim()) nextSocialLinks.x = editX.trim();
+    if (editLetterboxd.trim()) nextSocialLinks.letterboxd = editLetterboxd.trim();
+    if (editWebsite.trim()) nextSocialLinks.website = editWebsite.trim();
+
     setSavingProfileEdit(true);
     try {
       await updateProfile({
+        displayName: trimmedName.length > 0 ? trimmedName : null,
         username: cleanUsername,
-        displayName: editDisplayName.trim() || null,
+        bio: trimmedBio.length > 0 ? trimmedBio : null,
+        socialLinks: Object.keys(nextSocialLinks).length > 0 ? nextSocialLinks : null,
+        isPrivateProfile: editPrivateProfile,
+        shareActivity: editShareActivity,
       });
       setEditProfileOpen(false);
-      setMediaFeedback('Dados do perfil atualizados com sucesso!');
+      setMediaFeedback('Perfil atualizado com sucesso!');
     } catch (err) {
       setProfileEditError(
-        err instanceof ApiError ? err.message : 'Não foi possível atualizar o perfil.',
+        err instanceof ApiError ? err.message : 'Não foi possível salvar as alterações do perfil.',
       );
     } finally {
       setSavingProfileEdit(false);
     }
   }
 
-  const topGenresText =
-    stats && stats.topGenres.length > 0
-      ? `Explorando ${stats.topGenres
-          .slice(0, 3)
-          .map((g) => g.name.toLowerCase())
-          .join(', ')} e novas descobertas fora da rota.`
-      : 'Colecionando histórias, não só finais. Um pé em cada gênero que marca memória.';
+  const remainingBioChars = BIO_MAX_LENGTH - editBio.length;
 
   return (
-    <div className="space-y-9">
+    <div className="space-y-8 pb-8">
       <PageHeader
         eyebrow="O CINEMA PELO SEU OLHAR"
         title="Meu perfil"
-        subtitle="Seu repertório diz muito sobre você."
+        subtitle="Seu repertório, estatísticas, séries, filmes e cartão compartilhável."
       />
 
       {mediaError ? <AlertBanner variant="error" message={mediaError} /> : null}
       {mediaFeedback ? <AlertBanner variant="success" message={mediaFeedback} /> : null}
 
-      {/* Capa + Avatar sobreposto + Info principal (Figma 09) */}
-      <section className="space-y-6">
-        <div className="relative h-[180px] overflow-hidden rounded-[8px] border border-[var(--border)]/70 bg-gradient-to-br from-[#1c2127] via-[#15191d] to-[#261f12] sm:h-[210px]">
+      {/* Hero Social com Capa e Avatar sobreposto (Figma + Moviebase 5/6) */}
+      <section className="overflow-hidden rounded-[16px] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-card)]">
+        <div className="relative h-[180px] w-full bg-[var(--bg-muted)] sm:h-[225px]">
           {coverBackdrop ? (
             <img
               src={coverBackdrop}
               alt="Capa do perfil"
               style={{ objectPosition: `${coverPosX}% ${coverPosY}%` }}
-              className="h-full w-full object-cover opacity-65"
+              className="h-full w-full object-cover opacity-80"
             />
-          ) : null}
+          ) : (
+            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1b2638] via-[#121a28] to-[#0b101b] text-[12px] text-[#8e97a8]">
+              Escolha um título favorito ou assistido para usar como capa do perfil
+            </div>
+          )}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[#0b0b0e]/35"
+            className="pointer-events-none absolute inset-0 bg-[#0b101b]/35"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[var(--bg-elevated)] to-transparent"
           />
 
-          <div className="absolute right-3 bottom-3 z-10 flex items-center gap-2">
+          <div className="absolute right-3 bottom-3 flex flex-wrap items-center gap-2 sm:right-5 sm:bottom-4">
             {activeCoverUrl ? (
               <button
                 type="button"
@@ -323,35 +442,32 @@ export default function PerfilPage() {
                     coverPositionY: 50,
                   })
                 }
-                aria-label="Remover capa"
-                className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-white/15 bg-[#0f1214]/85 px-2.5 text-[11px] font-medium text-[#f5f6f7] backdrop-blur hover:border-rose-400/50 hover:text-rose-300 disabled:opacity-50"
+                aria-label="Remover capa do perfil"
+                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-white/15 bg-[#0b101b]/85 px-2.5 text-[11px] font-medium text-[#f4f6fc] backdrop-blur hover:border-[var(--danger-text)]/50 hover:text-[var(--danger-text)] disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Remover capa
+                <span className="hidden sm:inline">Remover capa</span>
               </button>
             ) : null}
             <button
               type="button"
               disabled={savingMedia !== null}
               onClick={() => setCoverPickerOpen(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-white/15 bg-[#0f1214]/85 px-3 text-[11px] font-semibold text-[#f5f6f7] backdrop-blur transition-colors hover:border-[var(--gold)]/70 hover:text-[var(--gold)] disabled:opacity-50"
+              aria-label="Alterar / reposicionar capa"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-white/15 bg-[#0b101b]/85 px-3 text-[11px] font-semibold text-[#f4f6fc] backdrop-blur transition-colors hover:border-[var(--primary)]/70 hover:text-[#9ba8ff] disabled:opacity-50"
             >
-              <ImagePlus className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-              {savingMedia === 'cover'
-                ? 'Salvando...'
-                : activeCoverUrl
-                  ? 'Alterar / reposicionar capa'
-                  : 'Alterar capa'}
+              <ImagePlus className="h-3.5 w-3.5 text-[#9ba8ff]" aria-hidden="true" />
+              <span>{activeCoverUrl ? 'Alterar / reposicionar capa' : 'Escolher capa'}</span>
             </button>
           </div>
         </div>
 
-        <div className="relative px-2 sm:px-6">
+        <div className="px-5 pb-6 sm:px-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
-              <div className="relative -mt-16 w-[112px] shrink-0">
+              <div className="relative -mt-14 w-[104px] shrink-0 sm:-mt-16 sm:w-[112px]">
                 <div
-                  className={`flex h-[112px] w-[112px] items-center justify-center overflow-hidden rounded-full border-4 border-[var(--bg)] text-[30px] font-bold text-[var(--gold)] shadow-xl ring-1 ring-[var(--border)] ${
+                  className={`flex h-[104px] w-[104px] items-center justify-center overflow-hidden rounded-full border-4 border-[var(--bg-elevated)] text-[28px] font-bold text-[var(--primary)] shadow-xl ring-1 ring-[var(--border)] sm:h-[112px] sm:w-[112px] ${
                     activeAvatarUrl ? 'bg-white' : 'bg-[var(--primary-tint)]'
                   }`}
                 >
@@ -371,20 +487,33 @@ export default function PerfilPage() {
                   onClick={() => setAvatarPickerOpen(true)}
                   aria-label="Alterar foto de perfil"
                   title="Alterar foto de perfil"
-                  className="absolute right-0 bottom-0 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--gold)] shadow-md transition-colors hover:border-[var(--gold)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
+                  className="absolute right-0 bottom-0 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--primary)] shadow-md transition-colors hover:border-[var(--primary)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
                 >
                   <Camera className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="space-y-1">
-                <h2 className="font-display text-[34px] font-medium leading-tight text-[var(--text)] sm:text-[39px]">
-                  {displayName}
-                </h2>
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-[32px] font-semibold leading-tight text-[var(--text)] sm:text-[38px]">
+                    {displayName}
+                  </h2>
+                  {user.isPrivateProfile ? (
+                    <Badge variant="default" className="inline-flex items-center gap-1">
+                      <Lock className="h-3 w-3" aria-hidden="true" />
+                      Privado
+                    </Badge>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+                  <span className="font-medium text-[var(--text)]">{handle}</span>
+                  <span>·</span>
                   <span>
-                    {handle} &nbsp;·&nbsp; Por aqui desde {memberSince}
+                    <strong className="text-[var(--text)]">{followersCount}</strong> seguidores ·{' '}
+                    <strong className="text-[var(--text)]">{followingCount}</strong> seguindo
                   </span>
+                  <span>·</span>
+                  <span>Desde {memberSince}</span>
                   {activeAvatarUrl ? (
                     <button
                       type="button"
@@ -403,84 +532,155 @@ export default function PerfilPage() {
               <button
                 type="button"
                 onClick={() => setEditProfileOpen(true)}
-                className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
+                className="inline-flex h-[40px] shrink-0 items-center justify-center gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/50"
               >
-                <Edit3 className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                <Edit3 className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
                 <span>Editar perfil</span>
               </button>
+              <Link
+                href="/configuracoes"
+                className="inline-flex h-[40px] shrink-0 items-center justify-center gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] px-4 text-[12px] font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+              >
+                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Configurar</span>
+              </Link>
             </div>
           </div>
 
-          <p className="mt-5 max-w-2xl text-[14px] leading-relaxed text-[var(--text)]/90">
-            {topGenresText}
+          <div className="mt-4 space-y-2.5">
+            <p className="max-w-2xl text-[14px] leading-relaxed text-[var(--text)]/90">
+              {user.bio?.trim() || topGenresText}
+            </p>
+
+            {activeSocialChips.length > 0 ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {activeSocialChips.map((chip) =>
+                  chip.href ? (
+                    <a
+                      key={chip.key}
+                      href={chip.href}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--primary)]"
+                    >
+                      <Globe className="h-3 w-3 text-[var(--primary)]" aria-hidden="true" />
+                      <span>
+                        {chip.label}: {chip.raw}
+                      </span>
+                    </a>
+                  ) : (
+                    <Badge key={chip.key}>
+                      {chip.label}: {chip.raw}
+                    </Badge>
+                  ),
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      {/* Cards Horizontais de Métricas Reais (Moviebase 5/6) */}
+      <section aria-label="Métricas de visualização" className="grid gap-3.5 sm:grid-cols-3">
+        <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-card)]">
+          <p className="eyebrow">TEMPO ASSISTIDO</p>
+          <p className="mt-2 font-display text-3xl font-semibold text-[var(--text)]">
+            {watchTimeLabel}
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            Acumulado em filmes, episódios e sessões
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-card)]">
+          <p className="eyebrow">ASSISTIDOS</p>
+          <p className="mt-2 font-display text-3xl font-semibold text-[var(--text)]">
+            {totalWatched}
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            {stats?.totals?.watchedMovies ?? 0} filmes · {stats?.totals?.watchedSeries ?? 0} séries ·{' '}
+            {collectionsCount} listas
+          </p>
+        </div>
+
+        <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-card)]">
+          <p className="eyebrow">AVALIAÇÕES</p>
+          <p className="mt-2 font-display text-3xl font-semibold text-[var(--text)]">
+            {totalRatings}
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            {stats?.ratings?.averageEffectiveRating
+              ? `Média de ${stats.ratings.averageEffectiveRating.toFixed(1)} / 6 baldes`
+              : `${stats?.topGenres?.length ?? 0} gêneros explorados`}
           </p>
         </div>
       </section>
 
-      {/* Divisor + 4 KPIs editoriais (Figma 09) */}
-      <section className="grid grid-cols-2 gap-6 border-y border-[var(--border)] py-7 sm:grid-cols-4">
-        <div className="space-y-1">
-          <p className="text-[31px] font-normal leading-none text-[var(--text)]">
-            {stats?.totals.watchedMovies ?? 0}
-          </p>
-          <p className="text-[10px] text-[var(--text-muted)]">filmes assistidos</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-[31px] font-normal leading-none text-[var(--text)]">
-            {stats?.totals.watchedSeries ?? 0}
-          </p>
-          <p className="text-[10px] text-[var(--text-muted)]">séries assistidas</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-[31px] font-normal leading-none text-[var(--text)]">
-            {collectionsCount}
-          </p>
-          <p className="text-[10px] text-[var(--text-muted)]">listas criadas</p>
-        </div>
-        <div className="space-y-1">
-          <p className="text-[31px] font-normal leading-none text-[var(--text)]">
-            {stats?.topGenres.length ?? 0}
-          </p>
-          <p className="text-[10px] text-[var(--text-muted)]">gêneros explorados</p>
+      {/* Banner "Seu cartão está pronto / Cartão para compartilhar" (Moviebase 5/6) */}
+      <section className="overflow-hidden rounded-[16px] border border-[var(--primary)]/30 bg-gradient-to-r from-[var(--primary-tint)] via-[var(--bg-elevated)] to-[var(--bg-elevated)] p-5 shadow-[var(--shadow-card)] sm:p-6">
+        <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-4">
+            <div
+              aria-hidden="true"
+              className="hidden h-16 w-12 shrink-0 -rotate-6 flex-col justify-between rounded-[8px] border border-[var(--primary)]/40 bg-[#0b101b] p-2 text-white shadow-md sm:flex"
+            >
+              <span className="h-1.5 w-6 rounded-full bg-[#687bff]" />
+              <div className="grid grid-cols-2 gap-1">
+                <span className="h-3 rounded-[2px] bg-[#1b2638]" />
+                <span className="h-3 rounded-[2px] bg-[#1b2638]" />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--primary)]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cartão para compartilhar</span>
+              </div>
+              <h2 className="font-display text-2xl font-semibold text-[var(--text)]">
+                Seu cartão está pronto
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Gere um cartão visual com seu tempo assistido e seus 4 títulos favoritos para
+                postar nas redes ou mandar aos amigos.
+              </p>
+            </div>
+          </div>
+
+          <Button
+            variant="primary"
+            onClick={() => setShareCardOpen(true)}
+            className="shrink-0"
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            <span>Abrir cartão para compartilhar</span>
+          </Button>
         </div>
       </section>
 
-      {/* As histórias que me definem (Figma 09) */}
-      <section className="space-y-5">
+      {/* Quatro títulos favoritos / As histórias que me definem */}
+      <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <h2 className="font-display text-[30px] font-medium text-[var(--text)] sm:text-[32px]">
-            As histórias que me definem
-          </h2>
+          <div>
+            <p className="eyebrow">QUATRO TÍTULOS, MUITO SOBRE MIM</p>
+            <h2 className="font-display text-[28px] font-semibold text-[var(--text)]">
+              As histórias que me definem
+            </h2>
+          </div>
           <Link
             href="/biblioteca"
-            className="text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--gold)]"
+            className="text-xs font-semibold text-[var(--primary)] hover:underline"
           >
             Ver minha coleção →
           </Link>
         </div>
 
         {favorites.length > 0 ? (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-4">
+          <div className="cm-density-grid grid grid-cols-2 gap-4 sm:grid-cols-4">
             {favorites.map((item) => (
-              <Link
+              <PosterCard
                 key={item.content.id}
-                href={`/conteudo/${item.content.id}`}
-                className="group space-y-2.5"
-              >
-                <div className="overflow-hidden rounded-[5px] border border-[var(--border)]/70 bg-[var(--bg-muted)]">
-                  <img
-                    src={
-                      getTmdbBackdropUrl(item.content.backdropPath, 'w780') ||
-                      getTmdbPosterUrl(item.content.posterPath, 'w500')
-                    }
-                    alt={`Favorito: ${item.content.title}`}
-                    className="aspect-[230/196] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                </div>
-                <p className="truncate text-[14px] font-semibold text-[var(--text)] group-hover:text-[var(--gold)]">
-                  {item.content.title}
-                </p>
-              </Link>
+                item={libraryItemToContentCard(item)}
+                onQuickActions={setQuickActionItem}
+              />
             ))}
           </div>
         ) : (
@@ -489,12 +689,13 @@ export default function PerfilPage() {
               Escolha seus primeiros favoritos
             </p>
             <p className="text-[12px] text-[var(--text-muted)]">
-              Marque até 4 filmes ou séries como Favoritos na sua coleção para exibi-los aqui.
+              Marque até 4 filmes ou séries como Favoritos na sua coleção para destacá-los no seu
+              perfil e no cartão compartilhável.
             </p>
             <div className="pt-1">
               <Link
                 href="/biblioteca"
-                className="inline-flex rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)]"
+                className="inline-flex rounded-[10px] bg-[var(--primary)] px-4 py-2 text-[12px] font-semibold text-[var(--primary-foreground)]"
               >
                 Abrir Minha coleção
               </Link>
@@ -503,13 +704,87 @@ export default function PerfilPage() {
         )}
       </section>
 
+      {/* Carrossel horizontal separado: Séries (Moviebase 5/6) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/series"
+            className="group inline-flex items-center gap-2 font-display text-2xl font-semibold text-[var(--text)] hover:text-[var(--primary)]"
+          >
+            <Tv className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+            <span>Séries</span>
+            <ChevronRight className="h-5 w-5 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+          <span className="text-xs text-[var(--text-muted)]">
+            {watchedSeries.length} recentes
+          </span>
+        </div>
+
+        {watchedSeries.length > 0 ? (
+          <div className="flex gap-4 overflow-x-auto pb-2">
+            {watchedSeries.map((item) => (
+              <div key={item.content.id} className="w-[140px] shrink-0 sm:w-[158px]">
+                <PosterCard
+                  item={libraryItemToContentCard(item)}
+                  onQuickActions={setQuickActionItem}
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Card className="p-5 text-xs text-[var(--text-muted)]">
+            Você ainda não marcou séries como assistidas.{' '}
+            <Link href="/series" className="font-semibold text-[var(--primary)] hover:underline">
+              Explorar séries →
+            </Link>
+          </Card>
+        )}
+      </section>
+
+      {/* Carrossel horizontal separado: Filmes (Moviebase 5/6) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/biblioteca?type=MOVIE"
+            className="group inline-flex items-center gap-2 font-display text-2xl font-semibold text-[var(--text)] hover:text-[var(--primary)]"
+          >
+            <Film className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+            <span>Filmes</span>
+            <ChevronRight className="h-5 w-5 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+          <span className="text-xs text-[var(--text-muted)]">
+            {watchedMovies.length} recentes
+          </span>
+        </div>
+
+        {watchedMovies.length > 0 ? (
+          <div className="flex gap-4 overflow-x-auto pb-2">
+            {watchedMovies.map((item) => (
+              <div key={item.content.id} className="w-[140px] shrink-0 sm:w-[158px]">
+                <PosterCard
+                  item={libraryItemToContentCard(item)}
+                  onQuickActions={setQuickActionItem}
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Card className="p-5 text-xs text-[var(--text-muted)]">
+            Você ainda não marcou filmes como assistidos.{' '}
+            <Link href="/descoberta" className="font-semibold text-[var(--primary)] hover:underline">
+              Descobrir filmes →
+            </Link>
+          </Card>
+        )}
+      </section>
+
       {/* Atalhos profundos de perfil & analytics */}
       <section className="grid gap-4 border-t border-[var(--border)] pt-7 sm:grid-cols-2">
         <Link
           href="/perfil/gosto"
-          className="flex items-center gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[var(--gold)]/45"
+          className="flex items-center gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[var(--primary)]/50"
         >
-          <SlidersHorizontal className="h-5 w-5 shrink-0 text-[var(--gold)]" aria-hidden="true" />
+          <SlidersHorizontal className="h-5 w-5 shrink-0 text-[var(--primary)]" aria-hidden="true" />
           <div>
             <p className="text-[13px] font-semibold text-[var(--text)]">Perfil de Gosto</p>
             <p className="text-[11px] text-[var(--text-muted)]">Calibrar pesos e aprendizado SMART</p>
@@ -517,107 +792,275 @@ export default function PerfilPage() {
         </Link>
         <Link
           href="/estatisticas"
-          className="flex items-center gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[var(--gold)]/45"
+          className="flex items-center gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[var(--primary)]/50"
         >
-          <BarChart3 className="h-5 w-5 shrink-0 text-[var(--gold)]" aria-hidden="true" />
+          <BarChart3 className="h-5 w-5 shrink-0 text-[var(--primary)]" aria-hidden="true" />
           <div>
-            <p className="text-[13px] font-semibold text-[var(--text)]">Estatísticas</p>
-            <p className="text-[11px] text-[var(--text-muted)]">Métricas anuais, gêneros e distribuição de notas</p>
+            <p className="text-[13px] font-semibold text-[var(--text)]">Estatísticas completas</p>
+            <p className="text-[11px] text-[var(--text-muted)]">Décadas, diretores e ritmo anual</p>
           </div>
         </Link>
       </section>
 
+      {/* Modal Avatares Nativos */}
       <AvatarPickerModal
         open={avatarPickerOpen}
-        currentAvatarUrl={activeAvatarUrl}
+        currentAvatarUrl={user.avatarUrl ?? null}
         saving={savingMedia === 'avatar'}
-        onSelectAvatar={handleSaveAvatar}
         onClose={() => setAvatarPickerOpen(false)}
+        onSelectAvatar={handleSaveAvatar}
       />
 
+      {/* Modal Capa e Enquadramento */}
       <CoverPickerModal
         open={coverPickerOpen}
-        currentCoverUrl={activeCoverUrl}
-        currentPositionX={coverPosX}
-        currentPositionY={coverPosY}
+        currentCoverUrl={user.coverUrl ?? null}
+        currentPositionX={user.coverPositionX ?? 50}
+        currentPositionY={user.coverPositionY ?? 50}
         saving={savingMedia === 'cover'}
-        onSaveCover={handleSaveCover}
         onClose={() => setCoverPickerOpen(false)}
+        onSaveCover={handleSaveCover}
       />
 
+      {/* Modal Cartão Compartilhável */}
+      <ShareProfileCardModal
+        open={shareCardOpen}
+        onClose={() => setShareCardOpen(false)}
+        user={user}
+        watchTimeLabel={watchTimeLabel}
+        watchedCount={totalWatched}
+        ratedCount={totalRatings}
+        favorites={favorites}
+      />
+
+      {/* Modal / Sheet Edição Completa do Perfil (Moviebase 7.jpeg) */}
       <Modal
         open={editProfileOpen}
         onClose={() => setEditProfileOpen(false)}
         title="Editar perfil"
-        description="Atualize seu nome de exibição e seu identificador único @username."
-        maxWidthClass="max-w-md"
+        description="Personalize sua identidade pública, bio, redes sociais e privacidade."
+        variant="sheet"
+        maxWidthClass="max-w-lg"
       >
         <form onSubmit={(event) => void handleSaveProfileEdit(event)} className="space-y-4">
-          <Input
-            label="Nome de exibição"
-            name="profile-displayName"
-            value={editDisplayName}
-            onChange={(event) => setEditDisplayName(event.target.value)}
-            placeholder="Seu nome no CineMatch"
-            disabled={savingProfileEdit}
-          />
-          <div className="space-y-1.5">
-            <label
-              htmlFor="profile-username"
-              className="block text-[13px] font-medium text-[var(--text)]"
-            >
-              @username
-            </label>
-            <div className="relative flex items-center">
-              <span className="pointer-events-none absolute left-3.5 text-sm font-semibold text-[var(--gold)]">
-                @
-              </span>
-              <input
-                id="profile-username"
-                name="profile-username"
-                type="text"
-                value={editUsername}
-                onChange={(event) => setEditUsername(normalizeUsername(event.target.value))}
-                disabled={savingProfileEdit}
-                required
-                className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] py-2.5 pl-8 pr-9 text-[13px] text-[var(--text)] focus:border-[var(--gold)]/70 focus:outline-none disabled:opacity-60"
-              />
-              {usernameStatus === 'checking' ? (
-                <Loader2 className="absolute right-3 h-4 w-4 animate-spin text-[var(--text-muted)]" />
-              ) : usernameStatus === 'available' ? (
-                <Check className="absolute right-3 h-4 w-4 text-emerald-400" />
-              ) : usernameStatus === 'taken' || usernameStatus === 'invalid' ? (
-                <X className="absolute right-3 h-4 w-4 text-[var(--danger-text)]" />
+          {profileEditError ? <AlertBanner variant="error" message={profileEditError} /> : null}
+
+          {/* Capa + Avatar inline com atalhos de câmera (Moviebase 7.jpeg) */}
+          <div className="relative overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]">
+            <div className="relative h-24 w-full">
+              {coverBackdrop ? (
+                <img
+                  src={coverBackdrop}
+                  alt="Prévia da capa"
+                  style={{ objectPosition: `${coverPosX}% ${coverPosY}%` }}
+                  className="h-full w-full object-cover opacity-75"
+                />
               ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditProfileOpen(false);
+                  setCoverPickerOpen(true);
+                }}
+                className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#0b101b]/80 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur hover:bg-[var(--primary)]"
+              >
+                <Camera className="h-3 w-3" aria-hidden="true" />
+                Alterar capa
+              </button>
             </div>
-            {usernameStatus === 'taken' ? (
-              <p className="text-xs text-[var(--danger-text)]">Este @username já está em uso.</p>
-            ) : usernameStatus === 'invalid' ? (
-              <p className="text-xs text-[var(--danger-text)]">
-                Use de 3 a 24 caracteres (letras, números e underline).
-              </p>
-            ) : usernameStatus === 'available' ? (
-              <p className="text-xs text-emerald-400">@{normalizeUsername(editUsername)} disponível.</p>
-            ) : null}
+            <div className="flex items-center gap-3 px-4 pb-3">
+              <div className="relative -mt-7 flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--bg-elevated)] bg-[var(--bg-elevated)]">
+                {activeAvatarUrl ? (
+                  <img
+                    src={activeAvatarUrl}
+                    alt={displayName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="text-sm font-bold text-[var(--primary)]">{initials}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditProfileOpen(false);
+                  setAvatarPickerOpen(true);
+                }}
+                className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] hover:underline"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                Trocar foto ou avatar
+              </button>
+            </div>
           </div>
 
-          {profileEditError ? <AlertBanner variant="error" message={profileEditError} /> : null}
+          <Input
+            label="Nome de exibição"
+            name="displayName"
+            maxLength={100}
+            value={editDisplayName}
+            onChange={(event) => setEditDisplayName(event.target.value)}
+            placeholder="Como você quer aparecer no CineMatch"
+          />
+
+          <div className="space-y-1.5">
+            <Input
+              label="@username"
+              name="username"
+              maxLength={24}
+              value={editUsername}
+              onChange={(event) => setEditUsername(normalizeUsername(event.target.value))}
+              placeholder="meu_username"
+            />
+            <div className="flex items-center gap-1.5 text-[11px]">
+              {usernameStatus === 'checking' ? (
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  Verificando disponibilidade...
+                </span>
+              ) : usernameStatus === 'available' ? (
+                <span className="inline-flex items-center gap-1 text-[var(--success-text)]">
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                  @{normalizeUsername(editUsername)} disponível
+                </span>
+              ) : usernameStatus === 'taken' ? (
+                <span className="inline-flex items-center gap-1 text-[var(--danger-text)]">
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  Este @username já está em uso
+                </span>
+              ) : usernameStatus === 'invalid' ? (
+                <span className="text-[var(--danger-text)]">
+                  Use 3 a 24 caracteres com letras, números e underline (_).
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label htmlFor="edit-profile-bio" className="text-[13px] font-medium text-[var(--text)]">
+                Biografia
+              </label>
+              <span className="text-[11px] text-[var(--text-muted)]">
+                {editBio.length}/{BIO_MAX_LENGTH} ({remainingBioChars} restantes)
+              </span>
+            </div>
+            <textarea
+              id="edit-profile-bio"
+              rows={3}
+              maxLength={BIO_MAX_LENGTH}
+              value={editBio}
+              onChange={(event) => setEditBio(event.target.value.slice(0, BIO_MAX_LENGTH))}
+              placeholder="Conte sobre seus gêneros, diretores ou sessões favoritas..."
+              className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/80 focus:border-[var(--primary)] focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-2 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/50 p-3.5">
+            <p className="text-xs font-semibold text-[var(--text)]">Links sociais</p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <Input
+                label="Instagram"
+                name="instagram"
+                maxLength={120}
+                value={editInstagram}
+                onChange={(e) => setEditInstagram(e.target.value)}
+                placeholder="@seu_perfil"
+              />
+              <Input
+                label="X (Twitter)"
+                name="x"
+                maxLength={120}
+                value={editX}
+                onChange={(e) => setEditX(e.target.value)}
+                placeholder="@seu_perfil"
+              />
+              <Input
+                label="Letterboxd"
+                name="letterboxd"
+                maxLength={120}
+                value={editLetterboxd}
+                onChange={(e) => setEditLetterboxd(e.target.value)}
+                placeholder="seu_usuario"
+              />
+              <Input
+                label="Site pessoal"
+                name="website"
+                maxLength={120}
+                value={editWebsite}
+                onChange={(e) => setEditWebsite(e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/50 p-3.5">
+            <p className="text-xs font-semibold text-[var(--text)]">Privacidade</p>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[13px] font-medium text-[var(--text)]">Perfil privado</p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Restringe a visualização do seu perfil público.
+                </p>
+              </div>
+              <Switch
+                checked={editPrivateProfile}
+                ariaLabel="Perfil privado"
+                size="sm"
+                showStateLabel={false}
+                onChange={setEditPrivateProfile}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-2.5">
+              <div>
+                <p className="text-[13px] font-medium text-[var(--text)]">
+                  Compartilhar minha atividade
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Exibe seus marcos recentes e preferências em cartões sociais.
+                </p>
+              </div>
+              <Switch
+                checked={editShareActivity}
+                ariaLabel="Compartilhar minha atividade"
+                size="sm"
+                showStateLabel={false}
+                onChange={setEditShareActivity}
+              />
+            </div>
+          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button
-              type="button"
               variant="ghost"
-              onClick={() => setEditProfileOpen(false)}
               disabled={savingProfileEdit}
+              onClick={() => setEditProfileOpen(false)}
             >
               Cancelar
             </Button>
-            <Button type="submit" disabled={savingProfileEdit}>
+            <Button
+              type="submit"
+              disabled={
+                savingProfileEdit ||
+                usernameStatus === 'taken' ||
+                usernameStatus === 'invalid' ||
+                usernameStatus === 'checking'
+              }
+            >
               {savingProfileEdit ? 'Salvando...' : 'Salvar perfil'}
             </Button>
           </div>
         </form>
       </Modal>
+
+      <QuickActionsSheet
+        open={Boolean(quickActionItem)}
+        onClose={() => setQuickActionItem(null)}
+        item={quickActionItem}
+        onItemUpdated={() => void loadProfileShowcase()}
+        onHidden={() => void loadProfileShowcase()}
+      />
     </div>
   );
 }

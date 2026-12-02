@@ -8,19 +8,24 @@ import {
   BarChart3,
   Bell,
   Bookmark,
+  CalendarDays,
   ChevronDown,
   Clock,
   Compass,
   Dices,
+  Flame,
   FolderHeart,
   Home,
   Library,
   LogOut,
   Menu,
+  Moon,
   Search,
   Settings,
+  ShieldAlert,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Tv,
   User,
   Users,
@@ -30,11 +35,22 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { getLibrary, getUnreadNotificationsCount } from '@/lib/api';
 import { resolveAvatarUrl } from '@/lib/native-avatars';
+import type { ThemeMode } from '@/lib/types';
+
+function resolveLocalEffectiveTheme(theme?: ThemeMode): 'dark' | 'light' {
+  if (theme === 'LIGHT') return 'light';
+  if (theme === 'DARK') return 'dark';
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  return 'dark';
+}
 
 const PUBLIC_NAV_ITEMS = [
   { label: 'Início', href: '/', icon: Home },
-  { label: 'A experiência', href: '/#experiencia', icon: Sparkles },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
+  { label: 'Tendências', href: '/tendencias', icon: Flame },
+  { label: 'Calendário', href: '/calendario', icon: CalendarDays },
   { label: 'Coop', href: '/coop', icon: Users },
   { label: 'Busca', href: '/busca', icon: Search },
 ] as const;
@@ -47,8 +63,10 @@ const SPACE_NAV_ITEMS = [
 ] as const;
 
 const EXPLORE_NAV_ITEMS = [
-  { label: 'Histórico', href: '/historico', icon: Clock },
+  { label: 'Tendências', href: '/tendencias', icon: Flame },
+  { label: 'Calendário', href: '/calendario', icon: CalendarDays },
   { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
+  { label: 'Histórico', href: '/historico', icon: Clock },
   { label: 'Coop', href: '/coop', icon: Users },
 ] as const;
 
@@ -75,6 +93,8 @@ const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; l
   { match: (p) => p.startsWith('/biblioteca'), group: 'Seu espaço', label: 'Minha coleção' },
   { match: (p) => p.startsWith('/watchlist'), group: 'Seu espaço', label: 'Watchlist' },
   { match: (p) => p.startsWith('/historico'), group: 'Explore mais', label: 'Histórico' },
+  { match: (p) => p.startsWith('/tendencias'), group: 'Explore mais', label: 'Tendências' },
+  { match: (p) => p.startsWith('/calendario'), group: 'Explore mais', label: 'Calendário' },
   { match: (p) => p.startsWith('/recomendacoes'), group: 'Explore mais', label: 'Recomendações' },
   { match: (p) => p.startsWith('/coop'), group: 'Explore mais', label: 'Coop' },
   { match: (p) => p.startsWith('/perfil/gosto'), group: 'Sua conta', label: 'Perfil de gosto' },
@@ -109,7 +129,18 @@ function getInitials(name: string): string {
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
-  const { user, isAuthenticated, isLoading, logout } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isLoading,
+    authError,
+    theme,
+    resolvedTheme,
+    applyTheme,
+    toggleTheme,
+    refreshSession,
+    logout,
+  } = useAuth();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -122,6 +153,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const sidebarAccountRef = useRef<HTMLDivElement | null>(null);
+  const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const effectiveTheme = resolvedTheme ?? resolveLocalEffectiveTheme(theme);
+
+  function handleQuickThemeToggle() {
+    if (toggleTheme) {
+      void toggleTheme();
+      return;
+    }
+    const next: ThemeMode = effectiveTheme === 'dark' ? 'LIGHT' : 'DARK';
+    if (applyTheme) {
+      applyTheme(next);
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', next.toLowerCase());
+    }
+  }
 
   const moreRouteActive = useMemo(
     () => MORE_NAV_ITEMS.some(({ href }) => isRouteActive(pathname, href)),
@@ -199,6 +246,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (desktopSearchInputRef.current) {
+          desktopSearchInputRef.current.focus();
+          desktopSearchInputRef.current.select();
+        } else {
+          router.push('/busca');
+        }
+        return;
+      }
       if (event.key === 'Escape') {
         setMenuOpen(false);
         setProfileMenuOpen(false);
@@ -219,16 +276,15 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, []);
+  }, [router]);
 
   async function handleLogout() {
-    await logout();
     setProfileMenuOpen(false);
     setSidebarAccountMenuOpen(false);
     setMenuOpen(false);
     setUnreadCount(0);
     setWatchlistCount(null);
-    router.push('/login');
+    await logout();
   }
 
   function handleQuickSearchSubmit(event: FormEvent) {
@@ -283,20 +339,33 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               })}
             </nav>
 
-            <div className="hidden items-center gap-6 md:flex">
+            <div className="hidden items-center gap-4 md:flex">
+              <button
+                type="button"
+                onClick={handleQuickThemeToggle}
+                aria-label={effectiveTheme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+                title={effectiveTheme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+              >
+                {effectiveTheme === 'dark' ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
               {isLoading ? (
-                <span className="h-[46px] w-36 animate-pulse rounded-[7px] bg-[var(--bg-muted)]" />
+                <span className="h-[46px] w-36 animate-pulse rounded-[10px] bg-[var(--bg-muted)]" />
               ) : (
                 <>
                   <Link
                     href="/login"
-                    className="text-[13px] font-medium text-[var(--text)] transition-colors hover:text-[var(--gold)]"
+                    className="text-[13px] font-medium text-[var(--text)] transition-colors hover:text-[var(--primary)]"
                   >
                     Entrar
                   </Link>
                   <Link
                     href="/cadastro"
-                    className="inline-flex h-[48px] items-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-5 text-[14px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+                    className="inline-flex h-[44px] items-center gap-2 rounded-[10px] bg-[var(--primary)] px-5 text-[13px] font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
                   >
                     <span>Criar conta</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -305,10 +374,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            <div className="flex items-center gap-4 md:hidden">
+            <div className="flex items-center gap-2.5 md:hidden">
+              <button
+                type="button"
+                onClick={handleQuickThemeToggle}
+                aria-label={effectiveTheme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+              >
+                {effectiveTheme === 'dark' ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
               <Link
                 href="/login"
-                className="text-[12px] font-bold text-[var(--text)] hover:text-[var(--gold)]"
+                className="text-[12px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
               >
                 Entrar
               </Link>
@@ -317,7 +398,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)]"
               >
                 {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
@@ -375,6 +456,35 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               : 'mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-8 sm:py-10'
           }
         >
+          {authError ? (
+            <div className="mx-auto mb-5 max-w-[1280px] px-4 pt-4 sm:px-8">
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--gold)]/35 bg-[var(--primary-tint)] px-4 py-3 text-xs text-[var(--text)]"
+              >
+                <div className="flex items-center gap-2.5">
+                  <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--gold)]" aria-hidden="true" />
+                  <span>{authError}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void refreshSession()}
+                    className="font-semibold text-[var(--gold)] hover:underline"
+                  >
+                    Tentar novamente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleLogout()}
+                    className="text-[var(--text-muted)] hover:underline"
+                  >
+                    Sair
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
           {children}
         </main>
 
@@ -392,6 +502,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <Link href="/descoberta" className="hover:text-[var(--text)]">
                 Descoberta
               </Link>
+              <Link href="/tendencias" className="hover:text-[var(--text)]">
+                Tendências
+              </Link>
+              <Link href="/calendario" className="hover:text-[var(--text)]">
+                Calendário
+              </Link>
               <Link href="/busca" className="hover:text-[var(--text)]">
                 Busca
               </Link>
@@ -400,6 +516,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           </div>
+          <p className="mx-auto mt-4 max-w-[1280px] px-5 text-[11px] text-[var(--text-muted)] sm:px-10">
+            Dados de catálogo por TMDB · Tendências por Trakt · Streaming por Watchmode. Este produto usa a API do TMDB mas não é endossado nem certificado pelo TMDB.
+          </p>
         </footer>
       </div>
     );
@@ -410,17 +529,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   // ------------------------------------------------------------------
   return (
     <div className="flex min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      {/* Sidebar esquerda fixa em Desktop / Tablet */}
-      <aside className="hidden border-r border-[var(--border)] bg-[var(--bg-elevated)] md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:h-screen md:w-[224px] md:flex-col">
-        <div className="flex-1 space-y-6 overflow-y-auto px-4 pt-7 pb-4">
+      {/* Sidebar esquerda fixa em Desktop / Tablet (Figma Dark & Light) */}
+      <aside className="hidden border-r border-[var(--border)] bg-[var(--bg-elevated)] md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:h-screen md:w-[236px] md:flex-col">
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 pt-6 pb-4">
           <div className="px-2">
-            <Link href="/" className="inline-flex rounded-[6px]">
-              <BrandLogo size="md" />
+            <Link href="/" className="inline-flex rounded-[10px]">
+              <BrandLogo size="md" showSubtitle />
             </Link>
           </div>
 
           <nav aria-label="Navegação principal" className="space-y-6">
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <p className="px-3 text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
                 SEU ESPAÇO
               </p>
@@ -431,29 +550,29 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     key={href}
                     href={href}
                     aria-current={active ? 'page' : undefined}
-                    className={`relative flex h-[42px] items-center justify-between rounded-[6px] px-3 text-[12px] transition-colors ${
+                    className={`relative flex h-[40px] items-center justify-between rounded-[10px] px-3 text-[12px] transition-colors ${
                       active
-                        ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                        ? 'bg-[var(--bg-muted)] font-semibold text-[var(--text)]'
                         : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
                     }`}
                   >
                     {active ? (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-1/2 h-[22px] w-[3px] -translate-y-1/2 rounded-[1px] bg-[var(--primary)]"
+                        className="absolute left-0 top-1/2 h-[20px] w-[3px] -translate-y-1/2 rounded-full bg-[var(--primary)]"
                       />
                     ) : null}
                     <span className="flex items-center gap-3">
                       <Icon
-                        className={`h-[18px] w-[18px] shrink-0 ${
-                          active ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'
+                        className={`h-[17px] w-[17px] shrink-0 ${
+                          active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
                         }`}
                         aria-hidden="true"
                       />
                       <span>{label}</span>
                     </span>
                     {href === '/watchlist' && watchlistCount !== null ? (
-                      <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                      <span className="rounded-full bg-[var(--bg)]/60 px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
                         {watchlistCount}
                       </span>
                     ) : null}
@@ -462,7 +581,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               })}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <p className="px-3 text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
                 EXPLORE MAIS
               </p>
@@ -473,21 +592,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     key={href}
                     href={href}
                     aria-current={active ? 'page' : undefined}
-                    className={`relative flex h-[42px] items-center gap-3 rounded-[6px] px-3 text-[12px] transition-colors ${
+                    className={`relative flex h-[40px] items-center gap-3 rounded-[10px] px-3 text-[12px] transition-colors ${
                       active
-                        ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                        ? 'bg-[var(--bg-muted)] font-semibold text-[var(--text)]'
                         : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
                     }`}
                   >
                     {active ? (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-1/2 h-[22px] w-[3px] -translate-y-1/2 rounded-[1px] bg-[var(--primary)]"
+                        className="absolute left-0 top-1/2 h-[20px] w-[3px] -translate-y-1/2 rounded-full bg-[var(--primary)]"
                       />
                     ) : null}
                     <Icon
-                      className={`h-[18px] w-[18px] shrink-0 ${
-                        active ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'
+                      className={`h-[17px] w-[17px] shrink-0 ${
+                        active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
                       }`}
                       aria-hidden="true"
                     />
@@ -500,9 +619,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 type="button"
                 aria-expanded={moreMenuOpen}
                 onClick={() => setMoreMenuOpen((prev) => !prev)}
-                className={`flex h-[38px] w-full items-center justify-between rounded-[6px] px-3 text-[12px] transition-colors ${
+                className={`flex h-[38px] w-full items-center justify-between rounded-[10px] px-3 text-[12px] transition-colors ${
                   moreRouteActive
-                    ? 'font-bold text-[var(--gold)]'
+                    ? 'font-semibold text-[var(--primary)]'
                     : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
                 }`}
               >
@@ -522,14 +641,19 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                         key={href}
                         href={href}
                         aria-current={active ? 'page' : undefined}
-                        className={`flex items-center justify-between rounded-[6px] px-3 py-2 text-[11px] transition-colors ${
+                        className={`flex items-center justify-between rounded-[8px] px-3 py-2 text-[11px] transition-colors ${
                           active
-                            ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
+                            ? 'bg-[var(--bg-muted)] font-semibold text-[var(--text)]'
                             : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
                         }`}
                       >
                         <span className="flex items-center gap-2.5">
-                          <Icon className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                          <Icon
+                            className={`h-3.5 w-3.5 ${
+                              active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+                            }`}
+                            aria-hidden="true"
+                          />
                           <span>{label}</span>
                         </span>
                         {href === '/notificacoes' && badgeText ? (
@@ -544,6 +668,20 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               ) : null}
             </div>
           </nav>
+
+          {/* Card editorial do Modo Coop (Figma Sidebar Promo) */}
+          <div className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5">
+            <p className="text-[11px] font-semibold leading-snug text-[var(--text)]">
+              Uma boa história. Uma ótima companhia.
+            </p>
+            <Link
+              href="/coop"
+              className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--primary)] hover:underline"
+            >
+              <span>Criar sessão</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
 
         {/* Rodapé fixo da barra lateral: Perfil, Configurações & Card da conta */}
@@ -656,30 +794,48 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Coluna principal */}
-      <div className="flex min-w-0 flex-1 flex-col md:pl-[224px]">
-        {/* Topbar Desktop (88px) */}
-        <header className="sticky top-0 z-40 hidden h-[88px] items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)]/95 px-6 backdrop-blur md:flex lg:px-12">
+      <div className="flex min-w-0 flex-1 flex-col md:pl-[236px]">
+        {/* Topbar Desktop (Figma) */}
+        <header className="sticky top-0 z-40 hidden h-[78px] items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)]/95 px-6 backdrop-blur md:flex lg:px-10">
           <p className="min-w-0 shrink-0 whitespace-nowrap text-[11px] text-[var(--text-muted)]">
             <span>{breadcrumb.group}</span>
             <span className="mx-2">/</span>
-            <span className="text-[var(--text)]">{breadcrumb.label}</span>
+            <span className="font-medium text-[var(--text)]">{breadcrumb.label}</span>
           </p>
 
-          <div className="flex shrink-0 items-center gap-4 lg:gap-5">
+          <div className="flex shrink-0 items-center gap-3 lg:gap-4">
             <form onSubmit={handleQuickSearchSubmit} className="relative">
               <Search
                 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
                 aria-hidden="true"
               />
               <input
+                ref={desktopSearchInputRef}
                 type="search"
                 value={quickSearch}
                 onChange={(e) => setQuickSearch(e.target.value)}
-                placeholder="Buscar filmes, séries ou listas"
+                placeholder="Busque um filme, uma série, uma nova obsessão"
                 aria-label="Buscar filmes, séries ou listas"
-                className="h-[42px] w-[200px] rounded-[6px] border border-[var(--border)]/60 bg-[var(--bg-elevated)] pl-10 pr-4 text-[11px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--gold)]/60 focus:outline-none lg:w-[366px]"
+                className="h-[40px] w-[230px] rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] pl-10 pr-12 text-[12px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none lg:w-[370px]"
               />
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)] lg:inline-block">
+                ⌘K
+              </kbd>
             </form>
+
+            <button
+              type="button"
+              onClick={handleQuickThemeToggle}
+              aria-label={effectiveTheme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+              title={effectiveTheme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+            >
+              {effectiveTheme === 'dark' ? (
+                <Sun className="h-[17px] w-[17px]" aria-hidden="true" />
+              ) : (
+                <Moon className="h-[17px] w-[17px]" aria-hidden="true" />
+              )}
+            </button>
 
             <Link
               href="/notificacoes"
@@ -773,13 +929,25 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <BrandLogo size="sm" />
             </Link>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleQuickThemeToggle}
+                aria-label={effectiveTheme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+              >
+                {effectiveTheme === 'dark' ? (
+                  <Sun className="h-[18px] w-[18px]" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-[18px] w-[18px]" aria-hidden="true" />
+                )}
+              </button>
               <button
                 type="button"
                 aria-label="Buscar"
                 aria-expanded={mobileSearchOpen}
                 onClick={() => setMobileSearchOpen((prev) => !prev)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
               >
                 <Search className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -895,8 +1063,29 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Área de conteúdo principal */}
-        <main className="w-full max-w-[1216px] flex-1 px-5 py-7 pb-28 sm:px-8 lg:px-12 lg:py-9 md:pb-12">
+        <main className="mx-auto w-full max-w-[1920px] flex-1 px-5 py-7 pb-28 sm:px-8 md:px-6 lg:px-12 lg:py-9 md:pb-12">
+          {user && user.emailVerified === false && pathname !== '/verificar-conta' ? (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--gold)]/35 bg-[var(--primary-tint)] px-4 py-3 text-xs text-[var(--text)]">
+              <div className="flex items-center gap-2.5">
+                <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--gold)]" aria-hidden="true" />
+                <span>
+                  Confirme seu e-mail ({user.email}) com o código de verificação para proteger sua
+                  conta.
+                </span>
+              </div>
+              <Link
+                href="/verificar-conta"
+                className="inline-flex items-center gap-1 font-semibold text-[var(--gold)] hover:underline"
+              >
+                <span>Verificar por código</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          ) : null}
           {children}
+          <footer className="mt-10 border-t border-[var(--border)] pt-5 text-[11px] text-[var(--text-muted)]">
+            Dados de catálogo por TMDB · Tendências por Trakt · Disponibilidade e links de streaming por Watchmode. Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.
+          </footer>
         </main>
 
         {/* Navegação inferior Mobile (Figma 12 & 13) */}
@@ -911,8 +1100,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-1 flex-col items-center justify-center gap-1 text-[9px] transition-colors ${
-                  active ? 'font-bold text-[var(--text)]' : 'font-normal text-[var(--text-muted)]'
+                className={`relative flex flex-1 flex-col items-center justify-center gap-1 text-[10px] transition-colors ${
+                  active ? 'font-semibold text-[var(--primary)]' : 'font-normal text-[var(--text-muted)]'
                 }`}
               >
                 {active ? (
@@ -922,7 +1111,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   />
                 ) : null}
                 <Icon
-                  className={`h-5 w-5 ${active ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}`}
+                  className={`h-5 w-5 ${active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'}`}
                   aria-hidden="true"
                 />
                 <span>{label}</span>

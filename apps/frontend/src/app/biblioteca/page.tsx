@@ -24,6 +24,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { PopcornRating } from '@/components/ui/PopcornRating';
 import { RatingSegments } from '@/components/ui/RatingSegments';
 import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
+import { PosterCard, libraryItemToContentCard } from '@/components/content/PosterCard';
+import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { RemoveWatchedModal } from '@/components/content/RemoveWatchedModal';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -37,6 +39,7 @@ import {
 } from '@/lib/api';
 import type {
   CollectionSummaryDto,
+  ContentCardDto,
   ContentType,
   LibraryItemDto,
   LibrarySortBy,
@@ -86,6 +89,7 @@ export default function BibliotecaPage() {
   const [pendingMarkWatched, setPendingMarkWatched] = useState<LibraryItemDto | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<LibraryItemDto | null>(null);
   const [removingWatched, setRemovingWatched] = useState(false);
+  const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
 
   // Collections highlight
   const [collections, setCollections] = useState<CollectionSummaryDto[]>([]);
@@ -326,13 +330,13 @@ export default function BibliotecaPage() {
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -501,7 +505,7 @@ export default function BibliotecaPage() {
                     ? opt.value === 'LIKED'
                       ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
                       : opt.value === 'DISLIKED'
-                        ? 'border-[var(--primary)]/60 bg-[var(--primary-tint)] text-[#f5a3b0]'
+                        ? 'border-[var(--danger-text)]/40 bg-[var(--danger-bg)] text-[var(--danger-text)]'
                         : 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
                     : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
@@ -565,17 +569,21 @@ export default function BibliotecaPage() {
                 }
               >
                 <div className={viewMode === 'LIST' ? 'flex flex-1 gap-4' : 'space-y-3'}>
-                  <Link href={`/conteudo/${content.id}`} className="block shrink-0 overflow-hidden rounded-[6px]">
-                    <img
-                      src={getTmdbPosterUrl(content.posterPath, 'w342')}
-                      alt={`Pôster de ${content.title}`}
-                      className={
-                        viewMode === 'LIST'
-                          ? 'h-28 w-20 rounded-[5px] object-cover'
-                          : 'aspect-[204/280] w-full rounded-[6px] object-cover transition-transform duration-300 hover:scale-[1.02]'
-                      }
+                  {viewMode === 'GRID' ? (
+                    <PosterCard
+                      item={libraryItemToContentCard(item)}
+                      showSubtitle={false}
+                      onQuickActions={setQuickActionItem}
                     />
-                  </Link>
+                  ) : (
+                    <Link href={`/conteudo/${content.id}`} className="block shrink-0 overflow-hidden rounded-[6px]">
+                      <img
+                        src={getTmdbPosterUrl(content.posterPath, 'w342')}
+                        alt={`Pôster de ${content.title}`}
+                        className="h-28 w-20 rounded-[5px] object-cover"
+                      />
+                    </Link>
+                  )}
 
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -587,7 +595,7 @@ export default function BibliotecaPage() {
                           Gostei
                         </Badge>
                       ) : item.isWatched && item.liked === false ? (
-                        <Badge className="inline-flex items-center gap-1 border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[#f5a3b0]">
+                        <Badge className="inline-flex items-center gap-1 border-[var(--danger-text)]/40 bg-[var(--danger-bg)] text-[var(--danger-text)]">
                           <ThumbsDown className="h-3 w-3" aria-hidden="true" />
                           Não gostei
                         </Badge>
@@ -693,7 +701,7 @@ export default function BibliotecaPage() {
                           onClick={() => void handleToggleLiked(item, false)}
                           className={`inline-flex items-center gap-1 rounded-[5px] border px-2 py-1 text-[11px] font-medium transition-colors ${
                             item.liked === false
-                              ? 'border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[#f5a3b0]'
+                              ? 'border-[var(--danger-text)]/40 bg-[var(--danger-bg)] text-[var(--danger-text)]'
                               : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                           }`}
                         >
@@ -709,7 +717,7 @@ export default function BibliotecaPage() {
                       onClick={() => void handleToggleListFlag(item, 'isFavorite')}
                       className={`inline-flex items-center gap-1 rounded-[5px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                         item.isFavorite
-                          ? 'border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[#f5a3b0]'
+                          ? 'border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[var(--gold)]'
                           : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
                     >
@@ -775,7 +783,7 @@ export default function BibliotecaPage() {
       ) : null}
 
       {total > 24 ? (
-        <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm">
+        <div className="flex items-center justify-between rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm">
           <span className="text-[var(--text-muted)]">
             Mostrando página {page} de {Math.max(1, Math.ceil(total / 24))} ({total} itens)
           </span>
@@ -814,6 +822,14 @@ export default function BibliotecaPage() {
         isSubmitting={removingWatched}
         onClose={() => setPendingRemoval(null)}
         onConfirm={handleConfirmRemoveWatched}
+      />
+
+      <QuickActionsSheet
+        open={Boolean(quickActionItem)}
+        onClose={() => setQuickActionItem(null)}
+        item={quickActionItem}
+        onItemUpdated={() => void loadItems()}
+        onHidden={() => void loadItems()}
       />
     </div>
   );

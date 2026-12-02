@@ -1,6 +1,12 @@
-import type { ApiErrorResponse, AuthResponseDto, ContentCardDto, UserProfileDto } from '@cinematch/shared';
+import type {
+  ApiErrorResponse,
+  AuthResponseDto,
+  ContentCardDto,
+  UserProfileDto,
+  UserSocialLinksDto,
+} from '@cinematch/shared';
 
-export type { ApiErrorResponse, AuthResponseDto, ContentCardDto, UserProfileDto };
+export type { ApiErrorResponse, AuthResponseDto, ContentCardDto, UserProfileDto, UserSocialLinksDto };
 
 export type ContentType = 'MOVIE' | 'SERIES';
 export type SwipeAction = 'WATCHED_LIKED' | 'WATCHED_DISLIKED' | 'WISHLIST' | 'SKIP';
@@ -33,6 +39,8 @@ export interface StreamingProviderDto {
   id: number;
   name: string;
   logoPath: string | null;
+  sourceType?: string | null;
+  regions?: string[];
 }
 
 export interface GenrePreferenceDto {
@@ -87,6 +95,8 @@ export interface UserSettingsDto {
   listViewMode: ViewMode;
   searchViewMode: ViewMode;
   collectionViewMode: ViewMode;
+  reducedMotion?: boolean;
+  collectionDensity?: 'COMFORTABLE' | 'COMPACT';
   onboardingStatus?: OnboardingStatus;
   onboardingCompletedAt?: string | null;
   genrePreferences?: GenrePreferenceDto[];
@@ -114,6 +124,7 @@ export interface DiscoveryResponseDto {
 export interface DiscoveryQueryParams {
   type?: ContentType;
   genreIds?: number[];
+  providerIds?: number[];
   yearFrom?: number;
   yearTo?: number;
   minRating?: number;
@@ -239,19 +250,24 @@ export interface ContentProviderAvailabilityDto {
   logoPath: string | null;
   country: string;
   kind: ProviderKind;
+  webUrl?: string | null;
+  format?: string | null;
+  price?: number | null;
   checkedAt: string;
 }
 
 export interface ContentDetailDto extends ContentCardDto {
   imdbId?: string | null;
+  traktId?: number | null;
+  traktSlug?: string | null;
+  traktRating?: number | null;
+  traktVotes?: number | null;
+  traktWatchers?: number | null;
   originalLanguage?: string | null;
   originCountries?: string[];
   tagline?: string | null;
   tmdbPopularity?: number | null;
   imdbVoteCount?: number | null;
-  metascore?: number | null;
-  rottenTomatoes?: number | null;
-  awardsText?: string | null;
   certifications: ContentCertificationDto[];
   videos: ContentVideoDto[];
   credits: ContentCreditDto[];
@@ -996,6 +1012,7 @@ export interface ReleaseAlertItemDto {
 export interface WishlistDrawQueryParams {
   type?: 'ALL' | ContentType;
   genreIds?: number[];
+  providerIds?: number[];
   maxBrAge?: number;
   maxRuntimeMinutes?: number;
 }
@@ -1003,4 +1020,113 @@ export interface WishlistDrawQueryParams {
 export interface WishlistDrawResponseDto {
   item: ContentCardDto | null;
   totalCandidates: number;
+}
+
+// =====================================================================
+// Trends, Release Calendar & Trakt Integration
+// =====================================================================
+
+export type TrendSource = 'TMDB' | 'TRAKT';
+export type TrendsCategory =
+  | 'ALL'
+  | 'TRENDING'
+  | 'POPULAR'
+  | 'ANTICIPATED'
+  | 'NOW_PLAYING'
+  | 'COMMUNITY_LISTS';
+
+export interface TrendContentItemDto extends ContentCardDto {
+  sources: TrendSource[];
+  traktWatchers: number | null;
+  traktListCount: number | null;
+  traktRating: number | null;
+  traktVotes: number | null;
+  tmdbPopularity: number | null;
+  releaseDate: string | null;
+}
+
+export interface TrendsSectionDto {
+  title: string;
+  description: string;
+  items: TrendContentItemDto[];
+}
+
+export interface CommunityListDto {
+  traktListId: number;
+  slug: string;
+  name: string;
+  description: string | null;
+  likes: number;
+  itemCount: number;
+  username: string | null;
+  sampleItems: ContentCardDto[];
+}
+
+export interface TrendsResponseDto {
+  cachedAt: string;
+  sourcesStatus: {
+    tmdb: boolean;
+    trakt: boolean;
+  };
+  sections: {
+    trending: TrendsSectionDto;
+    popular: TrendsSectionDto;
+    anticipated: TrendsSectionDto;
+    nowPlaying: TrendsSectionDto;
+  };
+  communityLists: CommunityListDto[];
+}
+
+export type CalendarPeriod = 'WEEK' | 'MONTH' | 'QUARTER' | 'RECENT' | 'UPCOMING' | 'ALL';
+export type CalendarEntryKind =
+  | 'MOVIE_RELEASE'
+  | 'SERIES_PREMIERE'
+  | 'SEASON_RETURN'
+  | 'EPISODE_AIR';
+
+export interface CalendarEntryDto {
+  key: string;
+  contentId: number;
+  type: ContentType;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  effectiveBrAge: number | null;
+  entryKind: CalendarEntryKind;
+  releaseDate: string | null;
+  dateConfirmed: boolean;
+  daysUntil: number | null;
+  isImminent: boolean;
+  isTracked: boolean;
+  releaseAlertActive: boolean;
+  episodeInfo: string | null;
+  traktListCount: number | null;
+  tmdbPopularity: number | null;
+  hasBrStreaming: boolean;
+  streamingNote: string;
+}
+
+export interface CalendarResponseDto {
+  cachedAt: string;
+  period: CalendarPeriod;
+  items: CalendarEntryDto[];
+  tbaItems: CalendarEntryDto[];
+  trackingSummary: {
+    trackedCount: number;
+    globalMovieReleasesEnabled: boolean;
+    globalSeriesReleasesEnabled: boolean;
+    compatibilityApplied?: boolean;
+    hasProfilePreferences?: boolean;
+  };
+  streamingDisclaimer: string;
+}
+
+export interface TraktConnectionStatusDto {
+  apiConfigured: boolean;
+  oauthConfigured: boolean;
+  redirectUri: string | null;
+  connected: boolean;
+  traktUsername: string | null;
+  traktSlug: string | null;
+  lastSyncedAt: string | null;
 }

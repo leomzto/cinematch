@@ -1,0 +1,355 @@
+import type { RedisService } from '../../common/redis.service';
+import type { PrismaService } from '../../prisma/prisma.service';
+import type { TmdbClient } from '../catalog/tmdb.client';
+import type { TraktService } from '../trakt/trakt.service';
+import { TrendsCalendarService } from './trends-calendar.service';
+
+describe('TrendsCalendarService', () => {
+  it('mantém métricas separadas entre TMDB e Trakt em getTrends e reaproveita cache', async () => {
+    const tmdbTrendingCache = [{ contentId: 10, type: 'MOVIE', tmdbPopularity: 215.4 }];
+    const prisma = {
+      externalApiCache: {
+        findUnique: jest.fn().mockResolvedValue({
+          key: 'tmdb:feed:trending_week:MOVIE:6',
+          provider: 'TMDB',
+          kind: 'TRENDING_WEEK',
+          payload: tmdbTrendingCache,
+          fetchedAt: new Date(),
+          expiresAt: new Date(Date.now() + 3600_000),
+        }),
+      },
+      content: {
+        findMany: jest.fn().mockImplementation((args: { where?: { id?: { in?: number[] } } }) => {
+          if (args.where?.id?.in) {
+            return Promise.resolve([
+              {
+                id: 10,
+                type: 'MOVIE',
+                tmdbId: 603,
+                originalTitle: 'The Matrix',
+                releaseYear: 1999,
+                releaseDate: new Date('1999-03-31T00:00:00.000Z'),
+                status: 'RELEASED',
+                runtimeMinutes: 136,
+                posterPath: '/matrix.jpg',
+                backdropPath: null,
+                tmdbRating: 8.2,
+                tmdbVoteCount: 25000,
+                tmdbPopularity: 215.4,
+                traktRating: 8.7,
+                traktVotes: 50000,
+                traktWatchers: 410,
+                effectiveBrAge: 14,
+                translations: [{ language: 'pt-BR', title: 'Matrix', overview: 'Neo' }],
+                genres: [],
+              },
+            ]);
+          }
+          return Promise.resolve([]);
+        }),
+      },
+      userContent: { findMany: jest.fn().mockResolvedValue([]) },
+      watchSession: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const redis = {
+      getJson: jest.fn().mockResolvedValue(null),
+      setJson: jest.fn().mockResolvedValue(undefined),
+    } as unknown as RedisService;
+
+    const tmdb = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      getTrending: jest.fn(),
+    } as unknown as TmdbClient;
+
+    const trakt = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      getTrending: jest.fn().mockResolvedValue([
+        {
+          contentId: 10,
+          type: 'MOVIE',
+          tmdbId: 603,
+          traktId: 481,
+          traktSlug: 'the-matrix-1999',
+          title: 'The Matrix',
+          traktRating: 8.7,
+          traktVotes: 50000,
+          watchers: 410,
+        },
+      ]),
+      getPopular: jest.fn().mockResolvedValue([]),
+      getAnticipated: jest.fn().mockResolvedValue([]),
+      getPopularLists: jest.fn().mockResolvedValue([]),
+    } as unknown as TraktService;
+
+    const service = new TrendsCalendarService(prisma, redis, tmdb, trakt);
+    const res = await service.getTrends({ type: 'MOVIE', category: 'TRENDING', limit: 6 });
+
+    expect(tmdb.getTrending).not.toHaveBeenCalled();
+    expect(res.sections.trending.items).toHaveLength(1);
+    expect(res.sections.trending.items[0]).toMatchObject({
+      id: 10,
+      sources: ['TMDB', 'TRAKT'],
+      traktWatchers: 410,
+      tmdbPopularity: 215.4,
+      traktRating: 8.7,
+    });
+  });
+
+  it('separa lançamentos com data confirmada em ordem cronológica e títulos TBA no calendário', async () => {
+    const tomorrow = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const prisma = {
+      content: {
+        findMany: jest
+          .fn()
+          // datedContents
+          .mockResolvedValueOnce([
+            {
+              id: 50,
+              type: 'MOVIE',
+              originalTitle: 'Upcoming Film',
+              posterPath: '/up.jpg',
+              backdropPath: null,
+              effectiveBrAge: 12,
+              releaseDate: tomorrow,
+              tmdbPopularity: 150,
+              translations: [{ language: 'pt-BR', title: 'Estreia da Semana' }],
+              series: null,
+              availability: [],
+            },
+          ])
+          // tbaContents
+          .mockResolvedValueOnce([
+            {
+              id: 51,
+              type: 'SERIES',
+              originalTitle: 'Mystery Show',
+              posterPath: null,
+              backdropPath: null,
+              effectiveBrAge: null,
+              releaseDate: null,
+              tmdbPopularity: 90,
+              translations: [{ language: 'pt-BR', title: 'Série Sem Data' }],
+              availability: [],
+            },
+          ]),
+      },
+      userContent: { findMany: jest.fn().mockResolvedValue([{ contentId: 50 }]) },
+      userSeries: { findMany: jest.fn().mockResolvedValue([]) },
+      userReleaseAlert: { findMany: jest.fn().mockResolvedValue([{ contentId: 50 }]) },
+      notificationPreference: {
+        findMany: jest.fn().mockResolvedValue([{ category: 'UPCOMING_RELEASE', enabled: true }]),
+      },
+      episode: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const redis = {
+      getJson: jest.fn().mockResolvedValue(null),
+      setJson: jest.fn().mockResolvedValue(undefined),
+    } as unknown as RedisService;
+
+    const tmdb = { isConfigured: jest.fn().mockReturnValue(false) } as unknown as TmdbClient;
+
+    const service = new TrendsCalendarService(prisma, redis, tmdb);
+    const cal = await service.getCalendar(
+      { type: 'ALL', period: 'MONTH', onlyTracked: false, limit: 20 },
+      'user-1',
+    );
+
+    expect(cal.items).toHaveLength(1);
+    expect(cal.items[0]).toMatchObject({
+      contentId: 50,
+      title: 'Estreia da Semana',
+      dateConfirmed: true,
+      isImminent: true,
+      isTracked: true,
+      releaseAlertActive: true,
+      entryKind: 'MOVIE_RELEASE',
+    });
+    expect(cal.tbaItems).toHaveLength(1);
+    expect(cal.tbaItems[0]).toMatchObject({
+      contentId: 51,
+      title: 'Série Sem Data',
+      dateConfirmed: false,
+      releaseDate: null,
+    });
+    expect(cal.trackingSummary.globalMovieReleasesEnabled).toBe(true);
+  });
+
+  it('remove reality shows e talk shows em getTrends mesmo quando retornados do cache', async () => {
+    const prisma = {
+      externalApiCache: {
+        findUnique: jest.fn().mockResolvedValue({
+          key: 'tmdb:feed:v2:trending_week:ALL:6',
+          provider: 'TMDB',
+          kind: 'TRENDING_WEEK',
+          payload: [
+            { contentId: 10, type: 'MOVIE', tmdbPopularity: 215.4 },
+            { contentId: 99, type: 'SERIES', tmdbPopularity: 300.0 },
+          ],
+          fetchedAt: new Date(),
+          expiresAt: new Date(Date.now() + 3600_000),
+        }),
+      },
+      content: {
+        findMany: jest.fn().mockImplementation((args: { where?: { id?: { in?: number[] } } }) => {
+          if (args.where?.id?.in) {
+            return Promise.resolve([
+              {
+                id: 10,
+                type: 'MOVIE',
+                tmdbId: 603,
+                originalTitle: 'The Matrix',
+                releaseYear: 1999,
+                releaseDate: new Date('1999-03-31T00:00:00.000Z'),
+                status: 'RELEASED',
+                runtimeMinutes: 136,
+                posterPath: '/matrix.jpg',
+                backdropPath: null,
+                tmdbRating: 8.2,
+                tmdbVoteCount: 25000,
+                tmdbPopularity: 215.4,
+                traktRating: null,
+                traktVotes: null,
+                traktWatchers: null,
+                effectiveBrAge: 14,
+                translations: [{ language: 'pt-BR', title: 'Matrix', overview: 'Neo' }],
+                genres: [{ genre: { id: 878, name: 'Ficção científica' } }],
+              },
+              {
+                id: 99,
+                type: 'SERIES',
+                tmdbId: 9999,
+                originalTitle: 'The Voice',
+                releaseYear: 2011,
+                releaseDate: new Date('2011-04-26T00:00:00.000Z'),
+                status: 'RETURNING',
+                runtimeMinutes: 60,
+                posterPath: '/voice.jpg',
+                backdropPath: null,
+                tmdbRating: 6.1,
+                tmdbVoteCount: 500,
+                tmdbPopularity: 300.0,
+                traktRating: null,
+                traktVotes: null,
+                traktWatchers: null,
+                effectiveBrAge: 10,
+                translations: [{ language: 'pt-BR', title: 'The Voice', overview: 'Reality' }],
+                genres: [{ genre: { id: 10764, name: 'Reality' } }],
+              },
+            ]);
+          }
+          return Promise.resolve([]);
+        }),
+      },
+      userContent: { findMany: jest.fn().mockResolvedValue([]) },
+      watchSession: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const redis = {
+      getJson: jest.fn().mockResolvedValue(null),
+      setJson: jest.fn().mockResolvedValue(undefined),
+    } as unknown as RedisService;
+
+    const tmdb = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      getTrending: jest.fn(),
+    } as unknown as TmdbClient;
+
+    const service = new TrendsCalendarService(prisma, redis, tmdb);
+    const res = await service.getTrends({ type: 'ALL', category: 'TRENDING', limit: 6 });
+
+    expect(res.sections.trending.items.map((i) => i.id)).toEqual([10]);
+  });
+
+  it('filtra lançamentos compatíveis com o perfil e preferências do usuário em getCalendar quando onlyCompatible=true', async () => {
+    const tomorrow = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const prisma = {
+      content: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            {
+              id: 50,
+              type: 'MOVIE',
+              originalTitle: 'Compatible Sci-Fi',
+              posterPath: '/scifi.jpg',
+              backdropPath: null,
+              effectiveBrAge: 12,
+              releaseDate: tomorrow,
+              tmdbPopularity: 150,
+              translations: [{ language: 'pt-BR', title: 'Sci-Fi Compatível' }],
+              genres: [{ genreId: 878 }],
+              series: null,
+              availability: [],
+            },
+            {
+              id: 52,
+              type: 'MOVIE',
+              originalTitle: 'Avoided Horror',
+              posterPath: '/horror.jpg',
+              backdropPath: null,
+              effectiveBrAge: 12,
+              releaseDate: tomorrow,
+              tmdbPopularity: 180,
+              translations: [{ language: 'pt-BR', title: 'Terror Evitado' }],
+              genres: [{ genreId: 27 }],
+              series: null,
+              availability: [],
+            },
+            {
+              id: 53,
+              type: 'MOVIE',
+              originalTitle: 'Too Mature Film',
+              posterPath: '/adult.jpg',
+              backdropPath: null,
+              effectiveBrAge: 18,
+              releaseDate: tomorrow,
+              tmdbPopularity: 190,
+              translations: [{ language: 'pt-BR', title: 'Acima da Classificação' }],
+              genres: [{ genreId: 878 }],
+              series: null,
+              availability: [],
+            },
+          ])
+          .mockResolvedValueOnce([]),
+      },
+      userContent: { findMany: jest.fn().mockResolvedValue([]) },
+      userSeries: { findMany: jest.fn().mockResolvedValue([]) },
+      userReleaseAlert: { findMany: jest.fn().mockResolvedValue([]) },
+      notificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
+      userSettings: {
+        findUnique: jest.fn().mockResolvedValue({
+          maxCertificationMovie: 14,
+          maxCertificationSeries: 14,
+        }),
+      },
+      blockedEntity: { findMany: jest.fn().mockResolvedValue([]) },
+      userGenrePreference: {
+        findMany: jest.fn().mockResolvedValue([
+          { genreId: 878, mode: 'EXPLORE' },
+          { genreId: 27, mode: 'AVOID' },
+        ]),
+      },
+      tasteProfile: { findFirst: jest.fn().mockResolvedValue(null) },
+      episode: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const redis = {
+      getJson: jest.fn().mockResolvedValue(null),
+      setJson: jest.fn().mockResolvedValue(undefined),
+    } as unknown as RedisService;
+
+    const tmdb = { isConfigured: jest.fn().mockReturnValue(false) } as unknown as TmdbClient;
+
+    const service = new TrendsCalendarService(prisma, redis, tmdb);
+    const cal = await service.getCalendar(
+      { type: 'ALL', period: 'MONTH', onlyTracked: false, onlyCompatible: true, limit: 20 },
+      'user-1',
+    );
+
+    expect(cal.items.map((i) => i.contentId)).toEqual([50]);
+    expect(cal.trackingSummary.compatibilityApplied).toBe(true);
+    expect(cal.trackingSummary.hasProfilePreferences).toBe(true);
+  });
+});

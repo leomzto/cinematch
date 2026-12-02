@@ -12,6 +12,7 @@ const config: Config = {
     '^.+\\.ts$': 'ts-jest',
     '^.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true } }],
   },
+  transformIgnorePatterns: ['/node_modules/(?!(jose|oauth4webapi|openid-client)/)'],
   moduleNameMapper: {
     '^pdfkit$': path.join(path.dirname(nodeRequire.resolve('pdfkit')), 'pdfkit.standalone.js'),
   },

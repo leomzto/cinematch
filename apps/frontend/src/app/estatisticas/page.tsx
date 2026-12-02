@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3,
   Clock,
   Film,
   Flame,
@@ -18,6 +17,7 @@ import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, getStatsOverview } from '@/lib/api';
 import type { StatsOverviewDto } from '@/lib/types';
@@ -131,13 +131,13 @@ export default function EstatisticasPage() {
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -153,49 +153,43 @@ export default function EstatisticasPage() {
 
   return (
     <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 md:flex-row md:items-center md:justify-between">
-        <div>
-          <p className="eyebrow">Análises do seu cinema</p>
-          <h1 className="font-display mt-1 flex items-center gap-2 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
-            <BarChart3 className="h-6 w-6 text-[var(--gold)]" aria-hidden="true" />
-            Estatísticas
-          </h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Panorama completo do seu histórico, distribuição de notas (N2) e gêneros.
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="Análises do seu cinema"
+        title="Estatísticas"
+        subtitle="Panorama completo do seu histórico, distribuição de notas (N2) e gêneros."
+        className="border-b border-[var(--border-subtle)] pb-5"
+        actions={
+          <>
+            <label htmlFor="stats-year-select" className="text-xs font-medium text-[var(--text-muted)]">
+              Ano de referência:
+            </label>
+            <select
+              id="stats-year-select"
+              aria-label="Selecionar ano das estatísticas"
+              value={selectedYear}
+              onChange={(event) => setSelectedYear(event.target.value)}
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+            >
+              <option value="">Padrão ({overview?.year ?? currentYear})</option>
+              {yearOptions.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))}
+            </select>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="stats-year-select" className="text-xs font-medium text-[var(--text-muted)]">
-            Ano de referência:
-          </label>
-          <select
-            id="stats-year-select"
-            aria-label="Selecionar ano das estatísticas"
-            value={selectedYear}
-            onChange={(event) => setSelectedYear(event.target.value)}
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
-          >
-            <option value="">Padrão ({overview?.year ?? currentYear})</option>
-            {yearOptions.map((y) => (
-              <option key={y} value={String(y)}>
-                {y}
-              </option>
-            ))}
-          </select>
-
-          <Button
-            variant="secondary"
-            disabled={loading}
-            onClick={() => void loadData()}
-            aria-label="Atualizar estatísticas"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Atualizar
-          </Button>
-        </div>
-      </div>
+            <Button
+              variant="secondary"
+              disabled={loading}
+              onClick={() => void loadData()}
+              aria-label="Atualizar estatísticas"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              Atualizar
+            </Button>
+          </>
+        }
+      />
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
 

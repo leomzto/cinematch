@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StatusIndicator } from '@/components/ui/StatusIndicator';
@@ -9,12 +9,22 @@ import * as api from '@/lib/api';
 import ConfiguracoesPage from '../page';
 
 const pushMock = vi.fn();
+const useAuthMock = vi.fn();
+const useUserMock = vi.fn();
+const signOutMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: pushMock,
     replace: vi.fn(),
   }),
+}));
+
+vi.mock('@clerk/nextjs', () => ({
+  ClerkProvider: ({ children }: { children: React.ReactNode }) => children,
+  useAuth: () => useAuthMock(),
+  useUser: () => useUserMock(),
+  useClerk: () => ({ signOut: signOutMock }),
 }));
 
 const BASE_SETTINGS = {
@@ -52,22 +62,38 @@ const BASE_SETTINGS = {
   blockedEntities: [],
 };
 
-describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
+describe('Configurações modernizadas, AuthContext (Clerk) sem loop, Account Linking e LAN API', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    window.localStorage.clear();
+    api.clearAccessTokenCache();
+    api.setAccessTokenProvider(null);
+    useAuthMock.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: true,
+      userId: 'user_clerk_u1',
+      getToken: vi.fn().mockResolvedValue('clerk-jwt-u1'),
+    });
+    useUserMock.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: true,
+      user: {
+        id: 'user_clerk_u1',
+        passwordEnabled: true,
+        verifiedExternalAccounts: [],
+        createExternalAccount: vi.fn(),
+        reload: vi.fn(),
+      },
+    });
   });
 
   it('AuthContext mantém referência estável de setSettingsState e carrega configurações apenas 1 vez', async () => {
-    window.localStorage.setItem(api.ACCESS_TOKEN_KEY, 'fake-access');
-    window.localStorage.setItem(api.REFRESH_TOKEN_KEY, 'fake-refresh');
-
     const getMeSpy = vi.spyOn(api, 'getMe').mockResolvedValue({
       id: 'u1',
       email: 'cine@match.dev',
       username: 'cine_user',
       displayName: 'Cine',
       timeZone: 'America/Sao_Paulo',
+      emailNotificationsEnabled: true,
       createdAt: '2026-01-01T00:00:00.000Z',
     });
     const getSettingsSpy = vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
@@ -99,19 +125,20 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     });
 
     expect(getMeSpy).toHaveBeenCalledTimes(1);
-    // 1x em refreshSession + 1x em ConfiguracoesPage (nunca loop infinito!)
+    // 1x em refreshMe + 1x em ConfiguracoesPage (nunca loop infinito!)
     expect(getSettingsSpy).toHaveBeenCalledTimes(2);
     expect(capturedRefs.length).toBe(1);
   });
 
-  it('exibe e-mail desabilitado como imutável, remove seção SMART duplicada e usa Switch ON/OFF', async () => {
-    window.localStorage.setItem(api.ACCESS_TOKEN_KEY, 'fake-access');
+  it('exibe e-mail desabilitado como imutável, vinculação Clerk e usa Switch ON/OFF', async () => {
     vi.spyOn(api, 'getMe').mockResolvedValue({
       id: 'u1',
       email: 'fixo@cinematch.dev',
       username: 'fixo_user',
+      clerkUserId: 'user_clerk_u1',
       displayName: 'Usuário',
       timeZone: 'America/Manaus',
+      emailNotificationsEnabled: true,
       createdAt: '2026-01-01T00:00:00.000Z',
     });
     vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
@@ -130,16 +157,21 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     const usernameInput = screen.getByLabelText('Username') as HTMLInputElement;
     const emailInput = screen.getByLabelText('E-mail') as HTMLInputElement;
     const timezoneBtn = screen.getByRole('button', { name: /Fuso horário/i });
-    const changePasswordBtn = screen.getByRole('button', { name: 'Alterar senha' });
+    const emailNotifSwitch = screen.getByRole('switch', {
+      name: 'Receber e-mails transacionais e alertas de lançamento',
+    });
 
     expect(emailInput).toBeDisabled();
     expect(emailInput.value).toBe('fixo@cinematch.dev');
-    // Texto "E-mail imutável" / aviso permanente removido
-    expect(screen.queryByText(/imutável/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/não pode ser alterado/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Métodos de acesso e vinculação de contas')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Alterar senha' })).toHaveAttribute(
+      'href',
+      '/redefinir-senha',
+    );
+    expect(screen.getByRole('button', { name: /Vincular Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Vincular Apple/i })).toBeInTheDocument();
+    expect(emailNotifSwitch).toHaveAttribute('aria-checked', 'true');
 
-    // Verifica sequência exata dos controles:
-    // 1. Nome de exibição -> 2. Username -> 3. E-mail -> 4. Fuso horário -> 5. Alterar senha
     expect(
       displayNameInput.compareDocumentPosition(usernameInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -150,7 +182,7 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
       emailInput.compareDocumentPosition(timezoneBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      timezoneBtn.compareDocumentPosition(changePasswordBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+      timezoneBtn.compareDocumentPosition(emailNotifSwitch) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     // Auto-save: botões manuais antigos não existem mais
@@ -160,15 +192,6 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     expect(screen.queryByRole('button', { name: 'Salvar streamings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Salvar notificações' })).not.toBeInTheDocument();
     expect(screen.getByText(/Salvamento automático ativo/i)).toBeInTheDocument();
-
-    // Seção duplicada removida (não existem selects duplicados antigos, nem cfg-mix ou cfg-theme)
-    expect(document.getElementById('cfg-personalization')).toBeNull();
-    expect(document.getElementById('cfg-era')).toBeNull();
-    expect(document.getElementById('cfg-pop')).toBeNull();
-    expect(document.getElementById('cfg-mix')).toBeNull();
-    expect(document.getElementById('cfg-theme')).toBeNull();
-    expect(screen.queryByLabelText('Tema da interface')).not.toBeInTheDocument();
-    expect(screen.queryByText('Aprender com minhas avaliações e swipes')).not.toBeInTheDocument();
 
     // 3 cards visuais de Aparência presentes
     expect(screen.getByRole('button', { name: /Cinema Escuro e imersivo/i })).toBeInTheDocument();
@@ -209,24 +232,28 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
     });
   });
 
-  it('abre modal e valida/envia alteração de senha na seção Perfil da conta', async () => {
-    window.localStorage.setItem(api.ACCESS_TOKEN_KEY, 'fake-access');
-    window.localStorage.setItem(api.REFRESH_TOKEN_KEY, 'fake-refresh');
-
+  it('alterna preferência de e-mails transacionais chamando updateMe({ emailNotificationsEnabled })', async () => {
     vi.spyOn(api, 'getMe').mockResolvedValue({
       id: 'u1',
       email: 'fixo@cinematch.dev',
       username: 'fixo_user',
       displayName: 'Usuário',
       timeZone: 'America/Sao_Paulo',
+      emailNotificationsEnabled: true,
       createdAt: '2026-01-01T00:00:00.000Z',
     });
     vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
     vi.spyOn(api, 'getGenres').mockResolvedValue([]);
     vi.spyOn(api, 'getProviders').mockResolvedValue([]);
-    const changePasswordSpy = vi
-      .spyOn(api, 'changePassword')
-      .mockResolvedValue({ ok: true });
+    const updateMeSpy = vi.spyOn(api, 'updateMe').mockResolvedValue({
+      id: 'u1',
+      email: 'fixo@cinematch.dev',
+      username: 'fixo_user',
+      displayName: 'Usuário',
+      timeZone: 'America/Sao_Paulo',
+      emailNotificationsEnabled: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
 
     render(
       <AuthProvider>
@@ -234,45 +261,93 @@ describe('Configurações modernizadas, AuthContext sem loop e LAN API', () => {
       </AuthProvider>,
     );
 
-    const openModalBtn = await screen.findByRole('button', { name: 'Alterar senha' });
-    fireEvent.click(openModalBtn);
-
-    const pwdDialog = await screen.findByRole('dialog');
-    const dialogScope = within(pwdDialog);
-
-    fireEvent.change(dialogScope.getByLabelText('Senha atual'), {
-      target: { value: 'SenhaAntiga1' },
+    const emailSwitch = await screen.findByRole('switch', {
+      name: 'Receber e-mails transacionais e alertas de lançamento',
     });
-    fireEvent.change(dialogScope.getByLabelText('Nova senha'), {
-      target: { value: 'NovaSenha123' },
-    });
-    fireEvent.change(dialogScope.getByLabelText('Confirmar nova senha'), {
-      target: { value: 'Diferente123' },
-    });
-    fireEvent.click(dialogScope.getByRole('button', { name: 'Salvar nova senha' }));
+    expect(emailSwitch).toHaveAttribute('aria-checked', 'true');
 
-    expect(
-      await dialogScope.findByText(/confirmação da nova senha não confere/i),
-    ).toBeInTheDocument();
-    expect(changePasswordSpy).not.toHaveBeenCalled();
-
-    fireEvent.change(dialogScope.getByLabelText('Confirmar nova senha'), {
-      target: { value: 'NovaSenha123' },
-    });
-    fireEvent.click(dialogScope.getByRole('button', { name: 'Salvar nova senha' }));
+    fireEvent.click(emailSwitch);
 
     await waitFor(() => {
-      expect(changePasswordSpy).toHaveBeenCalledWith({
-        currentPassword: 'SenhaAntiga1',
-        newPassword: 'NovaSenha123',
-        confirmPassword: 'NovaSenha123',
-      });
+      expect(updateMeSpy).toHaveBeenCalledWith({ emailNotificationsEnabled: false });
+    });
+    expect(emailSwitch).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('bloqueia desvinculação quando resta apenas um método válido e permite desvincular quando há outro ativo', async () => {
+    const destroyGoogleOnlyMock = vi.fn();
+    useUserMock.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: true,
+      user: {
+        id: 'user_clerk_google_only',
+        passwordEnabled: false,
+        verifiedExternalAccounts: [
+          {
+            id: 'ext_g1',
+            provider: 'google',
+            emailAddress: 'manzato@gmail.com',
+            destroy: destroyGoogleOnlyMock,
+          },
+        ],
+        createExternalAccount: vi.fn(),
+        reload: vi.fn(),
+      },
+    });
+    vi.spyOn(api, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'manzato@gmail.com',
+      username: 'manzato',
+      clerkUserId: 'user_clerk_google_only',
+      displayName: 'Manzato',
+      timeZone: 'America/Sao_Paulo',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
+    vi.spyOn(api, 'getGenres').mockResolvedValue([]);
+    vi.spyOn(api, 'getProviders').mockResolvedValue([]);
+
+    const { rerender } = render(
+      <AuthProvider>
+        <ConfiguracoesPage />
+      </AuthProvider>,
+    );
+
+    const lockedBtn = await screen.findByRole('button', { name: /Único método ativo/i });
+    expect(lockedBtn).toBeDisabled();
+    expect(destroyGoogleOnlyMock).not.toHaveBeenCalled();
+
+    const destroyAppleMock = vi.fn().mockResolvedValue(undefined);
+    useUserMock.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: true,
+      user: {
+        id: 'user_clerk_google_only',
+        passwordEnabled: true,
+        verifiedExternalAccounts: [
+          {
+            id: 'ext_a1',
+            provider: 'apple',
+            emailAddress: 'xyz@privaterelay.appleid.com',
+            destroy: destroyAppleMock,
+          },
+        ],
+        createExternalAccount: vi.fn(),
+        reload: vi.fn().mockResolvedValue(undefined),
+      },
     });
 
-    expect(
-      await dialogScope.findByText(/Senha alterada com sucesso/i),
-    ).toBeInTheDocument();
-    expect((dialogScope.getByLabelText('Senha atual') as HTMLInputElement).value).toBe('');
+    rerender(
+      <AuthProvider>
+        <ConfiguracoesPage />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByText('E-mail privado Apple')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Desvincular' }));
+    await waitFor(() => {
+      expect(destroyAppleMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('TimezoneSelect pesquisa fusos IANA e preserva fuso customizado do usuário', () => {

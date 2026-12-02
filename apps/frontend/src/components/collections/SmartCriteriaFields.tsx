@@ -63,7 +63,7 @@ export function SmartCriteriaFields({
   }
 
   return (
-    <div className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+    <div className="space-y-4 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <label
@@ -79,7 +79,7 @@ export function SmartCriteriaFields({
               const val = e.target.value as 'ALL' | ContentType;
               onChange({ ...criteria, type: val === 'ALL' ? undefined : val });
             }}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+            className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           >
             <option value="ALL">Filmes e séries</option>
             <option value="MOVIE">Somente filmes</option>
@@ -101,7 +101,7 @@ export function SmartCriteriaFields({
               const val = e.target.value as SmartCollectionInList;
               onChange({ ...criteria, inList: val === 'ANY' ? undefined : val });
             }}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+            className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           >
             <option value="ANY">Qualquer origem</option>
             <option value="WATCHED">Assistidos</option>
@@ -132,7 +132,7 @@ export function SmartCriteriaFields({
                 minTmdbRating: raw === '' ? undefined : Number(raw),
               });
             }}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+            className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           />
         </div>
 
@@ -153,7 +153,7 @@ export function SmartCriteriaFields({
                 minUserRating: raw === '' ? undefined : Number(raw),
               });
             }}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+            className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           >
             <option value="">Sem mínimo</option>
             {Array.from({ length: MAX_RATING_BUCKETS }, (_, idx) => idx + 1).map((n) => (
@@ -185,7 +185,7 @@ export function SmartCriteriaFields({
                 yearFrom: raw === '' ? undefined : Number(raw),
               });
             }}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+            className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           />
         </div>
 
@@ -210,7 +210,7 @@ export function SmartCriteriaFields({
                 yearTo: raw === '' ? undefined : Number(raw),
               });
             }}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+            className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           />
         </div>
 
@@ -231,7 +231,7 @@ export function SmartCriteriaFields({
                 maxBrAge: raw === '' ? undefined : Number(raw),
               });
             }}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+            className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           >
             <option value="">Sem restrição etária</option>
             {BR_AGE_SCALE.map((age) => (

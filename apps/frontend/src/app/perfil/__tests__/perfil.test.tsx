@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PerfilPage from '../page';
 
@@ -8,7 +8,6 @@ const getLibraryMock = vi.fn();
 const getCollectionsMock = vi.fn();
 const getFavoriteCoversMock = vi.fn();
 const checkUsernameAvailabilityMock = vi.fn();
-const changePasswordMock = vi.fn();
 const updateProfileMock = vi.fn();
 
 vi.mock('@/context/AuthContext', () => ({
@@ -20,6 +19,12 @@ vi.mock('@/context/AuthContext', () => ({
       email: 'marina@cinematch.dev',
       username: 'marina_cine',
       displayName: 'Marina Silva',
+      bio: 'Curadora de ficção científica e dramas',
+      socialLinks: { instagram: '@marina_cine', letterboxd: 'marina_cine' },
+      isPrivateProfile: false,
+      shareActivity: true,
+      followersCount: 4,
+      followingCount: 9,
       avatarUrl: '/avatars/clapperboard.svg',
       coverUrl: 'https://cdn.cinematch.dev/cover.webp',
       coverPositionX: 35,
@@ -39,7 +44,6 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getCollections: (...args: unknown[]) => getCollectionsMock(...args),
     getFavoriteCovers: (...args: unknown[]) => getFavoriteCoversMock(...args),
     checkUsernameAvailability: (...args: unknown[]) => checkUsernameAvailabilityMock(...args),
-    changePassword: (...args: unknown[]) => changePasswordMock(...args),
   };
 });
 
@@ -50,7 +54,6 @@ describe('PerfilPage', () => {
     getCollectionsMock.mockReset();
     getFavoriteCoversMock.mockReset();
     checkUsernameAvailabilityMock.mockReset();
-    changePasswordMock.mockReset();
     updateProfileMock.mockReset();
 
     getStatsOverviewMock.mockResolvedValue({
@@ -108,8 +111,9 @@ describe('PerfilPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Meu perfil' })).toBeInTheDocument();
     expect(screen.getByText('Marina Silva')).toBeInTheDocument();
-    expect(screen.getByText(/@marina_cine/i)).toBeInTheDocument();
-    expect(await screen.findByText('Chegada')).toBeInTheDocument();
+    expect(screen.getAllByText(/@marina_cine/i).length).toBeGreaterThan(0);
+    expect(screen.getByText('Curadora de ficção científica e dramas')).toBeInTheDocument();
+    expect((await screen.findAllByText('Chegada')).length).toBeGreaterThan(0);
 
     // Botão Alterar senha NÃO deve existir na tela de Perfil
     expect(screen.queryByRole('button', { name: /Alterar senha/i })).not.toBeInTheDocument();
@@ -127,7 +131,7 @@ describe('PerfilPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Alterar \/ reposicionar capa/i }));
     const coverDialog = await screen.findByRole('dialog');
     expect(coverDialog).toHaveTextContent('Capa e enquadramento do perfil');
-    fireEvent.click(await screen.findByRole('button', { name: /Chegada/i }));
+    fireEvent.click(await within(coverDialog).findByRole('button', { name: /Chegada/i }));
     fireEvent.change(screen.getByLabelText('Posição horizontal da capa'), { target: { value: '20' } });
     fireEvent.change(screen.getByLabelText('Posição vertical da capa'), { target: { value: '80' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar capa e enquadramento' }));
@@ -153,16 +157,29 @@ describe('PerfilPage', () => {
       });
     });
 
-    // 3. Edição de @username no Perfil
+    // 3. Edição de @username, bio e privacidade no Perfil
     fireEvent.click(screen.getByRole('button', { name: /Editar perfil/i }));
     expect(await screen.findByLabelText('@username')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('@username'), { target: { value: 'novo_handle' } });
+    expect(await screen.findByText(/@novo_handle disponível/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Biografia'), { target: { value: 'Nova bio de cinema' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Perfil privado' }));
     fireEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }));
     await waitFor(() => {
       expect(updateProfileMock).toHaveBeenCalledWith(
-        expect.objectContaining({ username: 'novo_handle' }),
+        expect.objectContaining({
+          username: 'novo_handle',
+          bio: 'Nova bio de cinema',
+          isPrivateProfile: true,
+        }),
       );
     });
+
+    // 4. Cartão para compartilhar
+    fireEvent.click(screen.getByRole('button', { name: /Abrir cartão para compartilhar/i }));
+    expect(
+      await screen.findByRole('heading', { name: 'Seu cartão para compartilhar' }),
+    ).toBeInTheDocument();
   });
 
   it('orienta favoritar títulos quando usuário não possui favoritos para capa', async () => {

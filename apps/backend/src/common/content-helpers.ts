@@ -1,5 +1,36 @@
-import type { ContentType, ProductionStatus } from '@cinematch/database';
+import type { ContentType, Prisma, ProductionStatus } from '@cinematch/database';
 import { computeEffectiveRating, type ContentCardDto } from '@cinematch/shared';
+
+/** TMDB TV Genre IDs para reality shows (10764) e talk/variedades (10767). */
+export const EXCLUDED_TV_GENRE_IDS = [10764, 10767] as const;
+export const EXCLUDED_TV_GENRES_PARAM = '10764,10767';
+export const EXCLUDED_TV_TYPES = new Set(['reality', 'talk show']);
+
+const EXCLUDED_TV_GENRE_SET = new Set<number>(EXCLUDED_TV_GENRE_IDS);
+
+export const EXCLUDED_REALITY_VARIETY_WHERE: Prisma.ContentWhereInput = {
+  genres: {
+    none: {
+      genreId: { in: [...EXCLUDED_TV_GENRE_IDS] },
+    },
+  },
+};
+
+export function hasExcludedRealityGenre(genreIds?: ReadonlyArray<number> | null): boolean {
+  if (!genreIds || genreIds.length === 0) return false;
+  return genreIds.some((id) => EXCLUDED_TV_GENRE_SET.has(id));
+}
+
+export function isExcludedRealitySeriesMeta(meta: {
+  genre_ids?: ReadonlyArray<number> | null;
+  genres?: ReadonlyArray<{ id: number }> | null;
+  type?: string | null;
+}): boolean {
+  if (hasExcludedRealityGenre(meta.genre_ids)) return true;
+  if (meta.genres?.some((g) => EXCLUDED_TV_GENRE_SET.has(g.id))) return true;
+  if (meta.type && EXCLUDED_TV_TYPES.has(meta.type.trim().toLowerCase())) return true;
+  return false;
+}
 
 const UNRELEASED_STATUSES = new Set<ProductionStatus>([
   'RUMORED',

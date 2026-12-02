@@ -58,7 +58,7 @@ Plataforma completa de descoberta, avaliação, acompanhamento e organização d
    ```bash
    cp .env.example .env
    ```
-   Preencha localmente `DATABASE_URL`, segredos JWT fortes e suas chaves (`TMDB_API_KEY`, `OMDB_API_KEY`) para sincronização ao vivo de catálogos.
+   Preencha localmente `DATABASE_URL`, segredos do Clerk e suas chaves (`TMDB_API_KEY`, `TRAKT_CLIENT_ID`, `WATCHMODE_API_KEY`) para sincronização ao vivo de catálogos, tendências e streaming.
 
 3. Inicie o PostgreSQL local (via serviço embarcado ou Docker):
    ```bash

@@ -10,6 +10,7 @@ import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -115,13 +116,13 @@ export default function SorteioPage() {
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -132,25 +133,20 @@ export default function SorteioPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="eyebrow">Sessão rápida</p>
-          <h1 className="font-display mt-1 flex items-center gap-2 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
-            <Dices className="h-6 w-6 text-[var(--gold)]" aria-hidden="true" />
-            Sorteio da Watchlist
-          </h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Filtre sua lista de desejos e sorteie o que assistir hoje sem indecisão.
-          </p>
-        </div>
-
-        <Link
-          href="/watchlist"
-          className="inline-flex w-fit items-center rounded-lg border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
-        >
-          Ver minha Watchlist completa
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Sessão rápida"
+        title="Sorteio da Watchlist"
+        subtitle="Filtre sua lista de desejos e sorteie o que assistir hoje sem indecisão."
+        className="border-b border-[var(--border-subtle)] pb-5"
+        actions={
+          <Link
+            href="/watchlist"
+            className="inline-flex w-fit items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
+          >
+            Ver minha Watchlist completa
+          </Link>
+        }
+      />
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
@@ -168,7 +164,7 @@ export default function SorteioPage() {
               id="draw-type"
               value={type}
               onChange={(e) => setType(e.target.value as 'ALL' | ContentType)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
             >
               <option value="ALL">Filmes e Séries</option>
               <option value="MOVIE">Somente Filmes</option>
@@ -184,7 +180,7 @@ export default function SorteioPage() {
               id="draw-max-age"
               value={maxBrAge}
               onChange={(e) => setMaxBrAge(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
             >
               <option value="">Sem limite de idade</option>
               {BR_AGE_SCALE.map((age) => (
@@ -269,7 +265,7 @@ export default function SorteioPage() {
         <div className="lg:col-span-7">
           {!hasDrawn ? (
             <Card className="flex h-full flex-col items-center justify-center space-y-4 py-16 text-center">
-              <div className="inline-flex h-16 w-16 items-center justify-center rounded-3xl bg-[var(--primary)]/15 text-[var(--primary)]">
+              <div className="inline-flex h-16 w-16 items-center justify-center rounded-[10px] bg-[var(--primary)]/15 text-[var(--primary)]">
                 <Sparkles className="h-8 w-8" aria-hidden="true" />
               </div>
               <div className="space-y-1">
@@ -289,7 +285,7 @@ export default function SorteioPage() {
               </p>
               <Link
                 href="/descoberta"
-                className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+                className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
               >
                 Explorar na Descoberta
               </Link>
@@ -316,7 +312,7 @@ export default function SorteioPage() {
                 <img
                   src={getTmdbPosterUrl(drawnItem.posterPath, 'w500')}
                   alt={`Pôster de ${drawnItem.title}`}
-                  className="h-64 w-44 shrink-0 self-center rounded-2xl border border-[var(--border)] object-cover shadow-xl sm:self-start"
+                  className="h-64 w-44 shrink-0 self-center rounded-[8px] border border-[var(--border)] object-cover shadow-xl sm:self-start"
                 />
                 <div className="min-w-0 flex-1 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -359,7 +355,7 @@ export default function SorteioPage() {
                   <div className="flex flex-wrap gap-2 pt-2">
                     <Link
                       href={`/conteudo/${drawnItem.id}`}
-                      className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+                      className="inline-flex items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
                     >
                       <ExternalLink className="h-4 w-4" aria-hidden="true" />
                       Abrir detalhes

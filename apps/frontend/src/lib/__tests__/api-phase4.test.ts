@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   activateReleaseAlert,
   chooseCoopRound,
-  clearStoredTokens,
+  clearAccessTokenCache,
   createCoopRoom,
   deactivateReleaseAlert,
   drawWishlistWithFilters,
@@ -12,25 +12,25 @@ import {
   getStatsOverview,
   getUnreadNotificationsCount,
   joinCoopRoom,
-  setStoredTokens,
+  setAccessTokenProvider,
   startCoopRound,
   voteCoopRound,
 } from '../api';
 
 describe('Phase 4 API helpers', () => {
   beforeEach(() => {
-    clearStoredTokens();
+    clearAccessTokenCache();
+    setAccessTokenProvider(async () => 'access-p4');
     vi.restoreAllMocks();
-    setStoredTokens('access-p4', 'refresh-p4');
   });
 
   it('helpers de Stats, Coop, Notifications, ReleaseAlerts e Draw chamam contratos congelados', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify({ items: [], unreadCount: 2, totalCandidates: 1, item: null }), {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+      return new Response(JSON.stringify({ items: [], unreadCount: 2, totalCandidates: 1, item: null }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+      });
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await getStatsOverview(2026);
@@ -51,11 +51,13 @@ describe('Phase 4 API helpers', () => {
       maxRuntimeMinutes: 130,
     });
 
-    const calls = fetchMock.mock.calls.map(([u, i]) => ({
-      url: String(u),
-      method: i?.method ?? 'GET',
-      body: i?.body,
-    }));
+    const calls = fetchMock.mock.calls
+      .filter(([u]) => String(u) !== '/auth/access-token')
+      .map(([u, i]) => ({
+        url: String(u),
+        method: i?.method ?? 'GET',
+        body: i?.body,
+      }));
 
     expect(calls[0].url).toContain('/stats/overview?year=2026');
     expect(calls[1].url).toContain('/coop/rooms');

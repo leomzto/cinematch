@@ -2,8 +2,11 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, BellOff, BellRing, Bookmark, Calendar, CheckCircle2, Dices, Plus, Trash2 } from 'lucide-react';
+import { Bell, BellOff, BellRing, Bookmark, Calendar, CheckCircle2, Dices, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
+import { libraryItemToContentCard } from '@/components/content/PosterCard';
+import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
+import { StreamingFilterBar } from '@/components/content/StreamingFilterBar';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -15,20 +18,30 @@ import {
   activateReleaseAlert,
   deactivateReleaseAlert,
   getLibrary,
+  getProviders,
   getReleaseAlerts,
   getTmdbBackdropUrl,
   getTmdbPosterUrl,
   updateLibraryItem,
 } from '@/lib/api';
-import type { ContentType, LibraryItemDto, LibrarySortBy, ReleaseAlertItemDto } from '@/lib/types';
+import type {
+  ContentCardDto,
+  ContentType,
+  LibraryItemDto,
+  LibrarySortBy,
+  ReleaseAlertItemDto,
+  StreamingProviderDto,
+} from '@/lib/types';
 
 type WatchlistTypeTab = 'ALL' | ContentType | 'ALERTS';
 
 export default function WatchlistPage() {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, settings } = useAuth();
 
   const [typeTab, setTypeTab] = useState<WatchlistTypeTab>('ALL');
   const [sortBy, setSortBy] = useState<LibrarySortBy>('addedAt');
+  const [providers, setProviders] = useState<StreamingProviderDto[]>([]);
+  const [selectedProviderIds, setSelectedProviderIds] = useState<number[]>([]);
   const [items, setItems] = useState<LibraryItemDto[]>([]);
   const [total, setTotal] = useState(0);
   const [releaseAlerts, setReleaseAlerts] = useState<ReleaseAlertItemDto[]>([]);
@@ -39,6 +52,25 @@ export default function WatchlistPage() {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [pendingMarkWatched, setPendingMarkWatched] = useState<LibraryItemDto | null>(null);
+  const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (typeof getProviders !== 'function') return () => { active = false; };
+    void getProviders()
+      .then((list) => {
+        if (active) setProviders(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const savedStreamingIds = useMemo(
+    () => (settings?.streamingProviders ?? []).map((sp) => sp.providerId),
+    [settings],
+  );
 
   const loadWatchlist = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -53,6 +85,7 @@ export default function WatchlistPage() {
           order: sortBy === 'title' ? 'asc' : 'desc',
           page: 1,
           limit: 48,
+          providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
         }),
         typeof getReleaseAlerts === 'function' ? getReleaseAlerts().catch(() => []) : Promise.resolve([]),
       ]);
@@ -68,7 +101,7 @@ export default function WatchlistPage() {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, typeTab, sortBy]);
+  }, [isAuthenticated, typeTab, sortBy, selectedProviderIds]);
 
   useEffect(() => {
     void loadWatchlist();
@@ -304,6 +337,19 @@ export default function WatchlistPage() {
         ) : null}
       </div>
 
+      {typeTab !== 'ALERTS' && providers.length > 0 ? (
+        <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+          <StreamingFilterBar
+            providers={providers}
+            selectedProviderIds={selectedProviderIds}
+            myProviderIds={savedStreamingIds}
+            onChange={setSelectedProviderIds}
+            label="Filtrar Watchlist por streaming (BR)"
+            compact
+          />
+        </div>
+      ) : null}
+
       {typeTab === 'ALERTS' ? (
         loading && releaseAlerts.length === 0 ? (
           <div className="grid gap-4 md:grid-cols-2">
@@ -427,13 +473,21 @@ export default function WatchlistPage() {
         <div className="flex flex-col items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-14 text-center">
           <Bookmark className="h-8 w-8 text-[var(--gold)]" aria-hidden="true" />
           <h2 className="mt-3 font-display text-[28px] font-medium text-[var(--text)]">
-            Sua Watchlist está livre
+            {selectedProviderIds.length > 0
+              ? 'Nenhum título salvo neste streaming'
+              : 'Sua Watchlist está livre'}
           </h2>
           <p className="mt-1 max-w-md text-[13px] text-[var(--text-muted)]">
-            Guarde filmes e séries interessantes pela Descoberta ou pela Busca para encontrá-los
-            rapidamente aqui.
+            {selectedProviderIds.length > 0
+              ? 'Nenhum título da sua Watchlist tem disponibilidade confirmada na Watchmode para os streamings selecionados.'
+              : 'Guarde filmes e séries interessantes pela Descoberta ou pela Busca para encontrá-los rapidamente aqui.'}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
+            {selectedProviderIds.length > 0 ? (
+              <Button variant="secondary" onClick={() => setSelectedProviderIds([])}>
+                Limpar filtro de streaming
+              </Button>
+            ) : null}
             <Link
               href="/descoberta"
               className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-[12px] font-bold text-[var(--primary-foreground)]"
@@ -468,15 +522,29 @@ export default function WatchlistPage() {
                 return (
                   <article
                     key={item.content.id}
-                    className="flex flex-col overflow-hidden rounded-[8px] border border-[var(--border)]/70 bg-[var(--bg-elevated)]"
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setQuickActionItem(libraryItemToContentCard(item));
+                    }}
+                    className="relative flex flex-col overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)]"
                   >
-                    <Link href={`/conteudo/${item.content.id}`} className="block overflow-hidden">
-                      <img
-                        src={heroImg}
-                        alt={`Imagem de ${item.content.title}`}
-                        className="h-[225px] w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
-                      />
-                    </Link>
+                    <div className="relative">
+                      <Link href={`/conteudo/${item.content.id}`} className="block overflow-hidden">
+                        <img
+                          src={heroImg}
+                          alt={`Imagem de ${item.content.title}`}
+                          className="h-[225px] w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                        />
+                      </Link>
+                      <button
+                        type="button"
+                        aria-label={`Ações rápidas para ${item.content.title}`}
+                        onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
+                        className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0b101b]/75 text-white backdrop-blur-sm hover:bg-[var(--primary)]"
+                      >
+                        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
                     <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
@@ -652,6 +720,14 @@ export default function WatchlistPage() {
         isSubmitting={busyId !== null}
         onClose={() => setPendingMarkWatched(null)}
         onConfirm={(liked) => void handleConfirmWatched(liked)}
+      />
+
+      <QuickActionsSheet
+        open={Boolean(quickActionItem)}
+        onClose={() => setQuickActionItem(null)}
+        item={quickActionItem}
+        onItemUpdated={() => void loadWatchlist()}
+        onHidden={() => void loadWatchlist()}
       />
     </div>
   );

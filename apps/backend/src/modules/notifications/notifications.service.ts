@@ -1,12 +1,28 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { type NotificationCategory, Prisma } from '@cinematch/database';
 import { loadContentCardMap } from '../../common/content-card-loader';
 import { resolveLocalizedTranslation } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import type {
   ListNotificationsQueryDto,
   RegisterPushDeviceDto,
 } from './notifications.dto';
+
+export interface NotificationCandidateEmailMeta {
+  title: string;
+  contentType: 'MOVIE' | 'SERIES';
+  tmdbId?: number;
+  releaseDate?: string | null;
+  episodeLabel?: string | null;
+}
 
 export interface NotificationCandidate {
   category: NotificationCategory;
@@ -15,6 +31,7 @@ export interface NotificationCandidate {
   contentId: number | null;
   link: string | null;
   dedupeKey: string;
+  emailMeta?: NotificationCandidateEmailMeta;
 }
 
 export function isContentReleasedForAlert(
@@ -45,7 +62,12 @@ export function isEpisodeAired(
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(NotificationsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() @Inject(MailService) private readonly mailService?: MailService,
+  ) {}
 
   private toNotificationDto(row: {
     id: string;
@@ -274,13 +296,18 @@ export class NotificationsService {
 
     const lang = settings?.languageContent ?? 'pt-BR';
     const prefMap = new Map(prefs.map((p) => [p.category, p]));
-    const globalReleaseEnabled = prefMap.get('UPCOMING_RELEASE')?.enabled === true;
-    const globalNewEpisodeEnabled = prefMap.get('NEW_EPISODE')?.enabled === true;
-    const globalNewSeasonEnabled = prefMap.get('NEW_SEASON')?.enabled === true;
+    const isGlobalCategoryActive = (category: NotificationCategory): boolean => {
+      const pref = prefMap.get(category);
+      return pref?.enabled === true && pref.frequency !== 'OFF';
+    };
+
+    const globalReleaseEnabled = isGlobalCategoryActive('UPCOMING_RELEASE');
+    const globalNewEpisodeEnabled = isGlobalCategoryActive('NEW_EPISODE');
+    const globalNewSeasonEnabled = isGlobalCategoryActive('NEW_SEASON');
 
     const candidatesByKey = new Map<string, NotificationCandidate>();
 
-    // 1. N6 / S2: Individual release alerts (independent of global toggle!)
+    // 1. N6 / S2: Individual release alerts (independent of global toggle/frequency!)
     for (const alert of releaseAlerts) {
       if (!isContentReleasedForAlert(alert.content.status, alert.content.releaseDate, now)) {
         continue;
@@ -298,6 +325,14 @@ export class NotificationsService {
         contentId: alert.contentId,
         link: `/conteudo/${alert.contentId}`,
         dedupeKey,
+        emailMeta: {
+          title: localized.title,
+          contentType: alert.content.type === 'SERIES' ? 'SERIES' : 'MOVIE',
+          tmdbId: alert.content.tmdbId,
+          releaseDate: alert.content.releaseDate
+            ? alert.content.releaseDate.toISOString().slice(0, 10)
+            : null,
+        },
       });
     }
 
@@ -323,6 +358,14 @@ export class NotificationsService {
           contentId: uc.contentId,
           link: `/conteudo/${uc.contentId}`,
           dedupeKey,
+          emailMeta: {
+            title: localized.title,
+            contentType: uc.content.type === 'SERIES' ? 'SERIES' : 'MOVIE',
+            tmdbId: uc.content.tmdbId,
+            releaseDate: uc.content.releaseDate
+              ? uc.content.releaseDate.toISOString().slice(0, 10)
+              : null,
+          },
         });
       }
     }
@@ -382,6 +425,13 @@ export class NotificationsService {
               contentId: us.seriesId,
               link: `/conteudo/${us.seriesId}`,
               dedupeKey,
+              emailMeta: {
+                title: seriesTitle,
+                contentType: 'SERIES',
+                tmdbId: us.series.content.tmdbId,
+                releaseDate: ep.airDate ? ep.airDate.toISOString().slice(0, 10) : null,
+                episodeLabel: ep.name ? `${epCode} — ${ep.name}` : epCode,
+              },
             });
           }
         }
@@ -433,38 +483,149 @@ export class NotificationsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
+    if (createRes.count > 0 && this.mailService) {
+      await this.dispatchReleaseEmailsSafe(userId, toCreate, candidatesByKey);
+    }
+
     return {
       createdCount: createRes.count,
       notifications: createdRows.map((r) => this.toNotificationDto(r)),
     };
   }
 
+  private async dispatchReleaseEmailsSafe(
+    userId: string,
+    toCreate: NotificationCandidate[],
+    candidatesByKey: Map<string, NotificationCandidate>,
+  ): Promise<void> {
+    if (!this.mailService || typeof this.prisma.user?.findUnique !== 'function') {
+      return;
+    }
+
+    const emailEligible = toCreate.filter(
+      (item) =>
+        (item.category === 'UPCOMING_RELEASE' || item.category === 'NEW_EPISODE') &&
+        item.emailMeta,
+    );
+    if (emailEligible.length === 0) {
+      return;
+    }
+
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          displayName: true,
+          emailUnsubscribeToken: true,
+          emailNotificationsEnabled: true,
+        },
+      });
+      if (!user || user.emailNotificationsEnabled !== true) {
+        return;
+      }
+
+      for (const item of emailEligible) {
+        const candidate = candidatesByKey.get(item.dedupeKey);
+        const meta = candidate?.emailMeta;
+        if (!meta) continue;
+
+        try {
+          await this.mailService.sendReleaseAlertEmail({
+            userId: user.id,
+            email: user.email,
+            displayName: user.displayName,
+            title: meta.title,
+            contentType: meta.contentType,
+            tmdbId: meta.tmdbId,
+            contentId: item.contentId ?? undefined,
+            releaseDate: meta.releaseDate ?? null,
+            episodeLabel: meta.episodeLabel ?? null,
+            emailUnsubscribeToken: user.emailUnsubscribeToken,
+            emailNotificationsEnabled: user.emailNotificationsEnabled,
+            dedupeKey: `release-email:${user.id}:${item.dedupeKey}`,
+          });
+        } catch (err) {
+          this.logger.warn(
+            `Falha ao enviar e-mail de lançamento (${item.dedupeKey}) para ${userId}: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Falha ao consultar usuário para envio de e-mail de notificação (${userId}): ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+
   async registerPushDevice(userId: string, dto: RegisterPushDeviceDto) {
     const now = new Date();
-    const device = await this.prisma.pushDevice.upsert({
+    const existing = await this.prisma.pushDevice.findUnique({
       where: { fcmToken: dto.fcmToken },
-      update: {
-        userId,
-        platform: dto.platform,
-        userAgent: dto.userAgent ?? null,
-        lastSeenAt: now,
-        revokedAt: null,
-      },
-      create: {
-        userId,
-        fcmToken: dto.fcmToken,
-        platform: dto.platform,
-        userAgent: dto.userAgent ?? null,
-        lastSeenAt: now,
-      },
+      select: { id: true, userId: true },
     });
 
-    return {
-      id: device.id,
-      fcmToken: device.fcmToken,
-      platform: device.platform,
-      lastSeenAt: device.lastSeenAt.toISOString(),
-    };
+    if (existing && existing.userId !== userId) {
+      throw new ConflictException(
+        'Este token de dispositivo já está associado a outra conta.',
+      );
+    }
+
+    if (existing) {
+      const updated = await this.prisma.pushDevice.update({
+        where: { id: existing.id },
+        data: {
+          platform: dto.platform,
+          userAgent: dto.userAgent ?? null,
+          lastSeenAt: now,
+          revokedAt: null,
+        },
+      });
+
+      return {
+        id: updated.id,
+        fcmToken: updated.fcmToken,
+        platform: updated.platform,
+        lastSeenAt: updated.lastSeenAt.toISOString(),
+      };
+    }
+
+    try {
+      const created = await this.prisma.pushDevice.create({
+        data: {
+          userId,
+          fcmToken: dto.fcmToken,
+          platform: dto.platform,
+          userAgent: dto.userAgent ?? null,
+          lastSeenAt: now,
+        },
+      });
+
+      return {
+        id: created.id,
+        fcmToken: created.fcmToken,
+        platform: created.platform,
+        lastSeenAt: created.lastSeenAt.toISOString(),
+      };
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const raced = await this.prisma.pushDevice.findUnique({
+          where: { fcmToken: dto.fcmToken },
+          select: { id: true, userId: true },
+        });
+        if (raced && raced.userId !== userId) {
+          throw new ConflictException(
+            'Este token de dispositivo já está associado a outra conta.',
+          );
+        }
+      }
+      throw err;
+    }
   }
 
   async revokePushDevice(userId: string, token: string) {

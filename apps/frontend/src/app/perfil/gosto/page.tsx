@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
@@ -359,13 +360,13 @@ export default function PerfilGostoPage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -376,45 +377,40 @@ export default function PerfilGostoPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="eyebrow">Personalização SMART</p>
-          <h1 className="font-display mt-1 text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
-            Perfil de Gosto
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Controle seus perfis de gosto, pause ou reinicie o aprendizado automático e ajuste
-            pesos manuais por dimensão.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/recomendacoes"
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
-          >
-            <Sparkles className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
-            Ver recomendações
-          </Link>
-          <Button variant="secondary" disabled={busy} onClick={() => void handleToggleLearning()}>
-            {learningEnabled ? (
-              <>
-                <Pause className="h-4 w-4" aria-hidden="true" />
-                Pausar aprendizado
-              </>
-            ) : (
-              <>
-                <Play className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                Retomar aprendizado
-              </>
-            )}
-          </Button>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Novo perfil
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Personalização SMART"
+        title="Perfil de Gosto"
+        subtitle="Controle seus perfis de gosto, pause ou reinicie o aprendizado automático e ajuste pesos manuais por dimensão."
+        className="border-b border-[var(--border-subtle)] pb-5"
+        actions={
+          <>
+            <Link
+              href="/recomendacoes"
+              className="inline-flex items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
+            >
+              <Sparkles className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+              Ver recomendações
+            </Link>
+            <Button variant="secondary" disabled={busy} onClick={() => void handleToggleLearning()}>
+              {learningEnabled ? (
+                <>
+                  <Pause className="h-4 w-4" aria-hidden="true" />
+                  Pausar aprendizado
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                  Retomar aprendizado
+                </>
+              )}
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Novo perfil
+            </Button>
+          </>
+        }
+      />
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
@@ -491,7 +487,7 @@ export default function PerfilGostoPage() {
                         disabled={busy}
                         aria-label={`Excluir perfil ${profile.name}`}
                         onClick={() => void handleDeleteProfile(profile)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-rose-500/50 hover:text-[var(--danger-text)] disabled:opacity-50"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--danger-text)]/50 hover:text-[var(--danger-text)] disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -744,7 +740,7 @@ export default function PerfilGostoPage() {
               id="taste-profile-kind"
               value={newKind}
               onChange={(e) => setNewKind(e.target.value as TasteProfileKind)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
             >
               <option value="CLUSTER">Cluster temático</option>
               <option value="GENERAL">Geral</option>
@@ -786,7 +782,7 @@ export default function PerfilGostoPage() {
           <Button
             disabled={busy}
             onClick={() => void handleConfirmReset()}
-            className="bg-rose-600 text-white hover:bg-rose-500"
+            className="border border-[var(--danger-text)]/40 bg-[var(--danger-bg)] text-[var(--danger-text)] hover:bg-[var(--danger-text)]/20"
           >
             Confirmar reset
           </Button>

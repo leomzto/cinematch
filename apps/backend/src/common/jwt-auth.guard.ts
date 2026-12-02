@@ -1,21 +1,14 @@
 import {
   CanActivate,
   ExecutionContext,
+  Inject,
   Injectable,
   UnauthorizedException,
+  forwardRef,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import jwt from 'jsonwebtoken';
-import type { AppEnv } from '../config/env.schema';
-import { PrismaService } from '../prisma/prisma.service';
+import { AuthService } from '../modules/auth/auth.service';
+import { ClerkTokenVerifierService } from '../modules/auth/clerk-token-verifier.service';
 import type { AuthenticatedRequest } from './current-user.decorator';
-
-export interface AccessTokenPayload {
-  sub: string;
-  email: string;
-  type: 'access';
-  jti?: string;
-}
 
 export function extractBearerToken(authHeader: string | undefined): string | null {
   if (!authHeader) return null;
@@ -29,8 +22,10 @@ export function extractBearerToken(authHeader: string | undefined): string | nul
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
-    private readonly config: ConfigService<AppEnv, true>,
-    private readonly prisma: PrismaService,
+    @Inject(ClerkTokenVerifierService)
+    private readonly tokenVerifier: ClerkTokenVerifierService,
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -40,32 +35,17 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token de acesso ausente.');
     }
 
-    let payload: AccessTokenPayload;
-    try {
-      const secret = this.config.get('JWT_ACCESS_SECRET', { infer: true });
-      const decoded = jwt.verify(token, secret, {
-        algorithms: ['HS256'],
-      }) as Partial<AccessTokenPayload>;
-      if (decoded.type !== 'access' || typeof decoded.sub !== 'string' || !decoded.sub) {
-        throw new UnauthorizedException('Token de acesso inválido.');
-      }
-      payload = decoded as AccessTokenPayload;
-    } catch (err) {
-      if (err instanceof UnauthorizedException) {
-        throw err;
-      }
-      throw new UnauthorizedException('Token de acesso inválido ou expirado.');
-    }
+    const claims = await this.tokenVerifier.verifySessionToken(token);
+    const user = await this.authService.resolveOrProvisionUserFromClerkClaims(claims);
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: { id: true, email: true },
-    });
-    if (!user) {
-      throw new UnauthorizedException('Usuário não encontrado ou sessão encerrada.');
-    }
-
-    request.user = { id: user.id, email: user.email };
+    request.user = {
+      id: user.id,
+      email: user.email,
+      clerkUserId: user.clerkUserId ?? claims.sub,
+      scopes: claims.scopes,
+      permissions: claims.permissions,
+      tokenExp: claims.exp,
+    };
     return true;
   }
 }

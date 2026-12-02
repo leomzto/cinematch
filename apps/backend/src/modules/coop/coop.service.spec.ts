@@ -495,7 +495,6 @@ describe('CoopService (auto-close & skip replacement)', () => {
     expect(tmdbMock.discover).toHaveBeenCalledTimes(1);
     expect(catalogMock.syncFromTmdb).toHaveBeenCalledWith('MOVIE', 55501, {
       skipEpisodes: true,
-      skipOmdb: true,
     });
     expect(result.replacement?.contentId).toBe(205);
     expect(txMock.coopRoundContent.create).toHaveBeenCalledWith({
@@ -521,5 +520,90 @@ describe('CoopService (auto-close & skip replacement)', () => {
     jest.advanceTimersByTime(30_000);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(prismaMock.coopRoom.findMany).not.toHaveBeenCalled();
+  });
+
+  it('closeRoom evicts participants from socket room and inviteByEmail dispatches MailService safely', async () => {
+    const { prismaMock, txMock, gatewayMock, tmdbMock, catalogMock } = createMockCoopDeps();
+    const mailMock = {
+      sendCoopInviteEmail: jest.fn().mockResolvedValue({ status: 'SENT', skipped: false }),
+    };
+    const service = new CoopService(
+      prismaMock as never,
+      gatewayMock as never,
+      tmdbMock as never,
+      catalogMock as never,
+      mailMock as never,
+    );
+
+    const openRoom = {
+      id: '00000000-0000-0000-0000-000000000009',
+      code: 'INV999',
+      ownerId: 'user-1',
+      status: 'OPEN',
+      inviteExpiresAt: new Date(Date.now() + 3_600_000),
+      autoCloseAt: null,
+    };
+
+    (prismaMock as unknown as Record<string, unknown>).user = {
+      findUnique: jest.fn().mockResolvedValue({ displayName: 'Leo', username: 'leo' }),
+    };
+    prismaMock.coopRoom.findUnique.mockResolvedValue({
+      ...openRoom,
+      createdAt: new Date(),
+      closedAt: null,
+      participants: [
+        {
+          id: 'p1',
+          userId: 'user-1',
+          alias: 'Leo',
+          user: { displayName: 'Leo' },
+          joinedAt: new Date(),
+          leftAt: null,
+          lastSeenAt: new Date(),
+        },
+        {
+          id: 'p2',
+          userId: 'user-2',
+          alias: 'Ana',
+          user: { displayName: 'Ana' },
+          joinedAt: new Date(),
+          leftAt: null,
+          lastSeenAt: new Date(),
+        },
+      ],
+      rounds: [],
+    });
+    txMock.$queryRaw.mockResolvedValueOnce([openRoom]).mockResolvedValueOnce([]);
+
+    const inviteRes = await service.inviteByEmail('user-1', 'INV999', {
+      email: 'amigo@cinematch.dev',
+    });
+    expect(inviteRes).toEqual({
+      ok: true,
+      roomCode: 'INV999',
+      recipientEmail: 'amigo@cinematch.dev',
+    });
+    expect(mailMock.sendCoopInviteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inviterName: 'Leo',
+        recipientEmail: 'amigo@cinematch.dev',
+        roomCode: 'INV999',
+      }),
+    );
+
+    txMock.$queryRaw.mockReset();
+    txMock.$queryRaw
+      .mockResolvedValueOnce([openRoom])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([openRoom])
+      .mockResolvedValueOnce([]);
+    txMock.coopParticipant.findMany.mockResolvedValue([
+      { userId: 'user-1' },
+      { userId: 'user-2' },
+    ]);
+
+    await service.closeRoom('user-1', 'INV999');
+    expect(gatewayMock.evictUserFromRoom).toHaveBeenCalledWith('INV999', 'user-1');
+    expect(gatewayMock.evictUserFromRoom).toHaveBeenCalledWith('INV999', 'user-2');
   });
 });

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { hasExcludedRealityGenre } from '../../common/content-helpers';
 import type { AppEnv } from '../../config/env.schema';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
@@ -110,6 +111,7 @@ export interface TmdbSeriesDetails {
   number_of_episodes?: number | null;
   episode_run_time?: number[];
   status?: string | null;
+  type?: string | null;
   poster_path?: string | null;
   backdrop_path?: string | null;
   vote_average?: number | null;
@@ -164,7 +166,22 @@ export interface TmdbSeasonDetails {
 
 export interface TmdbDiscoverResponse {
   page: number;
-  results: Array<{ id: number }>;
+  results: Array<{
+    id: number;
+    media_type?: 'movie' | 'tv' | 'person' | string;
+    genre_ids?: number[];
+    title?: string;
+    name?: string;
+    original_title?: string;
+    original_name?: string;
+    release_date?: string | null;
+    first_air_date?: string | null;
+    poster_path?: string | null;
+    backdrop_path?: string | null;
+    vote_average?: number | null;
+    vote_count?: number | null;
+    popularity?: number | null;
+  }>;
   total_pages: number;
   total_results: number;
 }
@@ -172,6 +189,7 @@ export interface TmdbDiscoverResponse {
 export interface TmdbPersonCreditItem {
   id: number;
   media_type?: 'movie' | 'tv' | string;
+  genre_ids?: number[];
   title?: string;
   name?: string;
   original_title?: string;
@@ -306,15 +324,111 @@ export class TmdbClient {
     });
   }
 
+  private filterExcludedResponse(
+    response: TmdbDiscoverResponse | null,
+  ): TmdbDiscoverResponse | null {
+    if (!response) return null;
+    const results = (response.results ?? []).filter(
+      (item) => !hasExcludedRealityGenre(item.genre_ids),
+    );
+    return {
+      ...response,
+      results,
+    };
+  }
+
   async discover(
     type: 'MOVIE' | 'SERIES',
     params: Record<string, string | number | undefined>,
   ): Promise<TmdbDiscoverResponse | null> {
     const endpoint = type === 'MOVIE' ? '/discover/movie' : '/discover/tv';
-    return this.request<TmdbDiscoverResponse>(endpoint, {
+    const effectiveParams: Record<string, string | number | undefined> = {
       language: 'pt-BR',
       ...params,
+    };
+
+    if (type === 'SERIES') {
+      const existingWithout =
+        typeof effectiveParams.without_genres === 'string'
+          ? effectiveParams.without_genres
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+      const mergedWithout = Array.from(new Set([...existingWithout, '10764', '10767']));
+      effectiveParams.without_genres = mergedWithout.join(',');
+    }
+
+    const res = await this.request<TmdbDiscoverResponse>(endpoint, effectiveParams);
+    return this.filterExcludedResponse(res);
+  }
+
+  async getTrending(
+    type: 'MOVIE' | 'SERIES' | 'ALL',
+    timeWindow: 'day' | 'week' = 'week',
+    page = 1,
+  ): Promise<TmdbDiscoverResponse | null> {
+    const media = type === 'MOVIE' ? 'movie' : type === 'SERIES' ? 'tv' : 'all';
+    const res = await this.request<TmdbDiscoverResponse>(`/trending/${media}/${timeWindow}`, {
+      language: 'pt-BR',
+      page,
     });
+    return this.filterExcludedResponse(res);
+  }
+
+  async getPopular(type: 'MOVIE' | 'SERIES', page = 1): Promise<TmdbDiscoverResponse | null> {
+    const endpoint = type === 'MOVIE' ? '/movie/popular' : '/tv/popular';
+    const res = await this.request<TmdbDiscoverResponse>(endpoint, {
+      language: 'pt-BR',
+      region: 'BR',
+      page,
+    });
+    return this.filterExcludedResponse(res);
+  }
+
+  async getUpcomingMovies(region = 'BR', page = 1): Promise<TmdbDiscoverResponse | null> {
+    return this.request<TmdbDiscoverResponse>('/movie/upcoming', {
+      language: 'pt-BR',
+      region,
+      page,
+    });
+  }
+
+  async getNowPlayingMovies(region = 'BR', page = 1): Promise<TmdbDiscoverResponse | null> {
+    return this.request<TmdbDiscoverResponse>('/movie/now_playing', {
+      language: 'pt-BR',
+      region,
+      page,
+    });
+  }
+
+  async getOnTheAirSeries(page = 1): Promise<TmdbDiscoverResponse | null> {
+    const res = await this.request<TmdbDiscoverResponse>('/tv/on_the_air', {
+      language: 'pt-BR',
+      page,
+    });
+    return this.filterExcludedResponse(res);
+  }
+
+  async getAiringTodaySeries(page = 1): Promise<TmdbDiscoverResponse | null> {
+    const res = await this.request<TmdbDiscoverResponse>('/tv/airing_today', {
+      language: 'pt-BR',
+      page,
+    });
+    return this.filterExcludedResponse(res);
+  }
+
+  async getRecommendations(
+    type: 'MOVIE' | 'SERIES',
+    tmdbId: number,
+    page = 1,
+  ): Promise<TmdbDiscoverResponse | null> {
+    const endpoint = type === 'MOVIE' ? `/movie/${tmdbId}/recommendations` : `/tv/${tmdbId}/recommendations`;
+    const res = await this.request<TmdbDiscoverResponse>(endpoint, {
+      language: 'pt-BR',
+      page,
+    });
+    return this.filterExcludedResponse(res);
   }
 
   async search(
@@ -323,12 +437,13 @@ export class TmdbClient {
     page = 1,
   ): Promise<TmdbDiscoverResponse | null> {
     const endpoint = type === 'MOVIE' ? '/search/movie' : '/search/tv';
-    return this.request<TmdbDiscoverResponse>(endpoint, {
+    const res = await this.request<TmdbDiscoverResponse>(endpoint, {
       language: 'pt-BR',
       query,
       page,
       include_adult: 'false',
     });
+    return this.filterExcludedResponse(res);
   }
 
   async getPersonDetails(tmdbId: number, language = 'pt-BR'): Promise<TmdbPersonDetails | null> {
@@ -338,6 +453,16 @@ export class TmdbClient {
     });
     if (!data) {
       return null;
+    }
+    if (data.combined_credits) {
+      data.combined_credits = {
+        cast: (data.combined_credits.cast ?? []).filter(
+          (item) => !hasExcludedRealityGenre(item.genre_ids),
+        ),
+        crew: (data.combined_credits.crew ?? []).filter(
+          (item) => !hasExcludedRealityGenre(item.genre_ids),
+        ),
+      };
     }
     if (!data.biography?.trim() && language !== 'en-US') {
       const enFallback = await this.request<TmdbPersonDetails>(`/person/${tmdbId}`, {

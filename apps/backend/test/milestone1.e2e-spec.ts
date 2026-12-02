@@ -1,24 +1,24 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import bcrypt from 'bcryptjs';
-import { createHash, randomBytes } from 'node:crypto';
 import helmet from 'helmet';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { TmdbClient } from '../src/modules/catalog/tmdb.client';
+import { WatchmodeClient } from '../src/modules/catalog/watchmode.client';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { createClerkE2EHarness, type ClerkE2EHarness } from './clerk-e2e.helper';
 
 describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let tmdbClient: TmdbClient;
+  let clerkHarness: ClerkE2EHarness;
 
   const runSuffix = `${Date.now()}`;
   const emailA = `m1-e2e-a-${runSuffix}@cinematch.local`;
   const emailB = `m1-e2e-b-${runSuffix}@cinematch.local`;
-  const passwordA = 'SenhaForte123!';
-  const newPasswordA = 'NovaSenhaForte456!';
-  const passwordB = 'SenhaUserB123!';
+  const subA = `user_m1_a_${runSuffix}`;
+  const subB = `user_m1_b_${runSuffix}`;
 
   const TEST_GENRE_ID = 999001;
   const TEST_PROVIDER_ID = 999001;
@@ -29,7 +29,6 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
   let userAId: string;
   let userBId: string;
   let accessTokenA: string;
-  let refreshTokenA: string;
   let accessTokenB: string;
 
   let movie14Id: number;
@@ -100,6 +99,8 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
   }
 
   beforeAll(async () => {
+    clerkHarness = await createClerkE2EHarness();
+
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -113,8 +114,9 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
     prisma = app.get(PrismaService);
     tmdbClient = app.get(TmdbClient);
 
-    // Ensure tests never hit external TMDB HTTP endpoints unpredictably
+    // Ensure tests never hit external TMDB or Watchmode HTTP endpoints unpredictably
     jest.spyOn(tmdbClient, 'isConfigured').mockReturnValue(false);
+    jest.spyOn(app.get(WatchmodeClient), 'isConfigured').mockReturnValue(false);
 
     await cleanupTestData();
 
@@ -123,7 +125,12 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
       data: { id: TEST_GENRE_ID, name: 'Ficção Científica E2E' },
     });
     await prisma.streamingProvider.create({
-      data: { id: TEST_PROVIDER_ID, name: 'CineStream BR E2E', logoPath: '/logo.png' },
+      data: {
+        id: TEST_PROVIDER_ID,
+        name: 'CineStream BR E2E',
+        logoPath: '/logo.png',
+        isWatchmode: true,
+      },
     });
 
     const person = await prisma.person.create({
@@ -315,33 +322,40 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
     jest.restoreAllMocks();
     await cleanupTestData();
     await app.close();
+    await clerkHarness.close();
   });
 
-  it('1. Auth: register cria User, UserSettings, TasteProfile(GENERAL), 6 NotificationPreference desabilitadas e RefreshToken hash', async () => {
+  it('1. Clerk RS256: POST /auth/sync provisiona User, UserSettings, TasteProfile(GENERAL) e 6 NotificationPreference desabilitadas de forma idempotente', async () => {
+    accessTokenA = await clerkHarness.signSessionToken({
+      sub: subA,
+      email: emailA,
+      emailVerified: true,
+      name: 'Usuário Teste A',
+      username: `m1_user_a_${runSuffix.slice(-6)}`,
+    });
+
     const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({
-        email: emailA,
-        username: `m1_user_a_${runSuffix.slice(-6)}`,
-        password: passwordA,
-        displayName: 'Usuário Teste A',
-        timeZone: 'America/Sao_Paulo',
-      })
-      .expect(201);
+      .post('/api/v1/auth/sync')
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .expect(200);
 
-    expect(res.body.accessToken).toEqual(expect.any(String));
-    expect(res.body.refreshToken).toEqual(expect.any(String));
-    expect(res.body.user.email).toBe(emailA);
-    expect(res.body.user.displayName).toBe('Usuário Teste A');
+    expect(res.body.email).toBe(emailA);
+    expect(res.body.displayName).toBe('Usuário Teste A');
+    expect(res.body.clerkUserId).toBe(subA);
+    expect(res.body.emailVerified).toBe(true);
 
-    userAId = res.body.user.id;
-    accessTokenA = res.body.accessToken;
-    refreshTokenA = res.body.refreshToken;
+    userAId = res.body.id;
+
+    // Idempotent second sync keeps same internal UUID
+    const resSync2 = await request(app.getHttpServer())
+      .post('/api/v1/auth/sync')
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .expect(200);
+    expect(resSync2.body.id).toBe(userAId);
 
     const dbUser = await prisma.user.findUniqueOrThrow({ where: { id: userAId } });
-    expect(dbUser.passwordHash).toBeTruthy();
-    expect(dbUser.passwordHash).not.toBe(passwordA);
-    expect(await bcrypt.compare(passwordA, dbUser.passwordHash!)).toBe(true);
+    expect(dbUser.clerkUserId).toBe(subA);
+    expect(dbUser.emailUnsubscribeToken).toBeTruthy();
 
     const settings = await prisma.userSettings.findUnique({ where: { userId: userAId } });
     expect(settings).not.toBeNull();
@@ -357,66 +371,37 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
     expect(notifPrefs).toHaveLength(6);
     expect(notifPrefs.every((p) => p.enabled === false)).toBe(true);
 
-    const expectedHash = createHash('sha256').update(refreshTokenA).digest('hex');
-    const storedRefresh = await prisma.refreshToken.findUnique({
-      where: { tokenHash: expectedHash },
+    // Provision User B via Clerk token for Coop tests later
+    accessTokenB = await clerkHarness.signSessionToken({
+      sub: subB,
+      email: emailB,
+      emailVerified: true,
+      name: 'Usuário Teste B',
+      username: `m1_user_b_${runSuffix.slice(-6)}`,
     });
-    expect(storedRefresh).not.toBeNull();
-    expect(storedRefresh?.revokedAt).toBeNull();
-
-    // Duplicate email returns 409
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({
-        email: emailA,
-        username: `m1_dup_${runSuffix.slice(-6)}`,
-        password: passwordA,
-      })
-      .expect(409);
-
-    // Register User B for Coop tests later
     const resB = await request(app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .send({
-        email: emailB,
-        username: `m1_user_b_${runSuffix.slice(-6)}`,
-        password: passwordB,
-        displayName: 'Usuário Teste B',
-      })
-      .expect(201);
-    userBId = resB.body.user.id;
-    accessTokenB = resB.body.accessToken;
+      .post('/api/v1/auth/sync')
+      .set('Authorization', `Bearer ${accessTokenB}`)
+      .expect(200);
+    userBId = resB.body.id;
   });
 
-  it('2. Auth: login, rotação atômica de refresh token (reuso retorna 401), profile e logout', async () => {
+  it('2. Clerk segurança: rejeita HS256/expirado, remove rotas de senha locais, protege GET/PATCH /auth/me e valida coverUrl estrita', async () => {
+    const hs256Token = await clerkHarness.signInvalidHs256Token(subA);
     await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({ email: emailA, password: 'wrong-password' })
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${hs256Token}`)
       .expect(401);
 
-    const loginRes = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({ email: emailA, password: passwordA })
-      .expect(200);
-
-    const firstRefresh = loginRes.body.refreshToken as string;
-
-    // Rotate refresh token
-    const refreshRes = await request(app.getHttpServer())
-      .post('/api/v1/auth/refresh')
-      .send({ refreshToken: firstRefresh })
-      .expect(200);
-
-    const rotatedRefresh = refreshRes.body.refreshToken as string;
-    expect(rotatedRefresh).not.toBe(firstRefresh);
-    accessTokenA = refreshRes.body.accessToken;
-    refreshTokenA = rotatedRefresh;
-
-    // Reuse old refresh token must fail with 401
+    // Legacy local password endpoints must not exist
     await request(app.getHttpServer())
-      .post('/api/v1/auth/refresh')
-      .send({ refreshToken: firstRefresh })
-      .expect(401);
+      .post('/api/v1/auth/login')
+      .send({ email: emailA, password: 'x' })
+      .expect(404);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({ email: emailA, username: 'abc', password: 'x' })
+      .expect(404);
 
     // Profile GET & PATCH
     const meRes = await request(app.getHttpServer())
@@ -431,6 +416,12 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
       .send({ timeZone: 'Invalid/Timezone' })
       .expect(400);
 
+    await request(app.getHttpServer())
+      .patch('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${accessTokenA}`)
+      .send({ coverUrl: 'https://evil.example.com/attack/poster.jpg' })
+      .expect(400);
+
     const patchMe = await request(app.getHttpServer())
       .patch('/api/v1/auth/me')
       .set('Authorization', `Bearer ${accessTokenA}`)
@@ -438,79 +429,28 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
       .expect(200);
     expect(patchMe.body.displayName).toBe('Nome Atualizado');
     expect(patchMe.body.timeZone).toBe('America/Fortaleza');
-
-    // Logout revokes token
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/logout')
-      .send({ refreshToken: rotatedRefresh })
-      .expect(200);
-
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/refresh')
-      .send({ refreshToken: rotatedRefresh })
-      .expect(401);
   });
 
-  it('3. Auth N1/S4: forgot-password genérico e reset-password atômico de uso único revoga refresh tokens', async () => {
-    // Re-login to get an active refresh token before password reset
-    const loginRes = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({ email: emailA, password: passwordA })
+  it('3. Auth LGPD: DELETE /auth/me solicita exclusão com deletionRequestedAt e POST /auth/me/cancel-deletion cancela', async () => {
+    const delReq = await request(app.getHttpServer())
+      .delete('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${accessTokenA}`)
       .expect(200);
-    const activeRefreshBeforeReset = loginRes.body.refreshToken as string;
+    expect(delReq.body.ok).toBe(true);
+    expect(delReq.body.deleted).toBe(false);
+    expect(delReq.body.deletionRequestedAt).toEqual(expect.any(String));
 
-    const forgotRes = await request(app.getHttpServer())
-      .post('/api/v1/auth/forgot-password')
-      .send({ email: emailA })
+    const userRequested = await prisma.user.findUniqueOrThrow({ where: { id: userAId } });
+    expect(userRequested.deletionRequestedAt).not.toBeNull();
+
+    const cancelRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/me/cancel-deletion')
+      .set('Authorization', `Bearer ${accessTokenA}`)
       .expect(200);
-    expect(forgotRes.body.ok).toBe(true);
-    expect(forgotRes.body.token).toBeUndefined();
+    expect(cancelRes.body).toEqual({ ok: true, cancelled: true });
 
-    // Unknown email returns identical 200 shape
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/forgot-password')
-      .send({ email: 'nao-existe@cinematch.local' })
-      .expect(200);
-
-    // Verify PasswordResetToken row was persisted
-    const resetRows = await prisma.passwordResetToken.findMany({
-      where: { userId: userAId, usedAt: null },
-      orderBy: { createdAt: 'desc' },
-    });
-    expect(resetRows.length).toBeGreaterThanOrEqual(1);
-
-    // Simulate delivering a known raw token matching SHA-256 hash in DB
-    const rawResetToken = randomBytes(32).toString('hex');
-    const tokenHash = createHash('sha256').update(rawResetToken).digest('hex');
-    await prisma.passwordResetToken.update({
-      where: { id: resetRows[0].id },
-      data: { tokenHash },
-    });
-
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/reset-password')
-      .send({ token: rawResetToken, newPassword: newPasswordA })
-      .expect(200);
-
-    // Single-use: second attempt with same token must fail
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/reset-password')
-      .send({ token: rawResetToken, newPassword: 'OutraSenha999!' })
-      .expect(400);
-
-    // Active refresh tokens were revoked on password reset
-    await request(app.getHttpServer())
-      .post('/api/v1/auth/refresh')
-      .send({ refreshToken: activeRefreshBeforeReset })
-      .expect(401);
-
-    // Login with new password succeeds
-    const loginNew = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({ email: emailA, password: newPasswordA })
-      .expect(200);
-    accessTokenA = loginNew.body.accessToken;
-    refreshTokenA = loginNew.body.refreshToken;
+    const userCancelled = await prisma.user.findUniqueOrThrow({ where: { id: userAId } });
+    expect(userCancelled.deletionRequestedAt).toBeNull();
   });
 
   it('4. Settings N7/S3: valida escala BR, intervalos, gêneros, provedores, notificações e bloqueios', async () => {
@@ -1045,20 +985,14 @@ describe('Milestone 1 Backend (e2e - PostgreSQL 16 real)', () => {
       data: { roundId: round2.id, participantId: p2A.id, roomId: room2.id },
     });
 
-    // Execute LGPD deletion as User A
+    // Execute immediate LGPD deletion as User A
     await request(app.getHttpServer())
-      .delete('/api/v1/auth/me')
+      .delete('/api/v1/auth/me?immediate=true')
       .set('Authorization', `Bearer ${accessTokenA}`)
       .expect(200);
 
     // User A is deleted
     expect(await prisma.user.findUnique({ where: { id: userAId } })).toBeNull();
-
-    // Old JWT is rejected immediately
-    await request(app.getHttpServer())
-      .get('/api/v1/auth/me')
-      .set('Authorization', `Bearer ${accessTokenA}`)
-      .expect(401);
 
     // Room 1: ownership transferred to User B, participant anonymized, votes preserved, round ended INSUFFICIENT_PARTICIPANTS
     const r1After = await prisma.coopRoom.findUniqueOrThrow({ where: { id: room1.id } });

@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "tunnel": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-tunnel.ps1",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "test": "jest",
@@ -13,6 +14,7 @@
   "dependencies": {
     "@cinematch/database": "*",
     "@cinematch/shared": "*",
+    "@clerk/backend": "^3.34.0",
     "@nestjs/common": "11.2.12",
     "@nestjs/config": "4.0.4",
     "@nestjs/core": "11.2.12",
@@ -29,9 +31,11 @@
     "pino": "10.4.0",
     "pino-http": "11.0.0",
     "reflect-metadata": "^0.2.2",
+    "resend": "^6.41.0",
     "rxjs": "^7.8.1",
     "sharp": "^0.35.6",
     "socket.io": "^4.8.4",
+    "svix": "^2.11.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

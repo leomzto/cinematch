@@ -80,10 +80,29 @@ export class LibraryService {
           ? { inWishlist: true }
           : { isFavorite: true };
 
+    const contentFilters: Prisma.ContentWhereInput[] = [];
+    if (query.type !== 'ALL') {
+      contentFilters.push({ type: query.type });
+    }
+    if (query.providerIds && query.providerIds.length > 0) {
+      contentFilters.push({
+        availability: {
+          some: {
+            providerId: { in: query.providerIds },
+          },
+        },
+      });
+    }
+
     const where: Prisma.UserContentWhereInput = {
       userId,
       ...tabWhere,
-      ...(query.type !== 'ALL' ? { content: { type: query.type } } : {}),
+      ...(contentFilters.length > 0
+        ? {
+            content:
+              contentFilters.length === 1 ? contentFilters[0] : { AND: contentFilters },
+          }
+        : {}),
     };
 
     const [rows, sessions] = await Promise.all([

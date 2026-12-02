@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { BR_AGE_SCALE, classifyRatingBucket, formatBrAgeLabel, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
+import { StreamingFilterBar } from '@/components/content/StreamingFilterBar';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
@@ -34,6 +35,7 @@ import {
   createBlock,
   getDiscovery,
   getGenres,
+  getProviders,
   getTmdbPosterUrl,
   swipeDiscovery,
   undoDiscovery,
@@ -44,6 +46,7 @@ import type {
   ContentType,
   DiscoveryItemDto,
   GenreDto,
+  StreamingProviderDto,
   SwipeAction,
   UserSettingsDto,
 } from '@/lib/types';
@@ -52,6 +55,7 @@ type MaxAgeFilterValue = number | 'OFF';
 
 interface FilterState {
   genreIds: number[];
+  providerIds: number[];
   yearFrom: string;
   yearTo: string;
   minRating: string;
@@ -82,10 +86,12 @@ export default function DescobertaPage() {
 
   const [activeType, setActiveType] = useState<ContentType>('MOVIE');
   const [genres, setGenres] = useState<GenreDto[]>([]);
+  const [providers, setProviders] = useState<StreamingProviderDto[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [filters, setFilters] = useState<FilterState>(() => ({
     genreIds: [],
+    providerIds: [],
     yearFrom: '',
     yearTo: '',
     minRating: '',
@@ -196,17 +202,23 @@ export default function DescobertaPage() {
 
   useEffect(() => {
     let active = true;
-    void getGenres()
-      .then((list) => {
-        if (active) setGenres(list);
-      })
-      .catch(() => {
-        // Ignore non-blocking genres error; filters remain usable
-      });
+    void Promise.all([
+      getGenres().catch(() => []),
+      typeof getProviders === 'function' ? getProviders().catch(() => []) : Promise.resolve([]),
+    ]).then(([genreList, providerList]) => {
+      if (!active) return;
+      setGenres(genreList);
+      setProviders(providerList);
+    });
     return () => {
       active = false;
     };
   }, []);
+
+  const savedStreamingIds = useMemo(
+    () => (settings?.streamingProviders ?? []).map((sp) => sp.providerId),
+    [settings],
+  );
 
   const buildDiscoveryParams = useCallback(() => {
     const yearFromNum = filters.yearFrom.trim() ? Number(filters.yearFrom) : undefined;
@@ -216,6 +228,7 @@ export default function DescobertaPage() {
     return {
       type: activeType,
       genreIds: filters.genreIds.length > 0 ? filters.genreIds : undefined,
+      providerIds: filters.providerIds.length > 0 ? filters.providerIds : undefined,
       yearFrom: Number.isFinite(yearFromNum) ? yearFromNum : undefined,
       yearTo: Number.isFinite(yearToNum) ? yearToNum : undefined,
       minRating: Number.isFinite(minRatingNum) ? minRatingNum : undefined,
@@ -611,6 +624,7 @@ export default function DescobertaPage() {
     setFilters((prev) => ({
       ...prev,
       genreIds: [],
+      providerIds: [],
       yearFrom: '',
       yearTo: '',
       minRating: '',
@@ -621,6 +635,7 @@ export default function DescobertaPage() {
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filters.genreIds.length > 0) count += 1;
+    if (filters.providerIds.length > 0) count += 1;
     if (filters.yearFrom.trim() || filters.yearTo.trim()) count += 1;
     if (filters.minRating.trim()) count += 1;
     if (filters.maxAge !== 'OFF') count += 1;
@@ -884,6 +899,22 @@ export default function DescobertaPage() {
               </div>
             </div>
           ) : null}
+
+          {providers.length > 0 ? (
+            <StreamingFilterBar
+              providers={providers}
+              selectedProviderIds={filters.providerIds}
+              myProviderIds={savedStreamingIds}
+              onChange={(nextIds) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  providerIds: nextIds,
+                }))
+              }
+              label="Streamings disponíveis (BR)"
+              compact
+            />
+          ) : null}
         </Card>
       ) : null}
 
@@ -1022,11 +1053,11 @@ export default function DescobertaPage() {
 
                 {dragIntent ? (
                   <div
-                    className={`pointer-events-none absolute top-4 left-4 z-10 rounded-[6px] border bg-[#0b0b0e]/90 px-3 py-1 text-xs font-bold ${
+                    className={`pointer-events-none absolute top-4 left-4 z-10 rounded-[8px] border bg-[#0b101b]/90 px-3 py-1 text-xs font-bold ${
                       dragIntent === 'WATCHED_LIKED'
                         ? 'border-emerald-400 text-emerald-400'
                         : dragIntent === 'WATCHED_DISLIKED'
-                          ? 'border-[var(--primary)] text-[#f5a3b0]'
+                          ? 'border-[var(--danger-text)]/50 text-[var(--danger-text)]'
                           : dragIntent === 'WISHLIST'
                             ? 'border-[var(--gold)] text-[var(--gold)]'
                             : 'border-[var(--border)] text-[var(--text)]'
@@ -1049,8 +1080,8 @@ export default function DescobertaPage() {
                 <div className="absolute top-3.5 right-3.5 flex items-center gap-1.5">
                   <BrAgeBadge age={topCard.effectiveBrAge} />
                   {topCard.tmdbRating ? (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#0b0b0e]/85 px-2 py-1 text-[11px] font-bold text-[var(--gold)]">
-                      <Star className="h-3 w-3 fill-[var(--gold)] text-[var(--gold)]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1 rounded-[8px] bg-[#0b101b]/85 px-2 py-1 text-[11px] font-bold text-[#f4f6fc] backdrop-blur-sm">
+                      <Star className="h-3 w-3 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
                       {topCard.tmdbRating.toFixed(1)}
                     </span>
                   ) : null}
@@ -1285,13 +1316,13 @@ export default function DescobertaPage() {
             </Button>
             <Link
               href="/cadastro"
-              className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
             >
               Criar conta
             </Link>
             <Link
               href="/login"
-              className="rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+              className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
             >
               Entrar
             </Link>

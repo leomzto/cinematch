@@ -14,6 +14,20 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 
+vi.mock('@clerk/nextjs', () => ({
+  useUser: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    user: {
+      id: 'user_clerk_1',
+      passwordEnabled: true,
+      verifiedExternalAccounts: [],
+      createExternalAccount: vi.fn(),
+      reload: vi.fn(),
+    },
+  }),
+}));
+
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     user: {
@@ -41,7 +55,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   };
 });
 
-describe('ConfiguracoesPage - Meus streamings', () => {
+describe('ConfiguracoesPage - Meus streamings (Watchmode)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getGenresMock.mockResolvedValue([]);
@@ -78,67 +92,77 @@ describe('ConfiguracoesPage - Meus streamings', () => {
       blockedEntities: [],
     });
     getProvidersMock.mockResolvedValue([
-      { id: 1, name: 'Artiflix', logoPath: null },
-      { id: 2, name: 'Bloodstream', logoPath: null },
-      { id: 3, name: 'HBO Max Amazon Channel', logoPath: null },
-      { id: 4, name: 'Paramount Plus', logoPath: null },
-      { id: 5, name: 'Disney Plus', logoPath: null },
-      { id: 6, name: 'Netflix', logoPath: null },
-      { id: 7, name: 'Oldflix', logoPath: null },
-      { id: 8, name: 'HBO Max', logoPath: null },
-      { id: 9, name: 'Amazon Prime Video', logoPath: null },
-      { id: 10, name: 'Globoplay', logoPath: null },
+      {
+        id: 203,
+        name: 'Netflix',
+        logoPath: 'https://cdn.watchmode.com/provider_logos/netflix_100px.png',
+        sourceType: 'sub',
+      },
+      {
+        id: 26,
+        name: 'Prime Video',
+        logoPath: 'https://cdn.watchmode.com/provider_logos/prime_video_100px.png',
+        sourceType: 'sub',
+      },
+      {
+        id: 372,
+        name: 'Disney+',
+        logoPath: 'https://cdn.watchmode.com/provider_logos/disneyPlus_100px.png',
+        sourceType: 'sub',
+      },
+      {
+        id: 300,
+        name: 'Pluto TV',
+        logoPath: 'https://cdn.watchmode.com/provider_logos/plutotv_100px.png',
+        sourceType: 'free',
+      },
+      {
+        id: 349,
+        name: 'AppleTV',
+        logoPath: 'https://cdn.watchmode.com/provider_logos/appletv_100px.png',
+        sourceType: 'purchase',
+      },
+      {
+        id: 3,
+        name: 'Google Play',
+        logoPath: 'https://cdn.watchmode.com/provider_logos/google_play_100px.png',
+        sourceType: 'purchase',
+      },
     ]);
   });
 
-  it('mostra streamings famosos primeiro e oculta os demais atrás do botão Ver mais', async () => {
-    render(<ConfiguracoesPage />);
+  it('exibe serviços oficiais da Watchmode com logos e agrupa compra/aluguel atrás de Ver mais', async () => {
+    const { container } = render(<ConfiguracoesPage />);
 
     expect(await screen.findByRole('heading', { name: 'Meus streamings' })).toBeInTheDocument();
 
     const netflixBtn = screen.getByRole('button', { name: 'Netflix' });
-    const amazonBtn = screen.getByRole('button', { name: 'Amazon Prime Video' });
-    const disneyBtn = screen.getByRole('button', { name: 'Disney Plus' });
-    const hboBtn = screen.getByRole('button', { name: 'HBO Max' });
-    const paramountBtn = screen.getByRole('button', { name: 'Paramount Plus' });
-    const globoplayBtn = screen.getByRole('button', { name: 'Globoplay' });
+    const primeBtn = screen.getByRole('button', { name: 'Prime Video' });
+    const disneyBtn = screen.getByRole('button', { name: 'Disney+' });
+    const plutoBtn = screen.getByRole('button', { name: 'Pluto TV' });
 
     expect(netflixBtn).toBeInTheDocument();
-    expect(amazonBtn).toBeInTheDocument();
+    expect(primeBtn).toBeInTheDocument();
     expect(disneyBtn).toBeInTheDocument();
-    expect(hboBtn).toBeInTheDocument();
-    expect(paramountBtn).toBeInTheDocument();
-    expect(globoplayBtn).toBeInTheDocument();
+    expect(plutoBtn).toBeInTheDocument();
+    expect(
+      container.querySelector('img[src="https://cdn.watchmode.com/provider_logos/netflix_100px.png"]'),
+    ).toBeInTheDocument();
 
-    // Ordem: Netflix antes de Amazon Prime Video, que vem antes de Disney Plus, etc.
-    expect(netflixBtn.compareDocumentPosition(amazonBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(amazonBtn.compareDocumentPosition(disneyBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(disneyBtn.compareDocumentPosition(hboBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(hboBtn.compareDocumentPosition(paramountBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(paramountBtn.compareDocumentPosition(globoplayBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Fontes purchase ocultas inicialmente atrás de "Ver mais"
+    expect(screen.queryByRole('button', { name: 'AppleTV' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Google Play' })).not.toBeInTheDocument();
 
-    // Secundários ocultos inicialmente
-    expect(screen.queryByRole('button', { name: 'Artiflix' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Bloodstream' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'HBO Max Amazon Channel' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Oldflix' })).not.toBeInTheDocument();
-
-    // Clica em "Ver mais" para revelar os restantes
-    const showMoreBtn = screen.getByRole('button', { name: /Ver mais \(\+4\)/i });
+    const showMoreBtn = screen.getByRole('button', { name: /Ver mais \(\+2\)/i });
     expect(showMoreBtn).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(showMoreBtn);
 
-    expect(screen.getByRole('button', { name: 'Artiflix' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bloodstream' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'HBO Max Amazon Channel' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Oldflix' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'AppleTV' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Google Play' })).toBeInTheDocument();
 
-    // Clica em "Ver menos" para recolher novamente
     const showLessBtn = screen.getByRole('button', { name: /Ver menos/i });
-    expect(showLessBtn).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(showLessBtn);
 
-    expect(screen.queryByRole('button', { name: 'Artiflix' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Oldflix' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'AppleTV' })).not.toBeInTheDocument();
   });
 });

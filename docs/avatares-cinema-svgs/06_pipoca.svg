@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#F5B800"/>
+  <!-- Pipocas no Topo -->
+  <g fill="#FFF5C0">
+    <circle cx="62" cy="74" r="18"/>
+    <circle cx="88" cy="64" r="22"/>
+    <circle cx="116" cy="66" r="20"/>
+    <circle cx="140" cy="76" r="17"/>
+    <circle cx="74" cy="84" r="16"/>
+    <circle cx="104" cy="80" r="18"/>
+    <circle cx="128" cy="84" r="16"/>
+  </g>
+  <g fill="#FFE066">
+    <circle cx="84" cy="68" r="8"/>
+    <circle cx="114" cy="72" r="7"/>
+    <circle cx="64" cy="78" r="6"/>
+  </g>
+  <!-- Balde de Pipoca -->
+  <polygon points="48,84 152,84 138,192 62,192" fill="#FFFFFF"/>
+  <polygon points="48,84 66,84 74,192 62,192" fill="#D92626"/>
+  <polygon points="84,84 102,84 104,192 90,192" fill="#D92626"/>
+  <polygon points="120,84 138,84 128,192 114,192" fill="#D92626"/>
+  <!-- Olhos e Boca -->
+  <circle cx="82" cy="126" r="13" fill="#FFFFFF"/>
+  <circle cx="84" cy="126" r="7" fill="#1A1A1A"/>
+  <circle cx="86" cy="123" r="2.5" fill="#FFFFFF"/>
+  <circle cx="118" cy="126" r="13" fill="#FFFFFF"/>
+  <circle cx="116" cy="126" r="7" fill="#1A1A1A"/>
+  <circle cx="118" cy="123" r="2.5" fill="#FFFFFF"/>
+  <path d="M84 148 C84 168 116 168 116 148 Z" fill="#1A1A1A"/>
+  <path d="M90 158 C94 153 106 153 110 158 C105 164 95 164 90 158 Z" fill="#E63946"/>
+</svg>

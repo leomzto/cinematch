@@ -264,13 +264,13 @@ export default function NotificacoesPage() {
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
             href="/login"
-            className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
+            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -314,7 +314,7 @@ export default function NotificacoesPage() {
           </Button>
           <Link
             href="/configuracoes"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+            className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
             Preferências
@@ -326,14 +326,14 @@ export default function NotificacoesPage() {
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
         <div role="tablist" aria-label="Abas de notificações" className="flex gap-2">
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'inbox'}
             onClick={() => setTab('inbox')}
-            className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+            className={`rounded-[6px] px-4 py-2 text-sm font-medium transition-colors ${
               tab === 'inbox'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -346,7 +346,7 @@ export default function NotificacoesPage() {
             role="tab"
             aria-selected={tab === 'alerts'}
             onClick={() => setTab('alerts')}
-            className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+            className={`rounded-[6px] px-4 py-2 text-sm font-medium transition-colors ${
               tab === 'alerts'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -362,7 +362,7 @@ export default function NotificacoesPage() {
               type="button"
               aria-pressed={unreadOnly}
               onClick={() => setUnreadOnly((prev) => !prev)}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-colors ${
                 unreadOnly
                   ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
                   : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]'
@@ -377,7 +377,7 @@ export default function NotificacoesPage() {
               onChange={(event) =>
                 setCategory(event.target.value as NotificationCategory | 'ALL')
               }
-              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--text)]"
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--text)]"
             >
               <option value="ALL">Todas as categorias</option>
               {ALL_CATEGORIES.map((cat) => (
@@ -437,7 +437,7 @@ export default function NotificacoesPage() {
                 return (
                   <li
                     key={n.id}
-                    className={`flex flex-col justify-between gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center ${
+                    className={`flex flex-col justify-between gap-4 rounded-[8px] border p-4 sm:flex-row sm:items-center ${
                       isUnread
                         ? 'border-[var(--primary)]/40 bg-[var(--bg-elevated)]'
                         : 'border-[var(--border)] bg-[var(--bg-elevated)]/70'
@@ -488,7 +488,7 @@ export default function NotificacoesPage() {
                         aria-label={`Excluir notificação ${n.title}`}
                         disabled={busyId === n.id}
                         onClick={() => void handleDelete(n.id)}
-                        className="rounded-xl border border-[var(--border)] p-2 text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
+                        className="rounded-[6px] border border-[var(--border)] p-2 text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -544,7 +544,7 @@ export default function NotificacoesPage() {
               </p>
               <Link
                 href="/busca"
-                className="inline-flex rounded-xl bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-foreground)]"
+                className="inline-flex rounded-[6px] bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-foreground)]"
               >
                 Buscar títulos para acompanhar
               </Link>
@@ -557,7 +557,7 @@ export default function NotificacoesPage() {
                     <img
                       src={getTmdbPosterUrl(alert.content.posterPath, 'w342')}
                       alt={`Pôster de ${alert.content.title}`}
-                      className="h-28 w-20 shrink-0 rounded-xl border border-[var(--border)] object-cover"
+                      className="h-28 w-20 shrink-0 rounded-[6px] border border-[var(--border)] object-cover"
                     />
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -588,7 +588,7 @@ export default function NotificacoesPage() {
                   >
                     {alert.active ? (
                       <>
-                        <BellOff className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />
+                        <BellOff className="h-3.5 w-3.5 text-[var(--danger-text)]" aria-hidden="true" />
                         Desativar alerta
                       </>
                     ) : (

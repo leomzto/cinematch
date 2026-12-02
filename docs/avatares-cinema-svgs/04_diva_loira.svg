@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#F29CB8"/>
+  <!-- Cabelo Tras -->
+  <path d="M36 92 C24 54 58 22 102 24 C146 22 178 54 164 96 C172 122 156 148 134 146 L66 146 C44 148 28 122 36 92 Z" fill="#FCE694"/>
+  <!-- Pescoco e Ombros -->
+  <rect x="84" y="136" width="32" height="32" fill="#F7C5A8"/>
+  <path d="M44 200 C48 172 72 164 100 164 C128 164 152 172 156 200 Z" fill="#FAD2BC"/>
+  <!-- Rosto -->
+  <path d="M60 72 C60 44 140 44 140 72 L136 116 C134 140 116 150 100 150 C84 150 66 140 64 116 Z" fill="#FAD2BC"/>
+  <!-- Cabelo Franja Ondulada -->
+  <path d="M56 84 C54 46 96 34 128 48 C108 54 88 52 72 72 C68 82 64 90 56 84 Z" fill="#FFF0B3"/>
+  <path d="M126 48 C148 56 152 84 140 96 C138 78 134 62 126 48 Z" fill="#FCE694"/>
+  <!-- Sobrancelhas e Olhos -->
+  <path d="M68 82 Q80 72 91 81" stroke="#5C3A21" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M109 81 Q120 72 132 82" stroke="#5C3A21" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <ellipse cx="80" cy="92" rx="9" ry="5.5" fill="#FFFFFF"/>
+  <circle cx="80" cy="92" r="4" fill="#3B6E8C"/>
+  <path d="M70 90 Q80 84 90 90" stroke="#1A1A1A" stroke-width="2.5" fill="none"/>
+  <ellipse cx="120" cy="92" rx="9" ry="5.5" fill="#FFFFFF"/>
+  <circle cx="120" cy="92" r="4" fill="#3B6E8C"/>
+  <path d="M110 90 Q120 84 130 90" stroke="#1A1A1A" stroke-width="2.5" fill="none"/>
+  <!-- Pinta, Nariz e Labios Vermelhos -->
+  <circle cx="123" cy="115" r="2.2" fill="#3B2314"/>
+  <path d="M98 94 L96 109 L103 109" stroke="#DFA486" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <path d="M84 126 Q93 120 100 124 Q107 120 116 126 Q100 139 84 126 Z" fill="#E62E2D"/>
+  <ellipse cx="100" cy="127" rx="8" ry="2.5" fill="#FFFFFF"/>
+</svg>
