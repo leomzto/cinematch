@@ -119,7 +119,6 @@ export default function DescobertaPage() {
   // Post-watched rating modal (RF015)
   const [ratingPromptItem, setRatingPromptItem] = useState<DiscoveryItemDto | null>(null);
   const [promptRatingValue, setPromptRatingValue] = useState<number | null>(null);
-  const [savingPromptRating, setSavingPromptRating] = useState(false);
 
   // Visitor login prompt modal for protected actions in public preview
   const [loginPromptAction, setLoginPromptAction] = useState<string | null>(null);
@@ -518,6 +517,19 @@ export default function DescobertaPage() {
       showUndoToast();
       resetDragState(false);
 
+      const isReleased =
+        !current.releaseDate ||
+        current.releaseDate.slice(0, 10) <= new Date().toISOString().slice(0, 10);
+      const openedRatingPromptOptimistically = Boolean(
+        settings?.promptRatingAfterWatched &&
+          isReleased &&
+          (action === 'WATCHED_LIKED' || action === 'WATCHED_DISLIKED'),
+      );
+      if (openedRatingPromptOptimistically) {
+        setRatingPromptItem(current);
+        setPromptRatingValue(current.userState?.rating ?? null);
+      }
+
       void (async () => {
         try {
           const res = (await swipeDiscovery({ contentId: current.id, action })) as {
@@ -543,7 +555,9 @@ export default function DescobertaPage() {
           const shouldPromptRating =
             (res?.promptRating ?? settings?.promptRatingAfterWatched) &&
             (effectiveAction === 'WATCHED_LIKED' || effectiveAction === 'WATCHED_DISLIKED');
-          if (shouldPromptRating) {
+          if (!shouldPromptRating && openedRatingPromptOptimistically) {
+            setRatingPromptItem((prev) => (prev?.id === current.id ? null : prev));
+          } else if (shouldPromptRating && !openedRatingPromptOptimistically) {
             setRatingPromptItem(current);
             setPromptRatingValue(current.userState?.rating ?? null);
           }
@@ -551,6 +565,7 @@ export default function DescobertaPage() {
           // Rollback otimista em caso de erro
           interactedIdsRef.current.delete(current.id);
           setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+          setRatingPromptItem((prev) => (prev?.id === current.id ? null : prev));
           setUndoCount(previousUndoCount);
           hideUndoToast();
           setFeedback(null);
@@ -729,22 +744,23 @@ export default function DescobertaPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isAuthenticated, ratingPromptItem, loginPromptAction, handleSwipe, handleUndo]);
 
-  async function handleSavePromptRating() {
+  function handleSavePromptRating() {
     if (!ratingPromptItem) return;
-    setSavingPromptRating(true);
-    try {
-      await updateLibraryItem(ratingPromptItem.id, { rating: promptRatingValue });
-      setFeedback(
-        promptRatingValue
-          ? `Nota ${promptRatingValue}/${MAX_RATING_BUCKETS} ${promptRatingValue === 1 ? 'balde' : 'baldes'} salva para "${ratingPromptItem.title}" (${classifyRatingBucket(promptRatingValue) ? 'Assistido + Gostou' : 'Assistido + Não gostou'}).`
-          : `Avaliação de "${ratingPromptItem.title}" limpa.`,
-      );
-      setRatingPromptItem(null);
-    } catch (err) {
+    const target = ratingPromptItem;
+    const value = promptRatingValue;
+
+    setRatingPromptItem(null);
+    setError(null);
+    setFeedback(
+      value
+        ? `Nota ${value}/${MAX_RATING_BUCKETS} ${value === 1 ? 'balde' : 'baldes'} salva para "${target.title}" (${classifyRatingBucket(value) ? 'Assistido + Gostou' : 'Assistido + Não gostou'}).`
+        : `Avaliação de "${target.title}" limpa.`,
+    );
+
+    void updateLibraryItem(target.id, { rating: value }).catch((err) => {
+      setFeedback(null);
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar avaliação.');
-    } finally {
-      setSavingPromptRating(false);
-    }
+    });
   }
 
   const handleToggleSmart = useCallback(
@@ -1537,23 +1553,20 @@ export default function DescobertaPage() {
             <PopcornRating
               value={promptRatingValue}
               onChange={setPromptRatingValue}
-              disabled={savingPromptRating}
             />
           </div>
           <div className="flex justify-end gap-2">
             <Button
               variant="secondary"
-              disabled={savingPromptRating}
               onClick={() => setRatingPromptItem(null)}
             >
               Agora não
             </Button>
             <Button
               variant="primary"
-              disabled={savingPromptRating}
-              onClick={() => void handleSavePromptRating()}
+              onClick={() => handleSavePromptRating()}
             >
-              {savingPromptRating ? 'Salvando...' : 'Salvar nota'}
+              Salvar nota
             </Button>
           </div>
         </div>
