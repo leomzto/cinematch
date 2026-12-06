@@ -3,8 +3,51 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Camera, Check, ChevronDown, ChevronUp, Clapperboard, ImagePlus, Loader2, Mail, ShieldAlert, Sliders, Sparkles, Trash2, Tv, User } from 'lucide-react';
-import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
+import {
+  Activity,
+  Bell,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clapperboard,
+  Compass,
+  Database,
+  Download,
+  Eye,
+  Film,
+  Flame,
+  Ghost,
+  Globe,
+  Heart,
+  HelpCircle,
+  ImagePlus,
+  Info,
+  Loader2,
+  Mail,
+  Moon,
+  Palette,
+  Rocket,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Smile,
+  Sparkles,
+  Trash2,
+  Tv,
+  Upload,
+  User,
+  Wand2,
+  X,
+} from 'lucide-react';
+import {
+  APP_VERSION,
+  BR_AGE_SCALE,
+  formatBrAgeLabel,
+  formatEpisodeCode,
+  type EpisodeNumberFormat,
+} from '@cinematch/shared';
+import { ImportHistoryModal } from '@/components/library/ImportHistoryModal';
 import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
 import { CoverPickerModal, type CoverPickerSavePayload } from '@/components/profile/CoverPickerModal';
 import { LinkedAccountsSection } from '@/components/settings/LinkedAccountsSection';
@@ -21,11 +64,25 @@ import { Switch } from '@/components/ui/Switch';
 import { TimezoneSelect } from '@/components/ui/TimezoneSelect';
 import { useAuth } from '@/context/AuthContext';
 import { resolveAvatarUrl } from '@/lib/native-avatars';
+import {
+  applyPureBlackToDom,
+  DEFAULT_HOME_SECTIONS_ORDER,
+  DEFAULT_UI_PREFS,
+  extractUiPrefsFromSettings,
+  mergeUiPrefsIntoLayout,
+  type CineMatchUiPrefs,
+  type LibraryLayoutOption,
+  type PlaybackIndicatorOption,
+  type ReminderLeadTimeOption,
+  type StartRouteOption,
+} from '@/lib/preferences';
 import { partitionStreamingProviders } from '@/lib/streaming-providers';
 import {
   ApiError,
+  createUserExport,
   deleteBlock,
   disconnectTrakt,
+  downloadUserExportBlob,
   getGenres,
   getProviderLogoUrl,
   getProviders,
@@ -33,6 +90,7 @@ import {
   getTraktConnectUrl,
   getTraktStatus,
   importTraktHistory,
+  resetUserData,
   updateGenrePreferences,
   updateNotificationPreferences,
   updateSettings,
@@ -45,12 +103,22 @@ import type {
   NotificationCategory,
   NotificationFrequency,
   NotificationPreferenceDto,
+  ResetUserDataScope,
   StreamingProviderDto,
   ThemeMode,
   TraktConnectionStatusDto,
   UserSettingsDto,
   ViewMode,
 } from '@/lib/types';
+
+type SettingsCategoryId =
+  | 'conta'
+  | 'aparencia'
+  | 'acompanhamento'
+  | 'conteudo'
+  | 'notificacoes'
+  | 'dados'
+  | 'sobre';
 
 const NOTIFICATION_LABELS: Record<NotificationCategory, string> = {
   NEW_EPISODE: 'Novos episódios',
@@ -70,6 +138,96 @@ const ALL_NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   'SYSTEM',
 ];
 
+const REMINDER_CATEGORIES: NotificationCategory[] = [
+  'NEW_EPISODE',
+  'NEW_SEASON',
+  'UPCOMING_RELEASE',
+  'RECOMMENDATION',
+];
+
+const HOME_SECTION_LABELS: Record<string, string> = {
+  continueWatching: 'Continuar assistindo',
+  forYou: 'Para você (Recomendações)',
+  recentGenres: 'Gêneros recentes',
+  trending: 'Tendências e em alta',
+  releases: 'Lançamentos próximos',
+};
+
+const EPISODE_FORMAT_OPTIONS: Array<{ value: EpisodeNumberFormat; label: string }> = [
+  { value: 'S01 | E1', label: 'S04 | E1' },
+  { value: 'S01E01', label: 'S04E01' },
+  { value: '1x01', label: '4x01' },
+];
+
+const RESET_SCOPE_COPY: Record<
+  ResetUserDataScope,
+  { title: string; description: string; buttonLabel: string }
+> = {
+  HISTORY: {
+    title: 'Excluir histórico de assistidos',
+    description:
+      'Remove filmes marcados como vistos, episódios assistidos, sessões e notas de exibição.',
+    buttonLabel: 'Excluir histórico de assistidos',
+  },
+  WISHLIST: {
+    title: 'Excluir itens salvos (Watchlist)',
+    description: 'Remove todos os títulos da sua lista de interesse (Watchlist).',
+    buttonLabel: 'Excluir itens salvos (Watchlist)',
+  },
+  COLLECTIONS: {
+    title: 'Excluir listas pessoais',
+    description: 'Apaga todas as suas coleções manuais e coleções inteligentes personalizadas.',
+    buttonLabel: 'Excluir listas pessoais',
+  },
+  ALL: {
+    title: 'Excluir todos os dados da biblioteca',
+    description:
+      'Limpa histórico, avaliações, watchlist, listas pessoais, diário e alertas mantendo sua conta ativa.',
+    buttonLabel: 'Excluir todos os dados',
+  },
+};
+
+const FAQ_ITEMS: Array<{ id: string; question: string; answer: string }> = [
+  {
+    id: 'ratings',
+    question: 'Como funciona a avaliação em 6 baldes de pipoca?',
+    answer:
+      'Notas de 1 a 3 baldes indicam que você não gostou, enquanto notas de 4 a 6 baldes indicam que você gostou. Isso alimenta automaticamente seu Perfil de Gosto e suas recomendações personalizadas.',
+  },
+  {
+    id: 'realities',
+    question: 'Por que realities e talk shows não aparecem nas buscas?',
+    answer:
+      'O catálogo do CineMatch prioriza obras narrativas, documentários e animações, removendo talk shows e reality shows para manter foco editorial e recomendações consistentes.',
+  },
+  {
+    id: 'backup',
+    question: 'Posso exportar ou restaurar meus dados a qualquer momento?',
+    answer:
+      'Sim. Na seção Dados & Importação você pode gerar backups em JSON, exportar seu histórico em CSV e importar listas de Letterboxd, IMDb, Trakt, TV Time e Netflix.',
+  },
+];
+
+function getGenreIcon(name: string) {
+  const lower = name.toLowerCase();
+  if (lower.includes('ação') || lower.includes('acao') || lower.includes('guerra')) return Flame;
+  if (lower.includes('coméd') || lower.includes('comed')) return Smile;
+  if (lower.includes('ficção') || lower.includes('ficcao') || lower.includes('sci')) return Rocket;
+  if (lower.includes('terror') || lower.includes('horror')) return Ghost;
+  if (lower.includes('romance')) return Heart;
+  if (lower.includes('anima') || lower.includes('família') || lower.includes('familia')) {
+    return Sparkles;
+  }
+  if (lower.includes('fantas')) return Wand2;
+  if (lower.includes('aventur')) return Compass;
+  if (lower.includes('mistér') || lower.includes('mister') || lower.includes('suspense')) {
+    return Search;
+  }
+  if (lower.includes('crime')) return ShieldAlert;
+  if (lower.includes('doc')) return Film;
+  return Clapperboard;
+}
+
 function getBlockLabel(block: BlockedEntityDto): string {
   if (block.target === 'CONTENT') {
     return block.content?.title || block.content?.originalTitle || `Conteúdo #${block.contentId}`;
@@ -78,6 +236,19 @@ function getBlockLabel(block: BlockedEntityDto): string {
     return block.person?.name || `Pessoa #${block.personId}`;
   }
   return block.franchise?.name || `Franquia #${block.franchiseId}`;
+}
+
+function triggerTextDownload(filename: string, content: string, mimeType: string): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function ConfiguracoesPage() {
@@ -95,7 +266,9 @@ export default function ConfiguracoesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>(
+    'idle',
+  );
 
   const settingsTimerRef = useRef<number | null>(null);
   const profileTimerRef = useRef<number | null>(null);
@@ -137,6 +310,43 @@ export default function ConfiguracoesPage() {
   const [savingMedia, setSavingMedia] = useState<'avatar' | 'cover' | null>(null);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [coverModalOpen, setCoverModalOpen] = useState(false);
+
+  // Settings & v1.0.2 UI prefs state
+  const [form, setForm] = useState<UserSettingsDto | null>(null);
+  const [uiPrefs, setUiPrefs] = useState<CineMatchUiPrefs>(DEFAULT_UI_PREFS);
+
+  // Genres & Providers & Notifications & Blocks
+  const [genres, setGenres] = useState<GenreDto[]>([]);
+  const [providers, setProviders] = useState<StreamingProviderDto[]>([]);
+  const [providerSearch, setProviderSearch] = useState('');
+  const [genreModes, setGenreModes] = useState<Record<number, GenrePreferenceMode | 'NEUTRAL'>>({});
+  const [selectedProviderIds, setSelectedProviderIds] = useState<number[]>([]);
+  const [notifications, setNotifications] = useState<NotificationPreferenceDto[]>([]);
+  const [blocks, setBlocks] = useState<BlockedEntityDto[]>([]);
+  const [traktStatus, setTraktStatus] = useState<TraktConnectionStatusDto | null>(null);
+  const [traktBusy, setTraktBusy] = useState(false);
+
+  const [showAllProviders, setShowAllProviders] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>('conta');
+
+  // Import / Export / Reset / FAQ state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importModalMode, setImportModalMode] = useState<'DATA' | 'BACKUP'>('DATA');
+  const [exportBusy, setExportBusy] = useState<'JSON' | 'CSV' | null>(null);
+  const [resetScope, setResetScope] = useState<ResetUserDataScope | null>(null);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+
+  // LGPD delete account modal
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const { featured: featuredProviders, others: otherProviders } = useMemo(
+    () => partitionStreamingProviders(providers),
+    [providers],
+  );
 
   async function handleSelectAvatar(avatarUrl: string | null) {
     setError(null);
@@ -184,34 +394,6 @@ export default function ConfiguracoesPage() {
     }
   }
 
-  // Settings state
-  const [form, setForm] = useState<UserSettingsDto | null>(null);
-
-  // Genres & Providers & Notifications & Blocks
-  const [genres, setGenres] = useState<GenreDto[]>([]);
-  const [providers, setProviders] = useState<StreamingProviderDto[]>([]);
-  const [genreModes, setGenreModes] = useState<Record<number, GenrePreferenceMode | 'NEUTRAL'>>({});
-  const [selectedProviderIds, setSelectedProviderIds] = useState<number[]>([]);
-  const [notifications, setNotifications] = useState<NotificationPreferenceDto[]>([]);
-  const [blocks, setBlocks] = useState<BlockedEntityDto[]>([]);
-  const [traktStatus, setTraktStatus] = useState<TraktConnectionStatusDto | null>(null);
-  const [traktBusy, setTraktBusy] = useState(false);
-
-  const [showAllProviders, setShowAllProviders] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<
-    'geral' | 'conta' | 'privacidade' | 'notificacoes' | 'cinema'
-  >('geral');
-
-  const { featured: featuredProviders, others: otherProviders } = useMemo(
-    () => partitionStreamingProviders(providers),
-    [providers],
-  );
-
-  // LGPD delete account modal
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = useState('');
-  const [deletingAccount, setDeletingAccount] = useState(false);
-
   const loadAll = useCallback(async () => {
     if (!isAuthenticated) return;
     setLoading(true);
@@ -226,6 +408,9 @@ export default function ConfiguracoesPage() {
 
       setForm(loadedSettings);
       setSettingsState(loadedSettings);
+      const extracted = extractUiPrefsFromSettings(loadedSettings);
+      setUiPrefs(extracted);
+      applyPureBlackToDom(Boolean(extracted.pureBlack));
       setGenres(genreList);
       setProviders(providerList);
       setTraktStatus(loadedTrakt);
@@ -345,10 +530,15 @@ export default function ConfiguracoesPage() {
     markAutoSaving();
     try {
       const updated = await updateSettings({
+        languageUi: nextForm.languageUi,
+        languageContent: nextForm.languageContent,
         theme: nextForm.theme,
         listViewMode: nextForm.listViewMode,
         searchViewMode: nextForm.searchViewMode,
         collectionViewMode: nextForm.collectionViewMode,
+        reducedMotion: Boolean(nextForm.reducedMotion),
+        collectionDensity: nextForm.collectionDensity ?? 'COMFORTABLE',
+        recommendationSectionLayout: nextForm.recommendationSectionLayout ?? null,
         smartEnabled: nextForm.smartEnabled,
         learningEnabled: nextForm.learningEnabled,
         personalizationLevel: nextForm.personalizationLevel,
@@ -405,6 +595,34 @@ export default function ConfiguracoesPage() {
     }, 550);
   }
 
+  function updateUiPrefs(patch: Partial<CineMatchUiPrefs>) {
+    const nextLayout = mergeUiPrefsIntoLayout(form?.recommendationSectionLayout, patch);
+    const nextPrefs: CineMatchUiPrefs = {
+      ...uiPrefs,
+      ...patch,
+      socialNotifications: {
+        ...uiPrefs.socialNotifications,
+        ...(patch.socialNotifications ?? {}),
+      },
+    };
+    setUiPrefs(nextPrefs);
+    if (patch.pureBlack !== undefined) {
+      applyPureBlackToDom(Boolean(patch.pureBlack));
+    }
+    if (form) {
+      updateFormImmediate({ recommendationSectionLayout: nextLayout });
+    }
+  }
+
+  function moveHomeSection(index: number, direction: -1 | 1) {
+    const order = [...uiPrefs.homeSectionsOrder];
+    const target = index + direction;
+    if (target < 0 || target >= order.length) return;
+    const [item] = order.splice(index, 1);
+    order.splice(target, 0, item);
+    updateUiPrefs({ homeSectionsOrder: order });
+  }
+
   async function commitGenres(nextModes: Record<number, GenrePreferenceMode | 'NEUTRAL'>) {
     markAutoSaving();
     try {
@@ -454,6 +672,12 @@ export default function ConfiguracoesPage() {
     }, 250);
   }
 
+  function handleClearAllProviders() {
+    setSelectedProviderIds([]);
+    if (providersTimerRef.current) window.clearTimeout(providersTimerRef.current);
+    void commitProviders([]);
+  }
+
   async function commitNotifications(nextList: NotificationPreferenceDto[]) {
     markAutoSaving();
     try {
@@ -488,6 +712,52 @@ export default function ConfiguracoesPage() {
       setFeedback('Bloqueio removido.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível remover o bloqueio.');
+    }
+  }
+
+  async function handleExportData(format: 'JSON' | 'CSV') {
+    setExportBusy(format);
+    setError(null);
+    setFeedback(null);
+    try {
+      const kind = format === 'JSON' ? 'FULL_ACCOUNT' : 'HISTORY_DIARY';
+      const created = await createUserExport(kind, format);
+      const payload = await downloadUserExportBlob(created.id);
+      const today = new Date().toISOString().slice(0, 10);
+      const filename =
+        format === 'JSON'
+          ? `cinematch-backup-${today}.json`
+          : `cinematch-historico-${today}.csv`;
+      const mime = format === 'JSON' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8';
+      triggerTextDownload(filename, payload, mime);
+      setFeedback(
+        format === 'JSON'
+          ? 'Backup JSON exportado com sucesso.'
+          : 'Histórico exportado como CSV com sucesso.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível gerar o arquivo de exportação.',
+      );
+    } finally {
+      setExportBusy(null);
+    }
+  }
+
+  async function handleConfirmResetData() {
+    if (!resetScope || resetConfirmText.trim().toUpperCase() !== 'CONFIRMAR') return;
+    setResetBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await resetUserData(resetScope);
+      setFeedback(`${RESET_SCOPE_COPY[resetScope].title}: operação concluída.`);
+      setResetScope(null);
+      setResetConfirmText('');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Não foi possível limpar os dados.');
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -532,12 +802,19 @@ export default function ConfiguracoesPage() {
     );
   }
 
-  const categoryLinks = [
-    { id: 'geral' as const, label: 'Geral', anchor: 'cfg-geral' },
-    { id: 'cinema' as const, label: 'Preferências', anchor: 'cfg-cinema' },
-    { id: 'conta' as const, label: 'Conta e segurança', anchor: 'cfg-conta' },
-    { id: 'notificacoes' as const, label: 'Notificações', anchor: 'cfg-notificacoes' },
-    { id: 'privacidade' as const, label: 'Privacidade', anchor: 'cfg-privacidade' },
+  const categoryLinks: Array<{
+    id: SettingsCategoryId;
+    label: string;
+    anchor: string;
+    icon: typeof User;
+  }> = [
+    { id: 'conta', label: 'Conta & Privacidade', anchor: 'cfg-conta', icon: User },
+    { id: 'aparencia', label: 'Aparência', anchor: 'cfg-aparencia', icon: Palette },
+    { id: 'acompanhamento', label: 'Acompanhamento', anchor: 'cfg-acompanhamento', icon: Eye },
+    { id: 'conteudo', label: 'Conteúdo & Streamings', anchor: 'cfg-conteudo', icon: Tv },
+    { id: 'notificacoes', label: 'Notificações', anchor: 'cfg-notificacoes', icon: Bell },
+    { id: 'dados', label: 'Dados & Importação', anchor: 'cfg-dados', icon: Database },
+    { id: 'sobre', label: 'Sobre & Suporte', anchor: 'cfg-sobre', icon: Info },
   ];
 
   const themeCards: Array<{
@@ -594,10 +871,7 @@ export default function ConfiguracoesPage() {
     }
   }
 
-  function jumpToCategory(
-    id: 'geral' | 'conta' | 'privacidade' | 'notificacoes' | 'cinema',
-    anchor: string,
-  ) {
+  function jumpToCategory(id: SettingsCategoryId, anchor: string) {
     setActiveCategory(id);
     const el = document.getElementById(anchor);
     if (el && typeof el.scrollIntoView === 'function') {
@@ -605,26 +879,34 @@ export default function ConfiguracoesPage() {
     }
   }
 
+  const coopNotification =
+    notifications.find((n) => n.category === 'COOP') ??
+    ({ category: 'COOP', enabled: false, frequency: 'INSTANT' } as NotificationPreferenceDto);
+  const reminderNotificationRows = notifications.filter((n) =>
+    REMINDER_CATEGORIES.includes(n.category),
+  );
+  const systemNotification = notifications.find((n) => n.category === 'SYSTEM');
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 pb-10">
       <PageHeader
         eyebrow="DO SEU JEITO"
         title="Configurações"
-        subtitle="Um espaço que respeita as suas escolhas. Todas as preferências são salvas automaticamente."
+        subtitle="Personalize conta, aparência OLED, acompanhamento, catálogo, notificações e seus dados LGPD."
         actions={
           <div aria-live="polite" className="inline-flex items-center gap-1.5 text-xs">
             {autoSaveStatus === 'saving' ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-muted)]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gold)]" aria-hidden="true" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)]" aria-hidden="true" />
                 Salvando automaticamente...
               </span>
             ) : autoSaveStatus === 'saved' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-medium text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-1.5 font-medium text-[var(--success-text)]">
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 Salvo automaticamente
               </span>
             ) : autoSaveStatus === 'error' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--danger-text)]/35 bg-[var(--danger-bg)] px-3 py-1.5 font-medium text-[var(--danger-text)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-1.5 font-medium text-[var(--danger-text)]">
                 Falha ao salvar alterações
               </span>
             ) : (
@@ -639,384 +921,81 @@ export default function ConfiguracoesPage() {
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      <div className="grid gap-8 lg:grid-cols-[232px_1fr] lg:items-start">
-        {/* Lateral de categorias (Figma 10) */}
+      <div className="grid gap-8 lg:grid-cols-[240px_1fr] lg:items-start">
+        {/* Navegação lateral em desktop + barra rolável responsiva em mobile/tablet */}
         <nav
           aria-label="Categorias de configurações"
-          className="flex gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-[112px] lg:flex-col lg:overflow-visible lg:pb-0"
+          className="flex min-w-0 gap-1.5 overflow-x-auto pb-1 scrollbar-none lg:sticky lg:top-[104px] lg:flex-col lg:overflow-visible lg:pb-0"
         >
           {categoryLinks.map((cat) => {
+            const Icon = cat.icon;
             const selected = activeCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => jumpToCategory(cat.id, cat.anchor)}
-                className={`flex h-[42px] shrink-0 items-center rounded-[6px] px-4 text-left text-[12px] transition-colors ${
+                className={`flex h-[42px] shrink-0 items-center gap-2.5 whitespace-nowrap rounded-[8px] px-3.5 text-left text-[12px] transition-colors ${
                   selected
                     ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
                     : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text)]'
                 }`}
               >
-                {cat.label}
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    selected ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{cat.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="space-y-6">
-          {/* Geral & Aparência (Figma 10) */}
-          {form ? (
-            <div id="cfg-geral" className="space-y-6 scroll-mt-28">
-              <Card className="space-y-6 p-6 sm:p-7">
-                <div className="space-y-1.5 border-b border-[var(--border)] pb-5">
-                  <h2 className="font-display text-[29px] font-medium leading-tight text-[var(--text)] sm:text-[31px]">
-                    Um espaço com a sua identidade.
-                  </h2>
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    As alterações são aplicadas e salvas automaticamente no CineMatch.
-                  </p>
-                </div>
-
-                {/* Aparência visual 3 cards Figma + Reduzir movimento + Densidade */}
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="eyebrow">APARÊNCIA</p>
-                  </div>
-                  <div className="grid gap-3.5 sm:grid-cols-3">
-                    {themeCards.map((card) => {
-                      const active = form.theme === card.mode;
-                      return (
-                        <button
-                          key={card.mode}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => void handleSelectAppearanceCard(card.mode)}
-                          className={`rounded-[12px] border bg-[var(--bg-muted)] p-3 text-left transition-all ${
-                            active
-                              ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/25'
-                              : 'border-[var(--border)] hover:border-[var(--primary)]/45'
-                          }`}
-                        >
-                          <div className={`mb-3 flex h-[48px] items-center justify-between rounded-[8px] border border-[var(--border)]/60 px-2.5 ${card.swatchStyle}`}>
-                            <div className="flex items-center gap-1.5">
-                              <span className="h-5 w-4 rounded-[3px] bg-[var(--primary)]/35" />
-                              <span className="h-5 w-9 rounded-[3px] bg-[var(--primary)]" />
-                            </div>
-                            <span
-                              className={`h-3 w-3 rounded-full border-2 ${
-                                active
-                                  ? 'border-[var(--primary)] bg-[var(--primary)]'
-                                  : 'border-[var(--border)] bg-transparent'
-                              }`}
-                            />
-                          </div>
-                          <p className="text-[13px] font-semibold text-[var(--text)]">{card.title}</p>
-                          <p className="text-[11px] text-[var(--text-muted)]">{card.subtitle}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
-                      <div className="space-y-0.5">
-                        <p className="text-[13px] font-medium text-[var(--text)]">Reduzir movimento</p>
-                        <p className="text-[11px] text-[var(--text-muted)]">
-                          Suaviza animações e transições da interface.
-                        </p>
-                      </div>
-                      <Switch
-                        checked={Boolean(form.reducedMotion)}
-                        ariaLabel="Reduzir movimento"
-                        showStateLabel={false}
-                        size="sm"
-                        onChange={(checked) => updateFormImmediate({ reducedMotion: checked })}
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
-                      <div className="space-y-0.5">
-                        <p className="text-[13px] font-medium text-[var(--text)]">Densidade da coleção</p>
-                        <p className="text-[11px] text-[var(--text-muted)]">
-                          Espaçamento entre cards nas grades.
-                        </p>
-                      </div>
-                      <div className="inline-flex rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5">
-                        {(['COMFORTABLE', 'COMPACT'] as const).map((density) => {
-                          const selected = (form.collectionDensity ?? 'COMFORTABLE') === density;
-                          return (
-                            <button
-                              key={density}
-                              type="button"
-                              aria-pressed={selected}
-                              onClick={() => updateFormImmediate({ collectionDensity: density })}
-                              className={`rounded-[6px] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                                selected
-                                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                              }`}
-                            >
-                              {density === 'COMFORTABLE' ? 'Confortável' : 'Compacta'}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {/* Switch Grade / Lista */}
-                  <div className="space-y-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/60 p-3.5">
-                    <p className="text-[13px] font-medium text-[var(--text)]">
-                      Visualização padrão da coleção
-                    </p>
-                    <div
-                      role="group"
-                      aria-label="Visualização padrão da coleção"
-                      className="inline-flex rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5"
-                    >
-                      {(
-                        [
-                          { value: 'GRID' as ViewMode, label: 'Grade' },
-                          { value: 'LIST' as ViewMode, label: 'Lista' },
-                        ] as const
-                      ).map((opt) => {
-                        const active = (form.collectionViewMode ?? form.listViewMode) === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() =>
-                              updateFormImmediate({
-                                collectionViewMode: opt.value,
-                                listViewMode: opt.value,
-                              })
-                            }
-                            className={`rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-colors ${
-                              active
-                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Classificação máxima (BR) unificada */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="cfg-max-cert" className="block text-[13px] font-medium text-[var(--text)]">
-                      Classificação máxima (BR)
-                    </label>
-                    <select
-                      id="cfg-max-cert"
-                      aria-label="Classificação máxima (BR)"
-                      value={
-                        form.maxCertificationMovie === null
-                          ? 'NULL'
-                          : String(form.maxCertificationMovie)
-                      }
-                      onChange={(event) => {
-                        const val =
-                          event.target.value === 'NULL' ? null : Number(event.target.value);
-                        updateFormImmediate({
-                          maxCertificationMovie: val,
-                          maxCertificationSeries: val,
-                        });
-                      }}
-                      className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)]"
-                    >
-                      <option value="NULL">Sem limite</option>
-                      {BR_AGE_SCALE.map((age) => (
-                        <option key={age} value={String(age)}>
-                          {formatBrAgeLabel(age)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Dias para reaparecimento de títulos pulados: 3 bolinhas (3, 5, 7) */}
-                  <div className="space-y-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/60 p-3.5">
-                    <p className="text-[13px] font-medium text-[var(--text)]">
-                      Dias para reaparecimento de títulos pulados
-                    </p>
-                    <div
-                      role="group"
-                      aria-label="Dias para reaparecimento de títulos pulados"
-                      className="flex items-center gap-3"
-                    >
-                      {([3, 5, 7] as const).map((days) => {
-                        const selected = form.skipReappearDays === days;
-                        return (
-                          <button
-                            key={days}
-                            type="button"
-                            aria-pressed={selected}
-                            aria-label={`${days} dias`}
-                            onClick={() => updateFormImmediate({ skipReappearDays: days })}
-                            className={`flex h-10 w-10 items-center justify-center rounded-full border text-[13px] font-bold transition-all ${
-                              selected
-                                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-                                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-[var(--gold)]/60 hover:text-[var(--text)]'
-                            }`}
-                          >
-                            {days}
-                          </button>
-                        );
-                      })}
-                      <span className="text-[11px] text-[var(--text-muted)]">dias</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-4 border-t border-[var(--border)] pt-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label htmlFor="cfg-abandon" className="text-[15px] font-semibold text-[var(--text)]">
-                          Controlar séries inativas
-                        </label>
-                        <StatusIndicator
-                          active={form.abandonAfterDays !== null}
-                          activeLabel="Monitoramento ativo"
-                          inactiveLabel="Desativado"
-                        />
-                      </div>
-                      <p className="text-[12px] text-[var(--text-muted)]">
-                        Define após quantos dias sem interação uma série passa a ser considerada abandonada.
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <input
-                        id="cfg-abandon"
-                        type="number"
-                        min={1}
-                        aria-label="Dias para considerar série abandonada"
-                        disabled={form.abandonAfterDays === null}
-                        value={form.abandonAfterDays === null ? '' : String(form.abandonAfterDays)}
-                        placeholder="Desativado"
-                        onChange={(event) =>
-                          updateFormDebounced({
-                            abandonAfterDays: Math.max(1, Number(event.target.value) || 90),
-                          })
-                        }
-                        className="w-24 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)] disabled:opacity-50"
-                      />
-                      <Switch
-                        checked={form.abandonAfterDays !== null}
-                        ariaLabel="Controlar séries inativas"
-                        onChange={(checked) =>
-                          updateFormImmediate({
-                            abandonAfterDays: checked ? 90 : null,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-4 border-t border-[var(--border)]/60 pt-4">
-                    <div className="space-y-1">
-                      <p className="text-[15px] font-semibold text-[var(--text)]">
-                        Perguntar nota em baldes após marcar como assistido
-                      </p>
-                      <StatusIndicator
-                        active={form.promptRatingAfterWatched}
-                        activeLabel="Ativado"
-                        inactiveLabel="Desativado"
-                      />
-                    </div>
-                    <Switch
-                      checked={form.promptRatingAfterWatched}
-                      ariaLabel="Perguntar nota em baldes após marcar como assistido"
-                      onChange={(checked) =>
-                        updateFormImmediate({ promptRatingAfterWatched: checked })
-                      }
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-4 border-t border-[var(--border)]/60 pt-4">
-                    <div className="space-y-1">
-                      <p className="text-[15px] font-semibold text-[var(--text)]">
-                        Proteção reforçada contra spoilers
-                      </p>
-                      <StatusIndicator
-                        active={form.strictSpoilerProtection}
-                        activeLabel="Protegido"
-                        inactiveLabel="Desativado"
-                      />
-                    </div>
-                    <Switch
-                      checked={form.strictSpoilerProtection}
-                      ariaLabel="Proteção reforçada contra spoilers"
-                      onChange={(checked) =>
-                        updateFormImmediate({ strictSpoilerProtection: checked })
-                      }
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-4 border-t border-[var(--border)]/60 pt-4">
-                    <div className="space-y-1">
-                      <p className="text-[15px] font-semibold text-[var(--text)]">
-                        Automação de coleções inteligentes
-                      </p>
-                      <StatusIndicator
-                        active={form.smartCollectionsAutomation}
-                        activeLabel="Ativa"
-                        inactiveLabel="Desativada"
-                      />
-                    </div>
-                    <Switch
-                      checked={form.smartCollectionsAutomation}
-                      ariaLabel="Automação de coleções inteligentes"
-                      onChange={(checked) =>
-                        updateFormImmediate({ smartCollectionsAutomation: checked })
-                      }
-                    />
-                  </div>
-                </div>
-
-                <SmartModeControl
-                  enabled={form.smartEnabled}
-                  onToggle={(next) => updateFormImmediate({ smartEnabled: next })}
-                  settings={form}
-                  onUpdateSmartSettings={(patch) => updateFormImmediate(patch)}
-                  showFooterLinks={false}
-                />
-              </Card>
-            </div>
-          ) : null}
-
-          {/* Conta e segurança */}
-          <div id="cfg-conta" className="space-y-6 scroll-mt-28">
+        <div className="min-w-0 space-y-8">
+          {/* ================================================================ */}
+          {/* 1. CONTA & PRIVACIDADE                                           */}
+          {/* ================================================================ */}
+          <section id="cfg-conta" className="space-y-6 scroll-mt-28">
             <Card className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
                 <div className="flex items-center gap-2.5">
-                  <User className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
+                  <User className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
                   <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
                     Perfil da conta
                   </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="success">Conectado</Badge>
+                  <Link
+                    href="/perfil"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--primary)]"
+                  >
+                    Editar perfil
+                  </Link>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] p-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--border)] bg-[var(--primary-tint)] text-xs font-bold text-[var(--gold)]">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--border)] bg-[var(--primary-tint)] text-xs font-bold text-[var(--primary)]">
                     {resolveAvatarUrl(user.avatarUrl) ? (
-                      <img src={resolveAvatarUrl(user.avatarUrl)!} alt={user.displayName || user.email} className="h-full w-full object-cover" />
+                      <img
+                        src={resolveAvatarUrl(user.avatarUrl)!}
+                        alt={user.displayName || user.email}
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
                       (user.displayName || user.email).slice(0, 2).toUpperCase()
                     )}
                   </div>
                   <div className="space-y-0.5">
-                    <p className="text-xs font-semibold text-[var(--text)]">Avatar nativo & Capa dos favoritos</p>
+                    <p className="text-xs font-semibold text-[var(--text)]">
+                      Avatar nativo & Capa dos favoritos
+                    </p>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      Escolha entre avatares ilustrados (DiceBear) ou selecione e reposicione a capa pelos seus favoritos.
+                      Escolha entre avatares ilustrados ou selecione e reposicione a capa pelos seus favoritos.
                     </p>
                   </div>
                 </div>
@@ -1028,7 +1007,7 @@ export default function ConfiguracoesPage() {
                     onClick={() => setAvatarModalOpen(true)}
                     className="h-9 px-3 text-xs"
                   >
-                    <Camera className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                    <Camera className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
                     {savingMedia === 'avatar' ? 'Salvando...' : 'Foto de perfil'}
                   </Button>
                   <Button
@@ -1038,13 +1017,13 @@ export default function ConfiguracoesPage() {
                     onClick={() => setCoverModalOpen(true)}
                     className="h-9 px-3 text-xs"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                    <ImagePlus className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
                     {savingMedia === 'cover' ? 'Salvando...' : 'Capa dos favoritos'}
                   </Button>
                 </div>
               </div>
 
-              {/* Sequência: 1. Nome de exibição -> 2. Username -> 3. E-mail -> 4. Fuso horário -> 5. E-mails transacionais -> 6. Vinculação de contas Clerk */}
+              {/* Sequência preservada: 1. Nome -> 2. Username -> 3. E-mail -> 4. Fuso horário -> 5. E-mails transacionais -> 6. LinkedAccountsSection */}
               <div className="space-y-4">
                 <Input
                   label="Nome de exibição"
@@ -1062,20 +1041,17 @@ export default function ConfiguracoesPage() {
                   name="cfg-username"
                   value={username}
                   onChange={(event) => {
-                    const nextVal = event.target.value.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
+                    const nextVal = event.target.value
+                      .replace(/^@+/, '')
+                      .replace(/\s+/g, '')
+                      .toLowerCase();
                     setUsername(nextVal);
                     scheduleProfileSave(displayName, nextVal, timeZone);
                   }}
                   placeholder="seu_username"
                   hint="Identificador único @username (salvo automaticamente)."
                 />
-                <Input
-                  label="E-mail"
-                  name="email"
-                  value={user.email}
-                  disabled
-                  readOnly
-                />
+                <Input label="E-mail" name="email" value={user.email} disabled readOnly />
                 <TimezoneSelect
                   label="Fuso horário"
                   value={timeZone}
@@ -1088,7 +1064,7 @@ export default function ConfiguracoesPage() {
                 <div className="flex items-center justify-between gap-4 border-t border-[var(--border)]/60 pt-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <Mail className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                      <Mail className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                       <p className="text-[14px] font-semibold text-[var(--text)]">
                         Receber e-mails transacionais e alertas de lançamento
                       </p>
@@ -1115,10 +1091,10 @@ export default function ConfiguracoesPage() {
                         Integração com Trakt (opcional)
                       </p>
                       <p className="text-[12px] text-[var(--text-muted)]">
-                        Conecte sua conta Trakt apenas se desejar importar títulos já assistidos sem sobrescrever suas avaliações do CineMatch.
+                        Conecte sua conta Trakt para importar títulos já assistidos sem sobrescrever suas avaliações.
                       </p>
                     </div>
-                    <Badge>
+                    <Badge variant={traktStatus?.connected ? 'success' : 'default'}>
                       {traktStatus?.connected
                         ? `Conectado${traktStatus.traktUsername ? ` · @${traktStatus.traktUsername}` : ''}`
                         : traktStatus?.apiConfigured
@@ -1139,11 +1115,17 @@ export default function ConfiguracoesPage() {
                             setError(null);
                             try {
                               const res = await importTraktHistory();
-                              setFeedback(`Histórico Trakt importado (${res.importedCount} novos títulos).`);
+                              setFeedback(
+                                `Histórico Trakt importado (${res.importedCount} novos títulos).`,
+                              );
                               const refreshed = await getTraktStatus().catch(() => null);
                               if (refreshed) setTraktStatus(refreshed);
                             } catch (err) {
-                              setError(err instanceof ApiError ? err.message : 'Falha ao importar histórico da Trakt.');
+                              setError(
+                                err instanceof ApiError
+                                  ? err.message
+                                  : 'Falha ao importar histórico da Trakt.',
+                              );
                             } finally {
                               setTraktBusy(false);
                             }
@@ -1186,7 +1168,11 @@ export default function ConfiguracoesPage() {
                             const { authorizeUrl } = await getTraktConnectUrl();
                             window.location.href = authorizeUrl;
                           } catch (err) {
-                            setError(err instanceof ApiError ? err.message : 'Não foi possível iniciar OAuth da Trakt.');
+                            setError(
+                              err instanceof ApiError
+                                ? err.message
+                                : 'Não foi possível iniciar OAuth da Trakt.',
+                            );
                             setTraktBusy(false);
                           }
                         })();
@@ -1196,265 +1182,33 @@ export default function ConfiguracoesPage() {
                     </Button>
                   ) : (
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      Sincronização de conta via OAuth aguarda `TRAKT_CLIENT_SECRET` no servidor. Todas as tendências, listas e recomendações continuam funcionando normalmente sem conectar uma conta.
+                      Sincronização via OAuth aguarda `TRAKT_CLIENT_SECRET` no servidor. Todas as tendências, listas e recomendações continuam funcionando normalmente.
                     </p>
                   )}
                 </div>
               </div>
             </Card>
-          </div>
 
-          {/* Preferências: Meus streamings, Gêneros (3 claquetes) e Refazer personalização */}
-          <div id="cfg-cinema" className="space-y-6 scroll-mt-28">
-            <Card className="flex flex-wrap items-center justify-between gap-4">
+            {/* Itens ocultos / bloqueados */}
+            <Card className="space-y-4">
               <div>
                 <h2 className="font-display text-[24px] font-medium text-[var(--text)]">
-                  Personalização inicial
+                  Itens ocultos e bloqueados
                 </h2>
                 <p className="text-[12px] text-[var(--text-muted)]">
-                  Refaça o questionário inicial para recalibrar seus gostos, streamings e recomendações.
+                  Títulos, pessoas ou franquias marcados como &ldquo;Não tenho interesse&rdquo; ficam ocultos das recomendações e buscas.
                 </p>
               </div>
-              <Link
-                href="/onboarding?force=1"
-                className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--primary)]/50 bg-[var(--primary-tint)] px-4 py-2 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-                Refazer personalização inicial
-              </Link>
-            </Card>
-
-            {genres.length > 0 ? (
-              <Card className="space-y-4">
-                <div className="border-b border-[var(--border)] pb-4">
-                  <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
-                    Preferências de gêneros
-                  </h2>
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    Use as 3 claquetes de cinema: 1 = Evitar, 2 = Neutro, 3 = Explorar — salvo automaticamente.
-                  </p>
-                </div>
-
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {genres.map((genre) => {
-                    const mode = genreModes[genre.id] ?? 'NEUTRAL';
-                    const activeLevel = mode === 'AVOID' ? 1 : mode === 'EXPLORE' ? 3 : 2;
-                    const modeLabel =
-                      mode === 'AVOID' ? 'Evitar' : mode === 'EXPLORE' ? 'Explorar' : 'Neutro';
-                    return (
-                      <div
-                        key={genre.id}
-                        className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <span className="block truncate text-[13px] font-medium text-[var(--text)]">
-                            {genre.name}
-                          </span>
-                          <span className="text-[10px] text-[var(--text-muted)]">{modeLabel}</span>
-                        </div>
-                        <div
-                          role="group"
-                          aria-label={`Preferência para ${genre.name}`}
-                          className="flex shrink-0 items-center gap-1"
-                        >
-                          {(
-                            [
-                              { level: 1, nextMode: 'AVOID' as const, label: 'Evitar' },
-                              { level: 2, nextMode: 'NEUTRAL' as const, label: 'Neutro' },
-                              { level: 3, nextMode: 'EXPLORE' as const, label: 'Explorar' },
-                            ] as const
-                          ).map((opt) => {
-                            const lit = opt.level <= activeLevel;
-                            const isCurrent = mode === opt.nextMode;
-                            return (
-                              <button
-                                key={opt.level}
-                                type="button"
-                                aria-label={`${genre.name}: ${opt.label}`}
-                                aria-pressed={isCurrent}
-                                title={`${opt.level} claquete${opt.level > 1 ? 's' : ''} — ${opt.label}`}
-                                onClick={() => handleGenreModeChange(genre.id, opt.nextMode)}
-                                className={`inline-flex h-7 w-7 items-center justify-center rounded-[5px] border transition-colors ${
-                                  lit
-                                    ? mode === 'AVOID'
-                                      ? 'border-[var(--danger-text)]/50 bg-[var(--danger-bg)] text-[var(--danger-text)]'
-                                      : mode === 'EXPLORE'
-                                        ? 'border-[var(--gold)]/60 bg-[var(--primary-tint)] text-[var(--gold)]'
-                                        : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)]'
-                                    : 'border-transparent bg-transparent text-[var(--text-muted)]/40 hover:text-[var(--text-muted)]'
-                                }`}
-                              >
-                                <Clapperboard className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Card>
-            ) : null}
-
-            {providers.length > 0 ? (() => {
-              const selectedOthers = otherProviders.filter((p) =>
-                selectedProviderIds.includes(p.id),
-              );
-              const visibleProviders = showAllProviders
-                ? [...featuredProviders, ...otherProviders]
-                : [...featuredProviders, ...selectedOthers];
-              const hiddenCount = otherProviders.length - selectedOthers.length;
-
-              return (
-                <Card className="space-y-4">
-                  <div className="flex items-center gap-2.5 border-b border-[var(--border)] pb-4">
-                    <Tv className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
-                    <div>
-                      <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
-                        Meus streamings
-                      </h2>
-                      <p className="text-[12px] text-[var(--text-muted)]">
-                        Selecione os serviços que você assina para priorizar títulos disponíveis.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {visibleProviders.map((provider) => {
-                      const checked = selectedProviderIds.includes(provider.id);
-                      const logoUrl = getProviderLogoUrl(provider.logoPath);
-                      return (
-                        <button
-                          key={provider.id}
-                          type="button"
-                          aria-pressed={checked}
-                          onClick={() => handleProviderToggle(provider.id)}
-                          className={`inline-flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[12px] font-medium transition-colors ${
-                            checked
-                              ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
-                              : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
-                          }`}
-                        >
-                          {logoUrl ? (
-                            <img
-                              src={logoUrl}
-                              alt=""
-                              className="h-4 w-4 shrink-0 rounded-[3px] object-cover"
-                            />
-                          ) : null}
-                          <span>{provider.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {otherProviders.length > 0 && (showAllProviders || hiddenCount > 0) ? (
-                    <div className="pt-1">
-                      <button
-                        type="button"
-                        aria-expanded={showAllProviders}
-                        onClick={() => setShowAllProviders((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
-                      >
-                        {showAllProviders ? (
-                          <>
-                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Ver menos</span>
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Ver mais (+{hiddenCount})</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  ) : null}
-                </Card>
-              );
-            })() : null}
-          </div>
-
-          {/* Notificações */}
-          <div id="cfg-notificacoes" className="scroll-mt-28">
-            <Card className="space-y-4">
-              <div className="flex items-center gap-2.5 border-b border-[var(--border)] pb-4">
-                <Bell className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
-                <div>
-                  <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
-                    Notificações
-                  </h2>
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    Nenhuma categoria opcional é ativada sem sua escolha — alterações salvas automaticamente.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                {notifications.map((pref) => (
-                  <div
-                    key={pref.category}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Switch
-                        checked={pref.enabled}
-                        size="sm"
-                        ariaLabel={`Ativar ${NOTIFICATION_LABELS[pref.category]}`}
-                        onChange={(checked) =>
-                          handleNotificationUpdate(pref.category, { enabled: checked })
-                        }
-                      />
-                      <div className="space-y-0.5">
-                        <span className="block text-[13px] font-medium text-[var(--text)]">
-                          {NOTIFICATION_LABELS[pref.category]}
-                        </span>
-                        <StatusIndicator
-                          active={pref.enabled}
-                          activeLabel="Ativa"
-                          inactiveLabel="Desativada"
-                        />
-                      </div>
-                    </div>
-
-                    <select
-                      aria-label={`Frequência de ${NOTIFICATION_LABELS[pref.category]}`}
-                      value={pref.frequency}
-                      disabled={!pref.enabled}
-                      onChange={(event) =>
-                        handleNotificationUpdate(pref.category, {
-                          frequency: event.target.value as NotificationFrequency,
-                        })
-                      }
-                      className="rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text)] disabled:opacity-50"
-                    >
-                      <option value="INSTANT">Imediata</option>
-                      <option value="DAILY">Diária</option>
-                      <option value="WEEKLY">Semanal</option>
-                      <option value="OFF">Desativada</option>
-                    </select>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </div>
-
-          {/* Privacidade & Bloqueios & Exclusão LGPD */}
-          <div id="cfg-privacidade" className="space-y-6 scroll-mt-28">
-            <Card className="space-y-4">
-              <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
-                Itens bloqueados
-              </h2>
               {blocks.length === 0 ? (
                 <p className="text-[13px] text-[var(--text-muted)]">
-                  Você não possui conteúdos, pessoas ou franquias bloqueados.
+                  Você não possui conteúdos, pessoas ou franquias ocultos ou bloqueados.
                 </p>
               ) : (
                 <ul className="space-y-2">
                   {blocks.map((block) => (
                     <li
                       key={block.id}
-                      className="flex items-center justify-between gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5"
                     >
                       <div className="flex items-center gap-2.5">
                         <Badge>{block.target}</Badge>
@@ -1468,7 +1222,7 @@ export default function ConfiguracoesPage() {
                         className="px-2.5 py-1 text-xs text-[var(--danger-text)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Desbloquear
+                        Remover bloqueio
                       </Button>
                     </li>
                   ))}
@@ -1476,10 +1230,11 @@ export default function ConfiguracoesPage() {
               )}
             </Card>
 
-            <Card className="space-y-4 border-[var(--primary)]/40">
+            {/* Exclusão de conta LGPD */}
+            <Card className="space-y-4 border-[var(--danger-border)] bg-[var(--danger-bg)]/40">
               <div className="flex items-center gap-2 text-[var(--danger-text)]">
                 <ShieldAlert className="h-5 w-5" aria-hidden="true" />
-                <h2 className="font-display text-[26px] font-medium">
+                <h2 className="font-display text-[24px] font-medium">
                   Privacidade e exclusão de conta (LGPD)
                 </h2>
               </div>
@@ -1488,20 +1243,1521 @@ export default function ConfiguracoesPage() {
                 avaliações, sessões, histórico, configurações e tokens), preservando apenas o
                 catálogo global compartilhado.
               </p>
-              <div>
+              <div className="flex flex-wrap items-center gap-3">
                 <Button
                   variant="secondary"
                   onClick={() => {
                     setDeleteConfirmText('');
                     setDeleteModalOpen(true);
                   }}
-                  className="border-[var(--primary)]/50 text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                  className="border-[var(--danger-border)] text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
                 >
                   Excluir minha conta permanentemente
                 </Button>
+                <Link
+                  href="/privacidade"
+                  className="text-xs font-semibold text-[var(--primary)] hover:underline"
+                >
+                  Ler Política de Privacidade →
+                </Link>
               </div>
             </Card>
-          </div>
+          </section>
+
+          {/* ================================================================ */}
+          {/* 2. APARÊNCIA                                                     */}
+          {/* ================================================================ */}
+          {form ? (
+            <section id="cfg-aparencia" className="space-y-6 scroll-mt-28">
+              <Card className="space-y-6 p-6 sm:p-7">
+                <div className="space-y-1 border-b border-[var(--border)] pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <Palette className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+                    <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                      Aparência
+                    </h2>
+                  </div>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Tema, modo OLED, densidade, visualização e organização da tela inicial.
+                  </p>
+                </div>
+
+                {/* Tema (DARK / LIGHT / SYSTEM) */}
+                <div className="space-y-3">
+                  <p className="eyebrow">TEMA</p>
+                  <div className="grid gap-3.5 sm:grid-cols-3">
+                    {themeCards.map((card) => {
+                      const active = form.theme === card.mode;
+                      return (
+                        <button
+                          key={card.mode}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => void handleSelectAppearanceCard(card.mode)}
+                          className={`rounded-[12px] border bg-[var(--bg-muted)] p-3 text-left transition-all ${
+                            active
+                              ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/25'
+                              : 'border-[var(--border)] hover:border-[var(--primary)]/45'
+                          }`}
+                        >
+                          <div
+                            className={`mb-3 flex h-[48px] items-center justify-between rounded-[8px] border border-[var(--border)]/60 px-2.5 ${card.swatchStyle}`}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="h-5 w-4 rounded-[3px] bg-[var(--primary)]/35" />
+                              <span className="h-5 w-9 rounded-[3px] bg-[var(--primary)]" />
+                            </div>
+                            <span
+                              className={`h-3 w-3 rounded-full border-2 ${
+                                active
+                                  ? 'border-[var(--primary)] bg-[var(--primary)]'
+                                  : 'border-[var(--border)] bg-transparent'
+                              }`}
+                            />
+                          </div>
+                          <p className="text-[13px] font-semibold text-[var(--text)]">{card.title}</p>
+                          <p className="text-[11px] text-[var(--text-muted)]">{card.subtitle}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Preto puro OLED + Reduzir movimento + Densidade */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
+                    <div className="space-y-0.5">
+                      <p className="text-[13px] font-medium text-[var(--text)]">Preto puro (OLED)</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Fundo #000000 absoluto no modo escuro para telas OLED.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={Boolean(uiPrefs.pureBlack)}
+                      ariaLabel="Preto puro (OLED)"
+                      showStateLabel={false}
+                      size="sm"
+                      onChange={(checked) => updateUiPrefs({ pureBlack: checked })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
+                    <div className="space-y-0.5">
+                      <p className="text-[13px] font-medium text-[var(--text)]">Reduzir movimento</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Suaviza animações e transições da interface.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={Boolean(form.reducedMotion)}
+                      ariaLabel="Reduzir movimento"
+                      showStateLabel={false}
+                      size="sm"
+                      onChange={(checked) => updateFormImmediate({ reducedMotion: checked })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
+                    <div className="space-y-0.5">
+                      <p className="text-[13px] font-medium text-[var(--text)]">
+                        Densidade da coleção
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Espaçamento entre cards nas grades.
+                      </p>
+                    </div>
+                    <div className="inline-flex rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5">
+                      {(['COMFORTABLE', 'COMPACT'] as const).map((density) => {
+                        const selected = (form.collectionDensity ?? 'COMFORTABLE') === density;
+                        return (
+                          <button
+                            key={density}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => updateFormImmediate({ collectionDensity: density })}
+                            className={`rounded-[6px] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                              selected
+                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {density === 'COMFORTABLE' ? 'Confortável' : 'Compacta'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
+                    <div className="space-y-0.5">
+                      <p className="text-[13px] font-medium text-[var(--text)]">
+                        Visualização padrão
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Modo inicial na coleção e listas.
+                      </p>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Visualização padrão da coleção"
+                      className="inline-flex rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5"
+                    >
+                      {(
+                        [
+                          { value: 'GRID' as ViewMode, label: 'Grade' },
+                          { value: 'LIST' as ViewMode, label: 'Lista' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = (form.collectionViewMode ?? form.listViewMode) === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              updateFormImmediate({
+                                collectionViewMode: opt.value,
+                                listViewMode: opt.value,
+                              })
+                            }
+                            className={`rounded-[6px] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                              active
+                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Abrir em, Layout da biblioteca, Indicador de reprodução */}
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-start-route"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Abrir em (Rota inicial)
+                    </label>
+                    <select
+                      id="cfg-start-route"
+                      value={uiPrefs.startRoute}
+                      onChange={(e) =>
+                        updateUiPrefs({ startRoute: e.target.value as StartRouteOption })
+                      }
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="/">Meu cinema (Início)</option>
+                      <option value="/descoberta">Descoberta</option>
+                      <option value="/biblioteca">Minha coleção</option>
+                      <option value="/series">Séries</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-library-layout"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Layout da biblioteca
+                    </label>
+                    <select
+                      id="cfg-library-layout"
+                      value={uiPrefs.libraryLayout}
+                      onChange={(e) =>
+                        updateUiPrefs({ libraryLayout: e.target.value as LibraryLayoutOption })
+                      }
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="MODERN">Moderno</option>
+                      <option value="COMPACT">Compacto</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-playback-indicator"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Indicador de reprodução
+                    </label>
+                    <select
+                      id="cfg-playback-indicator"
+                      value={uiPrefs.playbackIndicator}
+                      onChange={(e) =>
+                        updateUiPrefs({
+                          playbackIndicator: e.target.value as PlaybackIndicatorOption,
+                        })
+                      }
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="COMPACT">Compacto</option>
+                      <option value="DETAILED">Detalhado</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Personalizar pôsteres */}
+                <div className="space-y-3 border-t border-[var(--border)] pt-5">
+                  <p className="eyebrow">PERSONALIZAR PÔSTERES</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/50 px-4 py-3">
+                      <span className="text-[13px] font-medium text-[var(--text)]">
+                        Exibir nota nos pôsteres
+                      </span>
+                      <Switch
+                        checked={uiPrefs.posterShowRating}
+                        ariaLabel="Exibir nota nos pôsteres"
+                        size="sm"
+                        showStateLabel={false}
+                        onChange={(checked) => updateUiPrefs({ posterShowRating: checked })}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/50 px-4 py-3">
+                      <span className="text-[13px] font-medium text-[var(--text)]">
+                        Exibir selo de assistido
+                      </span>
+                      <Switch
+                        checked={uiPrefs.posterShowWatchedBadge}
+                        ariaLabel="Exibir selo de assistido"
+                        size="sm"
+                        showStateLabel={false}
+                        onChange={(checked) => updateUiPrefs({ posterShowWatchedBadge: checked })}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Personalizar início */}
+                <div className="space-y-3 border-t border-[var(--border)] pt-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="eyebrow">PERSONALIZAR INÍCIO</p>
+                      <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                        Reordene as seções exibidas na sua página inicial.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateUiPrefs({ homeSectionsOrder: [...DEFAULT_HOME_SECTIONS_ORDER] })
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      Restaurar padrão
+                    </button>
+                  </div>
+                  <ol className="space-y-2">
+                    {uiPrefs.homeSectionsOrder.map((secKey, idx) => (
+                      <li
+                        key={secKey}
+                        className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)]/50 px-3.5 py-2.5"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--primary)]">
+                            {idx + 1}
+                          </span>
+                          <span className="text-[13px] font-medium text-[var(--text)]">
+                            {HOME_SECTION_LABELS[secKey] ?? secKey}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            aria-label={`Mover ${HOME_SECTION_LABELS[secKey] ?? secKey} para cima`}
+                            onClick={() => moveHomeSection(idx, -1)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-35"
+                          >
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === uiPrefs.homeSectionsOrder.length - 1}
+                            aria-label={`Mover ${HOME_SECTION_LABELS[secKey] ?? secKey} para baixo`}
+                            onClick={() => moveHomeSection(idx, 1)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-35"
+                          >
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </Card>
+            </section>
+          ) : null}
+
+          {/* ================================================================ */}
+          {/* 3. ACOMPANHAMENTO                                                */}
+          {/* ================================================================ */}
+          {form ? (
+            <section id="cfg-acompanhamento" className="space-y-6 scroll-mt-28">
+              <Card className="space-y-5 p-6 sm:p-7">
+                <div className="space-y-1 border-b border-[var(--border)] pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <Activity className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+                    <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                      Acompanhamento
+                    </h2>
+                  </div>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Regras de registro, conclusão de séries, descoberta e reaparecimento de títulos.
+                  </p>
+                </div>
+
+                <div className="divide-y divide-[var(--border)]/60">
+                  <div className="flex items-center justify-between gap-4 py-3.5 first:pt-0">
+                    <div>
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Perguntar a data assistida
+                      </p>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        Permite informar quando você assistiu ao registrar um filme ou episódio.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={uiPrefs.askWatchedDate}
+                      ariaLabel="Perguntar a data assistida"
+                      onChange={(checked) => updateUiPrefs({ askWatchedDate: checked })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div>
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Comemorar séries concluídas
+                      </p>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        Exibe destaque especial quando você completa todos os episódios lançados de uma série.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={uiPrefs.celebrateCompletedSeries}
+                      ariaLabel="Comemorar séries concluídas"
+                      onChange={(checked) => updateUiPrefs({ celebrateCompletedSeries: checked })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div>
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Ocultar assistidos na descoberta
+                      </p>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        Evita sugerir novamente títulos que já constam como assistidos na sua biblioteca.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={uiPrefs.hideWatchedInDiscovery}
+                      ariaLabel="Ocultar assistidos na descoberta"
+                      onChange={(checked) => updateUiPrefs({ hideWatchedInDiscovery: checked })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div className="space-y-1">
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Perguntar nota em baldes após marcar como assistido
+                      </p>
+                      <StatusIndicator
+                        active={form.promptRatingAfterWatched}
+                        activeLabel="Ativado"
+                        inactiveLabel="Desativado"
+                      />
+                    </div>
+                    <Switch
+                      checked={form.promptRatingAfterWatched}
+                      ariaLabel="Perguntar nota em baldes após marcar como assistido"
+                      onChange={(checked) =>
+                        updateFormImmediate({ promptRatingAfterWatched: checked })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div className="space-y-1">
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Automação de coleções inteligentes
+                      </p>
+                      <StatusIndicator
+                        active={form.smartCollectionsAutomation}
+                        activeLabel="Ativa"
+                        inactiveLabel="Desativada"
+                      />
+                    </div>
+                    <Switch
+                      checked={form.smartCollectionsAutomation}
+                      ariaLabel="Automação de coleções inteligentes"
+                      onChange={(checked) =>
+                        updateFormImmediate({ smartCollectionsAutomation: checked })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label
+                          htmlFor="cfg-abandon"
+                          className="text-[14px] font-semibold text-[var(--text)]"
+                        >
+                          Controlar séries inativas
+                        </label>
+                        <StatusIndicator
+                          active={form.abandonAfterDays !== null}
+                          activeLabel="Monitoramento ativo"
+                          inactiveLabel="Desativado"
+                        />
+                      </div>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        Auto-abandono de séries após dias sem interação.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        id="cfg-abandon"
+                        type="number"
+                        min={1}
+                        aria-label="Dias para considerar série abandonada"
+                        disabled={form.abandonAfterDays === null}
+                        value={form.abandonAfterDays === null ? '' : String(form.abandonAfterDays)}
+                        placeholder="Desativado"
+                        onChange={(event) =>
+                          updateFormDebounced({
+                            abandonAfterDays: Math.max(1, Number(event.target.value) || 90),
+                          })
+                        }
+                        className="w-24 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)] disabled:opacity-50"
+                      />
+                      <Switch
+                        checked={form.abandonAfterDays !== null}
+                        ariaLabel="Controlar séries inativas"
+                        onChange={(checked) =>
+                          updateFormImmediate({
+                            abandonAfterDays: checked ? 90 : null,
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+                    <div>
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Dias para reaparecimento de títulos pulados
+                      </p>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        Define quando títulos pulados na descoberta podem voltar a aparecer.
+                      </p>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Dias para reaparecimento de títulos pulados"
+                      className="flex items-center gap-2.5"
+                    >
+                      {([3, 5, 7] as const).map((days) => {
+                        const selected = form.skipReappearDays === days;
+                        return (
+                          <button
+                            key={days}
+                            type="button"
+                            aria-pressed={selected}
+                            aria-label={`${days} dias`}
+                            onClick={() => updateFormImmediate({ skipReappearDays: days })}
+                            className={`flex h-10 w-10 items-center justify-center rounded-full border text-[13px] font-bold transition-all ${
+                              selected
+                                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {days}
+                          </button>
+                        );
+                      })}
+                      <span className="text-[11px] text-[var(--text-muted)]">dias</span>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            </section>
+          ) : null}
+
+          {/* ================================================================ */}
+          {/* 4. CONTEÚDO, GÊNEROS & STREAMINGS                                */}
+          {/* ================================================================ */}
+          <section id="cfg-conteudo" className="space-y-6 scroll-mt-28">
+            {form ? (
+              <Card className="space-y-5 p-6 sm:p-7">
+                <div className="space-y-1 border-b border-[var(--border)] pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <Globe className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+                    <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                      Conteúdo, Idioma & Classificação
+                    </h2>
+                  </div>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Idiomas, região do catálogo, classificação indicativa BR e formato dos episódios.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-lang-ui"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Idioma da interface
+                    </label>
+                    <select
+                      id="cfg-lang-ui"
+                      value={form.languageUi || 'pt-BR'}
+                      onChange={(e) => updateFormImmediate({ languageUi: e.target.value })}
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="pt-BR">Português (Brasil)</option>
+                      <option value="en-US">English (US)</option>
+                      <option value="es-ES">Español</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-lang-content"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Idioma dos títulos
+                    </label>
+                    <select
+                      id="cfg-lang-content"
+                      value={form.languageContent || 'pt-BR'}
+                      onChange={(e) => updateFormImmediate({ languageContent: e.target.value })}
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="pt-BR">Português (Brasil)</option>
+                      <option value="en-US">Inglês</option>
+                      <option value="es-ES">Espanhol</option>
+                      <option value="original">Original</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-region"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Região
+                    </label>
+                    <select
+                      id="cfg-region"
+                      value={uiPrefs.region}
+                      onChange={(e) => updateUiPrefs({ region: e.target.value })}
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="BR">Brasil</option>
+                      <option value="PT">Portugal</option>
+                      <option value="US">Estados Unidos</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-comment-lang"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Idioma dos comentários
+                    </label>
+                    <select
+                      id="cfg-comment-lang"
+                      value={uiPrefs.commentLanguages}
+                      onChange={(e) => updateUiPrefs({ commentLanguages: e.target.value })}
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="ALL">Todos os idiomas</option>
+                      <option value="pt">Português</option>
+                      <option value="en">Inglês</option>
+                      <option value="es">Espanhol</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-max-cert-movie"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Classificação máxima (BR) — Filmes
+                    </label>
+                    <select
+                      id="cfg-max-cert-movie"
+                      value={
+                        form.maxCertificationMovie === null
+                          ? 'NULL'
+                          : String(form.maxCertificationMovie)
+                      }
+                      onChange={(event) => {
+                        const val =
+                          event.target.value === 'NULL' ? null : Number(event.target.value);
+                        updateFormImmediate({ maxCertificationMovie: val });
+                      }}
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="NULL">Sem limite</option>
+                      {BR_AGE_SCALE.map((age) => (
+                        <option key={age} value={String(age)}>
+                          {formatBrAgeLabel(age)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-max-cert-series"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Classificação máxima (BR) — Séries
+                    </label>
+                    <select
+                      id="cfg-max-cert-series"
+                      value={
+                        form.maxCertificationSeries === null
+                          ? 'NULL'
+                          : String(form.maxCertificationSeries)
+                      }
+                      onChange={(event) => {
+                        const val =
+                          event.target.value === 'NULL' ? null : Number(event.target.value);
+                        updateFormImmediate({ maxCertificationSeries: val });
+                      }}
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="NULL">Sem limite</option>
+                      {BR_AGE_SCALE.map((age) => (
+                        <option key={age} value={String(age)}>
+                          {formatBrAgeLabel(age)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 border-t border-[var(--border)]/60 pt-4 sm:grid-cols-2">
+                  <div className="flex items-center justify-between gap-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/50 px-4 py-3">
+                    <div className="space-y-1">
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Proteção reforçada contra spoilers
+                      </p>
+                      <StatusIndicator
+                        active={form.strictSpoilerProtection}
+                        activeLabel="Protegido"
+                        inactiveLabel="Desativado"
+                      />
+                    </div>
+                    <Switch
+                      checked={form.strictSpoilerProtection}
+                      ariaLabel="Proteção reforçada contra spoilers"
+                      onChange={(checked) =>
+                        updateFormImmediate({ strictSpoilerProtection: checked })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/50 px-4 py-3">
+                    <div className="space-y-0.5">
+                      <p className="text-[14px] font-semibold text-[var(--text)]">Conteúdo adulto</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Permite títulos +18 fora do filtro familiar padrão.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={uiPrefs.adultContent}
+                      ariaLabel="Conteúdo adulto"
+                      onChange={(checked) => updateUiPrefs({ adultContent: checked })}
+                    />
+                  </div>
+                </div>
+
+                {/* Formato dos números de episódios */}
+                <div className="space-y-2.5 border-t border-[var(--border)]/60 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[14px] font-semibold text-[var(--text)]">
+                        Formato dos números de episódios
+                      </p>
+                      <p className="text-[12px] text-[var(--text-muted)]">
+                        Prévia ao vivo: <strong>{formatEpisodeCode(4, 1, uiPrefs.episodeNumberFormat)}</strong>
+                      </p>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Formato dos números de episódios"
+                      className="inline-flex flex-wrap gap-1.5"
+                    >
+                      {EPISODE_FORMAT_OPTIONS.map((opt) => {
+                        const active = uiPrefs.episodeNumberFormat === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => updateUiPrefs({ episodeNumberFormat: opt.value })}
+                            className={`rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              active
+                                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <SmartModeControl
+                  enabled={form.smartEnabled}
+                  onToggle={(next) => updateFormImmediate({ smartEnabled: next })}
+                  settings={form}
+                  onUpdateSmartSettings={(patch) => updateFormImmediate(patch)}
+                  showFooterLinks={false}
+                />
+              </Card>
+            ) : null}
+
+            {/* Meus streamings */}
+            {providers.length > 0
+              ? (() => {
+                  const selectedOthers = otherProviders.filter((p) =>
+                    selectedProviderIds.includes(p.id),
+                  );
+                  const searchLower = providerSearch.trim().toLowerCase();
+                  const visibleProviders = searchLower
+                    ? [...featuredProviders, ...otherProviders].filter((p) =>
+                        p.name.toLowerCase().includes(searchLower),
+                      )
+                    : showAllProviders
+                      ? [...featuredProviders, ...otherProviders]
+                      : [...featuredProviders, ...selectedOthers];
+                  const hiddenCount = otherProviders.length - selectedOthers.length;
+
+                  return (
+                    <Card className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+                        <div className="flex items-center gap-2.5">
+                          <Tv className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+                          <div>
+                            <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                              Meus streamings
+                            </h2>
+                            <p className="text-[12px] text-[var(--text-muted)]">
+                              Serviços mais populares primeiro — selecione os que você assina.
+                            </p>
+                          </div>
+                        </div>
+
+                        {selectedProviderIds.length > 0 ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="h-8 px-3 text-xs"
+                            onClick={handleClearAllProviders}
+                          >
+                            Desmarcar tudo
+                          </Button>
+                        ) : null}
+                      </div>
+
+                      <div className="relative max-w-xs">
+                        <Search
+                          className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={providerSearch}
+                          onChange={(e) => setProviderSearch(e.target.value)}
+                          placeholder="Buscar serviço de streaming..."
+                          aria-label="Buscar serviço de streaming"
+                          className="h-9 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {visibleProviders.map((provider) => {
+                          const checked = selectedProviderIds.includes(provider.id);
+                          const logoUrl = getProviderLogoUrl(provider.logoPath);
+                          return (
+                            <button
+                              key={provider.id}
+                              type="button"
+                              aria-pressed={checked}
+                              onClick={() => handleProviderToggle(provider.id)}
+                              className={`inline-flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[12px] font-medium transition-colors ${
+                                checked
+                                  ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
+                                  : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                              }`}
+                            >
+                              {logoUrl ? (
+                                <img
+                                  src={logoUrl}
+                                  alt=""
+                                  className="h-4 w-4 shrink-0 rounded-[3px] object-cover"
+                                />
+                              ) : null}
+                              <span>{provider.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {!searchLower &&
+                      otherProviders.length > 0 &&
+                      (showAllProviders || hiddenCount > 0) ? (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            aria-expanded={showAllProviders}
+                            onClick={() => setShowAllProviders((prev) => !prev)}
+                            className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/45"
+                          >
+                            {showAllProviders ? (
+                              <>
+                                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Ver menos</span>
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Ver mais (+{hiddenCount})</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      ) : null}
+                    </Card>
+                  );
+                })()
+              : null}
+
+            {/* Gêneros favoritos (chips visuais com ícones + 3 estados) */}
+            {genres.length > 0 ? (
+              <Card className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+                  <div>
+                    <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                      Gêneros favoritos
+                    </h2>
+                    <p className="text-[12px] text-[var(--text-muted)]">
+                      Defina cada gênero como Explorar, Neutro ou Evitar — salvo automaticamente.
+                    </p>
+                  </div>
+                  <Link
+                    href="/onboarding?force=1"
+                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--primary)]/40 bg-[var(--primary-tint)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+                    Refazer personalização inicial
+                  </Link>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {genres.map((genre) => {
+                    const mode = genreModes[genre.id] ?? 'NEUTRAL';
+                    const GenreIcon = getGenreIcon(genre.name);
+                    return (
+                      <div
+                        key={genre.id}
+                        className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--primary)]">
+                            <GenreIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                          <span className="truncate text-[13px] font-medium text-[var(--text)]">
+                            {genre.name}
+                          </span>
+                        </div>
+                        <div
+                          role="group"
+                          aria-label={`Preferência para ${genre.name}`}
+                          className="inline-flex shrink-0 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5"
+                        >
+                          {(
+                            [
+                              { nextMode: 'EXPLORE' as const, label: 'Explorar' },
+                              { nextMode: 'NEUTRAL' as const, label: 'Neutro' },
+                              { nextMode: 'AVOID' as const, label: 'Evitar' },
+                            ] as const
+                          ).map((opt) => {
+                            const isCurrent = mode === opt.nextMode;
+                            return (
+                              <button
+                                key={opt.nextMode}
+                                type="button"
+                                aria-label={`${genre.name}: ${opt.label}`}
+                                aria-pressed={isCurrent}
+                                onClick={() => handleGenreModeChange(genre.id, opt.nextMode)}
+                                className={`rounded-[5px] px-2 py-1 text-[10px] font-semibold transition-colors ${
+                                  isCurrent
+                                    ? opt.nextMode === 'AVOID'
+                                      ? 'bg-[var(--danger-bg)] text-[var(--danger-text)]'
+                                      : opt.nextMode === 'EXPLORE'
+                                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                        : 'bg-[var(--bg-muted)] text-[var(--text)]'
+                                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            ) : null}
+          </section>
+
+          {/* ================================================================ */}
+          {/* 5. NOTIFICAÇÕES                                                  */}
+          {/* ================================================================ */}
+          <section id="cfg-notificacoes" className="scroll-mt-28">
+            <Card className="space-y-6 p-6 sm:p-7">
+              <div className="flex items-center gap-2.5 border-b border-[var(--border)] pb-4">
+                <Bell className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                    Notificações
+                  </h2>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Controle lembretes, lançamentos, e-mails, alertas sociais e horário silencioso.
+                  </p>
+                </div>
+              </div>
+
+              {/* Subgrupo Lembretes & Lançamentos */}
+              <div className="space-y-3">
+                <p className="eyebrow">LEMBRETES & LANÇAMENTOS</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {reminderNotificationRows.map((pref) => (
+                    <div
+                      key={pref.category}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Switch
+                          checked={pref.enabled}
+                          size="sm"
+                          ariaLabel={`Ativar ${NOTIFICATION_LABELS[pref.category]}`}
+                          onChange={(checked) =>
+                            handleNotificationUpdate(pref.category, { enabled: checked })
+                          }
+                        />
+                        <div className="space-y-0.5">
+                          <span className="block text-[13px] font-medium text-[var(--text)]">
+                            {NOTIFICATION_LABELS[pref.category]}
+                          </span>
+                          <StatusIndicator
+                            active={pref.enabled}
+                            activeLabel="Ativa"
+                            inactiveLabel="Desativada"
+                          />
+                        </div>
+                      </div>
+
+                      <select
+                        aria-label={`Frequência de ${NOTIFICATION_LABELS[pref.category]}`}
+                        value={pref.frequency}
+                        disabled={!pref.enabled}
+                        onChange={(event) =>
+                          handleNotificationUpdate(pref.category, {
+                            frequency: event.target.value as NotificationFrequency,
+                          })
+                        }
+                        className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text)] disabled:opacity-50"
+                      >
+                        <option value="INSTANT">Imediata</option>
+                        <option value="DAILY">Diária</option>
+                        <option value="WEEKLY">Semanal</option>
+                        <option value="OFF">Desativada</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-reminder-lead"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Notificar-me antes
+                    </label>
+                    <select
+                      id="cfg-reminder-lead"
+                      value={uiPrefs.reminderLeadTime}
+                      onChange={(e) =>
+                        updateUiPrefs({
+                          reminderLeadTime: e.target.value as ReminderLeadTimeOption,
+                        })
+                      }
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    >
+                      <option value="AT_RELEASE">No lançamento</option>
+                      <option value="1H_BEFORE">1h antes</option>
+                      <option value="1D_BEFORE">1 dia antes</option>
+                      <option value="3D_BEFORE">3 dias antes</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cfg-reminder-time"
+                      className="block text-[13px] font-medium text-[var(--text)]"
+                    >
+                      Horário do lembrete
+                    </label>
+                    <input
+                      id="cfg-reminder-time"
+                      type="time"
+                      value={uiPrefs.reminderTime}
+                      onChange={(e) => updateUiPrefs({ reminderTime: e.target.value || '20:00' })}
+                      className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Subgrupo E-mail */}
+              <div className="space-y-3 border-t border-[var(--border)]/60 pt-5">
+                <p className="eyebrow">E-MAIL</p>
+                <div className="flex items-center justify-between gap-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3">
+                  <div>
+                    <p className="text-[13px] font-semibold text-[var(--text)]">
+                      Atualizações por e-mail
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Resumo semanal, alertas de estreia e avisos da sua conta.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={emailNotificationsEnabled}
+                    ariaLabel="Atualizações por e-mail"
+                    size="sm"
+                    onChange={(checked) => void handleEmailNotificationsToggle(checked)}
+                  />
+                </div>
+              </div>
+
+              {/* Subgrupo Social & Coop */}
+              <div className="space-y-3 border-t border-[var(--border)]/60 pt-5">
+                <p className="eyebrow">SOCIAL & COOP</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5">
+                    <div className="flex items-center gap-3">
+                      <Switch
+                        checked={coopNotification.enabled}
+                        size="sm"
+                        ariaLabel="Ativar Modo Coop"
+                        onChange={(checked) =>
+                          handleNotificationUpdate('COOP', { enabled: checked })
+                        }
+                      />
+                      <span className="text-[13px] font-medium text-[var(--text)]">Modo Coop</span>
+                    </div>
+                    <select
+                      aria-label="Frequência de Modo Coop"
+                      value={coopNotification.frequency}
+                      disabled={!coopNotification.enabled}
+                      onChange={(event) =>
+                        handleNotificationUpdate('COOP', {
+                          frequency: event.target.value as NotificationFrequency,
+                        })
+                      }
+                      className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text)] disabled:opacity-50"
+                    >
+                      <option value="INSTANT">Imediata</option>
+                      <option value="DAILY">Diária</option>
+                      <option value="WEEKLY">Semanal</option>
+                      <option value="OFF">Desativada</option>
+                    </select>
+                  </div>
+
+                  {systemNotification ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5">
+                      <div className="flex items-center gap-3">
+                        <Switch
+                          checked={systemNotification.enabled}
+                          size="sm"
+                          ariaLabel="Ativar Avisos do sistema"
+                          onChange={(checked) =>
+                            handleNotificationUpdate('SYSTEM', { enabled: checked })
+                          }
+                        />
+                        <span className="text-[13px] font-medium text-[var(--text)]">
+                          Avisos do sistema
+                        </span>
+                      </div>
+                      <select
+                        aria-label="Frequência de Avisos do sistema"
+                        value={systemNotification.frequency}
+                        disabled={!systemNotification.enabled}
+                        onChange={(event) =>
+                          handleNotificationUpdate('SYSTEM', {
+                            frequency: event.target.value as NotificationFrequency,
+                          })
+                        }
+                        className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text)] disabled:opacity-50"
+                      >
+                        <option value="INSTANT">Imediata</option>
+                        <option value="DAILY">Diária</option>
+                        <option value="WEEKLY">Semanal</option>
+                        <option value="OFF">Desativada</option>
+                      </select>
+                    </div>
+                  ) : null}
+
+                  {(
+                    [
+                      { key: 'activity', label: 'Atividade social' },
+                      { key: 'comments', label: 'Comentários' },
+                      { key: 'mentions', label: 'Menções' },
+                      { key: 'likes', label: 'Curtidas' },
+                      { key: 'newFollowers', label: 'Novos seguidores' },
+                    ] as const
+                  ).map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3"
+                    >
+                      <span className="text-[13px] font-medium text-[var(--text)]">
+                        {item.label}
+                      </span>
+                      <Switch
+                        checked={uiPrefs.socialNotifications[item.key]}
+                        ariaLabel={item.label}
+                        size="sm"
+                        showStateLabel={false}
+                        onChange={(checked) =>
+                          updateUiPrefs({
+                            socialNotifications: {
+                              ...uiPrefs.socialNotifications,
+                              [item.key]: checked,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Subgrupo Horário silencioso */}
+              <div className="space-y-3 border-t border-[var(--border)]/60 pt-5">
+                <p className="eyebrow">HORÁRIO SILENCIOSO (22:00–08:00)</p>
+                <div className="flex items-center justify-between gap-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3.5">
+                  <div className="flex items-start gap-2.5">
+                    <Moon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+                    <div>
+                      <p className="text-[13px] font-semibold text-[var(--text)]">
+                        Ativar horário silencioso (22:00–08:00)
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        As notificações da noite chegam juntas de manhã.
+                      </p>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={uiPrefs.quietHoursEnabled}
+                    ariaLabel="Horário silencioso (22:00–08:00)"
+                    size="sm"
+                    onChange={(checked) => updateUiPrefs({ quietHoursEnabled: checked })}
+                  />
+                </div>
+              </div>
+            </Card>
+          </section>
+
+          {/* ================================================================ */}
+          {/* 6. DADOS & IMPORTAÇÃO                                            */}
+          {/* ================================================================ */}
+          <section id="cfg-dados" className="space-y-6 scroll-mt-28">
+            <Card className="space-y-6 p-6 sm:p-7">
+              <div className="flex items-center gap-2.5 border-b border-[var(--border)] pb-4">
+                <Database className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                    Dados & Importação
+                  </h2>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Traga históricos de outros aplicativos, crie backups e gerencie seus registros.
+                  </p>
+                </div>
+              </div>
+
+              {/* Importar dados */}
+              <div className="space-y-3">
+                <p className="eyebrow">IMPORTAR DADOS</p>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/50 p-4">
+                  <div className="space-y-0.5">
+                    <p className="text-[13px] font-semibold text-[var(--text)]">
+                      Letterboxd, IMDb, Trakt, TV Time e Netflix
+                    </p>
+                    <p className="text-[12px] text-[var(--text-muted)]">
+                      Importe CSV ou JSON com prévia automática antes de salvar.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      className="h-9 px-3 text-xs"
+                      onClick={() => {
+                        setImportModalMode('DATA');
+                        setImportModalOpen(true);
+                      }}
+                    >
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      Importar dados
+                    </Button>
+                    <Link
+                      href="/historico?import=1"
+                      className="inline-flex h-8 items-center rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
+                    >
+                      Abrir em Histórico →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+
+              {/* Backup & Exportação */}
+              <div className="space-y-3 border-t border-[var(--border)]/60 pt-5">
+                <p className="eyebrow">BACKUP & EXPORTAÇÃO</p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-9 px-3 text-xs"
+                    disabled={exportBusy !== null}
+                    onClick={() => void handleExportData('JSON')}
+                  >
+                    {exportBusy === 'JSON' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    Criar backup (JSON)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-9 px-3 text-xs"
+                    disabled={exportBusy !== null}
+                    onClick={() => void handleExportData('CSV')}
+                  >
+                    {exportBusy === 'CSV' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    Exportar como CSV
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-9 px-3 text-xs"
+                    onClick={() => {
+                      setImportModalMode('BACKUP');
+                      setImportModalOpen(true);
+                    }}
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    Restaurar backup
+                  </Button>
+                </div>
+              </div>
+
+              {/* Zona de perigo */}
+              <div className="space-y-3 border-t border-[var(--danger-border)]/50 pt-5">
+                <div className="flex items-center gap-2 text-[var(--danger-text)]">
+                  <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                  <p className="text-xs font-bold uppercase tracking-wider">Zona de perigo</p>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {(['HISTORY', 'WISHLIST', 'COLLECTIONS'] as const).map((scope) => (
+                    <button
+                      key={scope}
+                      type="button"
+                      onClick={() => {
+                        setResetScope(scope);
+                        setResetConfirmText('');
+                      }}
+                      className="rounded-[10px] border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5 text-left transition-colors hover:bg-[var(--danger-bg)]/80"
+                    >
+                      <p className="text-[12px] font-semibold text-[var(--danger-text)]">
+                        {RESET_SCOPE_COPY[scope].buttonLabel}
+                      </p>
+                      <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                        {RESET_SCOPE_COPY[scope].description}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--danger-border)] bg-[var(--danger-bg)] p-4">
+                  <div>
+                    <p className="text-[13px] font-bold text-[var(--danger-text)]">
+                      {RESET_SCOPE_COPY.ALL.title}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {RESET_SCOPE_COPY.ALL.description}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setResetScope('ALL');
+                      setResetConfirmText('');
+                    }}
+                    className="h-9 border-[var(--danger-border)] px-3 text-xs text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                  >
+                    Excluir todos os dados
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </section>
+
+          {/* ================================================================ */}
+          {/* 7. SOBRE & SUPORTE                                               */}
+          {/* ================================================================ */}
+          <section id="cfg-sobre" className="space-y-6 scroll-mt-28">
+            <Card className="space-y-6 p-6 sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+                <div className="flex items-center gap-2.5">
+                  <Info className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
+                  <div>
+                    <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                      Sobre & Suporte
+                    </h2>
+                    <p className="text-[12px] text-[var(--text-muted)]">
+                      Versão do aplicativo, atribuições de catálogo e perguntas frequentes.
+                    </p>
+                  </div>
+                </div>
+                <Badge variant="primary">CineMatch v{APP_VERSION}</Badge>
+              </div>
+
+              {/* Atribuição obrigatória TMDB + Watchmode + Trakt */}
+              <div className="space-y-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/60 p-4 text-xs text-[var(--text-muted)]">
+                <p className="font-semibold text-[var(--text)]">
+                  Atribuições de dados (TMDB API · CC BY-NC 4.0)
+                </p>
+                <p>
+                  Este produto utiliza a API do TMDB (The Movie Database) sob licença{' '}
+                  <strong className="text-[var(--text)]">CC BY-NC 4.0</strong>, mas não é endossado
+                  nem certificado pelo TMDB.
+                </p>
+                <p>
+                  Disponibilidade de streaming no Brasil fornecida por{' '}
+                  <strong className="text-[var(--text)]">Watchmode</strong>. Tendências e
+                  sincronização opcional de histórico fornecidas por{' '}
+                  <strong className="text-[var(--text)]">Trakt</strong>.
+                </p>
+              </div>
+
+              {/* Changelog resumido */}
+              <div className="space-y-2.5">
+                <p className="eyebrow">NOVIDADES & CHANGELOG</p>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
+                    <Badge variant="primary">v1.0.2</Badge>
+                    <p className="mt-2 text-xs font-semibold text-[var(--text)]">
+                      Filtros contextuais & OLED
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      Barra de filtros na busca, modo Preto Puro OLED, importação de histórico e novas configurações completas.
+                    </p>
+                  </div>
+                  <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
+                    <Badge>v1.0.1</Badge>
+                    <p className="mt-2 text-xs font-semibold text-[var(--text)]">
+                      Cartão compartilhável & Coop
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      Avatares nativos, capa personalizável pelos favoritos e melhorias de tempo real no Modo Coop.
+                    </p>
+                  </div>
+                  <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
+                    <Badge>v1.0.0</Badge>
+                    <p className="mt-2 text-xs font-semibold text-[var(--text)]">
+                      Lançamento CineMatch
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      Descoberta inteligente, avaliação em 6 baldes de pipoca, séries, coleções e classificação BR.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* FAQ rápido colapsável */}
+              <div className="space-y-2">
+                <p className="eyebrow">PERGUNTAS FREQUENTES</p>
+                <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/30">
+                  {FAQ_ITEMS.map((item) => {
+                    const isOpen = openFaqId === item.id;
+                    return (
+                      <div key={item.id}>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenFaqId((prev) => (prev === item.id ? null : item.id))}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs font-semibold text-[var(--text)] hover:bg-[var(--bg-hover)]"
+                        >
+                          <span className="flex items-center gap-2">
+                            <HelpCircle className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+                            <span>{item.question}</span>
+                          </span>
+                          {isOpen ? (
+                            <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                          )}
+                        </button>
+                        {isOpen ? (
+                          <p className="border-t border-[var(--border-subtle)] px-4 py-3 text-xs leading-relaxed text-[var(--text-muted)]">
+                            {item.answer}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Links legais */}
+              <div className="flex flex-wrap items-center gap-4 border-t border-[var(--border)]/60 pt-4 text-xs font-semibold">
+                <Link href="/privacidade" className="text-[var(--primary)] hover:underline">
+                  Política de Privacidade
+                </Link>
+                <Link href="/termos" className="text-[var(--primary)] hover:underline">
+                  Termos de Uso
+                </Link>
+              </div>
+            </Card>
+          </section>
         </div>
       </div>
 
@@ -1523,6 +2779,54 @@ export default function ConfiguracoesPage() {
         onClose={() => setCoverModalOpen(false)}
       />
 
+      <ImportHistoryModal
+        open={importModalOpen}
+        defaultMode={importModalMode}
+        onClose={() => setImportModalOpen(false)}
+        onImported={() => {
+          setFeedback('Importação concluída e adicionada à sua biblioteca.');
+        }}
+      />
+
+      {/* Modal confirmar reset de dados */}
+      <Modal
+        open={Boolean(resetScope)}
+        onClose={() => setResetScope(null)}
+        title={resetScope ? RESET_SCOPE_COPY[resetScope].title : 'Confirmar limpeza'}
+        description={resetScope ? RESET_SCOPE_COPY[resetScope].description : undefined}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-muted)]">
+            Esta ação não pode ser desfeita. Digite{' '}
+            <strong className="text-[var(--text)]">CONFIRMAR</strong> abaixo para prosseguir:
+          </p>
+          <Input
+            label="Confirmação"
+            name="resetConfirm"
+            value={resetConfirmText}
+            onChange={(e) => setResetConfirmText(e.target.value)}
+            placeholder="CONFIRMAR"
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              disabled={resetBusy}
+              onClick={() => setResetScope(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={resetBusy || resetConfirmText.trim().toUpperCase() !== 'CONFIRMAR'}
+              onClick={() => void handleConfirmResetData()}
+            >
+              {resetBusy ? 'Processando...' : 'Confirmar limpeza'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal confirmar exclusão da conta */}
       <Modal
         open={deleteModalOpen}
         onClose={() => setDeleteModalOpen(false)}

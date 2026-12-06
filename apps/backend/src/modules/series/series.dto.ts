@@ -52,7 +52,12 @@ export const contentIdParamSchema = z.coerce.number().int().positive();
 export const seasonNumberParamSchema = z.coerce.number().int().min(0);
 export const episodeIdParamSchema = z.coerce.number().int().positive();
 
+export const upcomingSeriesQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(180).default(60),
+});
+
 export type SeriesListQueryDto = z.infer<typeof seriesListQuerySchema>;
 export type UpdateSeriesStatusDto = z.infer<typeof updateSeriesStatusSchema>;
 export type PutSeasonRatingDto = z.infer<typeof putSeasonRatingSchema>;
 export type PutEpisodeProgressDto = z.infer<typeof putEpisodeProgressSchema>;
+export type UpcomingSeriesQueryDto = z.infer<typeof upcomingSeriesQuerySchema>;

@@ -69,6 +69,12 @@ export const socialLinksSchema = z
       .max(120)
       .refine((v) => v === '' || SAFE_SOCIAL_LINK_REGEX.test(v), 'Link do X inválido.')
       .optional(),
+    tiktok: z
+      .string()
+      .trim()
+      .max(120)
+      .refine((v) => v === '' || SAFE_SOCIAL_LINK_REGEX.test(v), 'Link do TikTok inválido.')
+      .optional(),
     letterboxd: z
       .string()
       .trim()

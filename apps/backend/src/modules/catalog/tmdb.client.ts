@@ -64,13 +64,30 @@ export interface TmdbMovieDetails {
   release_date?: string | null;
   status?: string | null;
   runtime?: number | null;
+  budget?: number | null;
+  revenue?: number | null;
   poster_path?: string | null;
   backdrop_path?: string | null;
   vote_average?: number | null;
   vote_count?: number | null;
   popularity?: number | null;
   genres?: TmdbGenreItem[];
-  belongs_to_collection?: { id: number; name: string } | null;
+  belongs_to_collection?: {
+    id: number;
+    name: string;
+    poster_path?: string | null;
+    backdrop_path?: string | null;
+  } | null;
+  production_companies?: Array<{
+    id: number;
+    name: string;
+    logo_path?: string | null;
+    origin_country?: string | null;
+  }>;
+  images?: {
+    posters?: Array<{ file_path: string; iso_639_1?: string | null }>;
+    backdrops?: Array<{ file_path: string; iso_639_1?: string | null }>;
+  };
   credits?: {
     cast?: TmdbCastItem[];
     crew?: TmdbCrewItem[];
@@ -81,7 +98,11 @@ export interface TmdbMovieDetails {
   release_dates?: {
     results?: Array<{
       iso_3166_1: string;
-      release_dates?: Array<{ certification?: string; type?: number }>;
+      release_dates?: Array<{
+        certification?: string;
+        type?: number;
+        release_date?: string;
+      }>;
     }>;
   };
   'watch/providers'?: {
@@ -145,7 +166,24 @@ export interface TmdbSeriesDetails {
     air_date?: string | null;
     episode_count?: number | null;
     poster_path?: string | null;
+    vote_average?: number | null;
   }>;
+  production_companies?: Array<{
+    id: number;
+    name: string;
+    logo_path?: string | null;
+    origin_country?: string | null;
+  }>;
+  networks?: Array<{
+    id: number;
+    name: string;
+    logo_path?: string | null;
+    origin_country?: string | null;
+  }>;
+  images?: {
+    posters?: Array<{ file_path: string; iso_639_1?: string | null }>;
+    backdrops?: Array<{ file_path: string; iso_639_1?: string | null }>;
+  };
 }
 
 export interface TmdbSeasonDetails {
@@ -303,14 +341,16 @@ export class TmdbClient {
   async getMovieDetails(tmdbId: number, language = 'pt-BR'): Promise<TmdbMovieDetails | null> {
     return this.request<TmdbMovieDetails>(`/movie/${tmdbId}`, {
       language,
-      append_to_response: 'credits,videos,release_dates,watch/providers,keywords,external_ids',
+      append_to_response: 'credits,videos,release_dates,watch/providers,keywords,external_ids,images',
+      include_image_language: 'pt,en,null',
     });
   }
 
   async getSeriesDetails(tmdbId: number, language = 'pt-BR'): Promise<TmdbSeriesDetails | null> {
     return this.request<TmdbSeriesDetails>(`/tv/${tmdbId}`, {
       language,
-      append_to_response: 'credits,videos,content_ratings,watch/providers,keywords,external_ids',
+      append_to_response: 'credits,videos,content_ratings,watch/providers,keywords,external_ids,images',
+      include_image_language: 'pt,en,null',
     });
   }
 

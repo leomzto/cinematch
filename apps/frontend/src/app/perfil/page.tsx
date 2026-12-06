@@ -84,8 +84,45 @@ function normalizeSocialHref(platform: keyof UserSocialLinksDto, value: string):
   const cleanHandle = trimmed.replace(/^@+/, '');
   if (platform === 'instagram') return `https://instagram.com/${cleanHandle}`;
   if (platform === 'x') return `https://x.com/${cleanHandle}`;
+  if (platform === 'tiktok') return `https://tiktok.com/@${cleanHandle}`;
   if (platform === 'letterboxd') return `https://letterboxd.com/${cleanHandle}`;
   return null;
+}
+
+function SocialPlatformIcon({ platform }: { platform: keyof UserSocialLinksDto }) {
+  if (platform === 'tiktok') {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true">
+        <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15.2a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.8a8.18 8.18 0 0 0 4.76 1.52V6.87a4.84 4.84 0 0 1-1-.18Z" />
+      </svg>
+    );
+  }
+  if (platform === 'instagram') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true">
+        <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+      </svg>
+    );
+  }
+  if (platform === 'x') {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="h-3 w-3 text-[var(--primary)]" aria-hidden="true">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+      </svg>
+    );
+  }
+  if (platform === 'letterboxd') {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true">
+        <circle cx="6.5" cy="12" r="3.5" opacity="0.85" />
+        <circle cx="12" cy="12" r="3.5" />
+        <circle cx="17.5" cy="12" r="3.5" opacity="0.85" />
+      </svg>
+    );
+  }
+  return <Globe className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />;
 }
 
 export default function PerfilPage() {
@@ -107,8 +144,11 @@ export default function PerfilPage() {
   const [editBio, setEditBio] = useState('');
   const [editInstagram, setEditInstagram] = useState('');
   const [editX, setEditX] = useState('');
+  const [editTiktok, setEditTiktok] = useState('');
   const [editLetterboxd, setEditLetterboxd] = useState('');
   const [editWebsite, setEditWebsite] = useState('');
+  const [editCoverPosX, setEditCoverPosX] = useState(50);
+  const [editCoverPosY, setEditCoverPosY] = useState(50);
   const [editPrivateProfile, setEditPrivateProfile] = useState(false);
   const [editShareActivity, setEditShareActivity] = useState(true);
 
@@ -136,8 +176,11 @@ export default function PerfilPage() {
     setEditBio(user.bio ?? '');
     setEditInstagram(user.socialLinks?.instagram ?? '');
     setEditX(user.socialLinks?.x ?? '');
+    setEditTiktok(user.socialLinks?.tiktok ?? '');
     setEditLetterboxd(user.socialLinks?.letterboxd ?? '');
     setEditWebsite(user.socialLinks?.website ?? '');
+    setEditCoverPosX(user.coverPositionX ?? 50);
+    setEditCoverPosY(user.coverPositionY ?? 50);
     setEditPrivateProfile(Boolean(user.isPrivateProfile));
     setEditShareActivity(user.shareActivity ?? true);
     setUsernameStatus('idle');
@@ -423,6 +466,7 @@ export default function PerfilPage() {
     [
       { key: 'instagram', label: 'Instagram', raw: user.socialLinks?.instagram },
       { key: 'x', label: 'X', raw: user.socialLinks?.x },
+      { key: 'tiktok', label: 'TikTok', raw: user.socialLinks?.tiktok },
       { key: 'letterboxd', label: 'Letterboxd', raw: user.socialLinks?.letterboxd },
       { key: 'website', label: 'Site', raw: user.socialLinks?.website },
     ] as const
@@ -498,6 +542,7 @@ export default function PerfilPage() {
     const nextSocialLinks: UserSocialLinksDto = {};
     if (editInstagram.trim()) nextSocialLinks.instagram = editInstagram.trim();
     if (editX.trim()) nextSocialLinks.x = editX.trim();
+    if (editTiktok.trim()) nextSocialLinks.tiktok = editTiktok.trim();
     if (editLetterboxd.trim()) nextSocialLinks.letterboxd = editLetterboxd.trim();
     if (editWebsite.trim()) nextSocialLinks.website = editWebsite.trim();
 
@@ -510,6 +555,12 @@ export default function PerfilPage() {
         socialLinks: Object.keys(nextSocialLinks).length > 0 ? nextSocialLinks : null,
         isPrivateProfile: editPrivateProfile,
         shareActivity: editShareActivity,
+        ...(activeCoverUrl
+          ? {
+              coverPositionX: editCoverPosX,
+              coverPositionY: editCoverPosY,
+            }
+          : {}),
       });
       setEditProfileOpen(false);
       setMediaFeedback('Perfil atualizado com sucesso!');
@@ -690,7 +741,7 @@ export default function PerfilPage() {
                       rel="noreferrer noopener"
                       className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--primary)]"
                     >
-                      <Globe className="h-3 w-3 text-[var(--primary)]" aria-hidden="true" />
+                      <SocialPlatformIcon platform={chip.key} />
                       <span>
                         {chip.label}: {chip.raw}
                       </span>
@@ -1006,53 +1057,100 @@ export default function PerfilPage() {
         <form onSubmit={(event) => void handleSaveProfileEdit(event)} className="space-y-4">
           {profileEditError ? <AlertBanner variant="error" message={profileEditError} /> : null}
 
-          {/* Capa + Avatar inline com atalhos de câmera (Moviebase 7.jpeg) */}
+          {/* Capa + Avatar inline com ícones de câmera centralizados */}
           <div className="relative overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]">
-            <div className="relative h-24 w-full">
+            <div className="relative h-28 w-full bg-[var(--bg)]">
               {coverBackdrop ? (
                 <img
                   src={coverBackdrop}
                   alt="Prévia da capa"
-                  style={{ objectPosition: `${coverPosX}% ${coverPosY}%` }}
+                  style={{ objectPosition: `${editCoverPosX}% ${editCoverPosY}%` }}
                   className="h-full w-full object-cover opacity-75"
                 />
-              ) : null}
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-[11px] text-[var(--text-muted)]">
+                  Sem capa selecionada
+                </div>
+              )}
               <button
                 type="button"
+                aria-label="Trocar imagem da capa"
+                title="Trocar imagem da capa"
                 onClick={() => {
                   setEditProfileOpen(false);
                   setCoverPickerOpen(true);
                 }}
-                className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#0b101b]/80 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur hover:bg-[var(--primary)]"
+                className="absolute inset-0 flex items-center justify-center bg-[#0b101b]/25 transition-colors hover:bg-[#0b101b]/45"
               >
-                <Camera className="h-3 w-3" aria-hidden="true" />
-                Alterar capa
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[#0b101b]/80 text-white shadow-lg backdrop-blur">
+                  <Camera className="h-4 w-4" aria-hidden="true" />
+                </span>
               </button>
             </div>
-            <div className="flex items-center gap-3 px-4 pb-3">
-              <div className="relative -mt-7 flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--bg-elevated)] bg-[var(--bg-elevated)]">
-                {activeAvatarUrl ? (
-                  <img
-                    src={activeAvatarUrl}
-                    alt={displayName}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span className="text-sm font-bold text-[var(--primary)]">{initials}</span>
-                )}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-3.5">
+              <div className="flex items-center gap-3">
+                <div className="relative -mt-8 h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-[var(--bg-elevated)] bg-[var(--bg-elevated)] shadow-md">
+                  {activeAvatarUrl ? (
+                    <img
+                      src={activeAvatarUrl}
+                      alt={displayName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center text-sm font-bold text-[var(--primary)]">
+                      {initials}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Trocar foto ou avatar"
+                    title="Trocar foto ou avatar"
+                    onClick={() => {
+                      setEditProfileOpen(false);
+                      setAvatarPickerOpen(true);
+                    }}
+                    className="absolute inset-0 flex items-center justify-center rounded-full bg-[#0b101b]/45 text-white transition-colors hover:bg-[#0b101b]/65"
+                  >
+                    <Camera className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="mt-1">
+                  <p className="text-xs font-semibold text-[var(--text)]">Capa e avatar</p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Toque nos ícones de câmera para alterar.
+                  </p>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditProfileOpen(false);
-                  setAvatarPickerOpen(true);
-                }}
-                className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] hover:underline"
-              >
-                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                Trocar foto ou avatar
-              </button>
             </div>
+
+            {coverBackdrop ? (
+              <div className="grid gap-3 border-t border-[var(--border)] bg-[var(--bg-elevated)]/60 px-4 py-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-[11px] font-medium text-[var(--text-muted)]">
+                  <span>Ajuste horizontal da capa ({editCoverPosX}%)</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    aria-label="Ajuste horizontal da capa"
+                    value={editCoverPosX}
+                    onChange={(e) => setEditCoverPosX(Number(e.target.value))}
+                    className="w-full accent-[var(--primary)]"
+                  />
+                </label>
+                <label className="block space-y-1 text-[11px] font-medium text-[var(--text-muted)]">
+                  <span>Ajuste vertical da capa ({editCoverPosY}%)</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    aria-label="Ajuste vertical da capa"
+                    value={editCoverPosY}
+                    onChange={(e) => setEditCoverPosY(Number(e.target.value))}
+                    className="w-full accent-[var(--primary)]"
+                  />
+                </label>
+              </div>
+            ) : null}
           </div>
 
           <Input
@@ -1117,41 +1215,99 @@ export default function PerfilPage() {
             />
           </div>
 
-          <div className="space-y-2 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/50 p-3.5">
-            <p className="text-xs font-semibold text-[var(--text)]">Links sociais</p>
+          <div className="space-y-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/50 p-3.5">
+            <p className="text-xs font-semibold text-[var(--text)]">Redes sociais</p>
             <div className="grid gap-2.5 sm:grid-cols-2">
-              <Input
-                label="Instagram"
-                name="instagram"
-                maxLength={120}
-                value={editInstagram}
-                onChange={(e) => setEditInstagram(e.target.value)}
-                placeholder="@seu_perfil"
-              />
-              <Input
-                label="X (Twitter)"
-                name="x"
-                maxLength={120}
-                value={editX}
-                onChange={(e) => setEditX(e.target.value)}
-                placeholder="@seu_perfil"
-              />
-              <Input
-                label="Letterboxd"
-                name="letterboxd"
-                maxLength={120}
-                value={editLetterboxd}
-                onChange={(e) => setEditLetterboxd(e.target.value)}
-                placeholder="seu_usuario"
-              />
-              <Input
-                label="Site pessoal"
-                name="website"
-                maxLength={120}
-                value={editWebsite}
-                onChange={(e) => setEditWebsite(e.target.value)}
-                placeholder="https://..."
-              />
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="social-instagram"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text)]"
+                >
+                  <SocialPlatformIcon platform="instagram" />
+                  <span>Instagram</span>
+                </label>
+                <input
+                  id="social-instagram"
+                  name="instagram"
+                  maxLength={120}
+                  value={editInstagram}
+                  onChange={(e) => setEditInstagram(e.target.value)}
+                  placeholder="@seu_perfil"
+                  className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/80 transition-colors focus:border-[var(--primary)] focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="social-x"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text)]"
+                >
+                  <SocialPlatformIcon platform="x" />
+                  <span>X (Twitter)</span>
+                </label>
+                <input
+                  id="social-x"
+                  name="x"
+                  maxLength={120}
+                  value={editX}
+                  onChange={(e) => setEditX(e.target.value)}
+                  placeholder="@seu_perfil"
+                  className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/80 transition-colors focus:border-[var(--primary)] focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="social-tiktok"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text)]"
+                >
+                  <SocialPlatformIcon platform="tiktok" />
+                  <span>TikTok</span>
+                </label>
+                <input
+                  id="social-tiktok"
+                  name="tiktok"
+                  maxLength={120}
+                  value={editTiktok}
+                  onChange={(e) => setEditTiktok(e.target.value)}
+                  placeholder="@seu_perfil"
+                  className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/80 transition-colors focus:border-[var(--primary)] focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="social-letterboxd"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text)]"
+                >
+                  <SocialPlatformIcon platform="letterboxd" />
+                  <span>Letterboxd</span>
+                </label>
+                <input
+                  id="social-letterboxd"
+                  name="letterboxd"
+                  maxLength={120}
+                  value={editLetterboxd}
+                  onChange={(e) => setEditLetterboxd(e.target.value)}
+                  placeholder="seu_usuario"
+                  className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/80 transition-colors focus:border-[var(--primary)] focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <label
+                  htmlFor="social-website"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text)]"
+                >
+                  <SocialPlatformIcon platform="website" />
+                  <span>Site pessoal</span>
+                </label>
+                <input
+                  id="social-website"
+                  name="website"
+                  maxLength={120}
+                  value={editWebsite}
+                  onChange={(e) => setEditWebsite(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/80 transition-colors focus:border-[var(--primary)] focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
@@ -1161,7 +1317,7 @@ export default function PerfilPage() {
               <div>
                 <p className="text-[13px] font-medium text-[var(--text)]">Perfil privado</p>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Restringe a visualização do seu perfil público.
+                  Só você pode ver seu perfil. Seus seguidores, listas e estatísticas são mantidos.
                 </p>
               </div>
               <Switch
@@ -1179,7 +1335,7 @@ export default function PerfilPage() {
                   Compartilhar minha atividade
                 </p>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Exibe seus marcos recentes e preferências em cartões sociais.
+                  Os títulos que você assiste e avalia aparecem no seu perfil público e no feed de quem te segue.
                 </p>
               </div>
               <Switch

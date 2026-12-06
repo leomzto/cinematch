@@ -1,8 +1,24 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, PlayCircle, Star, Tv } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  LayoutGrid,
+  List as ListIcon,
+  MoreVertical,
+  PlayCircle,
+  Search,
+  Star,
+  Tv,
+  X,
+} from 'lucide-react';
+import { formatEpisodeCode, localizeProductionStatus } from '@cinematch/shared';
+import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
@@ -14,9 +30,11 @@ import {
   ApiError,
   getSeriesList,
   getTmdbPosterUrl,
+  getUpcomingSeriesEpisodes,
   updateEpisodeProgress,
   updateSeriesStatus,
 } from '@/lib/api';
+import { extractUiPrefsFromSettings, loadLocalUiPrefs } from '@/lib/preferences';
 import {
   SERIES_STATUS_BADGE_CLASSES,
   SERIES_STATUS_LABELS,
@@ -25,10 +43,17 @@ import {
   getSystemStatusReasonLabel,
 } from '@/lib/series-utils';
 import type {
+  ContentCardDto,
   SeriesListItemDto,
   SeriesStatus,
   SeriesStatusFilter,
+  SortOrder,
+  UpcomingEpisodeDto,
+  ViewMode,
 } from '@/lib/types';
+
+type SeriesSectionTab = 'progress' | 'upcoming';
+type SeriesSortBy = 'recent' | 'title' | 'progress' | 'releaseDate';
 
 const STATUS_TABS: Array<{ id: SeriesStatusFilter; label: string }> = [
   { id: 'ALL', label: 'Todas' },
@@ -38,10 +63,43 @@ const STATUS_TABS: Array<{ id: SeriesStatusFilter; label: string }> = [
   })),
 ];
 
-export default function SeriesPage() {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+const VALID_STATUS_SET = new Set<SeriesStatusFilter>([
+  'ALL',
+  'WANT_TO_WATCH',
+  'WATCHING',
+  'PAUSED',
+  'COMPLETED',
+  'ABANDONED',
+]);
 
+function formatUpcomingDateHeader(isoDate: string): string {
+  const datePart = isoDate.slice(0, 10);
+  const parsed = new Date(`${datePart}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(parsed);
+}
+
+function formatCountdownLabel(daysUntil: number): string {
+  if (daysUntil <= 0) return 'Hoje';
+  if (daysUntil === 1) return 'Amanhã';
+  return `${daysUntil} dias`;
+}
+
+export default function SeriesPage() {
+  const { isAuthenticated, isLoading: authLoading, settings } = useAuth();
+
+  const [sectionTab, setSectionTab] = useState<SeriesSectionTab>('progress');
   const [statusFilter, setStatusFilter] = useState<SeriesStatusFilter>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SeriesSortBy>('recent');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const [viewMode, setViewMode] = useState<ViewMode>('GRID');
+
   const [items, setItems] = useState<SeriesListItemDto[]>([]);
   const [counts, setCounts] = useState<Record<SeriesStatus, number>>({
     WANT_TO_WATCH: 0,
@@ -50,10 +108,47 @@ export default function SeriesPage() {
     COMPLETED: 0,
     ABANDONED: 0,
   });
+  const [upcomingEpisodes, setUpcomingEpisodes] = useState<UpcomingEpisodeDto[]>([]);
+  const [loadingUpcoming, setLoadingUpcoming] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
+
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const uiPrefs = useMemo(
+    () => (settings ? extractUiPrefsFromSettings(settings) : loadLocalUiPrefs()),
+    [settings],
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const rawStatus = params.get('status')?.toUpperCase() as SeriesStatusFilter | undefined;
+    if (rawStatus && VALID_STATUS_SET.has(rawStatus)) {
+      setStatusFilter(rawStatus);
+    }
+    if (params.get('tab') === 'upcoming') {
+      setSectionTab('upcoming');
+    }
+  }, []);
+
+  function startLongPress(card: ContentCardDto) {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(() => {
+      setQuickActionItem(card);
+    }, 450);
+  }
+
+  function cancelLongPress() {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }
 
   const loadSeries = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -72,16 +167,84 @@ export default function SeriesPage() {
     }
   }, [isAuthenticated, statusFilter]);
 
+  const loadUpcoming = useCallback(async () => {
+    if (!isAuthenticated || typeof getUpcomingSeriesEpisodes !== 'function') return;
+    setLoadingUpcoming(true);
+    try {
+      const res = await getUpcomingSeriesEpisodes(60).catch(() => ({ items: [], total: 0 }));
+      setUpcomingEpisodes(res?.items ?? []);
+    } finally {
+      setLoadingUpcoming(false);
+    }
+  }, [isAuthenticated]);
+
   useEffect(() => {
     if (isAuthenticated) {
       void loadSeries();
     }
   }, [isAuthenticated, loadSeries]);
 
+  useEffect(() => {
+    if (isAuthenticated && sectionTab === 'upcoming') {
+      void loadUpcoming();
+    }
+  }, [isAuthenticated, loadUpcoming, sectionTab]);
+
   const totalCount = useMemo(
     () => Object.values(counts).reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0),
     [counts],
   );
+
+  const visibleItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? items.filter((item) => {
+          const title = item.content.title.toLowerCase();
+          const orig = (item.content.originalTitle ?? '').toLowerCase();
+          return title.includes(q) || orig.includes(q);
+        })
+      : items;
+
+    const dir = sortOrder === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'title') {
+        return a.content.title.localeCompare(b.content.title, 'pt-BR') * dir;
+      }
+      if (sortBy === 'progress') {
+        return (a.completionPercent - b.completionPercent) * dir;
+      }
+      if (sortBy === 'releaseDate') {
+        const aYear = a.content.releaseDate
+          ? new Date(a.content.releaseDate).getTime()
+          : (a.content.releaseYear ?? 0);
+        const bYear = b.content.releaseDate
+          ? new Date(b.content.releaseDate).getTime()
+          : (b.content.releaseYear ?? 0);
+        return (aYear - bYear) * dir;
+      }
+      const aTime = new Date(a.lastInteractionAt).getTime();
+      const bTime = new Date(b.lastInteractionAt).getTime();
+      return (aTime - bTime) * dir;
+    });
+  }, [items, searchQuery, sortBy, sortOrder]);
+
+  const groupedUpcoming = useMemo(() => {
+    const groups = new Map<string, UpcomingEpisodeDto[]>();
+    const sorted = [...upcomingEpisodes].sort(
+      (a, b) => new Date(a.airDate).getTime() - new Date(b.airDate).getTime(),
+    );
+    for (const ep of sorted) {
+      const key = ep.airDate.slice(0, 10);
+      const list = groups.get(key) ?? [];
+      list.push(ep);
+      groups.set(key, list);
+    }
+    return Array.from(groups.entries()).map(([dateKey, episodes]) => ({
+      dateKey,
+      headerLabel: formatUpcomingDateHeader(dateKey),
+      episodes,
+    }));
+  }, [upcomingEpisodes]);
 
   async function handleMarkNextEpisode(item: SeriesListItemDto) {
     if (!item.nextEpisode) return;
@@ -90,9 +253,12 @@ export default function SeriesPage() {
     setFeedback(null);
     try {
       await updateEpisodeProgress(item.content.id, item.nextEpisode.id, { watched: true });
-      setFeedback(
-        `"${item.content.title}": T${item.nextEpisode.seasonNumber}E${item.nextEpisode.episodeNumber} marcado como assistido!`,
+      const epCode = formatEpisodeCode(
+        item.nextEpisode.seasonNumber,
+        item.nextEpisode.episodeNumber,
+        uiPrefs.episodeNumberFormat,
       );
+      setFeedback(`"${item.content.title}": ${epCode} marcado como assistido!`);
       await loadSeries();
     } catch (err) {
       setError(
@@ -134,7 +300,7 @@ export default function SeriesPage() {
         <Tv className="mx-auto h-10 w-10 text-[var(--primary)]" aria-hidden="true" />
         <h1 className="text-xl font-bold text-[var(--text)]">Acompanhamento de Séries</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Entre na sua conta para acompanhar episódios assistidos, progresso por temporada, próximo episódio e status automático.
+          Entre na sua conta para acompanhar episódios assistidos, progresso por temporada, próximo episódio e calendário de estreias.
         </p>
         <div className="flex justify-center gap-3">
           <Link
@@ -159,209 +325,512 @@ export default function SeriesPage() {
       <PageHeader
         eyebrow="Acompanhamento"
         title="Minhas Séries"
-        subtitle="Controle de status, progresso de episódios exibidos e avanço rápido em 1 clique."
+        subtitle="Controle de status, progresso de episódios exibidos, avanço rápido e próximos lançamentos."
         className="border-b border-[var(--border-subtle)] pb-5"
         actions={
           <Link
-            href="/busca"
-            className="inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
+            href="/busca?type=SERIES"
+            className="inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
           >
             Buscar novas séries
           </Link>
         }
       />
 
-      {/* Status Filter Tabs with Live Counts */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrar séries por status">
-        {STATUS_TABS.map((tab) => {
-          const active = statusFilter === tab.id;
-          const count = tab.id === 'ALL' ? totalCount : (counts[tab.id] ?? 0);
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setStatusFilter(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-[6px] border px-3.5 py-2 text-xs font-medium transition-colors ${
-                active
-                  ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
-                  : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
-                  active ? 'bg-black/20 text-current' : 'bg-[var(--bg-muted)] text-[var(--text)]'
-                }`}
-              >
-                {count}
-              </span>
-            </button>
-          );
-        })}
+      {/* Controle segmentado: Progresso | Em breve */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          aria-label="Alternar entre Progresso e Em breve"
+          className="inline-flex rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
+        >
+          <button
+            type="button"
+            aria-pressed={sectionTab === 'progress'}
+            onClick={() => setSectionTab('progress')}
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-4 py-1.5 text-[12px] font-semibold transition-colors ${
+              sectionTab === 'progress'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Tv className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Progresso</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={sectionTab === 'upcoming'}
+            onClick={() => setSectionTab('upcoming')}
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-4 py-1.5 text-[12px] font-semibold transition-colors ${
+              sectionTab === 'upcoming'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Em breve</span>
+          </button>
+        </div>
+
+        <span className="text-[12px] font-medium text-[var(--text-muted)]">
+          {sectionTab === 'progress'
+            ? `${visibleItems.length} ${visibleItems.length === 1 ? 'série' : 'séries'}`
+            : `${upcomingEpisodes.length} ${upcomingEpisodes.length === 1 ? 'episódio previsto' : 'episódios previstos'}`}
+        </span>
       </div>
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      {loading ? (
-        <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
-          Carregando progresso das suas séries...
-        </Card>
-      ) : items.length === 0 ? (
-        <Card className="space-y-3 py-12 text-center">
-          <Tv className="mx-auto h-8 w-8 text-[var(--text-muted)]" aria-hidden="true" />
-          <p className="text-base font-semibold text-[var(--text)]">
-            Nenhuma série nesta categoria.
-          </p>
-          <p className="text-sm text-[var(--text-muted)]">
-            Explore séries na Descoberta ou na Busca e defina o status ou marque episódios assistidos.
-          </p>
-          <div className="flex justify-center gap-3 pt-1">
-            <Link
-              href="/descoberta"
-              className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
-            >
-              Ir para Descoberta
-            </Link>
-            <Link
-              href="/busca"
-              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
-            >
-              Buscar séries
-            </Link>
+      {sectionTab === 'progress' ? (
+        <>
+          {/* Status Filter Tabs with Live Counts */}
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrar séries por status">
+            {STATUS_TABS.map((tab) => {
+              const active = statusFilter === tab.id;
+              const count = tab.id === 'ALL' ? totalCount : (counts[tab.id] ?? 0);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`inline-flex items-center gap-2 rounded-[6px] border px-3.5 py-2 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-[var(--primary)] bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
+                      : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
+                      active
+                        ? 'bg-[var(--primary-hover)] text-[var(--primary-foreground)]'
+                        : 'bg-[var(--bg-muted)] text-[var(--text)]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        </Card>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {items.map((item) => {
-            const pct = Math.min(100, Math.max(0, Math.round(item.completionPercent)));
-            const isBusy = busyId === item.content.id;
 
-            return (
-              <Card key={item.content.id} className="flex flex-col gap-4 p-4 sm:flex-row">
-                <Link href={`/conteudo/${item.content.id}`} className="shrink-0 self-center sm:self-start">
-                  <img
-                    src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
-                    alt={`Pôster de ${item.content.title}`}
-                    className="h-44 w-28 rounded-[6px] border border-[var(--border)] object-cover"
-                  />
+          {/* Busca interna + Ordenação + Direção + Grade/Lista */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 sm:max-w-sm">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar série na sua lista..."
+                aria-label="Buscar série na sua lista"
+                className="h-9 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] pl-9 pr-8 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpar busca de séries"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                <span>Ordenar:</span>
+                <select
+                  aria-label="Ordenar séries por"
+                  value={sortBy}
+                  onChange={(e) => {
+                    const next = e.target.value as SeriesSortBy;
+                    setSortBy(next);
+                    setSortOrder(next === 'title' ? 'asc' : 'desc');
+                  }}
+                  className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
+                >
+                  <option value="recent">Assistidos recentemente</option>
+                  <option value="title">Título</option>
+                  <option value="progress">Progresso %</option>
+                  <option value="releaseDate">Mais recentes</option>
+                </select>
+              </label>
+
+              <button
+                type="button"
+                aria-label={`Direção da ordenação: ${sortOrder === 'asc' ? 'Crescente' : 'Decrescente'}`}
+                title={sortOrder === 'asc' ? 'Crescente (↑)' : 'Decrescente (↓)'}
+                onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:border-[var(--primary)]/50"
+              >
+                {sortOrder === 'asc' ? (
+                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+
+              <div className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5">
+                <button
+                  type="button"
+                  aria-label="Visualização em grade"
+                  aria-pressed={viewMode === 'GRID'}
+                  onClick={() => setViewMode('GRID')}
+                  className={`rounded-[5px] p-1.5 ${
+                    viewMode === 'GRID'
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Visualização em lista"
+                  aria-pressed={viewMode === 'LIST'}
+                  onClick={() => setViewMode('LIST')}
+                  className={`rounded-[5px] p-1.5 ${
+                    viewMode === 'LIST'
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
+              Carregando progresso das suas séries...
+            </Card>
+          ) : visibleItems.length === 0 ? (
+            <Card className="space-y-3 py-12 text-center">
+              <Tv className="mx-auto h-8 w-8 text-[var(--text-muted)]" aria-hidden="true" />
+              <p className="text-base font-semibold text-[var(--text)]">
+                {searchQuery.trim()
+                  ? 'Nenhuma série encontrada para esta busca.'
+                  : 'Nenhuma série nesta categoria.'}
+              </p>
+              <p className="text-sm text-[var(--text-muted)]">
+                Explore séries na Descoberta ou na Busca e defina o status ou marque episódios assistidos.
+              </p>
+              <div className="flex justify-center gap-3 pt-1">
+                <Link
+                  href="/descoberta"
+                  className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+                >
+                  Ir para Descoberta
                 </Link>
+                <Link
+                  href="/busca?type=SERIES"
+                  className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+                >
+                  Buscar séries
+                </Link>
+              </div>
+            </Card>
+          ) : (
+            <div className={viewMode === 'GRID' ? 'grid gap-4 lg:grid-cols-2' : 'flex flex-col gap-3'}>
+              {visibleItems.map((item) => {
+                const pct = Math.min(100, Math.max(0, Math.round(item.completionPercent)));
+                const isBusy = busyId === item.content.id;
+                const formattedNextCode = item.nextEpisode
+                  ? formatEpisodeCode(
+                      item.nextEpisode.seasonNumber,
+                      item.nextEpisode.episodeNumber,
+                      uiPrefs.episodeNumberFormat,
+                    )
+                  : null;
+                const prodStatus = localizeProductionStatus(item.content.status);
 
-                <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <Link
-                          href={`/conteudo/${item.content.id}`}
-                          className="text-base font-bold text-[var(--text)] hover:text-[var(--primary)]"
-                        >
-                          {item.content.title}
-                        </Link>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-                          {item.content.releaseYear ? <span>{item.content.releaseYear}</span> : null}
-                          <BrAgeBadge age={item.content.effectiveBrAge} />
-                          {item.content.tmdbRating !== null ? (
-                            <span className="inline-flex items-center gap-1 text-amber-400">
-                              <Star className="h-3 w-3 fill-amber-400" aria-hidden="true" />
-                              {item.content.tmdbRating.toFixed(1)}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge className={SERIES_STATUS_BADGE_CLASSES[item.status]}>
-                          {SERIES_STATUS_LABELS[item.status]}
-                        </Badge>
-                        {item.statusSource === 'SYSTEM' &&
-                        (item.status === 'ABANDONED' || item.status === 'PAUSED') ? (
-                          <Badge className="border-amber-500/40 bg-amber-500/10 text-amber-300">
-                            {getSystemStatusReasonLabel(item.status)}
-                          </Badge>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">
-                          {item.watchedEpisodesCount} / {item.totalAiredEpisodes} episódios exibidos
-                        </span>
-                        <span className="font-semibold text-[var(--primary)]">{pct}%</span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
-                        <div
-                          className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Next Episode Badge */}
-                    {item.nextEpisode ? (
-                      <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
-                        <span className="font-semibold text-[var(--primary)]">
-                          Próximo: T{item.nextEpisode.seasonNumber}E{item.nextEpisode.episodeNumber}
-                        </span>
-                        {item.nextEpisode.name ? (
-                          <span className="text-[var(--text)]"> — {item.nextEpisode.name}</span>
-                        ) : null}
-                      </div>
-                    ) : item.status === 'COMPLETED' ? (
-                      <p className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Todos os episódios exibidos assistidos!
-                      </p>
-                    ) : null}
-                  </div>
-
-                  {/* Actions: 1-click next episode, status switcher, details link */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {item.nextEpisode ? (
-                        <Button
-                          disabled={isBusy}
-                          onClick={() => void handleMarkNextEpisode(item)}
-                          className="px-3 py-1.5 text-xs"
-                        >
-                          <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          Marcar próximo episódio
-                        </Button>
-                      ) : null}
-
-                      <select
-                        aria-label={`Alterar status de ${item.content.title}`}
-                        disabled={isBusy}
-                        value={item.status}
-                        onChange={(event) =>
-                          void handleStatusChange(item, event.target.value as SeriesStatus)
-                        }
-                        className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--text)]"
-                      >
-                        {SERIES_STATUS_ORDER.map((st) => (
-                          <option key={st} value={st}>
-                            {SERIES_STATUS_LABELS[st]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
+                return (
+                  <Card
+                    key={item.content.id}
+                    onPointerDown={() => startLongPress(item.content)}
+                    onPointerUp={cancelLongPress}
+                    onPointerLeave={cancelLongPress}
+                    onPointerCancel={cancelLongPress}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setQuickActionItem(item.content);
+                    }}
+                    className={
+                      viewMode === 'LIST'
+                        ? 'flex flex-col gap-3 p-4 sm:flex-row sm:items-center'
+                        : 'flex flex-col gap-4 p-4 sm:flex-row'
+                    }
+                  >
                     <Link
                       href={`/conteudo/${item.content.id}`}
-                      className="text-xs font-medium text-[var(--primary)] hover:underline"
+                      className="shrink-0 self-center sm:self-start"
                     >
-                      Ver episódios →
+                      <img
+                        src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
+                        alt={`Pôster de ${item.content.title}`}
+                        className={
+                          viewMode === 'LIST'
+                            ? 'h-24 w-16 rounded-[6px] border border-[var(--border)] object-cover'
+                            : 'h-44 w-28 rounded-[6px] border border-[var(--border)] object-cover'
+                        }
+                      />
                     </Link>
+
+                    <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <Link
+                              href={`/conteudo/${item.content.id}`}
+                              className="block truncate text-base font-bold text-[var(--text)] hover:text-[var(--primary)]"
+                            >
+                              {item.content.title}
+                            </Link>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                              {item.content.releaseYear ? <span>{item.content.releaseYear}</span> : null}
+                              <BrAgeBadge age={item.content.effectiveBrAge} />
+                              {item.content.tmdbRating !== null ? (
+                                <span className="inline-flex items-center gap-1 text-[var(--star)]">
+                                  <Star className="h-3 w-3 fill-[var(--star)]" aria-hidden="true" />
+                                  {item.content.tmdbRating.toFixed(1)}
+                                </span>
+                              ) : null}
+                              {prodStatus !== 'Desconhecido' ? (
+                                <span>· {prodStatus}</span>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge className={SERIES_STATUS_BADGE_CLASSES[item.status]}>
+                              {SERIES_STATUS_LABELS[item.status]}
+                            </Badge>
+                            {item.statusSource === 'SYSTEM' &&
+                            (item.status === 'ABANDONED' || item.status === 'PAUSED') ? (
+                              <Badge variant="default">
+                                {getSystemStatusReasonLabel(item.status)}
+                              </Badge>
+                            ) : null}
+                            <button
+                              type="button"
+                              aria-label={`Ações rápidas para ${item.content.title}`}
+                              onClick={() => setQuickActionItem(item.content)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+                            >
+                              <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Progress Bar */}
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-[var(--text-muted)]">
+                              {item.watchedEpisodesCount} / {item.totalAiredEpisodes} episódios exibidos
+                            </span>
+                            <span className="font-semibold text-[var(--primary)]">{pct}%</span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                            <div
+                              className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Next Episode Badge */}
+                        {item.nextEpisode && formattedNextCode ? (
+                          <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
+                            <span className="font-semibold text-[var(--primary)]">
+                              Próximo: {formattedNextCode}
+                            </span>
+                            <span className="sr-only">
+                              {' '}
+                              (T{item.nextEpisode.seasonNumber}E{item.nextEpisode.episodeNumber})
+                            </span>
+                            {item.nextEpisode.name ? (
+                              <span className="text-[var(--text)]"> — {item.nextEpisode.name}</span>
+                            ) : null}
+                          </div>
+                        ) : item.status === 'COMPLETED' ? (
+                          <p className="inline-flex items-center gap-1.5 text-xs text-[var(--success-text)]">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Todos os episódios exibidos assistidos!
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {item.nextEpisode ? (
+                            <Button
+                              disabled={isBusy}
+                              onClick={() => void handleMarkNextEpisode(item)}
+                              className="px-3 py-1.5 text-xs"
+                            >
+                              <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              Marcar próximo episódio
+                            </Button>
+                          ) : null}
+
+                          <select
+                            aria-label={`Alterar status de ${item.content.title}`}
+                            disabled={isBusy}
+                            value={item.status}
+                            onChange={(event) =>
+                              void handleStatusChange(item, event.target.value as SeriesStatus)
+                            }
+                            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--text)]"
+                          >
+                            {SERIES_STATUS_ORDER.map((st) => (
+                              <option key={st} value={st}>
+                                {SERIES_STATUS_LABELS[st]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <Link
+                          href={`/conteudo/${item.content.id}`}
+                          className="text-xs font-medium text-[var(--primary)] hover:underline"
+                        >
+                          Ver episódios →
+                        </Link>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        /* ABA EM BREVE */
+        <div className="space-y-6">
+          {loadingUpcoming ? (
+            <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
+              Carregando próximos episódios das suas séries...
+            </Card>
+          ) : groupedUpcoming.length === 0 ? (
+            <Card className="space-y-3 py-12 text-center">
+              <CalendarClock className="mx-auto h-9 w-9 text-[var(--primary)]" aria-hidden="true" />
+              <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
+                Nenhum episódio previsto nos próximos 60 dias
+              </h2>
+              <p className="mx-auto max-w-md text-sm text-[var(--text-muted)]">
+                Adicione séries em exibição ou marque-as como &ldquo;Assistindo&rdquo; para acompanhar aqui os dias exatos dos próximos episódios.
+              </p>
+              <div className="pt-2">
+                <Link
+                  href="/busca?type=SERIES"
+                  className="inline-flex items-center gap-2 rounded-[8px] bg-[var(--primary)] px-4 py-2.5 text-xs font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+                >
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                  Descobrir e acompanhar séries
+                </Link>
+              </div>
+            </Card>
+          ) : (
+            <div className="space-y-6">
+              {groupedUpcoming.map((group) => (
+                <section key={group.dateKey} className="space-y-3">
+                  <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-2">
+                    <span className="h-2 w-2 rounded-full bg-[var(--primary)]" aria-hidden="true" />
+                    <h2 className="text-sm font-bold capitalize text-[var(--text)]">
+                      {group.headerLabel}
+                    </h2>
+                    <Badge variant="default">
+                      {group.episodes.length}{' '}
+                      {group.episodes.length === 1 ? 'episódio' : 'episódios'}
+                    </Badge>
                   </div>
-                </div>
-              </Card>
-            );
-          })}
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {group.episodes.map((ep) => {
+                      const code = formatEpisodeCode(
+                        ep.seasonNumber,
+                        ep.episodeNumber,
+                        uiPrefs.episodeNumberFormat,
+                      );
+                      const countdown = formatCountdownLabel(ep.daysUntil);
+                      const isImminent = ep.daysUntil <= 1;
+
+                      return (
+                        <article
+                          key={ep.episodeId}
+                          className="flex items-stretch justify-between gap-3 overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] transition-colors hover:border-[var(--primary)]/45"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-3.5 p-3.5">
+                            <Link href={`/conteudo/${ep.seriesId}`} className="shrink-0">
+                              <img
+                                src={getTmdbPosterUrl(ep.posterPath, 'w342')}
+                                alt={`Pôster de ${ep.seriesTitle}`}
+                                className="h-20 w-14 rounded-[6px] border border-[var(--border)] object-cover"
+                              />
+                            </Link>
+
+                            <div className="min-w-0 space-y-1">
+                              <Link
+                                href={`/conteudo/${ep.seriesId}`}
+                                className="block truncate text-[15px] font-bold text-[var(--text)] hover:text-[var(--primary)]"
+                              >
+                                {ep.seriesTitle}
+                              </Link>
+                              <p className="truncate text-xs font-semibold text-[var(--primary)]">
+                                {code}
+                                {ep.episodeName ? (
+                                  <span className="font-normal text-[var(--text)]">
+                                    {' '}
+                                    · {ep.episodeName}
+                                  </span>
+                                ) : null}
+                              </p>
+                              <p className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                <span>{formatUpcomingDateHeader(ep.airDate)}</span>
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Pílula lateral vertical de contagem regressiva */}
+                          <div
+                            className={`flex w-16 shrink-0 flex-col items-center justify-center border-l px-2 text-center ${
+                              isImminent
+                                ? 'border-[var(--primary)]/40 bg-[var(--primary-tint)] text-[var(--primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-muted)] text-[var(--text-muted)]'
+                            }`}
+                          >
+                            <span className="text-[11px] font-bold leading-tight">
+                              {countdown}
+                            </span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
         </div>
       )}
+
+      <QuickActionsSheet
+        open={Boolean(quickActionItem)}
+        onClose={() => setQuickActionItem(null)}
+        item={quickActionItem}
+        onItemUpdated={() => void loadSeries()}
+        onHidden={() => void loadSeries()}
+      />
     </div>
   );
 }

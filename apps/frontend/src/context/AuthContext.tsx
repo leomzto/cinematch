@@ -20,6 +20,12 @@ import {
   updateMe,
   updateSettings,
 } from '@/lib/api';
+import {
+  applyPureBlackToDom,
+  extractUiPrefsFromSettings,
+  loadLocalUiPrefs,
+  saveLocalUiPrefs,
+} from '@/lib/preferences';
 import type {
   ThemeMode,
   UserProfileDto,
@@ -96,6 +102,11 @@ export function applyDocumentPreferences(settings: UserSettingsDto | null): void
     'data-density',
     settings?.collectionDensity === 'COMPACT' ? 'compact' : 'comfortable',
   );
+  const uiPrefs = settings ? extractUiPrefsFromSettings(settings) : loadLocalUiPrefs();
+  if (settings) {
+    saveLocalUiPrefs(uiPrefs);
+  }
+  applyPureBlackToDom(Boolean(uiPrefs.pureBlack));
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

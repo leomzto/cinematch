@@ -35,6 +35,7 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { getLibrary, getUnreadNotificationsCount } from '@/lib/api';
 import { resolveAvatarUrl } from '@/lib/native-avatars';
+import { applyPureBlackToDom, loadLocalUiPrefs } from '@/lib/preferences';
 import type { ThemeMode } from '@/lib/types';
 
 function resolveLocalEffectiveTheme(theme?: ThemeMode): 'dark' | 'light' {
@@ -199,6 +200,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       // Silencioso em mocks ou falhas transitórias
     }
   }, [isAuthenticated]);
+
+  useEffect(() => {
+    const prefs = loadLocalUiPrefs();
+    applyPureBlackToDom(Boolean(prefs.pureBlack));
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);

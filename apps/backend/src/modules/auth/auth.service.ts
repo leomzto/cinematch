@@ -183,7 +183,7 @@ export class AuthService {
     }
     const obj = raw as Record<string, unknown>;
     const normalized: NonNullable<UserProfileDto['socialLinks']> = {};
-    for (const key of ['instagram', 'x', 'letterboxd', 'website'] as const) {
+    for (const key of ['instagram', 'x', 'tiktok', 'letterboxd', 'website'] as const) {
       const value = typeof obj[key] === 'string' ? obj[key].trim() : '';
       if (value) {
         normalized[key] = value;

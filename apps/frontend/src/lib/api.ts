@@ -24,18 +24,23 @@ import type {
   FranchiseDetailDto,
   GenreDto,
   GenrePreferenceMode,
+  LibraryImportRequest,
+  LibraryImportResponse,
   LibraryItemDto,
   LibraryResponseDto,
   LibrarySortBy,
+  LibrarySummaryDto,
   LibraryTab,
   NotificationCategory,
   NotificationFrequency,
   NotificationsListResponseDto,
   PersonDetailDto,
+  PublicSeriesSeasonsDto,
   RecommendationFeedbackValue,
   RecommendationHistoryItemDto,
   RecommendationsResponseDto,
   ReleaseAlertItemDto,
+  ResetUserDataScope,
   SavedSearchDto,
   SearchHistoryItemDto,
   SearchQueryParams,
@@ -63,6 +68,8 @@ import type {
   TrendsCategory,
   TrendsResponseDto,
   UndoSwipeResponseDto,
+  UpcomingEpisodeDto,
+  UserExportItemDto,
   UserProfileDto,
   UserSocialLinksDto,
   UserSettingsDto,
@@ -942,16 +949,29 @@ export async function searchCatalog(params: SearchQueryParams = {}): Promise<Sea
   if (params.genreIds && params.genreIds.length > 0) query.set('genreIds', params.genreIds.join(','));
   if (params.yearFrom !== undefined) query.set('yearFrom', String(params.yearFrom));
   if (params.yearTo !== undefined) query.set('yearTo', String(params.yearTo));
+  if (params.releaseDateFrom) query.set('releaseDateFrom', params.releaseDateFrom);
+  if (params.releaseDateTo) query.set('releaseDateTo', params.releaseDateTo);
   if (params.country && params.country.trim()) query.set('country', params.country.trim());
   if (params.language && params.language.trim()) query.set('language', params.language.trim());
   if (params.minTmdbRating !== undefined) query.set('minTmdbRating', String(params.minTmdbRating));
+  if (params.maxTmdbRating !== undefined) query.set('maxTmdbRating', String(params.maxTmdbRating));
   if (params.minImdbRating !== undefined) query.set('minImdbRating', String(params.minImdbRating));
+  if (params.minRuntime !== undefined) query.set('minRuntime', String(params.minRuntime));
+  if (params.maxRuntime !== undefined) query.set('maxRuntime', String(params.maxRuntime));
+  if (params.studioId !== undefined) query.set('studioId', String(params.studioId));
+  if (params.networkId !== undefined) query.set('networkId', String(params.networkId));
+  if (params.seriesType) query.set('seriesType', params.seriesType);
+  if (params.watchedState && params.watchedState !== 'ALL') query.set('watchedState', params.watchedState);
   if (params.maxBrAge !== undefined) query.set('maxBrAge', String(params.maxBrAge));
   if (params.providerIds && params.providerIds.length > 0) {
     query.set('providerIds', params.providerIds.join(','));
   }
+  if (params.availabilityKinds && params.availabilityKinds.length > 0) {
+    query.set('availabilityKinds', params.availabilityKinds.join(','));
+  }
   if (params.status && params.status.trim()) query.set('status', params.status.trim());
   if (params.sort) query.set('sort', params.sort);
+  if (params.sortDir) query.set('sortDir', params.sortDir);
   if (params.page !== undefined) query.set('page', String(params.page));
   if (params.limit !== undefined) query.set('limit', String(params.limit));
   if (params.saveHistory !== undefined) query.set('saveHistory', String(params.saveHistory));
@@ -1826,5 +1846,79 @@ export async function importTraktHistory(): Promise<{
 export async function disconnectTrakt(): Promise<{ disconnected: boolean }> {
   return apiRequest<{ disconnected: boolean }>('/integrations/trakt/disconnect', {
     method: 'DELETE',
+  });
+}
+
+// =====================================================================
+// v1.0.2 — Library Summary, File Import, Series Upcoming, Reset & Exports
+// =====================================================================
+
+export async function getLibrarySummary(): Promise<LibrarySummaryDto> {
+  return apiRequest<LibrarySummaryDto>('/library/summary');
+}
+
+export async function importLibraryFile(
+  payload: LibraryImportRequest,
+): Promise<LibraryImportResponse> {
+  return apiRequest<LibraryImportResponse>('/library/import', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function getUpcomingSeriesEpisodes(
+  days = 60,
+): Promise<{ items: UpcomingEpisodeDto[]; total: number }> {
+  const res = await apiRequest<{ items?: UpcomingEpisodeDto[]; total?: number }>(
+    `/series/upcoming?days=${encodeURIComponent(String(days))}`,
+  );
+  return {
+    items: res?.items ?? [],
+    total: res?.total ?? res?.items?.length ?? 0,
+  };
+}
+
+export async function markAllSeriesWatched(contentId: number): Promise<SeriesProgressDto> {
+  return apiRequest<SeriesProgressDto>(`/series/${contentId}/mark-all-watched`, {
+    method: 'POST',
+  });
+}
+
+export async function getPublicContentSeasons(
+  contentId: number,
+): Promise<PublicSeriesSeasonsDto> {
+  return apiRequest<PublicSeriesSeasonsDto>(`/contents/${contentId}/seasons`);
+}
+
+export async function resetUserData(
+  scope: ResetUserDataScope,
+): Promise<{ scope: ResetUserDataScope; cleared: boolean; timestamp: string }> {
+  return apiRequest<{ scope: ResetUserDataScope; cleared: boolean; timestamp: string }>(
+    '/settings/data/reset',
+    {
+      method: 'POST',
+      body: { scope, confirm: 'CONFIRMAR' },
+    },
+  );
+}
+
+export async function listUserExports(): Promise<UserExportItemDto[]> {
+  const res = await apiRequest<{ items?: UserExportItemDto[] } | UserExportItemDto[]>('/exports');
+  return Array.isArray(res) ? res : (res?.items ?? []);
+}
+
+export async function createUserExport(
+  kind: 'MY_LIST' | 'HISTORY_DIARY' | 'FULL_ACCOUNT',
+  format: 'CSV' | 'JSON',
+): Promise<UserExportItemDto> {
+  return apiRequest<UserExportItemDto>('/exports', {
+    method: 'POST',
+    body: { kind, format },
+  });
+}
+
+export async function downloadUserExportBlob(exportId: string): Promise<string> {
+  return apiRequest<string>(`/exports/${encodeURIComponent(exportId)}/download`, {
+    responseType: 'text',
   });
 }

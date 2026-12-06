@@ -10,10 +10,11 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { TmdbClient } from '../catalog/tmdb.client';
-import type {
-  CreateSavedSearchDto,
-  SearchQueryDto,
-  SuggestionsQueryDto,
+import {
+  searchQuerySchema,
+  type CreateSavedSearchDto,
+  type SearchQueryDto,
+  type SuggestionsQueryDto,
 } from './search.dto';
 
 export interface UserSearchContext {
@@ -70,6 +71,7 @@ export interface PersonFilmographyItemDto {
 export class SearchService {
   private readonly logger = new Logger(SearchService.name);
   private readonly recentTmdbSyncs = new Map<string, number>();
+  private readonly browseTmdbIdsCache = new Map<string, { expiresAt: number; tmdbIds: number[] }>();
   private readonly personDetailsCache = new Map<
     string,
     { expiresAt: number; data: NonNullable<Awaited<ReturnType<TmdbClient['getPersonDetails']>>> }
@@ -127,13 +129,22 @@ export class SearchService {
       genreIds?: number[];
       yearFrom?: number;
       yearTo?: number;
+      releaseDateFrom?: string;
+      releaseDateTo?: string;
       country?: string;
       language?: string;
       minTmdbRating?: number;
+      maxTmdbRating?: number;
       minImdbRating?: number;
+      minRuntime?: number;
+      maxRuntime?: number;
       providerIds?: number[];
+      availabilityKinds?: string[];
       status?: string;
+      watchedState?: 'ALL' | 'WATCHED' | 'UNWATCHED';
+      tmdbIdsFilter?: number[];
     },
+    userId?: string,
   ): Prisma.Sql[] {
     const conditions: Prisma.Sql[] = [
       Prisma.sql`
@@ -201,6 +212,12 @@ export class SearchService {
     if (filters.yearTo !== undefined) {
       conditions.push(Prisma.sql`c."releaseYear" <= ${filters.yearTo}`);
     }
+    if (filters.releaseDateFrom !== undefined) {
+      conditions.push(Prisma.sql`c."releaseDate" >= ${filters.releaseDateFrom}::date`);
+    }
+    if (filters.releaseDateTo !== undefined) {
+      conditions.push(Prisma.sql`c."releaseDate" <= ${filters.releaseDateTo}::date`);
+    }
     if (filters.country !== undefined) {
       conditions.push(Prisma.sql`${filters.country} = ANY(c."originCountries")`);
     }
@@ -210,13 +227,31 @@ export class SearchService {
     if (filters.minTmdbRating !== undefined) {
       conditions.push(Prisma.sql`c."tmdbRating" >= ${filters.minTmdbRating}`);
     }
+    if (filters.maxTmdbRating !== undefined) {
+      conditions.push(Prisma.sql`c."tmdbRating" <= ${filters.maxTmdbRating}`);
+    }
     if (filters.minImdbRating !== undefined) {
       conditions.push(Prisma.sql`c."imdbRating" >= ${filters.minImdbRating}`);
+    }
+    if (filters.minRuntime !== undefined) {
+      conditions.push(Prisma.sql`c."runtimeMinutes" IS NOT NULL AND c."runtimeMinutes" >= ${filters.minRuntime}`);
+    }
+    if (filters.maxRuntime !== undefined) {
+      conditions.push(Prisma.sql`c."runtimeMinutes" IS NOT NULL AND c."runtimeMinutes" <= ${filters.maxRuntime}`);
     }
     if (filters.status !== undefined) {
       conditions.push(Prisma.sql`c."status" = ${filters.status}::"ProductionStatus"`);
     }
-    if (filters.providerIds && filters.providerIds.length > 0) {
+    if (filters.providerIds && filters.providerIds.length > 0 && filters.availabilityKinds && filters.availabilityKinds.length > 0) {
+      conditions.push(Prisma.sql`
+        EXISTS (
+          SELECT 1 FROM "ContentAvailability" ca
+          WHERE ca."contentId" = c."id"
+            AND ca."providerId" = ANY(${filters.providerIds}::int[])
+            AND ca."kind"::text = ANY(${filters.availabilityKinds}::text[])
+        )
+      `);
+    } else if (filters.providerIds && filters.providerIds.length > 0) {
       conditions.push(Prisma.sql`
         EXISTS (
           SELECT 1 FROM "ContentAvailability" ca
@@ -224,6 +259,36 @@ export class SearchService {
             AND ca."providerId" = ANY(${filters.providerIds}::int[])
         )
       `);
+    } else if (filters.availabilityKinds && filters.availabilityKinds.length > 0) {
+      conditions.push(Prisma.sql`
+        EXISTS (
+          SELECT 1 FROM "ContentAvailability" ca
+          WHERE ca."contentId" = c."id"
+            AND ca."kind"::text = ANY(${filters.availabilityKinds}::text[])
+        )
+      `);
+    }
+    if (userId && filters.watchedState === 'WATCHED') {
+      conditions.push(Prisma.sql`
+        EXISTS (
+          SELECT 1 FROM "UserContent" uc_w
+          WHERE uc_w."contentId" = c."id"
+            AND uc_w."userId" = ${userId}::uuid
+            AND uc_w."isWatched" = TRUE
+        )
+      `);
+    } else if (userId && filters.watchedState === 'UNWATCHED') {
+      conditions.push(Prisma.sql`
+        NOT EXISTS (
+          SELECT 1 FROM "UserContent" uc_w
+          WHERE uc_w."contentId" = c."id"
+            AND uc_w."userId" = ${userId}::uuid
+            AND uc_w."isWatched" = TRUE
+        )
+      `);
+    }
+    if (filters.tmdbIdsFilter && filters.tmdbIdsFilter.length > 0) {
+      conditions.push(Prisma.sql`c."tmdbId" = ANY(${filters.tmdbIdsFilter}::int[])`);
     }
 
     if (filters.q) {
@@ -276,8 +341,14 @@ export class SearchService {
   private async queryContentPage(
     ctx: UserSearchContext,
     query: SearchQueryDto,
+    userId?: string,
+    tmdbIdsFilter?: number[],
   ): Promise<{ ids: number[]; total: number }> {
-    const conditions = this.buildContentFilterConditions(ctx, query);
+    const conditions = this.buildContentFilterConditions(
+      ctx,
+      { ...query, tmdbIdsFilter },
+      userId,
+    );
     const whereSql =
       conditions.length > 0 ? Prisma.join(conditions, ' AND ') : Prisma.sql`TRUE`;
 
@@ -294,25 +365,45 @@ export class SearchService {
     const offset = (query.page - 1) * query.limit;
     const q = query.q;
     const escaped = q ? escapeLikePattern(q) : '';
+    const isAsc = query.sortDir === 'asc';
 
     let orderSql: Prisma.Sql;
     if (query.sort === 'popularity') {
-      orderSql = Prisma.sql`c."tmdbPopularity" DESC NULLS LAST, c."id" ASC`;
+      orderSql = isAsc
+        ? Prisma.sql`c."tmdbPopularity" ASC NULLS LAST, c."id" ASC`
+        : Prisma.sql`c."tmdbPopularity" DESC NULLS LAST, c."id" ASC`;
     } else if (query.sort === 'rating') {
-      orderSql = Prisma.sql`c."tmdbRating" DESC NULLS LAST, c."imdbRating" DESC NULLS LAST, c."id" ASC`;
+      orderSql = isAsc
+        ? Prisma.sql`c."tmdbRating" ASC NULLS LAST, c."imdbRating" ASC NULLS LAST, c."id" ASC`
+        : Prisma.sql`c."tmdbRating" DESC NULLS LAST, c."imdbRating" DESC NULLS LAST, c."id" ASC`;
     } else if (query.sort === 'releaseDate') {
-      orderSql = Prisma.sql`c."releaseDate" DESC NULLS LAST, c."releaseYear" DESC NULLS LAST, c."id" ASC`;
+      orderSql = isAsc
+        ? Prisma.sql`c."releaseDate" ASC NULLS LAST, c."releaseYear" ASC NULLS LAST, c."id" ASC`
+        : Prisma.sql`c."releaseDate" DESC NULLS LAST, c."releaseYear" DESC NULLS LAST, c."id" ASC`;
     } else if (query.sort === 'title') {
-      orderSql = Prisma.sql`
-        public.immutable_unaccent(lower(
-          COALESCE(
-            (SELECT ct."title" FROM "ContentTranslation" ct WHERE ct."contentId" = c."id" AND lower(ct."language") = lower(${ctx.preferredLanguage}) LIMIT 1),
-            (SELECT ct."title" FROM "ContentTranslation" ct WHERE ct."contentId" = c."id" AND lower(ct."language") = 'pt-br' LIMIT 1),
-            c."originalTitle"
-          )
-        )) ASC,
-        c."id" ASC
-      `;
+      const titleDir = query.sortDir === 'desc' ? 'desc' : 'asc';
+      orderSql =
+        titleDir === 'desc'
+          ? Prisma.sql`
+              public.immutable_unaccent(lower(
+                COALESCE(
+                  (SELECT ct."title" FROM "ContentTranslation" ct WHERE ct."contentId" = c."id" AND lower(ct."language") = lower(${ctx.preferredLanguage}) LIMIT 1),
+                  (SELECT ct."title" FROM "ContentTranslation" ct WHERE ct."contentId" = c."id" AND lower(ct."language") = 'pt-br' LIMIT 1),
+                  c."originalTitle"
+                )
+              )) DESC,
+              c."id" ASC
+            `
+          : Prisma.sql`
+              public.immutable_unaccent(lower(
+                COALESCE(
+                  (SELECT ct."title" FROM "ContentTranslation" ct WHERE ct."contentId" = c."id" AND lower(ct."language") = lower(${ctx.preferredLanguage}) LIMIT 1),
+                  (SELECT ct."title" FROM "ContentTranslation" ct WHERE ct."contentId" = c."id" AND lower(ct."language") = 'pt-br' LIMIT 1),
+                  c."originalTitle"
+                )
+              )) ASC,
+              c."id" ASC
+            `;
     } else if (q) {
       orderSql = Prisma.sql`
         (
@@ -573,36 +664,106 @@ export class SearchService {
     }
   }
 
+  private getBrowseTmdbFilterKey(query: SearchQueryDto): string {
+    return [
+      query.type,
+      query.genreIds?.join(',') ?? '',
+      query.yearFrom ?? '',
+      query.yearTo ?? '',
+      query.releaseDateFrom ?? '',
+      query.releaseDateTo ?? '',
+      query.country ?? '',
+      query.language ?? '',
+      query.minTmdbRating ?? '',
+      query.maxTmdbRating ?? '',
+      query.minRuntime ?? '',
+      query.maxRuntime ?? '',
+      query.studioId ?? '',
+      query.networkId ?? '',
+      query.seriesType ?? '',
+      query.sort,
+      query.sortDir ?? '',
+    ].join(':');
+  }
+
+  private mapSeriesTypeToTmdb(seriesType?: SearchQueryDto['seriesType']): number | undefined {
+    switch (seriesType) {
+      case 'DOCUMENTARY':
+        return 0;
+      case 'NEWS':
+        return 1;
+      case 'MINISERIES':
+        return 2;
+      case 'SCRIPTED':
+        return 4;
+      case 'TALK_SHOW':
+        return 5;
+      case 'VIDEO':
+        return 6;
+      default:
+        return undefined;
+    }
+  }
+
+  private mapSortToTmdb(type: 'MOVIE' | 'SERIES', sort: SearchQueryDto['sort'], sortDir?: 'asc' | 'desc'): string {
+    const dir = sortDir ?? (sort === 'title' ? 'asc' : 'desc');
+    if (sort === 'rating') return `vote_average.${dir}`;
+    if (sort === 'releaseDate') {
+      return type === 'MOVIE' ? `primary_release_date.${dir}` : `first_air_date.${dir}`;
+    }
+    return `popularity.${dir}`;
+  }
+
   private async tryReplenishBrowseFromTmdb(query: SearchQueryDto): Promise<boolean> {
     if (!this.tmdb.isConfigured()) {
       return false;
     }
 
-    const cacheKey = `browse:${query.type}:${query.genreIds?.join(',') ?? ''}:${query.yearFrom ?? ''}:${query.yearTo ?? ''}:${query.country ?? ''}:${query.minTmdbRating ?? ''}`;
+    const filterKey = this.getBrowseTmdbFilterKey(query);
+    const cacheKey = `browse:${filterKey}`;
     if (this.isTmdbSyncCached(cacheKey)) {
       return false;
     }
 
     try {
       const targets: Array<'MOVIE' | 'SERIES'> =
-        query.type === 'ALL' ? ['MOVIE', 'SERIES'] : [query.type];
+        query.networkId || query.seriesType
+          ? ['SERIES']
+          : query.type === 'ALL'
+            ? ['MOVIE', 'SERIES']
+            : [query.type];
 
       const responses = await Promise.all(
         targets.map(async (type) => {
           const discoverParams: Record<string, string | number | undefined> = {
             page: 1,
-            sort_by: 'popularity.desc',
+            sort_by: this.mapSortToTmdb(type, query.sort, query.sortDir),
             with_genres: query.genreIds?.join(','),
             'vote_average.gte': query.minTmdbRating,
+            'vote_average.lte': query.maxTmdbRating,
             with_origin_country: query.country,
+            with_original_language: query.language,
+            'with_runtime.gte': query.minRuntime,
+            'with_runtime.lte': query.maxRuntime,
+            with_companies: query.studioId,
           };
-          if (query.yearFrom !== undefined) {
-            discoverParams[type === 'MOVIE' ? 'primary_release_date.gte' : 'first_air_date.gte'] =
-              `${query.yearFrom}-01-01`;
+          if (type === 'SERIES') {
+            if (query.networkId !== undefined) discoverParams.with_networks = query.networkId;
+            const tmdbType = this.mapSeriesTypeToTmdb(query.seriesType);
+            if (tmdbType !== undefined) discoverParams.with_type = tmdbType;
           }
-          if (query.yearTo !== undefined) {
-            discoverParams[type === 'MOVIE' ? 'primary_release_date.lte' : 'first_air_date.lte'] =
-              `${query.yearTo}-12-31`;
+          if (query.sort === 'rating') {
+            discoverParams['vote_count.gte'] = 50;
+          }
+          const dateGte =
+            query.releaseDateFrom ?? (query.yearFrom !== undefined ? `${query.yearFrom}-01-01` : undefined);
+          const dateLte =
+            query.releaseDateTo ?? (query.yearTo !== undefined ? `${query.yearTo}-12-31` : undefined);
+          if (dateGte) {
+            discoverParams[type === 'MOVIE' ? 'primary_release_date.gte' : 'first_air_date.gte'] = dateGte;
+          }
+          if (dateLte) {
+            discoverParams[type === 'MOVIE' ? 'primary_release_date.lte' : 'first_air_date.lte'] = dateLte;
           }
           return {
             type,
@@ -614,7 +775,7 @@ export class SearchService {
       this.markTmdbSyncCached(cacheKey);
 
       const perTypeLists = responses.map(({ type, res }) =>
-        (res?.results ?? []).slice(0, 6).map((item) => ({ type, tmdbId: item.id })),
+        (res?.results ?? []).slice(0, 12).map((item) => ({ type, tmdbId: item.id })),
       );
       const interleaved: Array<{ type: 'MOVIE' | 'SERIES'; tmdbId: number }> = [];
       const maxLen = Math.max(0, ...perTypeLists.map((l) => l.length));
@@ -624,7 +785,19 @@ export class SearchService {
         }
       }
 
-      return this.syncUnsyncedTmdbCandidates(interleaved, 8);
+      if (query.studioId || query.networkId || query.seriesType) {
+        const ids = interleaved.map((i) => i.tmdbId);
+        if (this.browseTmdbIdsCache.size >= 150) {
+          const oldest = this.browseTmdbIdsCache.keys().next().value;
+          if (oldest) this.browseTmdbIdsCache.delete(oldest);
+        }
+        this.browseTmdbIdsCache.set(filterKey, {
+          expiresAt: Date.now() + 10 * 60 * 1000,
+          tmdbIds: ids,
+        });
+      }
+
+      return this.syncUnsyncedTmdbCandidates(interleaved, 10);
     } catch (err) {
       this.logger.debug(
         `Reposição TMDB na navegação ignorada com segurança: ${err instanceof Error ? err.message : String(err)}`,
@@ -639,14 +812,25 @@ export class SearchService {
     if (query.genreIds?.length) snapshot.genreIds = query.genreIds;
     if (query.yearFrom !== undefined) snapshot.yearFrom = query.yearFrom;
     if (query.yearTo !== undefined) snapshot.yearTo = query.yearTo;
+    if (query.releaseDateFrom !== undefined) snapshot.releaseDateFrom = query.releaseDateFrom;
+    if (query.releaseDateTo !== undefined) snapshot.releaseDateTo = query.releaseDateTo;
     if (query.country !== undefined) snapshot.country = query.country;
     if (query.language !== undefined) snapshot.language = query.language;
     if (query.minTmdbRating !== undefined) snapshot.minTmdbRating = query.minTmdbRating;
+    if (query.maxTmdbRating !== undefined) snapshot.maxTmdbRating = query.maxTmdbRating;
     if (query.minImdbRating !== undefined) snapshot.minImdbRating = query.minImdbRating;
+    if (query.minRuntime !== undefined) snapshot.minRuntime = query.minRuntime;
+    if (query.maxRuntime !== undefined) snapshot.maxRuntime = query.maxRuntime;
+    if (query.studioId !== undefined) snapshot.studioId = query.studioId;
+    if (query.networkId !== undefined) snapshot.networkId = query.networkId;
+    if (query.seriesType !== undefined) snapshot.seriesType = query.seriesType;
     if (query.maxBrAge !== undefined) snapshot.maxBrAge = query.maxBrAge;
     if (query.providerIds?.length) snapshot.providerIds = query.providerIds;
+    if (query.availabilityKinds?.length) snapshot.availabilityKinds = query.availabilityKinds;
     if (query.status !== undefined) snapshot.status = query.status;
+    if (query.watchedState && query.watchedState !== 'ALL') snapshot.watchedState = query.watchedState;
     if (query.sort !== 'relevance') snapshot.sort = query.sort;
+    if (query.sortDir) snapshot.sortDir = query.sortDir;
     return Object.keys(snapshot).length > 0
       ? (snapshot as Prisma.InputJsonValue)
       : Prisma.JsonNull;
@@ -654,18 +838,32 @@ export class SearchService {
 
   async search(query: SearchQueryDto, userId?: string) {
     const ctx = await this.getUserContext(userId, query.maxBrAge);
+    const hasTmdbScopedFilter = Boolean(query.studioId || query.networkId || query.seriesType);
+    const filterKey = hasTmdbScopedFilter ? this.getBrowseTmdbFilterKey(query) : '';
 
-    let pageResult = await this.queryContentPage(ctx, query);
+    if (hasTmdbScopedFilter && !query.q && this.tmdb.isConfigured()) {
+      const cached = this.browseTmdbIdsCache.get(filterKey);
+      if (!cached || cached.expiresAt <= Date.now()) {
+        await this.tryReplenishBrowseFromTmdb(query);
+      }
+    }
+
+    const tmdbIdsFilter =
+      hasTmdbScopedFilter && filterKey
+        ? this.browseTmdbIdsCache.get(filterKey)?.tmdbIds
+        : undefined;
+
+    let pageResult = await this.queryContentPage(ctx, query, userId, tmdbIdsFilter);
 
     if (query.page === 1 && this.tmdb.isConfigured()) {
       let replenished = false;
       if (query.q && query.q.trim().length >= 2) {
         replenished = await this.tryReplenishSearchFromTmdb(query);
-      } else if (!query.q && pageResult.total < 12) {
+      } else if (!query.q && !hasTmdbScopedFilter && pageResult.total < 12) {
         replenished = await this.tryReplenishBrowseFromTmdb(query);
       }
       if (replenished) {
-        pageResult = await this.queryContentPage(ctx, query);
+        pageResult = await this.queryContentPage(ctx, query, userId, tmdbIdsFilter);
       }
     }
 
@@ -710,16 +908,17 @@ export class SearchService {
     }
 
     const ctx = await this.getUserContext(userId, query.maxBrAge);
-    const { ids } = await this.queryContentPage(ctx, {
-      q,
-      type: 'ALL',
-      genreIds: undefined,
-      providerIds: undefined,
-      sort: 'relevance',
-      page: 1,
-      limit: 8,
-      saveHistory: false,
-    });
+    const { ids } = await this.queryContentPage(
+      ctx,
+      searchQuerySchema.parse({
+        q,
+        type: 'ALL',
+        sort: 'relevance',
+        page: 1,
+        limit: 8,
+        saveHistory: false,
+      }),
+    );
 
     const [contentRows, people, franchises] = await Promise.all([
       ids.length > 0

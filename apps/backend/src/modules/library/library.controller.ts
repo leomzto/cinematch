@@ -20,6 +20,7 @@ import {
   createSessionSchema,
   drawWishlistQuerySchema,
   exportQuerySchema,
+  importLibrarySchema,
   libraryListQuerySchema,
   removeWatchedQuerySchema,
   sessionIdParamSchema,
@@ -28,6 +29,7 @@ import {
   type CreateSessionDto,
   type DrawWishlistQueryDto,
   type ExportQueryDto,
+  type ImportLibraryDto,
   type LibraryListQueryDto,
   type RemoveWatchedQueryDto,
   type UpdateLibraryItemDto,
@@ -46,6 +48,19 @@ export class LibraryController {
     @Query(new ZodValidationPipe(libraryListQuerySchema)) query: LibraryListQueryDto,
   ) {
     return this.libraryService.listLibrary(user.id, query);
+  }
+
+  @Get('summary')
+  async summary(@CurrentUser() user: AuthenticatedUser) {
+    return this.libraryService.getLibrarySummary(user.id);
+  }
+
+  @Post('import')
+  async importFile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(importLibrarySchema)) dto: ImportLibraryDto,
+  ) {
+    return this.libraryService.importFromFile(user.id, dto);
   }
 
   @Get('draw')

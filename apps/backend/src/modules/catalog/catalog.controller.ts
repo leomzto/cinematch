@@ -72,6 +72,15 @@ export class CatalogController {
     return this.catalogService.getRelatedContents(id, user?.id);
   }
 
+  @Get(':id/seasons')
+  @UseGuards(OptionalJwtAuthGuard)
+  async getSeasons(
+    @Param('id', new ZodValidationPipe(contentIdParamSchema)) id: number,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.catalogService.getPublicSeasons(id, user?.id);
+  }
+
   @Get(':id')
   @UseGuards(OptionalJwtAuthGuard)
   async getById(

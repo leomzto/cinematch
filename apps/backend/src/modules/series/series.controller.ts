@@ -22,10 +22,12 @@ import {
   putSeasonRatingSchema,
   seasonNumberParamSchema,
   seriesListQuerySchema,
+  upcomingSeriesQuerySchema,
   updateSeriesStatusSchema,
   type PutEpisodeProgressDto,
   type PutSeasonRatingDto,
   type SeriesListQueryDto,
+  type UpcomingSeriesQueryDto,
   type UpdateSeriesStatusDto,
 } from './series.dto';
 import { SeriesService } from './series.service';
@@ -43,12 +45,29 @@ export class SeriesController {
     return this.seriesService.listUserSeries(user.id, query);
   }
 
+  @Get('upcoming')
+  async upcoming(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(upcomingSeriesQuerySchema)) query: UpcomingSeriesQueryDto,
+  ) {
+    return this.seriesService.getUpcomingEpisodes(user.id, query.days);
+  }
+
   @Get(':contentId/progress')
   async getProgress(
     @CurrentUser() user: AuthenticatedUser,
     @Param('contentId', new ZodValidationPipe(contentIdParamSchema)) contentId: number,
   ) {
     return this.seriesService.getSeriesProgress(user.id, contentId);
+  }
+
+  @Post(':contentId/mark-all-watched')
+  @HttpCode(HttpStatus.OK)
+  async markAllWatched(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('contentId', new ZodValidationPipe(contentIdParamSchema)) contentId: number,
+  ) {
+    return this.seriesService.markAllSeriesWatched(user.id, contentId);
   }
 
   @Patch(':contentId/status')

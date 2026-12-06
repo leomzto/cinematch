@@ -132,8 +132,14 @@ export const createBlockSchema = z
 
 export const blockIdParamSchema = uuidSchema;
 
+export const resetUserDataSchema = z.object({
+  scope: z.enum(['HISTORY', 'WISHLIST', 'COLLECTIONS', 'ALL']),
+  confirm: z.literal('CONFIRMAR'),
+});
+
 export type UpdateSettingsDto = z.infer<typeof updateSettingsSchema>;
 export type PutGenrePreferencesDto = z.infer<typeof putGenrePreferencesSchema>;
 export type PutProvidersDto = z.infer<typeof putProvidersSchema>;
 export type PutNotificationsDto = z.infer<typeof putNotificationsSchema>;
 export type CreateBlockDto = z.infer<typeof createBlockSchema>;
+export type ResetUserDataDto = z.infer<typeof resetUserDataSchema>;

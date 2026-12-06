@@ -7,17 +7,21 @@ import {
 } from '@nestjs/common';
 import type { ActivityType, Prisma } from '@cinematch/database';
 import { classifyRatingBucket, computeEffectiveRating, escapeCsvField } from '@cinematch/shared';
+import { loadContentCardMap } from '../../common/content-card-loader';
 import {
   isContentUnreleased,
   resolveLocalizedTranslation,
   toContentCardDto,
 } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CatalogService } from '../catalog/catalog.service';
+import { TmdbClient } from '../catalog/tmdb.client';
 import { RecommendationsService } from '../recommendations/recommendations.service';
 import type {
   CreateSessionDto,
   DrawWishlistQueryDto,
   ExportQueryDto,
+  ImportLibraryDto,
   LibraryListQueryDto,
   RemoveWatchedQueryDto,
   UpdateLibraryItemDto,
@@ -70,6 +74,8 @@ export class LibraryService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly recommendationsService?: RecommendationsService,
+    @Optional() private readonly catalogService?: CatalogService,
+    @Optional() private readonly tmdb?: TmdbClient,
   ) {}
 
   async listLibrary(userId: string, query: LibraryListQueryDto) {
@@ -78,7 +84,20 @@ export class LibraryService {
         ? { isWatched: true }
         : query.tab === 'WISHLIST'
           ? { inWishlist: true }
-          : { isFavorite: true };
+          : query.tab === 'RATED'
+            ? {
+                OR: [
+                  { rating: { not: null } },
+                  {
+                    content: {
+                      watchSessions: {
+                        some: { userId, rating: { not: null } },
+                      },
+                    },
+                  },
+                ],
+              }
+            : { isFavorite: true };
 
     const contentFilters: Prisma.ContentWhereInput[] = [];
     if (query.type !== 'ALL') {
@@ -142,7 +161,9 @@ export class LibraryService {
           ? row.watchedAddedAt
           : query.tab === 'WISHLIST'
             ? row.wishlistAddedAt
-            : row.favoriteAddedAt;
+            : query.tab === 'RATED'
+              ? (row.ratedAt ?? row.watchedAddedAt ?? row.updatedAt)
+              : row.favoriteAddedAt;
 
       return {
         row,
@@ -970,21 +991,488 @@ export class LibraryService {
       };
     }
 
-    return {
-      format: 'JSON' as const,
-      exportId: dataExport.id,
-      filename: 'cinematch-library.json',
-      contentType: 'application/json; charset=utf-8',
-      body: JSON.stringify(
-        {
-          exportId: dataExport.id,
-          exportedAt: now.toISOString(),
-          totalItems: rows.length,
-          items: rows,
+      return {
+        format: 'JSON' as const,
+        exportId: dataExport.id,
+        filename: 'cinematch-library.json',
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify(
+          {
+            exportId: dataExport.id,
+            exportedAt: now.toISOString(),
+            totalItems: rows.length,
+            items: rows,
+          },
+          null,
+          2,
+        ),
+      };
+  }
+
+  async getLibrarySummary(userId: string) {
+    const [
+      watched,
+      wishlist,
+      favorites,
+      rated,
+      collections,
+      abandonedSeries,
+      releaseAlerts,
+      blocked,
+      recentSeriesRows,
+      recentMovieRows,
+      settings,
+    ] = await Promise.all([
+      this.prisma.userContent.count({ where: { userId, isWatched: true } }),
+      this.prisma.userContent.count({ where: { userId, inWishlist: true } }),
+      this.prisma.userContent.count({ where: { userId, isFavorite: true } }),
+      this.prisma.userContent.count({
+        where: {
+          userId,
+          OR: [
+            { rating: { not: null } },
+            { content: { watchSessions: { some: { userId, rating: { not: null } } } } },
+          ],
         },
-        null,
-        2,
-      ),
+      }),
+      this.prisma.collection.count({ where: { userId, deletedAt: null } }),
+      this.prisma.userSeries.count({ where: { userId, status: 'ABANDONED' } }),
+      this.prisma.userReleaseAlert.count({ where: { userId } }),
+      this.prisma.blockedEntity.count({ where: { userId } }),
+      this.prisma.userSeries.findMany({
+        where: { userId },
+        orderBy: { lastInteractionAt: 'desc' },
+        take: 10,
+        select: { seriesId: true },
+      }),
+      this.prisma.userContent.findMany({
+        where: {
+          userId,
+          isWatched: true,
+          content: { type: 'MOVIE' },
+        },
+        orderBy: [{ watchedAddedAt: 'desc' }, { updatedAt: 'desc' }],
+        take: 10,
+        select: { contentId: true },
+      }),
+      this.prisma.userSettings.findUnique({
+        where: { userId },
+        select: { languageContent: true },
+      }),
+    ]);
+
+    const preferredLanguage = settings?.languageContent ?? 'pt-BR';
+    const seriesIds = recentSeriesRows.map((r) => r.seriesId);
+    const movieIds = recentMovieRows.map((r) => r.contentId);
+    const combinedIds = [...new Set([...seriesIds, ...movieIds])];
+    const cardMap = await loadContentCardMap(this.prisma, combinedIds, userId, preferredLanguage);
+
+    return {
+      counts: {
+        watched,
+        wishlist,
+        favorites,
+        rated,
+        collections,
+        abandonedSeries,
+        releaseAlerts,
+        blocked,
+      },
+      recentSeries: seriesIds
+        .map((id) => cardMap.get(id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+      recentMovies: movieIds
+        .map((id) => cardMap.get(id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+    };
+  }
+
+  private parseCsvMatrix(rawText: string): string[][] {
+    const text = rawText.replace(/^\uFEFF/, '');
+    const rows: string[][] = [];
+    let currentRow: string[] = [];
+    let currentCell = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            currentCell += '"';
+            i += 1;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          currentCell += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        currentRow.push(currentCell.trim());
+        currentCell = '';
+      } else if (ch === '\r') {
+        if (text[i + 1] === '\n') i += 1;
+        currentRow.push(currentCell.trim());
+        if (currentRow.some((c) => c.length > 0)) rows.push(currentRow);
+        currentRow = [];
+        currentCell = '';
+      } else if (ch === '\n') {
+        currentRow.push(currentCell.trim());
+        if (currentRow.some((c) => c.length > 0)) rows.push(currentRow);
+        currentRow = [];
+        currentCell = '';
+      } else {
+        currentCell += ch;
+      }
+    }
+
+    currentRow.push(currentCell.trim());
+    if (currentRow.some((c) => c.length > 0)) rows.push(currentRow);
+    return rows;
+  }
+
+  private mapExternalRatingToBuckets(raw: unknown, maxScale = 10): number | null {
+    const num = typeof raw === 'number' ? raw : Number(String(raw ?? '').replace(',', '.'));
+    if (!Number.isFinite(num) || num <= 0) return null;
+    const normalized = maxScale === 5 ? (num / 5) * 6 : maxScale === 6 ? num : (num / 10) * 6;
+    return Math.min(6, Math.max(1, Math.round(normalized)));
+  }
+
+  private parseImportDate(raw: string | null | undefined): Date | null {
+    if (!raw || !raw.trim()) return null;
+    const cleaned = raw.trim();
+    const dmy = cleaned.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    if (dmy) {
+      const day = Number(dmy[1]);
+      const month = Number(dmy[2]);
+      const yearRaw = Number(dmy[3]);
+      const year = yearRaw < 100 ? 2000 + yearRaw : yearRaw;
+      const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00.000Z`;
+      const parsed = new Date(iso);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+    const parsed = new Date(cleaned.length === 10 ? `${cleaned}T00:00:00.000Z` : cleaned);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  async importFromFile(userId: string, dto: ImportLibraryDto) {
+    type ParsedImportRow = {
+      title: string;
+      year: number | null;
+      type: 'MOVIE' | 'SERIES' | null;
+      imdbId: string | null;
+      tmdbId: number | null;
+      rating: number | null;
+      watchedAt: Date | null;
+      inWishlist: boolean;
+      isFavorite: boolean;
+      note: string | null;
+    };
+
+    const parsedRows: ParsedImportRow[] = [];
+    let detectedSource = dto.source;
+    const trimmed = dto.content.trim();
+    const looksJson = dto.format === 'JSON' || trimmed.startsWith('{') || trimmed.startsWith('[');
+
+    if (looksJson) {
+      let jsonVal: unknown;
+      try {
+        jsonVal = JSON.parse(trimmed);
+      } catch {
+        throw new BadRequestException('Arquivo JSON inválido ou corrompido.');
+      }
+
+      if (
+        jsonVal &&
+        typeof jsonVal === 'object' &&
+        !Array.isArray(jsonVal) &&
+        Array.isArray((jsonVal as Record<string, unknown>).items)
+      ) {
+        if (detectedSource === 'AUTO') detectedSource = 'CINEMATCH_BACKUP';
+        const items = (jsonVal as { items: Array<Record<string, unknown>> }).items;
+        for (const item of items.slice(0, 1000)) {
+          const title = String(item.title ?? item.originalTitle ?? '').trim();
+          if (!title) continue;
+          const rawType = String(item.type ?? '').toUpperCase();
+          const type = rawType === 'SERIES' ? 'SERIES' : rawType === 'MOVIE' ? 'MOVIE' : null;
+          parsedRows.push({
+            title,
+            year: typeof item.releaseYear === 'number' ? item.releaseYear : null,
+            type,
+            imdbId: typeof item.imdbId === 'string' ? item.imdbId : null,
+            tmdbId: typeof item.tmdbId === 'number' ? item.tmdbId : null,
+            rating: this.mapExternalRatingToBuckets(item.rating ?? item.effectiveRating, 6),
+            watchedAt: this.parseImportDate(
+              typeof item.watchedAddedAt === 'string' ? item.watchedAddedAt : null,
+            ),
+            inWishlist: Boolean(item.inWishlist),
+            isFavorite: Boolean(item.isFavorite),
+            note: typeof item.note === 'string' ? item.note : null,
+          });
+        }
+      } else if (Array.isArray(jsonVal)) {
+        if (detectedSource === 'AUTO') detectedSource = 'TRAKT';
+        for (const entry of jsonVal.slice(0, 1000)) {
+          if (!entry || typeof entry !== 'object') continue;
+          const obj = entry as Record<string, unknown>;
+          const mediaObj =
+            (obj.movie as Record<string, unknown> | undefined) ??
+            (obj.show as Record<string, unknown> | undefined) ??
+            obj;
+          const ids = (mediaObj.ids as Record<string, unknown> | undefined) ?? {};
+          const title = String(mediaObj.title ?? obj.title ?? '').trim();
+          if (!title) continue;
+          const type = obj.show ? 'SERIES' : obj.movie ? 'MOVIE' : null;
+          parsedRows.push({
+            title,
+            year: typeof mediaObj.year === 'number' ? mediaObj.year : null,
+            type,
+            imdbId: typeof ids.imdb === 'string' ? ids.imdb : null,
+            tmdbId: typeof ids.tmdb === 'number' ? ids.tmdb : null,
+            rating: this.mapExternalRatingToBuckets(obj.rating, 10),
+            watchedAt: this.parseImportDate(
+              typeof obj.watched_at === 'string'
+                ? obj.watched_at
+                : typeof obj.listed_at === 'string'
+                  ? obj.listed_at
+                  : null,
+            ),
+            inWishlist: obj.listed_at !== undefined && obj.watched_at === undefined,
+            isFavorite: false,
+            note: null,
+          });
+        }
+      }
+    } else {
+      const matrix = this.parseCsvMatrix(dto.content);
+      if (matrix.length < 2) {
+        throw new BadRequestException('CSV sem registros válidos para importação.');
+      }
+      const headers = matrix[0].map((h) => h.toLowerCase());
+      const colIndex = (candidates: string[]) =>
+        headers.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
+
+      if (detectedSource === 'AUTO') {
+        if (headers.includes('const') || headers.includes('title type')) detectedSource = 'IMDB';
+        else if (headers.includes('letterboxd uri') || headers.includes('watched date'))
+          detectedSource = 'LETTERBOXD';
+        else if (headers.includes('date') && headers.includes('title') && headers.length <= 3)
+          detectedSource = 'NETFLIX';
+        else if (headers.some((h) => h.includes('tvshow') || h.includes('episode')))
+          detectedSource = 'TVTIME';
+        else detectedSource = 'IMDB';
+      }
+
+      const idxTitle = colIndex(['title', 'name', 'series_name', 'show']);
+      const idxYear = colIndex(['year']);
+      const idxConst = colIndex(['const', 'imdb']);
+      const idxTmdb = colIndex(['tmdb']);
+      const idxType = colIndex(['title type', 'type', 'media_type']);
+      const idxRating = colIndex(['your rating', 'rating']);
+      const idxDate = colIndex(['watched date', 'date rated', 'watched_at', 'date']);
+      const idxReview = colIndex(['review', 'note', 'comment']);
+
+      for (const row of matrix.slice(1, 1001)) {
+        const rawTitle = idxTitle >= 0 ? row[idxTitle] : row[0];
+        if (!rawTitle) continue;
+        // Netflix CSV includes "Series: Season X: Episode Y"
+        const normalizedTitle =
+          detectedSource === 'NETFLIX' && rawTitle.includes(':')
+            ? rawTitle.split(':')[0].trim()
+            : rawTitle.trim();
+        if (!normalizedTitle) continue;
+
+        const rawYear = idxYear >= 0 ? Number(row[idxYear]) : NaN;
+        const rawType = idxType >= 0 ? row[idxType].toLowerCase() : '';
+        const type: 'MOVIE' | 'SERIES' | null =
+          rawType.includes('series') || rawType.includes('tv') || rawType.includes('show')
+            ? 'SERIES'
+            : rawType.includes('movie') || rawType.includes('film')
+              ? 'MOVIE'
+              : detectedSource === 'LETTERBOXD'
+                ? 'MOVIE'
+                : detectedSource === 'TVTIME'
+                  ? 'SERIES'
+                  : null;
+
+        const maxScale = detectedSource === 'LETTERBOXD' ? 5 : 10;
+        parsedRows.push({
+          title: normalizedTitle,
+          year: Number.isInteger(rawYear) && rawYear > 1880 ? rawYear : null,
+          type,
+          imdbId: idxConst >= 0 && /^tt\d+$/i.test(row[idxConst] ?? '') ? row[idxConst] : null,
+          tmdbId: idxTmdb >= 0 && /^\d+$/.test(row[idxTmdb] ?? '') ? Number(row[idxTmdb]) : null,
+          rating: idxRating >= 0 ? this.mapExternalRatingToBuckets(row[idxRating], maxScale) : null,
+          watchedAt: idxDate >= 0 ? this.parseImportDate(row[idxDate]) : null,
+          inWishlist: false,
+          isFavorite: false,
+          note: idxReview >= 0 && row[idxReview] ? row[idxReview].slice(0, 500) : null,
+        });
+      }
+    }
+
+    const dedupMap = new Map<string, ParsedImportRow>();
+    for (const r of parsedRows) {
+      const key = `${r.title.toLowerCase()}:${r.year ?? ''}:${r.type ?? ''}`;
+      if (!dedupMap.has(key)) {
+        dedupMap.set(key, r);
+      }
+    }
+    const itemsToProcess = [...dedupMap.values()];
+
+    const preview: Array<{
+      title: string;
+      year: number | null;
+      type: 'MOVIE' | 'SERIES' | null;
+      rating: number | null;
+      watchedAt: string | null;
+      matchedContentId: number | null;
+      status: 'matched' | 'unmatched';
+    }> = [];
+
+    let matchedCount = 0;
+    let importedCount = 0;
+    let skippedCount = 0;
+    let tmdbLookupsUsed = 0;
+
+    for (const item of itemsToProcess) {
+      let matched =
+        (item.imdbId
+          ? await this.prisma.content.findFirst({
+              where: { imdbId: item.imdbId },
+              select: { id: true, type: true },
+            })
+          : null) ??
+        (item.tmdbId && item.type
+          ? await this.prisma.content.findUnique({
+              where: { type_tmdbId: { type: item.type, tmdbId: item.tmdbId } },
+              select: { id: true, type: true },
+            })
+          : null) ??
+        (await this.prisma.content.findFirst({
+          where: {
+            ...(item.type ? { type: item.type } : {}),
+            ...(item.year ? { releaseYear: item.year } : {}),
+            OR: [
+              { originalTitle: { equals: item.title, mode: 'insensitive' } },
+              { translations: { some: { title: { equals: item.title, mode: 'insensitive' } } } },
+            ],
+          },
+          select: { id: true, type: true },
+        }));
+
+      if (
+        !matched &&
+        !dto.dryRun &&
+        tmdbLookupsUsed < 25 &&
+        this.tmdb?.isConfigured() &&
+        this.catalogService
+      ) {
+        tmdbLookupsUsed += 1;
+        const searchType = item.type ?? 'MOVIE';
+        const res = await this.tmdb.search(searchType, item.title, 1).catch(() => null);
+        const top =
+          res?.results?.find((r) => {
+            if (!item.year) return true;
+            const date = r.release_date || r.first_air_date || '';
+            return date.startsWith(String(item.year));
+          }) ?? res?.results?.[0];
+        if (top?.id) {
+          const synced = await this.catalogService
+            .syncFromTmdb(searchType, top.id, { skipEpisodes: true })
+            .catch(() => null);
+          if (synced?.id) {
+            matched = { id: synced.id, type: searchType };
+          }
+        }
+      }
+
+      if (matched) {
+        matchedCount += 1;
+      } else {
+        skippedCount += 1;
+      }
+
+      if (preview.length < 40) {
+        preview.push({
+          title: item.title,
+          year: item.year,
+          type: item.type,
+          rating: item.rating,
+          watchedAt: item.watchedAt ? item.watchedAt.toISOString().slice(0, 10) : null,
+          matchedContentId: matched?.id ?? null,
+          status: matched ? 'matched' : 'unmatched',
+        });
+      }
+
+      if (!dto.dryRun && matched) {
+        const now = item.watchedAt ?? new Date();
+        const isWatched = !item.inWishlist;
+        const liked = item.rating !== null ? classifyRatingBucket(item.rating) : isWatched ? true : null;
+
+        await this.prisma.$transaction(async (tx) => {
+          const existing = await tx.userContent.findUnique({
+            where: { userId_contentId: { userId, contentId: matched!.id } },
+          });
+
+          await tx.userContent.upsert({
+            where: { userId_contentId: { userId, contentId: matched!.id } },
+            update: {
+              isWatched: existing?.isWatched || isWatched,
+              watchedAddedAt: existing?.watchedAddedAt ?? (isWatched ? now : null),
+              inWishlist: existing?.inWishlist || item.inWishlist,
+              wishlistAddedAt: existing?.wishlistAddedAt ?? (item.inWishlist ? now : null),
+              isFavorite: existing?.isFavorite || item.isFavorite,
+              favoriteAddedAt: existing?.favoriteAddedAt ?? (item.isFavorite ? now : null),
+              rating: existing?.rating ?? item.rating,
+              ratedAt: existing?.ratedAt ?? (item.rating !== null ? now : null),
+              liked: existing?.liked ?? liked,
+              note: existing?.note ?? item.note,
+            },
+            create: {
+              userId,
+              contentId: matched!.id,
+              isWatched,
+              watchedAddedAt: isWatched ? now : null,
+              inWishlist: item.inWishlist,
+              wishlistAddedAt: item.inWishlist ? now : null,
+              isFavorite: item.isFavorite,
+              favoriteAddedAt: item.isFavorite ? now : null,
+              rating: item.rating,
+              ratedAt: item.rating !== null ? now : null,
+              liked,
+              note: item.note,
+            },
+          });
+
+          if (isWatched && item.watchedAt) {
+            await tx.watchSession.create({
+              data: {
+                userId,
+                contentId: matched!.id,
+                status: 'FINISHED',
+                watchedAt: item.watchedAt,
+                hasTime: false,
+                rating: item.rating,
+                note: item.note,
+              },
+            });
+          }
+        });
+        importedCount += 1;
+      }
+    }
+
+    return {
+      detectedSource,
+      parsedCount: itemsToProcess.length,
+      matchedCount,
+      importedCount: dto.dryRun ? 0 : importedCount,
+      skippedCount,
+      dryRun: dto.dryRun,
+      preview,
     };
   }
 }

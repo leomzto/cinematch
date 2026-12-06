@@ -183,9 +183,69 @@ export interface HealthResponse {
   timestamp: string;
 }
 
+export const APP_VERSION = '1.0.2';
+
+export type EpisodeNumberFormat = 'S01 | E1' | 'S01E01' | '1x01';
+
+export function formatRuntimeHoursMinutes(minutes: number | null | undefined): string {
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) {
+    return '';
+  }
+  const total = Math.round(minutes);
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  if (hours <= 0) return `${mins}m`;
+  if (mins === 0) return `${hours}h`;
+  return `${hours}h ${mins}m`;
+}
+
+export function formatEpisodeCode(
+  season: number,
+  episode: number,
+  format: EpisodeNumberFormat = 'S01 | E1',
+): string {
+  const s = Math.max(0, Math.floor(season));
+  const e = Math.max(0, Math.floor(episode));
+  const ss = String(s).padStart(2, '0');
+  const ee = String(e).padStart(2, '0');
+  if (format === 'S01E01') {
+    return `S${ss}E${ee}`;
+  }
+  if (format === '1x01') {
+    return `${s}x${ee}`;
+  }
+  return `S${ss} | E${e}`;
+}
+
+export function localizeProductionStatus(status: string | null | undefined): string {
+  switch ((status ?? '').toUpperCase()) {
+    case 'RELEASED':
+      return 'Lançado';
+    case 'ENDED':
+      return 'Encerrada';
+    case 'RETURNING':
+      return 'Em exibição';
+    case 'IN_PRODUCTION':
+      return 'Em produção';
+    case 'POST_PRODUCTION':
+      return 'Pós-produção';
+    case 'PLANNED':
+      return 'Planejado';
+    case 'CANCELED':
+      return 'Cancelada';
+    case 'RUMORED':
+      return 'Rumor';
+    case 'PILOT':
+      return 'Piloto';
+    default:
+      return 'Desconhecido';
+  }
+}
+
 export interface UserSocialLinksDto {
   instagram?: string;
   x?: string;
+  tiktok?: string;
   letterboxd?: string;
   website?: string;
 }

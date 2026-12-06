@@ -18,11 +18,13 @@ import {
   putGenrePreferencesSchema,
   putNotificationsSchema,
   putProvidersSchema,
+  resetUserDataSchema,
   updateSettingsSchema,
   type CreateBlockDto,
   type PutGenrePreferencesDto,
   type PutNotificationsDto,
   type PutProvidersDto,
+  type ResetUserDataDto,
   type UpdateSettingsDto,
 } from './settings.dto';
 import { SettingsService } from './settings.service';
@@ -83,5 +85,13 @@ export class SettingsController {
     @Param('id', new ZodValidationPipe(blockIdParamSchema)) id: string,
   ) {
     return this.settingsService.deleteBlock(user.id, id);
+  }
+
+  @Post('data/reset')
+  async resetData(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(resetUserDataSchema)) dto: ResetUserDataDto,
+  ) {
+    return this.settingsService.resetUserData(user.id, dto);
   }
 }

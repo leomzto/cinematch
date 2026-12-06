@@ -1,25 +1,37 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
+  Bookmark,
   Calendar,
+  Check,
   ChevronLeft,
   ChevronRight,
   Edit3,
   History,
+  LayoutGrid,
+  List as ListIcon,
   Plus,
   RotateCcw,
   Search,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
+import { formatEpisodeCode } from '@cinematch/shared';
+import { AddWatchLogModal } from '@/components/library/AddWatchLogModal';
+import { ImportHistoryModal } from '@/components/library/ImportHistoryModal';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PopcornRating } from '@/components/ui/PopcornRating';
 import { RatingSegments } from '@/components/ui/RatingSegments';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -34,9 +46,17 @@ import {
   restoreTimelineActivity,
   updateDiaryEntry,
 } from '@/lib/api';
-import type { DiaryEntryDto, StatsOverviewDto, TimelineActivityType, TimelineItemDto } from '@/lib/types';
+import { extractUiPrefsFromSettings, loadLocalUiPrefs } from '@/lib/preferences';
+import type {
+  DiaryEntryDto,
+  SortOrder,
+  StatsOverviewDto,
+  TimelineActivityType,
+  TimelineItemDto,
+} from '@/lib/types';
 
 type ActiveTab = 'timeline' | 'diary';
+type TimelineViewMode = 'compact' | 'timeline' | 'grid';
 
 const ACTIVITY_TYPE_OPTIONS: Array<{ value: '' | TimelineActivityType; label: string }> = [
   { value: '', label: 'Todas as atividades' },
@@ -60,6 +80,13 @@ const ACTIVITY_TYPE_LABELS: Record<string, string> = Object.fromEntries(
   ACTIVITY_TYPE_OPTIONS.filter((opt) => opt.value !== '').map((opt) => [opt.value, opt.label]),
 );
 
+const WATCH_ACTIVITY_TYPES = new Set([
+  'MOVIE_WATCHED',
+  'MOVIE_SESSION',
+  'EPISODE_WATCHED',
+  'SEASON_WATCHED',
+]);
+
 function formatActivityDate(iso: string, hasTime: boolean): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
@@ -72,10 +99,38 @@ function formatActivityDate(iso: string, hasTime: boolean): string {
   return date.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 }
 
+function formatRelativeActivityDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetUtc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  const diffDays = Math.round((todayUtc - targetUtc) / 86_400_000);
+
+  if (diffDays === 0) return 'Hoje';
+  if (diffDays === 1) return 'Ontem';
+
+  const sameYear = date.getUTCFullYear() === now.getFullYear();
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  }).format(date);
+}
+
 export default function HistoricoPage() {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, settings } = useAuth();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('timeline');
+  const [timelineView, setTimelineView] = useState<TimelineViewMode>('timeline');
+  const [timelineOrder, setTimelineOrder] = useState<SortOrder>('desc');
+  const [timelineSearch, setTimelineSearch] = useState('');
+
+  const [addLogModalOpen, setAddLogModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -95,18 +150,32 @@ export default function HistoricoPage() {
   } | null>(null);
   const [statsOverview, setStatsOverview] = useState<StatsOverviewDto | null>(null);
 
+  const uiPrefs = useMemo(
+    () => (settings ? extractUiPrefsFromSettings(settings) : loadLocalUiPrefs()),
+    [settings],
+  );
+
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('import') === '1') {
+      setImportModalOpen(true);
+    }
+  }, []);
+
+  const loadStats = useCallback(() => {
     if (!isAuthenticated || typeof getStatsOverview !== 'function') return;
-    let cancelled = false;
     getStatsOverview()
       .then((res) => {
-        if (!cancelled) setStatsOverview(res);
+        setStatsOverview(res);
       })
       .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
   }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    loadStats();
+  }, [isAuthenticated, loadStats]);
 
   // Diary state
   const [diaryItems, setDiaryItems] = useState<DiaryEntryDto[]>([]);
@@ -195,6 +264,31 @@ export default function HistoricoPage() {
       void loadDiary();
     }
   }, [activeTab, isAuthenticated, loadDiary, loadTimeline]);
+
+  const reloadAll = useCallback(() => {
+    void loadTimeline();
+    void loadDiary();
+    loadStats();
+  }, [loadDiary, loadStats, loadTimeline]);
+
+  const displayedTimelineItems = useMemo(() => {
+    const q = timelineSearch.trim().toLowerCase();
+    const filtered = q
+      ? timelineItems.filter((item) => {
+          const title = item.content?.title?.toLowerCase() ?? '';
+          const orig = item.content?.originalTitle?.toLowerCase() ?? '';
+          const note = item.note?.toLowerCase() ?? '';
+          return title.includes(q) || orig.includes(q) || note.includes(q);
+        })
+      : timelineItems;
+
+    if (timelineOrder === 'asc') {
+      return [...filtered].sort(
+        (a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime(),
+      );
+    }
+    return filtered;
+  }, [timelineItems, timelineOrder, timelineSearch]);
 
   async function handleDeleteActivity(item: TimelineItemDto) {
     setBusyActivityId(item.id);
@@ -326,7 +420,7 @@ export default function HistoricoPage() {
     return (
       <Card className="mx-auto max-w-xl space-y-4 text-center">
         <History className="mx-auto h-10 w-10 text-[var(--primary)]" aria-hidden="true" />
-        <h1 className="text-xl font-bold text-[var(--text)]">Histórico & Diário</h1>
+        <h1 className="text-xl font-bold text-[var(--text)]">Histórico &amp; Diário</h1>
         <p className="text-sm text-[var(--text-muted)]">
           Entre na sua conta para visualizar sua linha do tempo de atividades e manter seu diário pessoal.
         </p>
@@ -361,25 +455,59 @@ export default function HistoricoPage() {
     : timelineTotal;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <PageHeader
         eyebrow="O SEU DIÁRIO DE CINEMA"
         title="Histórico & Diário"
         subtitle="Revisite as sessões e anotações que construíram o seu repertório."
         actions={
-          <Button
-            variant="primary"
-            onClick={() => {
-              setActiveTab('diary');
-              setCreateOpen(true);
-            }}
-            className="h-[42px] px-4 text-[12px]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Registrar sessão
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setImportModalOpen(true)}
+              className="h-[40px] px-3.5 text-[12px]"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              Importar histórico
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => setAddLogModalOpen(true)}
+              className="h-[40px] px-3.5 text-[12px]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Registrar exibição
+            </Button>
+          </div>
         }
       />
+
+      {/* Controle segmentado superior: Lista de interesse | Histórico */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          aria-label="Navegação entre Lista de interesse e Histórico"
+          className="inline-flex rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
+        >
+          <Link
+            href="/watchlist"
+            className="inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+          >
+            <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Lista de interesse</span>
+          </Link>
+          <span
+            aria-current="page"
+            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--primary)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--primary-foreground)]"
+          >
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Histórico</span>
+          </span>
+        </div>
+
+        <span className="text-[12px] font-semibold text-[var(--text-muted)]">
+          {timelineTotal} {timelineTotal === 1 ? 'registro' : 'registros'}
+        </span>
+      </div>
 
       {/* Abas estilo Figma underline */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)]">
@@ -461,8 +589,8 @@ export default function HistoricoPage() {
         ) : null}
       </div>
 
-      {/* Card editorial "<MÊS> EM CENA" (Figma 06) */}
-      <div className="flex flex-col justify-between gap-6 rounded-[8px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-6 lg:flex-row lg:items-center">
+      {/* Card editorial "<MÊS> EM CENA" */}
+      <div className="flex flex-col justify-between gap-6 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 lg:flex-row lg:items-center">
         <div className="space-y-1.5">
           <p className="eyebrow">{currentMonthUpper} EM CENA</p>
           <h2 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
@@ -470,7 +598,7 @@ export default function HistoricoPage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-3 gap-8">
+        <div className="grid grid-cols-3 gap-6 sm:gap-8">
           <div>
             <p className="text-[26px] font-normal leading-none text-[var(--text)]">
               {monthStoriesCount}
@@ -499,7 +627,7 @@ export default function HistoricoPage() {
       {lastDeletedActivity ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[7px] border border-[var(--gold)]/45 bg-[var(--gold-tint)] px-4 py-3 text-[13px] text-[var(--text)]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[7px] border border-[var(--primary)]/45 bg-[var(--primary-tint)] px-4 py-3 text-[13px] text-[var(--text)]"
         >
           <span>
             Atividade removida: <strong>{lastDeletedActivity.label}</strong>
@@ -519,6 +647,82 @@ export default function HistoricoPage() {
       {/* TIMELINE TAB */}
       {activeTab === 'timeline' ? (
         <div className="space-y-5">
+          {/* Barra rápida: busca por título + direção + modo de visualização */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 sm:max-w-sm">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={timelineSearch}
+                onChange={(e) => setTimelineSearch(e.target.value)}
+                placeholder="Filtrar histórico por título ou nota..."
+                aria-label="Filtrar histórico por título"
+                className="h-9 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] pl-9 pr-8 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
+              />
+              {timelineSearch ? (
+                <button
+                  type="button"
+                  onClick={() => setTimelineSearch('')}
+                  aria-label="Limpar busca do histórico"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-label={`Ordenação cronológica: ${timelineOrder === 'desc' ? 'Mais recentes primeiro' : 'Mais antigos primeiro'}`}
+                onClick={() => setTimelineOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/50"
+              >
+                {timelineOrder === 'desc' ? (
+                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{timelineOrder === 'desc' ? 'Mais recentes' : 'Mais antigos'}</span>
+              </button>
+
+              <div
+                aria-label="Alternar modo de visualização do histórico"
+                className="inline-flex rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5"
+              >
+                {(
+                  [
+                    { id: 'compact', label: 'Compacto', icon: ListIcon },
+                    { id: 'timeline', label: 'Linha do tempo', icon: History },
+                    { id: 'grid', label: 'Grade', icon: LayoutGrid },
+                  ] as const
+                ).map((mode) => {
+                  const Icon = mode.icon;
+                  const active = timelineView === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setTimelineView(mode.id)}
+                      className={`inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{mode.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
               <label htmlFor="timeline-type-filter" className="block text-xs font-medium text-[var(--text)]">
@@ -582,6 +786,7 @@ export default function HistoricoPage() {
                   setTimelineType('');
                   setTimelineDateFrom('');
                   setTimelineDateTo('');
+                  setTimelineSearch('');
                   setIncludeDeleted(false);
                   setTimelinePage(1);
                 }}
@@ -595,15 +800,224 @@ export default function HistoricoPage() {
             <Card className="py-12 text-center text-[13px] text-[var(--text-muted)]">
               Carregando atividades da linha do tempo...
             </Card>
-          ) : timelineItems.length === 0 ? (
-            <Card className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-              Nenhuma atividade encontrada para os filtros selecionados.
+          ) : displayedTimelineItems.length === 0 ? (
+            <Card className="space-y-3 py-12 text-center text-[13px] text-[var(--text-muted)]">
+              <p>Nenhuma atividade encontrada para os filtros selecionados.</p>
+              <div className="flex justify-center">
+                <Button variant="primary" onClick={() => setAddLogModalOpen(true)}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Registrar exibição manual
+                </Button>
+              </div>
             </Card>
-          ) : (
-            <ul className="space-y-0">
-              {timelineItems.map((item, idx) => {
+          ) : timelineView === 'compact' ? (
+            <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)]">
+              {displayedTimelineItems.map((item) => {
                 const typeLabel = ACTIVITY_TYPE_LABELS[item.type] ?? item.type;
                 const isDeleted = Boolean(item.deletedAt);
+                const isWatchEvent = WATCH_ACTIVITY_TYPES.has(item.type);
+                const genreOrType =
+                  item.content?.genres?.[0]?.name ||
+                  (item.content?.type === 'SERIES' ? 'Série' : 'Filme');
+                const epLabel = item.episode
+                  ? formatEpisodeCode(
+                      item.episode.seasonNumber,
+                      item.episode.episodeNumber,
+                      uiPrefs.episodeNumberFormat,
+                    )
+                  : null;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--bg-hover)] ${
+                      isDeleted ? 'opacity-60' : ''
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      {item.content ? (
+                        <Link href={`/conteudo/${item.content.id}`} className="relative shrink-0">
+                          <img
+                            src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
+                            alt={`Pôster de ${item.content.title}`}
+                            className="h-14 w-10 rounded-[5px] border border-[var(--border)] object-cover"
+                          />
+                          {isWatchEvent ? (
+                            <span
+                              aria-label="Assistido"
+                              className="absolute -bottom-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--success-text)] text-[var(--primary-foreground)] shadow"
+                            >
+                              <Check className="h-2.5 w-2.5" aria-hidden="true" />
+                            </span>
+                          ) : null}
+                        </Link>
+                      ) : null}
+
+                      <div className="min-w-0 space-y-0.5">
+                        {item.content ? (
+                          <Link
+                            href={`/conteudo/${item.content.id}`}
+                            className="block truncate text-[14px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
+                          >
+                            {item.content.title}
+                            {item.content.releaseYear ? ` (${item.content.releaseYear})` : ''}
+                          </Link>
+                        ) : (
+                          <p className="truncate text-[14px] font-semibold text-[var(--text)]">
+                            {typeLabel}
+                          </p>
+                        )}
+                        <p className="truncate text-[11px] text-[var(--text-muted)]">
+                          {item.content ? genreOrType : typeLabel}
+                          {epLabel ? ` · ${epLabel}` : ''}
+                          {item.episode?.name ? ` — ${item.episode.name}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-3">
+                      {item.rating !== null ? (
+                        <div className="hidden sm:block">
+                          <PopcornRating value={item.rating} readOnly size="sm" showLegend={false} />
+                        </div>
+                      ) : null}
+                      {item.rating !== null ? (
+                        <Badge variant="primary" className="sm:hidden">
+                          {item.rating}/6
+                        </Badge>
+                      ) : null}
+                      <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                        {formatRelativeActivityDate(item.occurredAt)}
+                      </span>
+                      {isDeleted ? (
+                        <Button
+                          variant="secondary"
+                          disabled={busyActivityId === item.id}
+                          onClick={() => void handleRestoreActivity(item.id)}
+                          className="px-2.5 py-1 text-[11px]"
+                        >
+                          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                          Restaurar
+                        </Button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Remover atividade ${typeLabel}`}
+                          disabled={busyActivityId === item.id}
+                          onClick={() => void handleDeleteActivity(item)}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--danger-text)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : timelineView === 'grid' ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {displayedTimelineItems.map((item) => {
+                const typeLabel = ACTIVITY_TYPE_LABELS[item.type] ?? item.type;
+                const isDeleted = Boolean(item.deletedAt);
+                const epLabel = item.episode
+                  ? formatEpisodeCode(
+                      item.episode.seasonNumber,
+                      item.episode.episodeNumber,
+                      uiPrefs.episodeNumberFormat,
+                    )
+                  : null;
+                return (
+                  <Card
+                    key={item.id}
+                    className={`flex flex-col justify-between gap-3 p-4 ${
+                      isDeleted ? 'opacity-60' : ''
+                    }`}
+                  >
+                    <div className="flex gap-3">
+                      {item.content ? (
+                        <Link href={`/conteudo/${item.content.id}`} className="shrink-0">
+                          <img
+                            src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
+                            alt={`Pôster de ${item.content.title}`}
+                            className="h-24 w-16 rounded-[6px] border border-[var(--border)] object-cover"
+                          />
+                        </Link>
+                      ) : null}
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge>{typeLabel}</Badge>
+                          <span className="text-[10px] text-[var(--text-muted)]">
+                            {formatRelativeActivityDate(item.occurredAt)}
+                          </span>
+                        </div>
+                        {item.content ? (
+                          <Link
+                            href={`/conteudo/${item.content.id}`}
+                            className="block truncate text-[15px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
+                          >
+                            {item.content.title}
+                            {item.content.releaseYear ? ` (${item.content.releaseYear})` : ''}
+                          </Link>
+                        ) : null}
+                        {epLabel ? (
+                          <p className="text-[11px] font-medium text-[var(--primary)]">
+                            {epLabel}
+                            {item.episode?.name ? ` — ${item.episode.name}` : ''}
+                          </p>
+                        ) : null}
+                        {item.rating !== null ? <RatingSegments value={item.rating} /> : null}
+                        {item.note ? (
+                          <p className="line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                            {item.note}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5 text-[11px]">
+                      <span className="text-[var(--text-muted)]">
+                        {formatActivityDate(item.occurredAt, item.hasTime)}
+                      </span>
+                      {isDeleted ? (
+                        <Button
+                          variant="secondary"
+                          disabled={busyActivityId === item.id}
+                          onClick={() => void handleRestoreActivity(item.id)}
+                          className="px-2.5 py-1 text-[11px]"
+                        >
+                          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                          Restaurar
+                        </Button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Remover atividade ${typeLabel}`}
+                          disabled={busyActivityId === item.id}
+                          onClick={() => void handleDeleteActivity(item)}
+                          className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2 py-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--danger-text)]"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          Remover
+                        </button>
+                      )}
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          ) : (
+            <ul className="space-y-0">
+              {displayedTimelineItems.map((item, idx) => {
+                const typeLabel = ACTIVITY_TYPE_LABELS[item.type] ?? item.type;
+                const isDeleted = Boolean(item.deletedAt);
+                const epLabel = item.episode
+                  ? formatEpisodeCode(
+                      item.episode.seasonNumber,
+                      item.episode.episodeNumber,
+                      uiPrefs.episodeNumberFormat,
+                    )
+                  : null;
 
                 return (
                   <li key={item.id} className={`flex items-stretch gap-4 sm:gap-6 ${isDeleted ? 'opacity-60' : ''}`}>
@@ -612,7 +1026,7 @@ export default function HistoricoPage() {
                       {formatActivityDate(item.occurredAt, item.hasTime)}
                     </div>
 
-                    {/* Trilho vertical estilo Figma 06 */}
+                    {/* Trilho vertical */}
                     <div className="relative flex w-4 shrink-0 justify-center">
                       <span aria-hidden="true" className="h-full w-px bg-[var(--border)]" />
                       <span
@@ -647,7 +1061,7 @@ export default function HistoricoPage() {
                           {item.content ? (
                             <Link
                               href={`/conteudo/${item.content.id}`}
-                              className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--gold)]"
+                              className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
                             >
                               {item.content.title}
                               {item.content.releaseYear ? ` (${item.content.releaseYear})` : ''}
@@ -658,9 +1072,9 @@ export default function HistoricoPage() {
 
                           <p className="text-[11px] text-[var(--text-muted)]">
                             {typeLabel}
-                            {item.episode
-                              ? ` · Episódio T${item.episode.seasonNumber}E${item.episode.episodeNumber}${
-                                  item.episode.name ? ` — ${item.episode.name}` : ''
+                            {epLabel
+                              ? ` · Episódio ${epLabel}${
+                                  item.episode?.name ? ` — ${item.episode.name}` : ''
                                 }`
                               : ''}
                           </p>
@@ -1008,6 +1422,24 @@ export default function HistoricoPage() {
           ) : null}
         </div>
       )}
+
+      <AddWatchLogModal
+        open={addLogModalOpen}
+        onClose={() => setAddLogModalOpen(false)}
+        onCreated={() => {
+          setFeedback('Exibição registrada no histórico.');
+          reloadAll();
+        }}
+      />
+
+      <ImportHistoryModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        defaultMode="HISTORY"
+        onImported={() => {
+          reloadAll();
+        }}
+      />
     </div>
   );
 }

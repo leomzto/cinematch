@@ -789,6 +789,167 @@ export class SeriesService {
     return this.getSeriesProgress(userId, contentId);
   }
 
+  async getUpcomingEpisodes(userId: string, days = 60) {
+    const [settings, trackedSeries, wishlistSeries] = await Promise.all([
+      this.prisma.userSettings.findUnique({
+        where: { userId },
+        select: { languageContent: true },
+      }),
+      this.prisma.userSeries.findMany({
+        where: {
+          userId,
+          status: { in: ['WATCHING', 'WANT_TO_WATCH', 'PAUSED'] },
+        },
+        select: { seriesId: true },
+      }),
+      this.prisma.userContent.findMany({
+        where: {
+          userId,
+          inWishlist: true,
+          content: { type: 'SERIES' },
+        },
+        select: { contentId: true },
+      }),
+    ]);
+
+    const seriesIdSet = new Set<number>([
+      ...trackedSeries.map((r) => r.seriesId),
+      ...wishlistSeries.map((r) => r.contentId),
+    ]);
+    const seriesIds = [...seriesIdSet];
+
+    if (seriesIds.length === 0) {
+      return { items: [], total: 0 };
+    }
+
+    const todayStr = getTodayUtcDateString();
+    const startDate = new Date(`${todayStr}T00:00:00.000Z`);
+    const endDate = new Date(startDate.getTime() + days * 24 * 60 * 60 * 1000);
+    const preferredLanguage = settings?.languageContent ?? 'pt-BR';
+
+    const episodes = await this.prisma.episode.findMany({
+      where: {
+        airDate: {
+          gte: startDate,
+          lte: endDate,
+        },
+        season: {
+          seriesId: { in: seriesIds },
+          seasonNumber: { gt: 0 },
+        },
+      },
+      include: {
+        season: {
+          select: {
+            seasonNumber: true,
+            seriesId: true,
+            series: {
+              include: {
+                content: {
+                  select: {
+                    id: true,
+                    originalTitle: true,
+                    posterPath: true,
+                    backdropPath: true,
+                    translations: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        userProgress: {
+          where: { userId },
+          select: { watched: true },
+        },
+      },
+      orderBy: [{ airDate: 'asc' }, { season: { seasonNumber: 'asc' } }, { episodeNumber: 'asc' }],
+      take: 120,
+    });
+
+    const items = episodes.map((ep) => {
+      const content = ep.season.series.content;
+      const localized = resolveLocalizedTranslation(
+        content.translations,
+        content.originalTitle,
+        preferredLanguage,
+      );
+      const airDateIso = ep.airDate ? ep.airDate.toISOString().slice(0, 10) : todayStr;
+      const diffMs = new Date(`${airDateIso}T00:00:00.000Z`).getTime() - startDate.getTime();
+      const daysUntil = Math.max(0, Math.round(diffMs / (24 * 60 * 60 * 1000)));
+      return {
+        episodeId: ep.id,
+        seriesId: content.id,
+        seriesTitle: localized.title,
+        posterPath: content.posterPath,
+        backdropPath: content.backdropPath,
+        seasonNumber: ep.season.seasonNumber,
+        episodeNumber: ep.episodeNumber,
+        episodeName: ep.name,
+        overview: ep.overview,
+        airDate: airDateIso,
+        daysUntil,
+        watched: ep.userProgress[0]?.watched ?? false,
+      };
+    });
+
+    return { items, total: items.length };
+  }
+
+  async markAllSeriesWatched(userId: string, contentId: number) {
+    const content = await this.ensureSeriesExists(contentId);
+    const todayUtc = getTodayUtcDateString();
+    const airedEpisodes: number[] = [];
+
+    for (const season of content.series.seasons) {
+      if (season.seasonNumber <= 0) continue;
+      for (const ep of season.episodes) {
+        if (isEpisodeAired(ep.airDate, todayUtc)) {
+          airedEpisodes.push(ep.id);
+        }
+      }
+    }
+
+    if (airedEpisodes.length === 0) {
+      throw new BadRequestException('Nenhum episódio exibido disponível para marcar nesta série.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const existingProgress = await tx.userEpisodeProgress.findMany({
+        where: { userId, episodeId: { in: airedEpisodes } },
+        select: { episodeId: true, watchedAt: true },
+      });
+      const existingByEpId = new Map(existingProgress.map((p) => [p.episodeId, p.watchedAt]));
+
+      for (const epId of airedEpisodes) {
+        const watchedAt = existingByEpId.get(epId) ?? now;
+        await tx.userEpisodeProgress.upsert({
+          where: { userId_episodeId: { userId, episodeId: epId } },
+          update: { watched: true, watchedAt },
+          create: {
+            userId,
+            episodeId: epId,
+            watched: true,
+            watchedAt,
+          },
+        });
+      }
+
+      await this.recalculateSeriesStateInTx(
+        tx,
+        userId,
+        contentId,
+        content.status,
+        content.series.nextEpisodeAirDate,
+        now,
+        'MARKED',
+      );
+    });
+
+    return this.getSeriesProgress(userId, contentId);
+  }
+
   async markUpToEpisode(
     userId: string,
     contentId: number,

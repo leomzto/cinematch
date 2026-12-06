@@ -9,7 +9,7 @@ export const libraryListQuerySchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .pipe(z.enum(['WATCHED', 'WISHLIST', 'FAVORITES']))
+    .pipe(z.enum(['WATCHED', 'WISHLIST', 'FAVORITES', 'RATED']))
     .default('WATCHED'),
   type: z
     .string()
@@ -185,6 +185,15 @@ export const exportQuerySchema = z.object({
     .default('JSON'),
 });
 
+export const importLibrarySchema = z.object({
+  source: z
+    .enum(['AUTO', 'LETTERBOXD', 'IMDB', 'TRAKT', 'TVTIME', 'NETFLIX', 'CINEMATCH_BACKUP'])
+    .default('AUTO'),
+  format: z.enum(['CSV', 'JSON']).default('CSV'),
+  content: z.string().min(1, 'Arquivo vazio.').max(4_000_000, 'Arquivo excede o limite de 4MB.'),
+  dryRun: z.boolean().default(false),
+});
+
 export type LibraryListQueryDto = z.infer<typeof libraryListQuerySchema>;
 export type UpdateLibraryItemDto = z.infer<typeof updateLibraryItemSchema>;
 export type RemoveWatchedQueryDto = z.infer<typeof removeWatchedQuerySchema>;
@@ -192,3 +201,4 @@ export type CreateSessionDto = z.infer<typeof createSessionSchema>;
 export type UpdateSessionDto = z.infer<typeof updateSessionSchema>;
 export type DrawWishlistQueryDto = z.infer<typeof drawWishlistQuerySchema>;
 export type ExportQueryDto = z.infer<typeof exportQuerySchema>;
+export type ImportLibraryDto = z.infer<typeof importLibrarySchema>;

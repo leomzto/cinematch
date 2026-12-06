@@ -1098,6 +1098,20 @@ export class CatalogService {
               : null,
           }
         : null,
+      extendedMeta: await this.resolveExtendedMeta({
+        type: content.type,
+        tmdbId: content.tmdbId,
+        runtimeMinutes: content.runtimeMinutes,
+        numberOfEpisodes: content.series?.numberOfEpisodes ?? null,
+        posterPath: content.posterPath,
+        backdropPath: content.backdropPath,
+        franchises: content.franchises.map((f) => f.franchise),
+        certifications: content.certifications.map((c) => ({
+          country: c.country,
+          certification: c.certification,
+        })),
+        releaseDate: content.releaseDate ? content.releaseDate.toISOString().slice(0, 10) : null,
+      }),
       userState: userId
         ? {
             isWatched: userContent?.isWatched ?? false,
@@ -1128,6 +1142,315 @@ export class CatalogService {
         note: s.note,
         createdAt: s.createdAt.toISOString(),
         updatedAt: s.updatedAt.toISOString(),
+      })),
+    };
+  }
+
+  private async resolveExtendedMeta(input: {
+    type: ContentType;
+    tmdbId: number;
+    runtimeMinutes: number | null;
+    numberOfEpisodes: number | null;
+    posterPath: string | null;
+    backdropPath: string | null;
+    franchises: Array<{ id: number; name: string; tmdbCollectionId: number | null }>;
+    certifications: Array<{ country: string; certification: string }>;
+    releaseDate: string | null;
+  }) {
+    const cacheKey = `tmdb:extended:v1:${input.type}:${input.tmdbId}`;
+    const totalDurationMinutes =
+      input.type === 'SERIES' && input.runtimeMinutes && input.numberOfEpisodes
+        ? input.runtimeMinutes * input.numberOfEpisodes
+        : input.runtimeMinutes;
+
+    const fallbackCollection = input.franchises[0]
+      ? {
+          id: input.franchises[0].tmdbCollectionId ?? input.franchises[0].id,
+          name: input.franchises[0].name,
+          posterPath: input.posterPath,
+        }
+      : null;
+
+    const fallbackMeta = {
+      budget: null as number | null,
+      revenue: null as number | null,
+      seriesType: null as string | null,
+      episodeRunTime: input.type === 'SERIES' ? input.runtimeMinutes : null,
+      totalDurationMinutes,
+      studios: [] as Array<{ id: number; name: string }>,
+      networks: [] as Array<{ id: number; name: string }>,
+      collection: fallbackCollection,
+      releases: input.releaseDate
+        ? input.certifications.slice(0, 8).map((c) => ({
+            country: c.country,
+            date: input.releaseDate,
+            type: 'Cinema',
+            certification: c.certification,
+          }))
+        : ([] as Array<{
+            country: string;
+            date: string | null;
+            type: string;
+            certification?: string | null;
+          }>),
+      mediaSummary: {
+        postersCount: input.posterPath ? 1 : 0,
+        backdropsCount: input.backdropPath ? 1 : 0,
+        samplePosters: input.posterPath ? [input.posterPath] : ([] as string[]),
+        sampleBackdrops: input.backdropPath ? [input.backdropPath] : ([] as string[]),
+      },
+      seasonRatings: {} as Record<number, number>,
+    };
+
+    try {
+      if (this.prisma.externalApiCache?.findUnique) {
+        const cached = await this.prisma.externalApiCache.findUnique({
+          where: { key: cacheKey },
+        });
+        if (cached && cached.expiresAt > new Date() && cached.payload && typeof cached.payload === 'object') {
+          return cached.payload as typeof fallbackMeta;
+        }
+      }
+    } catch {
+      // Ignora cache ausente em mocks unitários
+    }
+
+    if (!this.tmdb || typeof this.tmdb.isConfigured !== 'function' || !this.tmdb.isConfigured()) {
+      return fallbackMeta;
+    }
+
+    try {
+      if (input.type === 'MOVIE') {
+        const details = await this.tmdb.getMovieDetails(input.tmdbId, 'pt-BR');
+        if (!details) return fallbackMeta;
+
+        const releaseTypeLabel = (code?: number) => {
+          switch (code) {
+            case 1:
+              return 'Estreia';
+            case 2:
+              return 'Cinema (limitado)';
+            case 3:
+              return 'Cinema';
+            case 4:
+              return 'Digital';
+            case 5:
+              return 'Mídia física';
+            case 6:
+              return 'TV';
+            default:
+              return 'Lançamento';
+          }
+        };
+
+        const releases: typeof fallbackMeta.releases = [];
+        for (const entry of details.release_dates?.results ?? []) {
+          const country = entry.iso_3166_1?.toUpperCase();
+          if (!country) continue;
+          const best = entry.release_dates?.find((rd) => rd.type === 3) ?? entry.release_dates?.[0];
+          if (!best) continue;
+          releases.push({
+            country,
+            date: best.release_date ? best.release_date.slice(0, 10) : null,
+            type: releaseTypeLabel(best.type),
+            certification: best.certification?.trim() || null,
+          });
+        }
+        releases.sort((a, b) => (a.country === 'BR' ? -1 : b.country === 'BR' ? 1 : a.country.localeCompare(b.country)));
+
+        const posters = details.images?.posters ?? [];
+        const backdrops = details.images?.backdrops ?? [];
+        const built = {
+          budget: typeof details.budget === 'number' && details.budget > 0 ? details.budget : null,
+          revenue: typeof details.revenue === 'number' && details.revenue > 0 ? details.revenue : null,
+          seriesType: null,
+          episodeRunTime: null,
+          totalDurationMinutes: details.runtime ?? input.runtimeMinutes,
+          studios: (details.production_companies ?? []).slice(0, 8).map((c) => ({ id: c.id, name: c.name })),
+          networks: [],
+          collection: details.belongs_to_collection
+            ? {
+                id: details.belongs_to_collection.id,
+                name: details.belongs_to_collection.name,
+                posterPath: details.belongs_to_collection.poster_path ?? input.posterPath,
+              }
+            : fallbackCollection,
+          releases: releases.slice(0, 12),
+          mediaSummary: {
+            postersCount: posters.length || (input.posterPath ? 1 : 0),
+            backdropsCount: backdrops.length || (input.backdropPath ? 1 : 0),
+            samplePosters: posters
+              .slice(0, 12)
+              .map((p) => p.file_path)
+              .filter(Boolean),
+            sampleBackdrops: backdrops
+              .slice(0, 12)
+              .map((b) => b.file_path)
+              .filter(Boolean),
+          },
+          seasonRatings: {},
+        };
+
+        if (this.prisma.externalApiCache?.upsert) {
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+          await this.prisma.externalApiCache
+            .upsert({
+              where: { key: cacheKey },
+              update: { payload: built as Prisma.InputJsonValue, fetchedAt: new Date(), expiresAt },
+              create: {
+                key: cacheKey,
+                provider: 'tmdb',
+                kind: 'extended_meta',
+                payload: built as Prisma.InputJsonValue,
+                expiresAt,
+              },
+            })
+            .catch(() => undefined);
+        }
+        return built;
+      }
+
+      const details = await this.tmdb.getSeriesDetails(input.tmdbId, 'pt-BR');
+      if (!details) return fallbackMeta;
+
+      const posters = details.images?.posters ?? [];
+      const backdrops = details.images?.backdrops ?? [];
+      const seasonRatings: Record<number, number> = {};
+      for (const s of details.seasons ?? []) {
+        if (typeof s.vote_average === 'number' && s.vote_average > 0) {
+          seasonRatings[s.season_number] = Number(s.vote_average.toFixed(1));
+        }
+      }
+      const epRunTime =
+        details.episode_run_time && details.episode_run_time.length > 0
+          ? details.episode_run_time[0]
+          : input.runtimeMinutes;
+      const numEps = details.number_of_episodes ?? input.numberOfEpisodes;
+      const built = {
+        budget: null,
+        revenue: null,
+        seriesType: details.type ?? null,
+        episodeRunTime: epRunTime,
+        totalDurationMinutes:
+          epRunTime && numEps ? epRunTime * numEps : totalDurationMinutes,
+        studios: (details.production_companies ?? []).slice(0, 8).map((c) => ({ id: c.id, name: c.name })),
+        networks: (details.networks ?? []).slice(0, 8).map((n) => ({ id: n.id, name: n.name })),
+        collection: fallbackCollection,
+        releases: [],
+        mediaSummary: {
+          postersCount: posters.length || (input.posterPath ? 1 : 0),
+          backdropsCount: backdrops.length || (input.backdropPath ? 1 : 0),
+          samplePosters: posters
+            .slice(0, 12)
+            .map((p) => p.file_path)
+            .filter(Boolean),
+          sampleBackdrops: backdrops
+            .slice(0, 12)
+            .map((b) => b.file_path)
+            .filter(Boolean),
+        },
+        seasonRatings,
+      };
+
+      if (this.prisma.externalApiCache?.upsert) {
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        await this.prisma.externalApiCache
+          .upsert({
+            where: { key: cacheKey },
+            update: { payload: built as Prisma.InputJsonValue, fetchedAt: new Date(), expiresAt },
+            create: {
+              key: cacheKey,
+              provider: 'tmdb',
+              kind: 'extended_meta',
+              payload: built as Prisma.InputJsonValue,
+              expiresAt,
+            },
+          })
+          .catch(() => undefined);
+      }
+      return built;
+    } catch {
+      return fallbackMeta;
+    }
+  }
+
+  async getPublicSeasons(contentId: number, userId?: string) {
+    let content = await this.prisma.content.findUnique({
+      where: { id: contentId },
+      include: {
+        series: {
+          include: {
+            seasons: {
+              orderBy: { seasonNumber: 'asc' },
+              include: {
+                episodes: { orderBy: { episodeNumber: 'asc' } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!content) {
+      throw new NotFoundException('Conteúdo não encontrado.');
+    }
+    if (content.type !== 'SERIES') {
+      return { contentId, seasons: [] };
+    }
+
+    const hasAnyEpisode = Boolean(content.series?.seasons.some((s) => s.episodes.length > 0));
+    if ((!content.series || content.series.seasons.length === 0 || !hasAnyEpisode) && this.tmdb.isConfigured()) {
+      await this.syncFromTmdb('SERIES', content.tmdbId).catch(() => undefined);
+      content = await this.prisma.content.findUnique({
+        where: { id: contentId },
+        include: {
+          series: {
+            include: {
+              seasons: {
+                orderBy: { seasonNumber: 'asc' },
+                include: {
+                  episodes: { orderBy: { episodeNumber: 'asc' } },
+                },
+              },
+            },
+          },
+        },
+      });
+    }
+
+    let watchedSet = new Set<number>();
+    if (userId && content?.series) {
+      const epIds = content.series.seasons.flatMap((s) => s.episodes.map((e) => e.id));
+      if (epIds.length > 0) {
+        const rows = await this.prisma.userEpisodeProgress.findMany({
+          where: { userId, episodeId: { in: epIds }, watched: true },
+          select: { episodeId: true },
+        });
+        watchedSet = new Set(rows.map((r) => r.episodeId));
+      }
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    return {
+      contentId,
+      seasons: (content?.series?.seasons ?? []).map((season) => ({
+        id: season.id,
+        seasonNumber: season.seasonNumber,
+        name: season.name,
+        airDate: season.airDate ? season.airDate.toISOString().slice(0, 10) : null,
+        episodeCount: season.episodeCount ?? season.episodes.length,
+        posterPath: season.posterPath,
+        episodes: season.episodes.map((ep) => ({
+          id: ep.id,
+          episodeNumber: ep.episodeNumber,
+          name: ep.name,
+          overview: ep.overview,
+          airDate: ep.airDate ? ep.airDate.toISOString().slice(0, 10) : null,
+          isAired: Boolean(ep.airDate && ep.airDate.toISOString().slice(0, 10) <= todayStr),
+          runtimeMinutes: ep.runtimeMinutes,
+          stillPath: ep.stillPath,
+          tmdbRating: ep.tmdbRating,
+          watched: watchedSet.has(ep.id),
+        })),
       })),
     };
   }

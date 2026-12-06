@@ -6,6 +6,7 @@ import type {
   PutGenrePreferencesDto,
   PutNotificationsDto,
   PutProvidersDto,
+  ResetUserDataDto,
   UpdateSettingsDto,
 } from './settings.dto';
 
@@ -355,5 +356,65 @@ export class SettingsService {
       throw new NotFoundException('Bloqueio não encontrado.');
     }
     return { ok: true };
+  }
+
+  async resetUserData(
+    userId: string,
+    dto: ResetUserDataDto,
+  ): Promise<{ scope: ResetUserDataDto['scope']; cleared: true; timestamp: string }> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const clearHistory = dto.scope === 'HISTORY' || dto.scope === 'ALL';
+      const clearWishlist = dto.scope === 'WISHLIST' || dto.scope === 'ALL';
+      const clearCollections = dto.scope === 'COLLECTIONS' || dto.scope === 'ALL';
+
+      if (clearHistory) {
+        await tx.watchSession.deleteMany({ where: { userId } });
+        await tx.diaryEntry.deleteMany({ where: { userId } });
+        await tx.userEpisodeProgress.deleteMany({ where: { userId } });
+        await tx.userSeries.deleteMany({ where: { userId } });
+        await tx.userSeasonRating.deleteMany({ where: { userId } });
+        await tx.userContent.updateMany({
+          where: { userId },
+          data: {
+            isWatched: false,
+            watchedAddedAt: null,
+            liked: null,
+            rating: null,
+            ratedAt: null,
+          },
+        });
+      }
+
+      if (clearWishlist) {
+        await tx.userContent.updateMany({
+          where: { userId },
+          data: {
+            inWishlist: false,
+            wishlistAddedAt: null,
+          },
+        });
+      }
+
+      if (clearCollections) {
+        await tx.collection.deleteMany({ where: { userId } });
+      }
+
+      if (dto.scope === 'ALL') {
+        await tx.userContent.deleteMany({ where: { userId } });
+        await tx.userReleaseAlert.deleteMany({ where: { userId } });
+        await tx.blockedEntity.deleteMany({ where: { userId } });
+        await tx.savedSearch.deleteMany({ where: { userId } });
+        await tx.searchHistory.deleteMany({ where: { userId } });
+        await tx.activity.deleteMany({ where: { userId } });
+        await tx.swipe.deleteMany({ where: { userId } });
+      }
+    });
+
+    return {
+      scope: dto.scope,
+      cleared: true,
+      timestamp: now.toISOString(),
+    };
   }
 }

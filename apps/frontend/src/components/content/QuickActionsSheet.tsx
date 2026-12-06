@@ -6,22 +6,30 @@ import {
   Bell,
   BellOff,
   Bookmark,
+  Calendar,
   Check,
+  CheckCheck,
+  ChevronDown,
   ChevronRight,
+  ExternalLink,
   Eye,
   EyeOff,
   FolderPlus,
   Heart,
   Layers,
   Loader2,
+  Play,
   Plus,
+  RotateCcw,
   Share2,
   Star,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
+import { formatEpisodeCode } from '@cinematch/shared';
 import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { PopcornRating } from '@/components/ui/PopcornRating';
@@ -31,16 +39,26 @@ import {
   addCollectionItem,
   createBlock,
   createCollection,
+  createSession,
   deactivateReleaseAlert,
   getCollections,
   getReleaseAlerts,
+  getSeriesProgress,
   getTmdbPosterUrl,
+  markAllSeriesWatched,
   removeCollectionItem,
   removeWatchedFromLibrary,
   syncTmdbContent,
+  updateEpisodeProgress,
   updateLibraryItem,
 } from '@/lib/api';
-import type { CollectionSummaryDto, ContentCardDto } from '@/lib/types';
+import { loadLocalUiPrefs } from '@/lib/preferences';
+import type {
+  CollectionSummaryDto,
+  ContentCardDto,
+  ContentDetailDto,
+  SeriesProgressDto,
+} from '@/lib/types';
 
 export interface QuickActionsSheetProps {
   open: boolean;
@@ -91,7 +109,6 @@ export function QuickActionsSheet({
   onItemUpdated,
   onHidden,
 }: QuickActionsSheetProps) {
-
   const [localItem, setLocalItem] = useState<ContentCardDto | null>(item);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -100,11 +117,20 @@ export function QuickActionsSheet({
 
   const [showRatingPicker, setShowRatingPicker] = useState(false);
   const [showCollectionsView, setShowCollectionsView] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [watchedDateInput, setWatchedDateInput] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [removeAlsoFavorites, setRemoveAlsoFavorites] = useState(false);
+  const [showMoreActions, setShowMoreActions] = useState(false);
 
+  const [seriesProgress, setSeriesProgress] = useState<SeriesProgressDto | null>(null);
   const [collections, setCollections] = useState<CollectionSummaryDto[]>([]);
   const [collectionsLoading, setCollectionsLoading] = useState(false);
   const [memberCollectionIds, setMemberCollectionIds] = useState<Set<string>>(() => new Set());
   const [newCollectionName, setNewCollectionName] = useState('');
+  const [uiPrefs] = useState(() => loadLocalUiPrefs());
 
   const isUnreleased = isItemUnreleased(localItem);
 
@@ -114,7 +140,13 @@ export function QuickActionsSheet({
     setErrorMessage(null);
     setShowRatingPicker(false);
     setShowCollectionsView(false);
+    setShowDatePicker(false);
+    setConfirmRemoveOpen(false);
+    setRemoveAlsoFavorites(false);
+    setShowMoreActions(false);
     setNewCollectionName('');
+    setSeriesProgress(null);
+    setWatchedDateInput(new Date().toISOString().slice(0, 10));
   }, [item, open]);
 
   useEffect(() => {
@@ -136,6 +168,35 @@ export function QuickActionsSheet({
       active = false;
     };
   }, [open, localItem, isUnreleased, isAuthenticated]);
+
+  useEffect(() => {
+    if (
+      !open ||
+      !localItem ||
+      localItem.type !== 'SERIES' ||
+      !isAuthenticated ||
+      !localItem.id ||
+      localItem.id <= 0 ||
+      isUnreleased ||
+      mode === 'trends'
+    ) {
+      return;
+    }
+    if (typeof getSeriesProgress !== 'function') return;
+    let active = true;
+    void getSeriesProgress(localItem.id)
+      .then((progress) => {
+        if (active && progress) {
+          setSeriesProgress(progress);
+        }
+      })
+      .catch(() => {
+        // Silencioso caso falhe ou mock parcial
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, localItem, isAuthenticated, isUnreleased, mode]);
 
   useEffect(() => {
     if (!open) return;
@@ -175,7 +236,10 @@ export function QuickActionsSheet({
     return synced.id;
   }
 
-  function commitUpdatedState(patch: Partial<NonNullable<ContentCardDto['userState']>>, resolvedId?: number) {
+  function commitUpdatedState(
+    patch: Partial<NonNullable<ContentCardDto['userState']>>,
+    resolvedId?: number,
+  ) {
     const nextItem: ContentCardDto = {
       ...currentItem,
       id: resolvedId ?? currentItem.id,
@@ -222,6 +286,165 @@ export function QuickActionsSheet({
     }
   }
 
+  async function handleSaveWatchedDate() {
+    if (!isAuthenticated) {
+      setErrorMessage('Entre na sua conta para registrar a data.');
+      return;
+    }
+    if (!watchedDateInput) {
+      setErrorMessage('Informe uma data válida.');
+      return;
+    }
+    setBusyAction('watched-date');
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const targetId = await ensureContentId();
+      if (typeof createSession === 'function') {
+        await createSession(targetId, {
+          status: 'FINISHED',
+          watchedAt: new Date(`${watchedDateInput}T12:00:00.000Z`).toISOString(),
+          hasTime: false,
+        });
+      }
+      commitUpdatedState({ isWatched: true, inWishlist: false }, targetId);
+      setShowDatePicker(false);
+      setStatusMessage('Data assistida registrada no histórico.');
+    } catch (err) {
+      setErrorMessage(formatActionError(err, 'Não foi possível salvar a data assistida.'));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleRewatch() {
+    if (!isAuthenticated) {
+      setErrorMessage('Entre na sua conta para registrar nova visualização.');
+      return;
+    }
+    setBusyAction('rewatch');
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const targetId = await ensureContentId();
+      if (typeof createSession === 'function') {
+        await createSession(targetId, {
+          status: 'FINISHED',
+          watchedAt: new Date().toISOString(),
+          hasTime: false,
+        });
+      }
+      commitUpdatedState({ isWatched: true, inWishlist: false }, targetId);
+      setStatusMessage('Reassistido! Nova visualização adicionada ao histórico.');
+    } catch (err) {
+      setErrorMessage(formatActionError(err, 'Não foi possível registrar a revisão.'));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleConfirmRemoveHistory(removeFromFavorites: boolean) {
+    if (!isAuthenticated) {
+      setErrorMessage('Entre na sua conta para remover do histórico.');
+      return;
+    }
+    setBusyAction('remove-history');
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const targetId = await ensureContentId();
+      await removeWatchedFromLibrary(targetId, { removeFromFavorites });
+      commitUpdatedState(
+        {
+          isWatched: false,
+          isFavorite: removeFromFavorites ? false : userState.isFavorite,
+        },
+        targetId,
+      );
+      setConfirmRemoveOpen(false);
+      setStatusMessage('Removido do histórico de assistidos.');
+    } catch (err) {
+      setErrorMessage(formatActionError(err, 'Não foi possível remover do histórico.'));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleMarkNextEpisode() {
+    if (!isAuthenticated) {
+      setErrorMessage('Entre na sua conta para marcar episódios.');
+      return;
+    }
+    setBusyAction('next-ep');
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const targetId = await ensureContentId();
+      let activeProgress = seriesProgress;
+      if (!activeProgress && typeof getSeriesProgress === 'function') {
+        activeProgress = await getSeriesProgress(targetId).catch(() => null);
+        if (activeProgress) setSeriesProgress(activeProgress);
+      }
+
+      const nextEp =
+        activeProgress?.nextEpisode ??
+        activeProgress?.seasons
+          .flatMap((s) => s.episodes.map((ep) => ({ ...ep, seasonNumber: s.seasonNumber })))
+          .find((ep) => ep.isAired && !ep.watched) ??
+        null;
+
+      if (nextEp && typeof updateEpisodeProgress === 'function') {
+        await updateEpisodeProgress(targetId, nextEp.id, { watched: true });
+        if (typeof getSeriesProgress === 'function') {
+          const updated = await getSeriesProgress(targetId).catch(() => null);
+          if (updated) {
+            setSeriesProgress(updated);
+            commitUpdatedState({ isWatched: updated.completionPercent >= 100 }, targetId);
+          }
+        }
+        const code = formatEpisodeCode(
+          nextEp.seasonNumber,
+          nextEp.episodeNumber,
+          uiPrefs.episodeNumberFormat,
+        );
+        setStatusMessage(`${code} marcado como assistido.`);
+      } else {
+        await updateLibraryItem(targetId, { isWatched: true });
+        commitUpdatedState({ isWatched: true, inWishlist: false }, targetId);
+        setStatusMessage('Progresso da série atualizado.');
+      }
+    } catch (err) {
+      setErrorMessage(formatActionError(err, 'Não foi possível marcar o próximo episódio.'));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleMarkAllSeriesWatched() {
+    if (!isAuthenticated) {
+      setErrorMessage('Entre na sua conta para atualizar a série.');
+      return;
+    }
+    setBusyAction('mark-all-series');
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const targetId = await ensureContentId();
+      if (typeof markAllSeriesWatched === 'function') {
+        const updated = await markAllSeriesWatched(targetId);
+        if (updated) setSeriesProgress(updated);
+      } else {
+        await updateLibraryItem(targetId, { isWatched: true });
+      }
+      commitUpdatedState({ isWatched: true, inWishlist: false }, targetId);
+      setStatusMessage('Todos os episódios exibidos foram marcados como assistidos.');
+    } catch (err) {
+      setErrorMessage(formatActionError(err, 'Não foi possível marcar toda a série.'));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleToggleWishlist() {
     if (!isAuthenticated) {
       setErrorMessage('Entre na sua conta para editar sua Watchlist.');
@@ -235,7 +458,9 @@ export function QuickActionsSheet({
       const next = !userState.inWishlist;
       await updateLibraryItem(targetId, { inWishlist: next });
       commitUpdatedState({ inWishlist: next }, targetId);
-      setStatusMessage(next ? 'Adicionado à Lista de interesse.' : 'Removido da Lista de interesse.');
+      setStatusMessage(
+        next ? 'Adicionado à Lista de interesse.' : 'Removido da Lista de interesse.',
+      );
     } catch (err) {
       setErrorMessage(formatActionError(err, 'Não foi possível atualizar a lista.'));
     } finally {
@@ -284,7 +509,9 @@ export function QuickActionsSheet({
         setStatusMessage('Alerta de lançamento ativado.');
       }
     } catch (err) {
-      setErrorMessage(formatActionError(err, 'Não foi possível atualizar o alerta de lançamento.'));
+      setErrorMessage(
+        formatActionError(err, 'Não foi possível atualizar o alerta de lançamento.'),
+      );
     } finally {
       setBusyAction(null);
     }
@@ -349,21 +576,27 @@ export function QuickActionsSheet({
     }
   }
 
-  async function handleRateBuckets(buckets: number) {
+  async function handleRateBuckets(buckets: number | null) {
     if (!isAuthenticated) {
       setErrorMessage('Entre na sua conta para avaliar em baldes.');
       return;
     }
-    setBusyAction(`rate-${buckets}`);
+    setBusyAction(`rate-${buckets ?? 'clear'}`);
     setErrorMessage(null);
     setStatusMessage(null);
     try {
       const targetId = await ensureContentId();
-      await updateLibraryItem(targetId, { isWatched: true, rating: buckets });
-      commitUpdatedState({ isWatched: true, rating: buckets, inWishlist: false }, targetId);
-      setStatusMessage(
-        `Avaliação salva: ${buckets} ${buckets === 1 ? 'balde' : 'baldes'} de pipoca.`,
-      );
+      if (buckets === null) {
+        await updateLibraryItem(targetId, { rating: null });
+        commitUpdatedState({ rating: null, effectiveRating: null }, targetId);
+        setStatusMessage('Avaliação removida.');
+      } else {
+        await updateLibraryItem(targetId, { isWatched: true, rating: buckets });
+        commitUpdatedState({ isWatched: true, rating: buckets, inWishlist: false }, targetId);
+        setStatusMessage(
+          `Avaliação salva: ${buckets} ${buckets === 1 ? 'balde' : 'baldes'} de pipoca.`,
+        );
+      }
       setShowRatingPicker(false);
     } catch (err) {
       setErrorMessage(formatActionError(err, 'Não foi possível salvar a nota.'));
@@ -503,9 +736,31 @@ export function QuickActionsSheet({
       ? `/conteudo/${currentItem.id}`
       : `/busca?q=${encodeURIComponent(currentItem.title)}`;
 
+  const tmdbUrl = `https://www.themoviedb.org/${currentItem.type === 'SERIES' ? 'tv' : 'movie'}/${currentItem.tmdbId}`;
+  const imdbId = (currentItem as Partial<ContentDetailDto>).imdbId;
+  const imdbUrl = imdbId
+    ? `https://www.imdb.com/title/${encodeURIComponent(imdbId)}/`
+    : `https://www.imdb.com/find/?q=${encodeURIComponent(currentItem.title)}`;
+
+  const isSeriesCompleted =
+    currentItem.type === 'SERIES' &&
+    Boolean(
+      seriesProgress
+        ? seriesProgress.completionPercent >= 100 && !seriesProgress.nextEpisode
+        : userState.isWatched,
+    );
+
+  const nextEpisodeLabel = seriesProgress?.nextEpisode
+    ? `Marcar próximo episódio · ${formatEpisodeCode(
+        seriesProgress.nextEpisode.seasonNumber,
+        seriesProgress.nextEpisode.episodeNumber,
+        uiPrefs.episodeNumberFormat,
+      )}`
+    : `Começar com ${formatEpisodeCode(1, 1, uiPrefs.episodeNumberFormat)}`;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#060912]/70 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -517,40 +772,39 @@ export function QuickActionsSheet({
         role="dialog"
         aria-modal="true"
         aria-label={`Ações rápidas para ${currentItem.title}`}
-        className="max-h-[90vh] w-full overflow-y-auto rounded-t-[20px] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 shadow-[var(--shadow-sheet)] sm:max-w-[440px] sm:rounded-[16px]"
+        className="max-h-[92vh] w-full overflow-y-auto rounded-t-[20px] border border-[var(--border)] bg-[var(--bg)] p-5 shadow-[var(--shadow-sheet)] sm:max-w-[440px] sm:rounded-[16px]"
       >
         <div
           className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden"
           aria-hidden="true"
         />
 
-        {/* Cabeçalho estilo Moviebase 3.jpeg */}
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <img
-              src={getTmdbPosterUrl(currentItem.posterPath, 'w342')}
-              alt={currentItem.title}
-              className="h-14 w-10 shrink-0 rounded-[8px] border border-[var(--border)] object-cover"
-            />
-            <div className="min-w-0">
-              <h2 className="truncate font-display text-xl font-semibold text-[var(--text)]">
-                {currentItem.title}
-              </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                {currentItem.type === 'SERIES' ? 'Série' : 'Filme'}
-                {currentItem.releaseYear ? ` · ${currentItem.releaseYear}` : ''}
-                {userState.rating ? ` · Sua nota: ${userState.rating}/6` : ''}
-              </p>
-            </div>
-          </div>
+        {/* Cabeçalho centralizado responsivo */}
+        <div className="relative border-b border-[var(--border-subtle)] pb-4">
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar ações rápidas"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="absolute right-0 top-0 inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
+
+          <div className="flex flex-col items-center px-9 text-center">
+            <img
+              src={getTmdbPosterUrl(currentItem.posterPath, 'w342')}
+              alt={currentItem.title}
+              className="mb-2.5 h-20 w-14 rounded-[10px] border border-[var(--border)] object-cover shadow-md"
+            />
+            <h2 className="font-display line-clamp-2 text-xl font-semibold leading-tight text-[var(--text)]">
+              {currentItem.title}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              {currentItem.type === 'SERIES' ? 'Série' : 'Filme'}
+              {currentItem.releaseYear ? ` · ${currentItem.releaseYear}` : ''}
+              {userState.rating ? ` · Sua nota: ${userState.rating}/6` : ''}
+            </p>
+          </div>
         </div>
 
         {errorMessage ? (
@@ -598,7 +852,7 @@ export function QuickActionsSheet({
                 onChange={(e) => setNewCollectionName(e.target.value)}
                 placeholder="Nome de nova coleção..."
                 aria-label="Nome de nova coleção"
-                className="h-9 flex-1 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
+                className="h-9 flex-1 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
               />
               <Button
                 variant="primary"
@@ -617,11 +871,11 @@ export function QuickActionsSheet({
                 Carregando coleções...
               </div>
             ) : collections.length === 0 ? (
-              <p className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] p-4 text-center text-xs text-[var(--text-muted)]">
+              <p className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-center text-xs text-[var(--text-muted)]">
                 Nenhuma coleção manual ainda. Crie uma acima!
               </p>
             ) : (
-              <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]">
+              <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]">
                 {collections.map((col) => {
                   const isMember = memberCollectionIds.has(col.id);
                   return (
@@ -637,7 +891,7 @@ export function QuickActionsSheet({
                         className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${
                           isMember
                             ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
-                            : 'border-[var(--border)] bg-[var(--bg-elevated)]'
+                            : 'border-[var(--border)] bg-[var(--bg-muted)]'
                         }`}
                       >
                         {isMember ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
@@ -657,7 +911,8 @@ export function QuickActionsSheet({
                   {currentItem.releaseDate ? ` · Previsão: ${currentItem.releaseDate}` : ''}.
                 </div>
 
-                <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]">
+                {/* Grupo 1 (Não lançado): Alerta + Watchlist */}
+                <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]">
                   <button
                     type="button"
                     disabled={busyAction === 'release-alert'}
@@ -666,7 +921,7 @@ export function QuickActionsSheet({
                   >
                     <span className="flex items-center gap-3">
                       {releaseAlertActive ? (
-                        <Bell className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                        <Bell className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                       ) : (
                         <BellOff className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                       )}
@@ -677,7 +932,7 @@ export function QuickActionsSheet({
                       </span>
                     </span>
                     {releaseAlertActive ? (
-                      <Check className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                      <Check className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                     ) : null}
                   </button>
 
@@ -693,7 +948,7 @@ export function QuickActionsSheet({
                         aria-hidden="true"
                       />
                       <span>
-                        {userState.inWishlist ? 'Na Watchlist' : 'Adicionar à Watchlist'}
+                        {userState.inWishlist ? 'Remover da Watchlist' : 'Adicionar à Watchlist'}
                       </span>
                     </span>
                     {userState.inWishlist ? (
@@ -704,7 +959,8 @@ export function QuickActionsSheet({
               </>
             ) : mode === 'trends' ? (
               <>
-                <div className="space-y-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] p-4">
+                {/* Modo Trends: Avaliação rápida em baldes + Visto/Gostei/Não gostei */}
+                <div className="space-y-3 rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
                   <p className="text-xs font-semibold text-[var(--text)]">
                     Avaliação rápida em baldes de pipoca
                   </p>
@@ -724,8 +980,8 @@ export function QuickActionsSheet({
                       onClick={() => void handleToggleWatched()}
                       className={`inline-flex items-center justify-center gap-1.5 rounded-[8px] border px-2.5 py-2 text-xs font-semibold transition-colors ${
                         userState.isWatched
-                          ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
-                          : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:border-[var(--primary)]'
+                          ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]'
+                          : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]'
                       }`}
                     >
                       {userState.isWatched ? (
@@ -743,8 +999,8 @@ export function QuickActionsSheet({
                       onClick={() => void handleQuickLike(true)}
                       className={`inline-flex items-center justify-center gap-1.5 rounded-[8px] border px-2.5 py-2 text-xs font-semibold transition-colors ${
                         userState.liked === true
-                          ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
-                          : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:border-[var(--primary)]'
+                          ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                          : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]'
                       }`}
                     >
                       <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -759,7 +1015,7 @@ export function QuickActionsSheet({
                       className={`inline-flex items-center justify-center gap-1.5 rounded-[8px] border px-2.5 py-2 text-xs font-semibold transition-colors ${
                         userState.liked === false
                           ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
-                          : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:border-[var(--danger-border)]'
+                          : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--danger-border)]'
                       }`}
                     >
                       <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -768,7 +1024,8 @@ export function QuickActionsSheet({
                   </div>
                 </div>
 
-                <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]">
+                {/* Grupo 2 (Trends): Listas & Coleções */}
+                <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]">
                   <button
                     type="button"
                     disabled={busyAction === 'wishlist'}
@@ -781,7 +1038,7 @@ export function QuickActionsSheet({
                         aria-hidden="true"
                       />
                       <span>
-                        {userState.inWishlist ? 'Na lista de interesse' : 'Lista de interesse'}
+                        {userState.inWishlist ? 'Remover da Watchlist' : 'Adicionar à Watchlist'}
                       </span>
                     </span>
                     {userState.inWishlist ? (
@@ -797,13 +1054,13 @@ export function QuickActionsSheet({
                   >
                     <span className="flex items-center gap-3">
                       <Heart
-                        className={`h-4 w-4 ${userState.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-[var(--text-muted)]'}`}
+                        className={`h-4 w-4 ${userState.isFavorite ? 'fill-[var(--danger-text)] text-[var(--danger-text)]' : 'text-[var(--text-muted)]'}`}
                         aria-hidden="true"
                       />
                       <span>{userState.isFavorite ? 'Remover dos favoritos' : 'Favoritos'}</span>
                     </span>
                     {userState.isFavorite ? (
-                      <Check className="h-4 w-4 text-rose-500" aria-hidden="true" />
+                      <Check className="h-4 w-4 text-[var(--danger-text)]" aria-hidden="true" />
                     ) : null}
                   </button>
 
@@ -822,31 +1079,235 @@ export function QuickActionsSheet({
               </>
             ) : (
               <>
-                {/* Painel 1: Marcar assistido */}
-                <div className="overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]">
-                  <button
-                    type="button"
-                    disabled={busyAction === 'watched'}
-                    onClick={() => void handleToggleWatched()}
-                    className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
-                  >
-                    <span className="flex items-center gap-3">
-                      <Eye
-                        className={`h-4 w-4 ${userState.isWatched ? 'text-emerald-400' : 'text-[var(--primary)]'}`}
-                        aria-hidden="true"
-                      />
-                      <span>{userState.isWatched ? 'Remover de assistidos' : 'Marcar assistido'}</span>
-                    </span>
-                    {userState.isWatched ? (
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white">
-                        <Check className="h-3 w-3" aria-hidden="true" />
+                {/* Grupo 1 — Assistido & Histórico (Contextual Filme vs Série) */}
+                <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]">
+                  {currentItem.type === 'SERIES' ? (
+                    <>
+                      {!isSeriesCompleted ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => void handleMarkNextEpisode()}
+                            className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                          >
+                            <span className="flex items-center gap-3">
+                              <Play className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                              <span>{nextEpisodeLabel}</span>
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => void handleMarkAllSeriesWatched()}
+                            className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                          >
+                            <span className="flex items-center gap-3">
+                              <CheckCheck className="h-4 w-4 text-[var(--success-text)]" aria-hidden="true" />
+                              <span>
+                                {busyAction === 'mark-all-series'
+                                  ? 'Marcando episódios...'
+                                  : 'Marcar tudo como assistido'}
+                              </span>
+                            </span>
+                          </button>
+                        </>
+                      ) : null}
+
+                      {!userState.isWatched && !isSeriesCompleted ? (
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleToggleWatched()}
+                          className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Eye className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                            <span>Marcar assistido</span>
+                          </span>
+                        </button>
+                      ) : (
+                        <div>
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => setConfirmRemoveOpen((prev) => !prev)}
+                            className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--danger-text)] transition-colors hover:bg-[var(--danger-bg)]"
+                          >
+                            <span className="flex items-center gap-3">
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              <span>Remover do histórico</span>
+                            </span>
+                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--success-bg)] text-[var(--success-text)]">
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            </span>
+                          </button>
+
+                          {confirmRemoveOpen ? (
+                            <div className="space-y-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-muted)] px-4 py-3 text-xs">
+                              <p className="text-[var(--text)]">
+                                Deseja remover esta série da lista de assistidos?
+                              </p>
+                              {userState.isFavorite ? (
+                                <label className="flex cursor-pointer items-center gap-2 text-[var(--text-muted)]">
+                                  <input
+                                    type="checkbox"
+                                    checked={removeAlsoFavorites}
+                                    onChange={(e) => setRemoveAlsoFavorites(e.target.checked)}
+                                    className="h-3.5 w-3.5 accent-[var(--primary)]"
+                                  />
+                                  Remover também dos Favoritos
+                                </label>
+                              ) : null}
+                              <div className="flex justify-end gap-2">
+                                <Button
+                                  variant="ghost"
+                                  onClick={() => setConfirmRemoveOpen(false)}
+                                  className="px-2.5 py-1 text-xs"
+                                >
+                                  Cancelar
+                                </Button>
+                                <Button
+                                  variant="primary"
+                                  disabled={busyAction === 'remove-history'}
+                                  onClick={() => void handleConfirmRemoveHistory(removeAlsoFavorites)}
+                                  className="px-3 py-1 text-xs"
+                                >
+                                  {busyAction === 'remove-history' ? 'Removendo...' : 'Confirmar'}
+                                </Button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+                    </>
+                  ) : !userState.isWatched ? (
+                    <button
+                      type="button"
+                      disabled={busyAction === 'watched'}
+                      onClick={() => void handleToggleWatched()}
+                      className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                    >
+                      <span className="flex items-center gap-3">
+                        <Eye className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                        <span>Marcar assistido</span>
                       </span>
-                    ) : null}
-                  </button>
+                    </button>
+                  ) : (
+                    <>
+                      <div>
+                        <button
+                          type="button"
+                          aria-expanded={showDatePicker}
+                          onClick={() => setShowDatePicker((prev) => !prev)}
+                          className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Calendar className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                            <span>Data assistida</span>
+                          </span>
+                          <ChevronRight
+                            className={`h-4 w-4 text-[var(--text-muted)] transition-transform ${showDatePicker ? 'rotate-90' : ''}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+
+                        {showDatePicker ? (
+                          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-muted)] px-4 py-3">
+                            <input
+                              type="date"
+                              aria-label="Selecionar data assistida"
+                              value={watchedDateInput}
+                              onChange={(e) => setWatchedDateInput(e.target.value)}
+                              className="h-8 flex-1 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 text-xs text-[var(--text)]"
+                            />
+                            <Button
+                              variant="primary"
+                              disabled={busyAction === 'watched-date'}
+                              onClick={() => void handleSaveWatchedDate()}
+                              className="h-8 px-3 text-xs"
+                            >
+                              {busyAction === 'watched-date' ? 'Salvando...' : 'Salvar data'}
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={busyAction === 'rewatch'}
+                        onClick={() => void handleRewatch()}
+                        className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                      >
+                        <span className="flex items-center gap-3">
+                          <RotateCcw className="h-4 w-4 text-[var(--success-text)]" aria-hidden="true" />
+                          <span>{busyAction === 'rewatch' ? 'Registrando...' : 'Reassistir'}</span>
+                        </span>
+                      </button>
+
+                      <div>
+                        <button
+                          type="button"
+                          disabled={busyAction === 'remove-history'}
+                          onClick={() => setConfirmRemoveOpen((prev) => !prev)}
+                          className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--danger-text)] transition-colors hover:bg-[var(--danger-bg)]"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            <span>Remover do histórico</span>
+                          </span>
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--success-bg)] text-[var(--success-text)]">
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                          </span>
+                        </button>
+
+                        {confirmRemoveOpen ? (
+                          <div className="space-y-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-muted)] px-4 py-3 text-xs">
+                            <p className="text-[var(--text)]">
+                              Suas sessões e notas serão preservadas.{' '}
+                              {userState.isFavorite
+                                ? 'Deseja manter ou remover dos Favoritos?'
+                                : 'Confirmar remoção de assistidos?'}
+                            </p>
+                            {userState.isFavorite ? (
+                              <label className="flex cursor-pointer items-center gap-2 text-[var(--text-muted)]">
+                                <input
+                                  type="checkbox"
+                                  checked={removeAlsoFavorites}
+                                  onChange={(e) => setRemoveAlsoFavorites(e.target.checked)}
+                                  className="h-3.5 w-3.5 accent-[var(--primary)]"
+                                />
+                                Remover também dos Favoritos
+                              </label>
+                            ) : null}
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="ghost"
+                                onClick={() => setConfirmRemoveOpen(false)}
+                                className="px-2.5 py-1 text-xs"
+                              >
+                                Cancelar
+                              </Button>
+                              <Button
+                                variant="primary"
+                                disabled={busyAction === 'remove-history'}
+                                onClick={() => void handleConfirmRemoveHistory(removeAlsoFavorites)}
+                                className="px-3 py-1 text-xs"
+                              >
+                                {busyAction === 'remove-history' ? 'Removendo...' : 'Confirmar'}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    </>
+                  )}
                 </div>
 
-                {/* Painel 2: Lista de interesse, Favoritos, Avaliar, Coleções */}
-                <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]">
+                {/* Grupo 2 — Listas & Avaliação */}
+                <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]">
                   <button
                     type="button"
                     disabled={busyAction === 'wishlist'}
@@ -875,13 +1336,13 @@ export function QuickActionsSheet({
                   >
                     <span className="flex items-center gap-3">
                       <Heart
-                        className={`h-4 w-4 ${userState.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-[var(--text-muted)]'}`}
+                        className={`h-4 w-4 ${userState.isFavorite ? 'fill-[var(--danger-text)] text-[var(--danger-text)]' : 'text-[var(--text-muted)]'}`}
                         aria-hidden="true"
                       />
                       <span>{userState.isFavorite ? 'Remover dos favoritos' : 'Favoritos'}</span>
                     </span>
                     {userState.isFavorite ? (
-                      <Check className="h-4 w-4 text-rose-500" aria-hidden="true" />
+                      <Check className="h-4 w-4 text-[var(--danger-text)]" aria-hidden="true" />
                     ) : null}
                   </button>
 
@@ -905,26 +1366,48 @@ export function QuickActionsSheet({
                     </button>
 
                     {showRatingPicker ? (
-                      <div className="border-t border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3">
-                        <p className="mb-2 text-[11px] text-[var(--text-muted)]">
-                          Selecione sua nota de 1 a 6 baldes de pipoca:
-                        </p>
+                      <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-muted)] px-4 py-3">
+                        <div className="mb-2 flex items-center justify-between">
+                          <p className="text-[11px] text-[var(--text-muted)]">
+                            Selecione de 1 a 6 baldes de pipoca:
+                          </p>
+                          {userState.rating ? (
+                            <button
+                              type="button"
+                              disabled={busyAction === 'rate-clear'}
+                              onClick={() => void handleRateBuckets(null)}
+                              className="text-[11px] font-medium text-[var(--danger-text)] hover:underline"
+                            >
+                              Limpar nota
+                            </button>
+                          ) : null}
+                        </div>
                         <div className="grid grid-cols-6 gap-1.5">
                           {BUCKET_OPTIONS.map((buckets) => {
-                            const active = userState.rating === buckets;
+                            const active = userState.rating !== null && buckets <= userState.rating;
+                            const exact = userState.rating === buckets;
                             return (
                               <button
                                 key={buckets}
                                 type="button"
+                                aria-label={String(buckets)}
                                 disabled={busyAction === `rate-${buckets}`}
                                 onClick={() => void handleRateBuckets(buckets)}
-                                className={`flex h-9 items-center justify-center rounded-[8px] border text-xs font-bold transition-colors ${
-                                  active
+                                className={`flex h-11 flex-col items-center justify-center gap-0.5 rounded-[8px] border text-xs font-bold transition-colors ${
+                                  exact
                                     ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
-                                    : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]'
+                                    : active
+                                      ? 'border-[var(--primary)]/50 bg-[var(--primary-tint)] text-[var(--primary)]'
+                                      : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:border-[var(--primary)]'
                                 }`}
                               >
-                                {buckets}
+                                <img
+                                  src={active && !exact ? '/icons/popcorn-filled.svg' : exact ? '/icons/popcorn-filled.svg' : '/icons/popcorn-empty.svg'}
+                                  alt=""
+                                  aria-hidden="true"
+                                  className="h-4 w-3.5"
+                                />
+                                <span>{buckets}</span>
                               </button>
                             );
                           })}
@@ -948,8 +1431,8 @@ export function QuickActionsSheet({
               </>
             )}
 
-            {/* Painel 3: Compartilhar, Modo Coop e Ocultar */}
-            <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]">
+            {/* Grupo 3 — Compartilhar & Ocultar */}
+            <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]">
               <button
                 type="button"
                 onClick={() => void handleShare()}
@@ -960,20 +1443,6 @@ export function QuickActionsSheet({
                   <span>Compartilhar título</span>
                 </span>
               </button>
-
-              {!isUnreleased ? (
-                <Link
-                  href="/coop"
-                  onClick={onClose}
-                  className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
-                >
-                  <span className="flex items-center gap-3">
-                    <Users className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-                    <span>Decidir em grupo no Modo Coop</span>
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-                </Link>
-              ) : null}
 
               <button
                 type="button"
@@ -988,18 +1457,74 @@ export function QuickActionsSheet({
               </button>
             </div>
 
-            {/* Painel 4: Ver detalhes completos */}
-            <Link
-              href={detailHref}
-              onClick={onClose}
-              className="flex w-full items-center justify-between rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-3 text-[13px] font-semibold text-[var(--primary)] transition-colors hover:bg-[var(--bg-hover)]"
-            >
-              <span className="flex items-center gap-2.5">
-                <Layers className="h-4 w-4" aria-hidden="true" />
-                <span>Ver detalhes completos</span>
-              </span>
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            {/* Grupo 4 — Mais ações */}
+            <div className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]">
+              <button
+                type="button"
+                aria-expanded={showMoreActions}
+                onClick={() => setShowMoreActions((prev) => !prev)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-semibold text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+              >
+                <span className="flex items-center gap-3">
+                  <Layers className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                  <span>Mais ações</span>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 text-[var(--text-muted)] transition-transform ${showMoreActions ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {showMoreActions ? (
+                <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] bg-[var(--bg-muted)]/40">
+                  <Link
+                    href={detailHref}
+                    onClick={onClose}
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Layers className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+                      <span>Ver detalhes completos</span>
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                  </Link>
+
+                  {!isUnreleased ? (
+                    <Link
+                      href="/coop"
+                      onClick={onClose}
+                      className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Users className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                        <span>Modo Coop</span>
+                      </span>
+                      <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                    </Link>
+                  ) : null}
+
+                  <a
+                    href={tmdbUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                  >
+                    <span>Ver no TMDB</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                  </a>
+
+                  <a
+                    href={imdbUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
+                  >
+                    <span>Ver no IMDb</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                  </a>
+                </div>
+              ) : null}
+            </div>
           </div>
         )}
       </div>

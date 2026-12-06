@@ -14,6 +14,9 @@ const PRODUCTION_STATUSES = [
   'UNKNOWN',
 ] as const;
 
+const AVAILABILITY_KINDS = ['SUBSCRIPTION', 'FREE', 'ADS', 'RENT', 'BUY'] as const;
+const SERIES_TYPES = ['SCRIPTED', 'MINISERIES', 'DOCUMENTARY', 'NEWS', 'TALK_SHOW', 'VIDEO'] as const;
+
 function parseIdList(val: string | Array<string | number> | undefined): number[] | undefined {
   if (!val) return undefined;
   const parts = Array.isArray(val) ? val : val.split(',');
@@ -21,6 +24,18 @@ function parseIdList(val: string | Array<string | number> | undefined): number[]
     .map((p) => Number(String(p).trim()))
     .filter((n) => Number.isInteger(n) && n > 0);
   return nums.length > 0 ? [...new Set(nums)] : undefined;
+}
+
+function parseAvailabilityList(
+  val: string | Array<string> | undefined,
+): Array<(typeof AVAILABILITY_KINDS)[number]> | undefined {
+  if (!val) return undefined;
+  const parts = (Array.isArray(val) ? val : val.split(','))
+    .map((p) => p.trim().toUpperCase())
+    .filter((p): p is (typeof AVAILABILITY_KINDS)[number] =>
+      (AVAILABILITY_KINDS as readonly string[]).includes(p),
+    );
+  return parts.length > 0 ? [...new Set(parts)] : undefined;
 }
 
 export const searchQuerySchema = z.object({
@@ -42,10 +57,29 @@ export const searchQuerySchema = z.object({
     .transform(parseIdList),
   yearFrom: z.coerce.number().int().min(1880).max(2100).optional(),
   yearTo: z.coerce.number().int().min(1880).max(2100).optional(),
+  releaseDateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  releaseDateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   country: z.string().trim().toUpperCase().length(2).optional(),
   language: z.string().trim().min(2).max(16).optional(),
   minTmdbRating: z.coerce.number().min(0).max(10).optional(),
+  maxTmdbRating: z.coerce.number().min(0).max(10).optional(),
   minImdbRating: z.coerce.number().min(0).max(10).optional(),
+  minRuntime: z.coerce.number().int().min(0).max(600).optional(),
+  maxRuntime: z.coerce.number().int().min(0).max(600).optional(),
+  studioId: z.coerce.number().int().positive().optional(),
+  networkId: z.coerce.number().int().positive().optional(),
+  seriesType: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .pipe(z.enum(SERIES_TYPES))
+    .optional(),
+  watchedState: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .pipe(z.enum(['ALL', 'WATCHED', 'UNWATCHED']))
+    .optional(),
   maxBrAge: z.coerce
     .number()
     .int()
@@ -57,10 +91,20 @@ export const searchQuerySchema = z.object({
     .union([z.string(), z.array(z.union([z.string(), z.number()]))])
     .optional()
     .transform(parseIdList),
+  availabilityKinds: z
+    .union([z.string(), z.array(z.string())])
+    .transform(parseAvailabilityList)
+    .optional(),
   status: z.enum(PRODUCTION_STATUSES).optional(),
   sort: z
     .enum(['relevance', 'popularity', 'rating', 'releaseDate', 'title'])
     .default('relevance'),
+  sortDir: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.enum(['asc', 'desc']))
+    .optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   saveHistory: z

@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Bell,
   BellOff,
   BellRing,
@@ -10,23 +12,30 @@ import {
   Calendar,
   CheckCircle2,
   Dices,
-  MoreHorizontal,
+  History,
+  LayoutGrid,
+  List as ListIcon,
+  MoreVertical,
   Plus,
   Search,
   SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
-import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@cinematch/shared';
+import {
+  classifyRatingBucket,
+  formatRuntimeHoursMinutes,
+  MAX_RATING_BUCKETS,
+} from '@cinematch/shared';
 import { libraryItemToContentCard } from '@/components/content/PosterCard';
 import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { StreamingFilterBar } from '@/components/content/StreamingFilterBar';
+import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PopcornRating } from '@/components/ui/PopcornRating';
-import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
@@ -46,7 +55,9 @@ import type {
   LibraryItemDto,
   LibrarySortBy,
   ReleaseAlertItemDto,
+  SortOrder,
   StreamingProviderDto,
+  ViewMode,
 } from '@/lib/types';
 
 type WatchlistTypeTab = 'ALL' | ContentType | 'ALERTS';
@@ -56,6 +67,10 @@ export default function WatchlistPage() {
 
   const [typeTab, setTypeTab] = useState<WatchlistTypeTab>('ALL');
   const [sortBy, setSortBy] = useState<LibrarySortBy>('addedAt');
+  const [order, setOrder] = useState<SortOrder>('desc');
+  const [viewMode, setViewMode] = useState<ViewMode>('GRID');
+  const [viewInitialized, setViewInitialized] = useState(false);
+
   const [providers, setProviders] = useState<StreamingProviderDto[]>([]);
   const [selectedProviderIds, setSelectedProviderIds] = useState<number[]>([]);
   const [items, setItems] = useState<LibraryItemDto[]>([]);
@@ -85,8 +100,22 @@ export default function WatchlistPage() {
   const [drawMaxRuntime, setDrawMaxRuntime] = useState<number | 'ALL'>('ALL');
   const [drawnItem, setDrawnItem] = useState<LibraryItemDto | null>(null);
 
-  // Long-press para abrir ações rápidas
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'alerts') {
+      setTypeTab('ALERTS');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (settings && !viewInitialized) {
+      setViewMode(settings.listViewMode ?? 'GRID');
+      setViewInitialized(true);
+    }
+  }, [settings, viewInitialized]);
 
   function startLongPress(item: LibraryItemDto) {
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
@@ -130,7 +159,7 @@ export default function WatchlistPage() {
           tab: 'wishlist',
           type: typeTab === 'MOVIE' || typeTab === 'SERIES' ? typeTab : undefined,
           sortBy,
-          order: sortBy === 'title' ? 'asc' : 'desc',
+          order,
           page: 1,
           limit: 48,
           providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
@@ -149,7 +178,7 @@ export default function WatchlistPage() {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, typeTab, sortBy, selectedProviderIds]);
+  }, [isAuthenticated, typeTab, sortBy, order, selectedProviderIds]);
 
   useEffect(() => {
     void loadWatchlist();
@@ -396,7 +425,7 @@ export default function WatchlistPage() {
           title="Watchlist"
           subtitle="Uma boa história guardada para o momento certo."
         />
-        <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 space-y-4">
+        <div className="space-y-4 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
           <p className="text-[14px] text-[var(--text-muted)]">
             Entre na sua conta para organizar os filmes e séries que você quer assistir depois.
           </p>
@@ -419,14 +448,23 @@ export default function WatchlistPage() {
     );
   }
 
+  const displayedCount = filteredItems.length;
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <PageHeader
         eyebrow="AINDA HÁ TANTO PARA VER"
         title="Watchlist"
         subtitle="Uma boa história guardada para o momento certo."
         actions={
           <>
+            <Link
+              href="/historico"
+              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/45 hover:bg-[var(--bg-hover)]"
+            >
+              <History className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+              <span>Histórico</span>
+            </Link>
             <button
               type="button"
               onClick={() => {
@@ -434,9 +472,9 @@ export default function WatchlistPage() {
                 setDrawOpen((prev) => !prev);
               }}
               aria-expanded={drawOpen}
-              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
+              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary)]/45"
             >
-              <Dices className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+              <Dices className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
               <span>Sortear</span>
             </button>
             <Link
@@ -450,94 +488,144 @@ export default function WatchlistPage() {
         }
       />
 
-      {/* Pesquisa na Watchlist + Adição rápida do catálogo (Optimistic UI) */}
-      <div className="space-y-3">
-        <div className="relative max-w-lg">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Pesquisar filmes e séries na Watchlist ou adicionar novos..."
-            aria-label="Pesquisar filmes e séries na Watchlist"
-            className="h-10 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] pl-10 pr-9 text-[12px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
-          />
-          {searchQuery ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Limpar pesquisa da Watchlist"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          ) : null}
+      {/* Controle segmentado superior: Lista de interesse | Lembretes */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          aria-label="Alternar entre Lista de interesse e Lembretes"
+          className="inline-flex rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
+        >
+          <button
+            type="button"
+            aria-pressed={typeTab !== 'ALERTS'}
+            onClick={() => {
+              if (typeTab === 'ALERTS') setTypeTab('ALL');
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+              typeTab !== 'ALERTS'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Lista de interesse</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={typeTab === 'ALERTS'}
+            onClick={() => setTypeTab('ALERTS')}
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+              typeTab === 'ALERTS'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Lembretes</span>
+            {counts.alerts > 0 ? (
+              <span className="rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text)]">
+                {counts.alerts}
+              </span>
+            ) : null}
+          </button>
         </div>
 
-        {normalizedSearch.length >= 2 && (searchingCatalog || catalogResults.length > 0) ? (
-          <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3 space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              {searchingCatalog ? 'Buscando no catálogo...' : 'Resultados do catálogo'}
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {catalogResults.map((card) => {
-                const alreadyIn = wishlistIdSet.has(card.id);
-                return (
-                  <div
-                    key={card.id}
-                    className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border)]/70 bg-[var(--bg)] p-2"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <img
-                        src={getTmdbPosterUrl(card.posterPath, 'w342')}
-                        alt={`Pôster de ${card.title}`}
-                        className="h-11 w-8 shrink-0 rounded-[3px] object-cover"
-                      />
-                      <div className="min-w-0">
-                        <Link
-                          href={`/conteudo/${card.id}`}
-                          className="block truncate text-[12px] font-semibold text-[var(--text)] hover:text-[var(--gold)]"
-                        >
-                          {card.title}
-                        </Link>
-                        <p className="text-[10px] text-[var(--text-muted)]">
-                          {card.type === 'SERIES' ? 'Série' : 'Filme'}
-                          {card.releaseYear ? ` · ${card.releaseYear}` : ''}
-                        </p>
-                      </div>
-                    </div>
-                    {alreadyIn ? (
-                      <Badge variant="primary">Na Watchlist</Badge>
-                    ) : (
-                      <Button
-                        variant="primary"
-                        disabled={addingCatalogId === card.id}
-                        onClick={() => void handleAddCatalogItemOptimistic(card)}
-                        className="shrink-0 px-2.5 py-1 text-[11px]"
-                      >
-                        Adicionar
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {typeTab !== 'ALERTS' ? (
+          <span className="text-[12px] font-semibold text-[var(--text-muted)]">
+            {displayedCount} {displayedCount === 1 ? 'título' : 'títulos'}
+          </span>
         ) : null}
       </div>
+
+      {/* Pesquisa na Watchlist + Adição rápida do catálogo (Optimistic UI) */}
+      {typeTab !== 'ALERTS' ? (
+        <div className="space-y-3">
+          <div className="relative max-w-lg">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Pesquisar filmes e séries na Watchlist ou adicionar novos..."
+              aria-label="Pesquisar filmes e séries na Watchlist"
+              className="h-10 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] pl-10 pr-9 text-[12px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpar pesquisa da Watchlist"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
+          {normalizedSearch.length >= 2 && (searchingCatalog || catalogResults.length > 0) ? (
+            <div className="space-y-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                {searchingCatalog ? 'Buscando no catálogo...' : 'Resultados do catálogo'}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {catalogResults.map((card) => {
+                  const alreadyIn = wishlistIdSet.has(card.id);
+                  return (
+                    <div
+                      key={card.id}
+                      className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] p-2"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <img
+                          src={getTmdbPosterUrl(card.posterPath, 'w342')}
+                          alt={`Pôster de ${card.title}`}
+                          className="h-11 w-8 shrink-0 rounded-[3px] object-cover"
+                        />
+                        <div className="min-w-0">
+                          <Link
+                            href={`/conteudo/${card.id}`}
+                            className="block truncate text-[12px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
+                          >
+                            {card.title}
+                          </Link>
+                          <p className="text-[10px] text-[var(--text-muted)]">
+                            {card.type === 'SERIES' ? 'Série' : 'Filme'}
+                            {card.releaseYear ? ` · ${card.releaseYear}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      {alreadyIn ? (
+                        <Badge variant="primary">Na Watchlist</Badge>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          disabled={addingCatalogId === card.id}
+                          onClick={() => void handleAddCatalogItemOptimistic(card)}
+                          className="shrink-0 px-2.5 py-1 text-[11px]"
+                        >
+                          Adicionar
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Sorteio integrado na Watchlist */}
       {drawOpen ? (
         <section
           aria-label="Sorteio integrado da Watchlist"
-          className="rounded-[10px] border border-[var(--gold)]/35 bg-[var(--bg-elevated)] p-5 space-y-4"
+          className="space-y-4 rounded-[10px] border border-[var(--primary)]/35 bg-[var(--bg-elevated)] p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Dices className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
+              <Dices className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />
               <h2 className="text-[16px] font-bold text-[var(--text)]">Sorteio da Watchlist</h2>
               <Badge variant="primary">{eligibleDrawItems.length} elegíveis</Badge>
             </div>
@@ -648,19 +736,21 @@ export default function WatchlistPage() {
                   className="h-20 w-14 rounded-[4px] object-cover"
                 />
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--gold)]">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">
                     Título sorteado
                   </p>
                   <Link
                     href={`/conteudo/${drawnItem.content.id}`}
-                    className="text-[17px] font-bold text-[var(--text)] hover:text-[var(--gold)]"
+                    className="text-[17px] font-bold text-[var(--text)] hover:text-[var(--primary)]"
                   >
                     {drawnItem.content.title}
                   </Link>
                   <p className="text-[12px] text-[var(--text-muted)]">
                     {drawnItem.content.type === 'SERIES' ? 'Série' : 'Filme'}
                     {drawnItem.content.releaseYear ? ` · ${drawnItem.content.releaseYear}` : ''}
-                    {drawnItem.content.runtimeMinutes ? ` · ${drawnItem.content.runtimeMinutes} min` : ''}
+                    {drawnItem.content.runtimeMinutes
+                      ? ` · ${formatRuntimeHoursMinutes(drawnItem.content.runtimeMinutes)}`
+                      : ''}
                   </p>
                 </div>
               </div>
@@ -677,7 +767,7 @@ export default function WatchlistPage() {
                 </Button>
                 <Link
                   href={`/conteudo/${drawnItem.content.id}`}
-                  className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--gold)]/50"
+                  className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
                 >
                   Ver detalhes
                 </Link>
@@ -690,7 +780,7 @@ export default function WatchlistPage() {
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      {/* Abas underline estilo Figma 05 */}
+      {/* Abas underline + ordenação, direção e Grade/Lista */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)]">
         <div className="flex flex-wrap items-center gap-6 sm:gap-8" role="tablist" aria-label="Filtrar Watchlist">
           {(
@@ -735,7 +825,7 @@ export default function WatchlistPage() {
                 : 'font-normal text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}
           >
-            <Bell className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+            <Bell className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
             <span>Alertas de lançamento · {counts.alerts}</span>
             {typeTab === 'ALERTS' ? (
               <span
@@ -747,19 +837,69 @@ export default function WatchlistPage() {
         </div>
 
         {typeTab !== 'ALERTS' ? (
-          <label className="mb-2 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
-            <span>Ordenar:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as LibrarySortBy)}
-              className="rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+              <span>Ordenar:</span>
+              <select
+                aria-label="Ordenar Watchlist por"
+                value={sortBy}
+                onChange={(e) => {
+                  const next = e.target.value as LibrarySortBy;
+                  setSortBy(next);
+                  setOrder(next === 'title' ? 'asc' : 'desc');
+                }}
+                className="rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
+              >
+                <option value="addedAt">Adicionados recentemente</option>
+                <option value="popularity">Mais populares</option>
+                <option value="title">Ordem alfabética</option>
+                <option value="releaseDate">Lançamento</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              aria-label={`Direção da ordenação: ${order === 'asc' ? 'Crescente' : 'Decrescente'}`}
+              title={order === 'asc' ? 'Crescente (↑)' : 'Decrescente (↓)'}
+              onClick={() => setOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:border-[var(--primary)]/50"
             >
-              <option value="addedAt">Adicionados recentemente</option>
-              <option value="popularity">Mais populares</option>
-              <option value="title">Ordem alfabética</option>
-              <option value="releaseDate">Lançamento</option>
-            </select>
-          </label>
+              {order === 'asc' ? (
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+
+            <div className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5">
+              <button
+                type="button"
+                aria-label="Visualização em grade"
+                aria-pressed={viewMode === 'GRID'}
+                onClick={() => setViewMode('GRID')}
+                className={`rounded-[5px] p-1.5 ${
+                  viewMode === 'GRID'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Visualização em lista"
+                aria-pressed={viewMode === 'LIST'}
+                onClick={() => setViewMode('LIST')}
+                className={`rounded-[5px] p-1.5 ${
+                  viewMode === 'LIST'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         ) : null}
       </div>
 
@@ -785,7 +925,7 @@ export default function WatchlistPage() {
           </div>
         ) : releaseAlerts.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-14 text-center">
-            <Bell className="h-8 w-8 text-[var(--gold)]" aria-hidden="true" />
+            <Bell className="h-8 w-8 text-[var(--primary)]" aria-hidden="true" />
             <h2 className="mt-3 font-display text-[28px] font-medium text-[var(--text)]">
               Nenhum alerta de lançamento ativo
             </h2>
@@ -812,7 +952,7 @@ export default function WatchlistPage() {
                   Acompanhe a data prevista e ative ou desative notificações de estreia diretamente no card.
                 </p>
               </div>
-              <Badge className="border-[var(--primary)]/40 text-[var(--gold)]">{counts.alerts} ativo(s)</Badge>
+              <Badge variant="primary">{counts.alerts} ativo(s)</Badge>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
@@ -847,17 +987,17 @@ export default function WatchlistPage() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge>{alert.content.type === 'SERIES' ? 'Série' : 'Filme'}</Badge>
                           {wishlistIdSet.has(alert.contentId) ? (
-                            <Badge className="border-[var(--primary)]/40 text-[var(--gold)]">Na Watchlist</Badge>
+                            <Badge variant="primary">Na Watchlist</Badge>
                           ) : null}
                         </div>
                         <Link
                           href={`/conteudo/${alert.contentId}`}
-                          className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--gold)]"
+                          className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
                         >
                           {alert.content.title}
                         </Link>
                         <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                          <Calendar className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                          <Calendar className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
                           <span>Estreia prevista: {formattedRelease}</span>
                         </p>
                       </div>
@@ -873,7 +1013,7 @@ export default function WatchlistPage() {
                     >
                       {isActive ? (
                         <>
-                          <BellRing className="mr-1.5 h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                          <BellRing className="mr-1.5 h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
                           Alerta ativo
                         </>
                       ) : (
@@ -895,13 +1035,15 @@ export default function WatchlistPage() {
             <div key={idx} className="h-[400px] animate-pulse rounded-[8px] bg-[var(--bg-elevated)]" />
           ))}
         </div>
-      ) : items.length === 0 ? (
+      ) : filteredItems.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-14 text-center">
-          <Bookmark className="h-8 w-8 text-[var(--gold)]" aria-hidden="true" />
+          <Bookmark className="h-8 w-8 text-[var(--primary)]" aria-hidden="true" />
           <h2 className="mt-3 font-display text-[28px] font-medium text-[var(--text)]">
             {selectedProviderIds.length > 0
               ? 'Nenhum título salvo neste streaming'
-              : 'Sua Watchlist está livre'}
+              : normalizedSearch
+                ? 'Nenhum título encontrado na Watchlist'
+                : 'Sua Watchlist está livre'}
           </h2>
           <p className="mt-1 max-w-md text-[13px] text-[var(--text-muted)]">
             {selectedProviderIds.length > 0
@@ -928,9 +1070,132 @@ export default function WatchlistPage() {
             </Link>
           </div>
         </div>
+      ) : viewMode === 'LIST' ? (
+        <section className="space-y-4">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
+              Lista de interesse
+            </h2>
+            <Badge>{displayedCount} na fila</Badge>
+          </div>
+
+          <div className="space-y-3">
+            {filteredItems.map((item) => {
+              const isBusy = busyId === item.content.id;
+              const runtimeLabel = item.content.runtimeMinutes
+                ? formatRuntimeHoursMinutes(item.content.runtimeMinutes)
+                : '';
+              const showAlertBtn =
+                activeAlertIds.has(item.content.id) ||
+                ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(
+                  item.content.status,
+                );
+              return (
+                <article
+                  key={item.content.id}
+                  onPointerDown={() => startLongPress(item)}
+                  onPointerUp={cancelLongPress}
+                  onPointerLeave={cancelLongPress}
+                  onPointerCancel={cancelLongPress}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setQuickActionItem(libraryItemToContentCard(item));
+                  }}
+                  className="flex flex-col justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5 sm:flex-row sm:items-center"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <Link href={`/conteudo/${item.content.id}`} className="shrink-0">
+                      <img
+                        src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
+                        alt={`Pôster de ${item.content.title}`}
+                        className="h-20 w-14 rounded-[5px] border border-[var(--border)] object-cover"
+                      />
+                    </Link>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge>{item.content.type === 'SERIES' ? 'Série' : 'Filme'}</Badge>
+                        {item.content.releaseYear ? (
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {item.content.releaseYear}
+                          </span>
+                        ) : null}
+                        {runtimeLabel ? (
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            · {runtimeLabel}
+                          </span>
+                        ) : null}
+                      </div>
+                      <Link
+                        href={`/conteudo/${item.content.id}`}
+                        className="block truncate text-[15px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
+                      >
+                        {item.content.title}
+                      </Link>
+                      <p className="truncate text-[11px] text-[var(--text-muted)]">
+                        {item.content.genres[0]?.name || 'Catálogo CineMatch'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                    {showAlertBtn ? (
+                      <button
+                        type="button"
+                        disabled={busyAlertId === item.content.id}
+                        aria-label={
+                          activeAlertIds.has(item.content.id)
+                            ? `Desativar alerta de ${item.content.title}`
+                            : `Ativar alerta de ${item.content.title}`
+                        }
+                        aria-pressed={activeAlertIds.has(item.content.id)}
+                        onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+                          activeAlertIds.has(item.content.id)
+                            ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {activeAlertIds.has(item.content.id) ? (
+                          <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    ) : null}
+                    <Button
+                      variant="primary"
+                      disabled={isBusy}
+                      onClick={() => setPendingMarkWatched(item)}
+                      className="px-3 py-1.5 text-[11px]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Já assisti
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={isBusy}
+                      onClick={() => void handleRemoveFromWatchlist(item)}
+                      className="px-3 py-1.5 text-[11px]"
+                    >
+                      Remover
+                    </Button>
+                    <button
+                      type="button"
+                      aria-label={`Ações rápidas para ${item.content.title}`}
+                      onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]/50"
+                    >
+                      <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       ) : (
         <>
-          {/* Seção principal: Para a sua próxima sessão (cards com imagem wide + Já assisti / Remover) */}
+          {/* Seção principal: Para a sua próxima sessão */}
           <section className="space-y-5">
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="font-display text-[31px] font-medium leading-tight text-[var(--text)]">
@@ -948,6 +1213,10 @@ export default function WatchlistPage() {
                 return (
                   <article
                     key={item.content.id}
+                    onPointerDown={() => startLongPress(item)}
+                    onPointerUp={cancelLongPress}
+                    onPointerLeave={cancelLongPress}
+                    onPointerCancel={cancelLongPress}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       setQuickActionItem(libraryItemToContentCard(item));
@@ -966,9 +1235,9 @@ export default function WatchlistPage() {
                         type="button"
                         aria-label={`Ações rápidas para ${item.content.title}`}
                         onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
-                        className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0b101b]/75 text-white backdrop-blur-sm hover:bg-[var(--primary)]"
+                        className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)]/90 text-[var(--text)] shadow-sm backdrop-blur-sm transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]"
                       >
-                        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                     <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
@@ -976,7 +1245,7 @@ export default function WatchlistPage() {
                         <div className="min-w-0 flex-1">
                           <Link
                             href={`/conteudo/${item.content.id}`}
-                            className="font-display line-clamp-1 text-[25px] font-medium leading-snug text-[var(--text)] hover:text-[var(--gold)]"
+                            className="font-display line-clamp-1 text-[25px] font-medium leading-snug text-[var(--text)] hover:text-[var(--primary)]"
                           >
                             {item.content.title}
                           </Link>
@@ -1004,7 +1273,7 @@ export default function WatchlistPage() {
                             onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
                             className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
                               activeAlertIds.has(item.content.id)
-                                ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--gold)]'
+                                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
                                 : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
                             }`}
                           >
@@ -1061,7 +1330,11 @@ export default function WatchlistPage() {
                       onPointerUp={cancelLongPress}
                       onPointerLeave={cancelLongPress}
                       onPointerCancel={cancelLongPress}
-                      className="flex items-center justify-between gap-4 rounded-[7px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-4"
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setQuickActionItem(libraryItemToContentCard(item));
+                      }}
+                      className="flex items-center justify-between gap-4 rounded-[7px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
                     >
                       <div className="flex min-w-0 items-center gap-4">
                         <Link href={`/conteudo/${item.content.id}`} className="shrink-0">
@@ -1074,7 +1347,7 @@ export default function WatchlistPage() {
                         <div className="min-w-0 space-y-1">
                           <Link
                             href={`/conteudo/${item.content.id}`}
-                            className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--gold)]"
+                            className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
                           >
                             {item.content.title}
                           </Link>
@@ -1084,13 +1357,13 @@ export default function WatchlistPage() {
                               item.content.genres[0]?.name || 'Catálogo',
                             ].join(' · ')}
                           </p>
-                          <p className="text-[10px] font-medium text-[var(--gold)]">
+                          <p className="text-[10px] font-medium text-[var(--primary)]">
                             Assistir mais tarde
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                         {(activeAlertIds.has(item.content.id) ||
                           ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(
                             item.content.status,
@@ -1107,7 +1380,7 @@ export default function WatchlistPage() {
                             onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
                             className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
                               activeAlertIds.has(item.content.id)
-                                ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--gold)]'
+                                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
                                 : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
                             }`}
                           >
@@ -1134,6 +1407,14 @@ export default function WatchlistPage() {
                         >
                           Remover
                         </Button>
+                        <button
+                          type="button"
+                          aria-label={`Ações rápidas para ${item.content.title}`}
+                          onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]/50"
+                        >
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        </button>
                       </div>
                     </article>
                   );
@@ -1149,9 +1430,9 @@ export default function WatchlistPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="watchlist-mark-watched-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#060912]/70 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-md rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl space-y-5">
+          <div className="w-full max-w-md space-y-5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl">
             <div className="space-y-1">
               <h2
                 id="watchlist-mark-watched-title"
@@ -1180,7 +1461,7 @@ export default function WatchlistPage() {
                     className={`h-8 w-8 rounded-[6px] border text-[12px] font-bold transition-colors ${
                       selectedBucketRating === bucket
                         ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
-                        : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--gold)]/60'
+                        : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]/60'
                     }`}
                   >
                     {bucket}

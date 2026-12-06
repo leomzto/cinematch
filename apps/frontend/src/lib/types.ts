@@ -97,6 +97,7 @@ export interface UserSettingsDto {
   collectionViewMode: ViewMode;
   reducedMotion?: boolean;
   collectionDensity?: 'COMFORTABLE' | 'COMPACT';
+  recommendationSectionLayout?: Record<string, unknown> | null;
   onboardingStatus?: OnboardingStatus;
   onboardingCompletedAt?: string | null;
   genrePreferences?: GenrePreferenceDto[];
@@ -164,9 +165,51 @@ export interface UndoSwipeResponseDto {
   item?: DiscoveryItemDto | null;
 }
 
-export type LibraryTab = 'watched' | 'wishlist' | 'favorites';
+export type LibraryTab = 'watched' | 'wishlist' | 'favorites' | 'rated';
 export type LibrarySortBy = 'addedAt' | 'title' | 'rating' | 'popularity' | 'releaseDate' | 'runtime';
 export type SortOrder = 'asc' | 'desc';
+
+export interface LibrarySummaryDto {
+  counts: {
+    watched: number;
+    wishlist: number;
+    favorites: number;
+    rated: number;
+    collections: number;
+    abandonedSeries: number;
+    releaseAlerts: number;
+    blocked: number;
+  };
+  recentSeries: ContentCardDto[];
+  recentMovies: ContentCardDto[];
+}
+
+export interface LibraryImportRequest {
+  source?: 'AUTO' | 'LETTERBOXD' | 'IMDB' | 'TRAKT' | 'TVTIME' | 'NETFLIX' | 'CINEMATCH_BACKUP';
+  format?: 'CSV' | 'JSON';
+  content: string;
+  dryRun?: boolean;
+}
+
+export interface LibraryImportPreviewItem {
+  title: string;
+  year: number | null;
+  type: ContentType | null;
+  rating: number | null;
+  watchedAt: string | null;
+  matchedContentId: number | null;
+  status: 'matched' | 'unmatched';
+}
+
+export interface LibraryImportResponse {
+  detectedSource: string;
+  parsedCount: number;
+  matchedCount: number;
+  importedCount: number;
+  skippedCount: number;
+  dryRun: boolean;
+  preview: LibraryImportPreviewItem[];
+}
 
 export interface WatchSessionDto {
   id: string;
@@ -256,6 +299,30 @@ export interface ContentProviderAvailabilityDto {
   checkedAt: string;
 }
 
+export interface ContentExtendedMetaDto {
+  budget: number | null;
+  revenue: number | null;
+  seriesType: string | null;
+  episodeRunTime: number | null;
+  totalDurationMinutes: number | null;
+  studios: Array<{ id: number; name: string }>;
+  networks: Array<{ id: number; name: string }>;
+  collection: { id: number; name: string; posterPath: string | null } | null;
+  releases: Array<{
+    country: string;
+    date: string | null;
+    type: string;
+    certification?: string | null;
+  }>;
+  mediaSummary: {
+    postersCount: number;
+    backdropsCount: number;
+    samplePosters: string[];
+    sampleBackdrops: string[];
+  };
+  seasonRatings: Record<number, number>;
+}
+
 export interface ContentDetailDto extends ContentCardDto {
   imdbId?: string | null;
   traktId?: number | null;
@@ -280,6 +347,7 @@ export interface ContentDetailDto extends ContentCardDto {
     lastAirDate: string | null;
     nextEpisodeAirDate: string | null;
   } | null;
+  extendedMeta?: ContentExtendedMetaDto | null;
   sessions: WatchSessionDto[];
   sessionAverageRating: number | null;
   effectiveRating: number | null;
@@ -294,6 +362,14 @@ export interface ContentDetailDto extends ContentCardDto {
 
 export type SearchType = 'ALL' | 'MOVIE' | 'SERIES';
 export type SearchSort = 'relevance' | 'popularity' | 'rating' | 'releaseDate' | 'title';
+export type SeriesTypeFilter =
+  | 'SCRIPTED'
+  | 'MINISERIES'
+  | 'DOCUMENTARY'
+  | 'NEWS'
+  | 'TALK_SHOW'
+  | 'VIDEO';
+export type SearchWatchedStateFilter = 'ALL' | 'WATCHED' | 'UNWATCHED';
 
 export interface SearchQueryParams {
   q?: string;
@@ -301,14 +377,25 @@ export interface SearchQueryParams {
   genreIds?: number[];
   yearFrom?: number;
   yearTo?: number;
+  releaseDateFrom?: string;
+  releaseDateTo?: string;
   country?: string;
   language?: string;
   minTmdbRating?: number;
+  maxTmdbRating?: number;
   minImdbRating?: number;
+  minRuntime?: number;
+  maxRuntime?: number;
+  studioId?: number;
+  networkId?: number;
+  seriesType?: SeriesTypeFilter;
+  watchedState?: SearchWatchedStateFilter;
   maxBrAge?: number;
   providerIds?: number[];
+  availabilityKinds?: ProviderKind[];
   status?: string;
   sort?: SearchSort;
+  sortDir?: SortOrder;
   page?: number;
   limit?: number;
   saveHistory?: boolean;
@@ -1119,6 +1206,56 @@ export interface CalendarResponseDto {
     hasProfilePreferences?: boolean;
   };
   streamingDisclaimer: string;
+}
+
+export interface UpcomingEpisodeDto {
+  episodeId: number;
+  seriesId: number;
+  seriesTitle: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  seasonNumber: number;
+  episodeNumber: number;
+  episodeName: string | null;
+  overview: string | null;
+  airDate: string;
+  daysUntil: number;
+  watched: boolean;
+}
+
+export interface PublicSeriesSeasonsDto {
+  contentId: number;
+  seasons: Array<{
+    id: number;
+    seasonNumber: number;
+    name: string | null;
+    airDate: string | null;
+    episodeCount: number | null;
+    posterPath: string | null;
+    episodes: Array<{
+      id: number;
+      episodeNumber: number;
+      name: string | null;
+      overview: string | null;
+      airDate: string | null;
+      isAired: boolean;
+      runtimeMinutes: number | null;
+      stillPath: string | null;
+      tmdbRating: number | null;
+      watched: boolean;
+    }>;
+  }>;
+}
+
+export type ResetUserDataScope = 'HISTORY' | 'WISHLIST' | 'COLLECTIONS' | 'ALL';
+
+export interface UserExportItemDto {
+  id: string;
+  kind: 'MY_LIST' | 'HISTORY_DIARY' | 'FULL_ACCOUNT' | 'RETROSPECTIVE';
+  format: 'CSV' | 'JSON' | 'PDF' | 'PNG';
+  status: string;
+  createdAt: string;
+  completedAt: string | null;
 }
 
 export interface TraktConnectionStatusDto {
