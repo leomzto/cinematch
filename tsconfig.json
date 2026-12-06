@@ -1,4 +1,3 @@
-﻿
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
@@ -8,6 +7,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },
+  "files": ["api/index.ts"],
   "include": ["api/**/*.ts"],
-  "exclude": ["apps", "packages", "node_modules", "scripts"]
+  "exclude": ["apps", "packages", "node_modules", "scripts", "neon.ts"]
 }
