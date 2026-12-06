@@ -811,7 +811,7 @@ export async function getDiscovery(params: DiscoveryQueryParams = {}): Promise<D
   const data = await apiRequest<
     | (DiscoveryResponseDto & { totalAvailable?: number })
     | DiscoveryResponseDto['items']
-  >(`/discovery${qs ? `?${qs}` : ''}`);
+  >(`/discovery${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
   if (Array.isArray(data)) {
     return { items: data };
   }
@@ -819,6 +819,7 @@ export async function getDiscovery(params: DiscoveryQueryParams = {}): Promise<D
     items: data?.items ?? [],
     total: data?.total ?? data?.totalAvailable,
     canUndo: data?.canUndo,
+    isPublicPreview: data?.isPublicPreview,
     suggestions: data?.suggestions,
   };
 }

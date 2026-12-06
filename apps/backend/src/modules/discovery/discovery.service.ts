@@ -226,7 +226,13 @@ export class DiscoveryService {
       Date.now() - settings.skipReappearDays * 24 * 60 * 60 * 1000,
     );
 
-    const [excludedUserContents, recentSkips] = await Promise.all([
+    const [
+      excludedUserContents,
+      explicitUnwatched,
+      watchSessions,
+      excludedUserSeries,
+      recentSkips,
+    ] = await Promise.all([
       this.prisma.userContent.findMany({
         where: {
           userId,
@@ -235,6 +241,24 @@ export class DiscoveryService {
         },
         select: { contentId: true },
       }),
+      this.prisma.userContent.findMany({
+        where: { userId, isWatched: false },
+        select: { contentId: true },
+      }),
+      this.prisma.watchSession.findMany({
+        where: { userId },
+        select: { contentId: true },
+        distinct: ['contentId'],
+      }),
+      query.type === 'SERIES'
+        ? this.prisma.userSeries.findMany({
+            where: {
+              userId,
+              status: { in: ['WATCHING', 'COMPLETED', 'PAUSED', 'ABANDONED', 'WANT_TO_WATCH'] },
+            },
+            select: { seriesId: true },
+          })
+        : Promise.resolve([]),
       this.prisma.swipe.findMany({
         where: {
           userId,
@@ -245,6 +269,11 @@ export class DiscoveryService {
         select: { contentId: true },
       }),
     ]);
+
+    const explicitUnwatchedIds = new Set(explicitUnwatched.map((uc) => uc.contentId));
+    const watchSessionContentIds = watchSessions
+      .map((ws) => ws.contentId)
+      .filter((id) => !explicitUnwatchedIds.has(id));
 
     const blockedContentIds = blocks
       .map((b) => b.contentId)
@@ -259,6 +288,8 @@ export class DiscoveryService {
     const excludedContentIds = [
       ...new Set([
         ...excludedUserContents.map((uc) => uc.contentId),
+        ...watchSessionContentIds,
+        ...excludedUserSeries.map((us) => us.seriesId),
         ...recentSkips.map((s) => s.contentId),
         ...blockedContentIds,
       ]),

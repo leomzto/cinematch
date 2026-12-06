@@ -84,6 +84,7 @@ const SECOND_MOVIE = {
 
 describe('DescobertaPage', () => {
   beforeEach(() => {
+    window.localStorage.removeItem('cinematch:discovery-swipe-enabled');
     mockIsAuthenticated = true;
     getDiscoveryMock.mockReset();
     getGenresMock.mockReset();
@@ -361,5 +362,113 @@ describe('DescobertaPage', () => {
     const poster = within(card).getByAltText('Pôster de Clube da Luta');
     const posterCardContainer = poster.parentElement!;
     expect(posterCardContainer.className).toContain('cursor-grab');
+  });
+
+  it('permite clicar no pôster no PC para abrir a ficha completa sem capturar o ponteiro', async () => {
+    render(<DescobertaPage />);
+
+    const link = await screen.findByRole('link', { name: 'Ver detalhes de Clube da Luta' });
+    expect(link).toHaveAttribute('href', '/conteudo/101');
+    expect(link).toHaveAttribute('draggable', 'false');
+
+    const cardWrapper = link.parentElement!;
+    const setPointerCaptureSpy = vi.fn();
+    Object.defineProperty(cardWrapper, 'setPointerCapture', {
+      value: setPointerCaptureSpy,
+      configurable: true,
+    });
+
+    fireEvent.pointerDown(link, { pointerType: 'mouse', button: 0, clientX: 120, clientY: 200, pointerId: 1 });
+    fireEvent.pointerUp(link, { pointerType: 'mouse', button: 0, clientX: 122, clientY: 201, pointerId: 1 });
+
+    expect(setPointerCaptureSpy).not.toHaveBeenCalled();
+
+    const wasNotPrevented = fireEvent.click(link);
+    expect(wasNotPrevented).toBe(true);
+    expect(swipeDiscoveryMock).not.toHaveBeenCalled();
+  });
+
+  it('executa swipe com mouse no PC quando ativado e respeita o botão de ativar/desativar swipe', async () => {
+    swipeDiscoveryMock.mockResolvedValue({ canUndo: true });
+
+    render(<DescobertaPage />);
+
+    const link = await screen.findByRole('link', { name: 'Ver detalhes de Clube da Luta' });
+    const cardWrapper = link.parentElement!;
+
+    // Botão começa ativado por padrão
+    const toggleBtn = screen.getByRole('button', { name: /Swipe: Ativado/i });
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Arraste de mouse para a esquerda (> 65px) dispara WATCHED_LIKED
+    fireEvent.pointerDown(cardWrapper, { pointerType: 'mouse', button: 0, clientX: 250, clientY: 200, pointerId: 2 });
+    fireEvent.pointerMove(cardWrapper, { pointerType: 'mouse', button: 0, clientX: 220, clientY: 200, pointerId: 2 });
+    fireEvent.pointerMove(cardWrapper, { pointerType: 'mouse', button: 0, clientX: 140, clientY: 200, pointerId: 2 });
+    fireEvent.pointerUp(cardWrapper, { pointerType: 'mouse', button: 0, clientX: 140, clientY: 200, pointerId: 2 });
+
+    await waitFor(() => {
+      expect(swipeDiscoveryMock).toHaveBeenCalledWith({
+        contentId: 101,
+        action: 'WATCHED_LIKED',
+      });
+    });
+
+    // Agora A Origem está no topo; desativa o Swipe pelo botão
+    expect(await screen.findByText('A Origem')).toBeInTheDocument();
+    fireEvent.click(toggleBtn);
+
+    const disabledBtn = screen.getByRole('button', { name: /Swipe: Desativado/i });
+    expect(disabledBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(window.localStorage.getItem('cinematch:discovery-swipe-enabled')).toBe('false');
+
+    const secondLink = screen.getByRole('link', { name: 'Ver detalhes de A Origem' });
+    const secondWrapper = secondLink.parentElement!;
+    expect(secondWrapper.className).toContain('touch-auto');
+    expect(secondWrapper.className).not.toContain('cursor-grab');
+
+    swipeDiscoveryMock.mockClear();
+
+    // Arraste com swipe desativado NÃO dispara swipeDiscovery
+    fireEvent.pointerDown(secondWrapper, { pointerType: 'mouse', button: 0, clientX: 250, clientY: 200, pointerId: 3 });
+    fireEvent.pointerMove(secondWrapper, { pointerType: 'mouse', button: 0, clientX: 120, clientY: 200, pointerId: 3 });
+    fireEvent.pointerUp(secondWrapper, { pointerType: 'mouse', button: 0, clientX: 120, clientY: 200, pointerId: 3 });
+
+    expect(swipeDiscoveryMock).not.toHaveBeenCalled();
+    expect(screen.getByText('A Origem')).toBeInTheDocument();
+  });
+
+  it('filtra itens já assistidos da fila e não substitui baralho logado por prévia pública', async () => {
+    getDiscoveryMock.mockResolvedValueOnce({
+      items: [
+        {
+          ...SAMPLE_MOVIE,
+          id: 999,
+          title: 'Filme Já Assistido',
+          userState: { isWatched: true, inWishlist: false },
+        },
+        SECOND_MOVIE,
+      ],
+      canUndo: false,
+      isPublicPreview: false,
+    });
+
+    render(<DescobertaPage />);
+
+    expect(await screen.findByText('A Origem')).toBeInTheDocument();
+    expect(screen.queryByText('Filme Já Assistido')).not.toBeInTheDocument();
+
+    // Se API retornar prévia pública para usuário autenticado após retry, exibe erro em vez de mostrar assistidos
+    getDiscoveryMock.mockResolvedValue({
+      items: [SAMPLE_MOVIE],
+      canUndo: false,
+      isPublicPreview: true,
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Séries' }));
+
+    expect(
+      await screen.findByText(/Não foi possível validar sua sessão para filtrar títulos assistidos/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Clube da Luta')).not.toBeInTheDocument();
   });
 });

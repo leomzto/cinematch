@@ -131,6 +131,7 @@ export interface DiscoveryResponseDto {
   items: DiscoveryItemDto[];
   total?: number;
   canUndo?: boolean;
+  isPublicPreview?: boolean;
   suggestions?: string[];
 }
 

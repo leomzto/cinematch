@@ -9,6 +9,7 @@ import {
   Clock,
   Film,
   Filter,
+  Hand,
   Heart,
   RotateCcw,
   SkipForward,
@@ -33,6 +34,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
   createBlock,
+  getClientAccessToken,
   getDiscovery,
   getGenres,
   getProviders,
@@ -62,6 +64,8 @@ interface FilterState {
   maxAge: MaxAgeFilterValue;
   smart: boolean;
 }
+
+const SWIPE_ENABLED_STORAGE_KEY = 'cinematch:discovery-swipe-enabled';
 
 const SWIPE_LABELS: Record<SwipeAction, string> = {
   WATCHED_LIKED: 'Assistiu e gostou',
@@ -130,6 +134,11 @@ export default function DescobertaPage() {
   const filtersEpochRef = useRef(0);
   const deckEmptyRetriesRef = useRef(0);
   const deckIdsRef = useRef<Set<number>>(new Set());
+  const interactedIdsRef = useRef<Set<number>>(new Set());
+  const swipingRef = useRef(false);
+
+  // Swipe gesture toggle (persisted per browser, available on both Mobile & PC)
+  const [swipeEnabled, setSwipeEnabled] = useState(true);
 
   // Smooth 60fps drag gesture state (DOM transform via rAF; React re-renders only when intent threshold crosses)
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -137,6 +146,7 @@ export default function DescobertaPage() {
   const dragOffsetRef = useRef({ x: 0, y: 0 });
   const didDragRef = useRef(false);
   const rafIdRef = useRef<number | null>(null);
+  const dragResetTimeoutRef = useRef<number | null>(null);
   const dragIntentRef = useRef<SwipeAction | null>(null);
   const [dragIntent, setDragIntent] = useState<SwipeAction | null>(null);
 
@@ -163,6 +173,10 @@ export default function DescobertaPage() {
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
+      if (dragResetTimeoutRef.current !== null) {
+        window.clearTimeout(dragResetTimeoutRef.current);
+        dragResetTimeoutRef.current = null;
+      }
       dragStartRef.current = null;
       dragOffsetRef.current = { x: 0, y: 0 };
       if (dragIntentRef.current !== null) {
@@ -173,6 +187,33 @@ export default function DescobertaPage() {
     },
     [applyCardTransform],
   );
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(SWIPE_ENABLED_STORAGE_KEY);
+      if (stored === 'false') {
+        setSwipeEnabled(false);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const handleToggleSwipe = useCallback(() => {
+    setSwipeEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SWIPE_ENABLED_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage write errors
+      }
+      if (!next) {
+        didDragRef.current = false;
+        resetDragState(false);
+      }
+      return next;
+    });
+  }, [resetDragState]);
 
   useEffect(() => {
     if (!settings || settingsInitialized) return;
@@ -240,20 +281,47 @@ export default function DescobertaPage() {
     };
   }, [activeType, filters, isAuthenticated]);
 
+  const filterEligibleItems = useCallback((items: DiscoveryItemDto[]) => {
+    return items.filter(
+      (item) =>
+        !interactedIdsRef.current.has(item.id) &&
+        item.userState?.isWatched !== true &&
+        item.userState?.inWishlist !== true,
+    );
+  }, []);
+
   const loadDeck = useCallback(async () => {
     if (authLoading) return;
     const epoch = filtersEpochRef.current;
     setLoadingDeck(true);
     setError(null);
     try {
-      const res = await getDiscovery(buildDiscoveryParams());
+      let res = await getDiscovery(buildDiscoveryParams());
       if (epoch !== filtersEpochRef.current) return;
 
-      setDeck(res.items);
+      if (isAuthenticated && res.isPublicPreview) {
+        await getClientAccessToken(true).catch(() => null);
+        if (epoch !== filtersEpochRef.current) return;
+        res = await getDiscovery(buildDiscoveryParams());
+        if (epoch !== filtersEpochRef.current) return;
+        if (res.isPublicPreview) {
+          setDeck([]);
+          setSuggestions([]);
+          setHasLoadedOnce(true);
+          setHasMore(false);
+          setError(
+            'Não foi possível validar sua sessão para filtrar títulos assistidos. Recarregue a página ou tente novamente.',
+          );
+          return;
+        }
+      }
+
+      const eligibleItems = filterEligibleItems(res.items);
+      setDeck(eligibleItems);
       setSuggestions(res.suggestions ?? []);
       setHasLoadedOnce(true);
       setHasMore(isAuthenticated ? res.items.length > 0 : false);
-      if (res.items.length > 0) {
+      if (eligibleItems.length > 0) {
         deckEmptyRetriesRef.current = 0;
       }
       if (isAuthenticated && typeof res.canUndo === 'boolean') {
@@ -275,22 +343,35 @@ export default function DescobertaPage() {
         setLoadingDeck(false);
       }
     }
-  }, [authLoading, isAuthenticated, buildDiscoveryParams]);
+  }, [authLoading, isAuthenticated, buildDiscoveryParams, filterEligibleItems]);
 
   const prefetchMoreDeck = useCallback(async () => {
-    if (authLoading || !isAuthenticated || prefetchingRef.current || !hasMore) return;
+    if (
+      authLoading ||
+      !isAuthenticated ||
+      prefetchingRef.current ||
+      swipingRef.current ||
+      !hasMore
+    ) {
+      return;
+    }
     const epoch = filtersEpochRef.current;
     prefetchingRef.current = true;
     try {
       const res = await getDiscovery(buildDiscoveryParams());
       if (epoch !== filtersEpochRef.current) return;
+      if (res.isPublicPreview) return;
 
-      const fresh = res.items.filter((item) => !deckIdsRef.current.has(item.id));
+      const fresh = filterEligibleItems(res.items).filter(
+        (item) => !deckIdsRef.current.has(item.id),
+      );
       if (fresh.length > 0) {
         deckEmptyRetriesRef.current = 0;
         setDeck((prev) => {
           const existingIds = new Set(prev.map((item) => item.id));
-          const uniqueFresh = fresh.filter((item) => !existingIds.has(item.id));
+          const uniqueFresh = filterEligibleItems(fresh).filter(
+            (item) => !existingIds.has(item.id),
+          );
           return uniqueFresh.length > 0 ? [...prev, ...uniqueFresh] : prev;
         });
       }
@@ -303,7 +384,7 @@ export default function DescobertaPage() {
     } finally {
       prefetchingRef.current = false;
     }
-  }, [authLoading, isAuthenticated, hasMore, buildDiscoveryParams]);
+  }, [authLoading, isAuthenticated, hasMore, buildDiscoveryParams, filterEligibleItems]);
 
   useEffect(() => {
     deckIdsRef.current = new Set(deck.map((item) => item.id));
@@ -327,13 +408,14 @@ export default function DescobertaPage() {
       !hasLoadedOnce ||
       loadingDeck ||
       !hasMore ||
+      swiping ||
       prefetchingRef.current
     ) {
       return;
     }
     if (deck.length > 0 && deck.length <= 5) {
       void prefetchMoreDeck();
-    } else if (deck.length === 0 && !swiping && deckEmptyRetriesRef.current < 2) {
+    } else if (deck.length === 0 && deckEmptyRetriesRef.current < 2) {
       deckEmptyRetriesRef.current += 1;
       void loadDeck();
     }
@@ -378,12 +460,15 @@ export default function DescobertaPage() {
       if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
       }
+      if (dragResetTimeoutRef.current !== null) {
+        window.clearTimeout(dragResetTimeoutRef.current);
+      }
     };
   }, []);
 
   const handleSwipe = useCallback(
     async (action: SwipeAction) => {
-      if (!topCard || swiping) return;
+      if (!topCard || swiping || swipingRef.current) return;
       if (!isAuthenticated) {
         if (action === 'SKIP') {
           const skipped = topCard;
@@ -399,6 +484,8 @@ export default function DescobertaPage() {
 
       const current = topCard;
       const previousUndoCount = undoCount;
+      swipingRef.current = true;
+      interactedIdsRef.current.add(current.id);
       setSwiping(true);
       setError(null);
       // Optimistic UI: avança imediatamente para o próximo cartão
@@ -434,6 +521,7 @@ export default function DescobertaPage() {
         }
       } catch (err) {
         // Rollback otimista em caso de erro
+        interactedIdsRef.current.delete(current.id);
         setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
         setUndoCount(previousUndoCount);
         setFeedback(null);
@@ -443,6 +531,7 @@ export default function DescobertaPage() {
             : 'Não foi possível registrar sua escolha. Tente novamente.',
         );
       } finally {
+        swipingRef.current = false;
         setSwiping(false);
       }
     },
@@ -451,7 +540,7 @@ export default function DescobertaPage() {
 
   const handleDirectBucketRate = useCallback(
     async (score: number) => {
-      if (!topCard || swiping) return;
+      if (!topCard || swiping || swipingRef.current) return;
       if (!isAuthenticated) {
         setLoginPromptAction(`avaliar "${topCard.title}"`);
         return;
@@ -460,6 +549,8 @@ export default function DescobertaPage() {
       const current = topCard;
       const liked = classifyRatingBucket(score);
       const previousUndoCount = undoCount;
+      swipingRef.current = true;
+      interactedIdsRef.current.add(current.id);
       setSwiping(true);
       setError(null);
       setDeck((prev) => prev.slice(1));
@@ -487,6 +578,7 @@ export default function DescobertaPage() {
           setFeedback(`"${current.title}" ainda não foi lançado e foi pulado.`);
         }
       } catch (err) {
+        interactedIdsRef.current.delete(current.id);
         setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
         setUndoCount(previousUndoCount);
         setFeedback(null);
@@ -496,6 +588,7 @@ export default function DescobertaPage() {
             : 'Não foi possível salvar sua avaliação. Tente novamente.',
         );
       } finally {
+        swipingRef.current = false;
         setSwiping(false);
       }
     },
@@ -503,7 +596,8 @@ export default function DescobertaPage() {
   );
 
   const handleUndo = useCallback(async () => {
-    if (swiping || undoCount === 0) return;
+    if (swiping || swipingRef.current || undoCount === 0) return;
+    swipingRef.current = true;
     setSwiping(true);
     setError(null);
     setFeedback(null);
@@ -511,6 +605,7 @@ export default function DescobertaPage() {
       const res = await undoDiscovery();
       setUndoCount((prev) => Math.max(0, prev - 1));
       if (res.item) {
+        interactedIdsRef.current.delete(res.item.id);
         setDeck((prev) => [res.item!, ...prev.filter((item) => item.id !== res.item!.id)]);
       } else {
         await loadDeck();
@@ -523,17 +618,20 @@ export default function DescobertaPage() {
           : 'Não há ação recente para desfazer.',
       );
     } finally {
+      swipingRef.current = false;
       setSwiping(false);
     }
   }, [swiping, undoCount, loadDeck]);
 
   const handleQuickBlock = useCallback(async () => {
-    if (!topCard || swiping) return;
+    if (!topCard || swiping || swipingRef.current) return;
     if (!isAuthenticated) {
       setLoginPromptAction(`bloquear "${topCard.title}"`);
       return;
     }
     const current = topCard;
+    swipingRef.current = true;
+    interactedIdsRef.current.add(current.id);
     setSwiping(true);
     setError(null);
     setFeedback(null);
@@ -542,10 +640,12 @@ export default function DescobertaPage() {
       setDeck((prev) => prev.slice(1));
       setFeedback(`"${current.title}" bloqueado e ocultado das suas recomendações.`);
     } catch (err) {
+      interactedIdsRef.current.delete(current.id);
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível bloquear este título.',
       );
     } finally {
+      swipingRef.current = false;
       setSwiping(false);
     }
   }, [topCard, swiping, isAuthenticated]);
@@ -698,10 +798,14 @@ export default function DescobertaPage() {
       <PageHeader
         eyebrow="SIGA A SUA CURIOSIDADE"
         title="Qual história fica com você?"
-        subtitle="Descubra no seu ritmo. Arraste o cartão, use os botões ou navegue pelas setas do teclado."
+        subtitle={
+          swipeEnabled
+            ? 'Descubra no seu ritmo. Arraste o cartão, clique no pôster para abrir a ficha ou use os botões e as setas do teclado.'
+            : 'Swipe desativado. Clique no pôster para abrir a ficha completa ou use os botões e as setas do teclado.'
+        }
       />
 
-      {/* Barra de filtros Figma (Filmes / Séries / Seus gêneros / Filtros + Desfazer) */}
+      {/* Barra de filtros Figma (Filmes / Séries / Seus gêneros / Toggle Swipe + Filtros) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <div
@@ -754,7 +858,29 @@ export default function DescobertaPage() {
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleSwipe}
+            aria-pressed={swipeEnabled}
+            title={
+              swipeEnabled
+                ? 'Desativar gesto de arrastar o cartão'
+                : 'Ativar gesto de arrastar o cartão'
+            }
+            className={`inline-flex h-[38px] items-center gap-1.5 rounded-[6px] border px-3.5 text-[12px] transition-colors ${
+              swipeEnabled
+                ? 'border-[var(--primary)]/40 bg-[var(--primary)]/15 font-semibold text-[var(--text)] hover:bg-[var(--primary)]/20'
+                : 'border-[var(--border)] bg-[var(--bg-muted)] font-medium text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Hand
+              className={`h-3.5 w-3.5 ${swipeEnabled ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'}`}
+              aria-hidden="true"
+            />
+            {swipeEnabled ? 'Swipe: Ativado' : 'Swipe: Desativado'}
+          </button>
+
           <Button
             variant="secondary"
             onClick={() => setFiltersOpen((prev) => !prev)}
@@ -1002,9 +1128,15 @@ export default function DescobertaPage() {
             <div className="space-y-4">
               <div
                 ref={cardRef}
+                onDragStart={(event) => event.preventDefault()}
                 onPointerDown={(event) => {
-                  if (swiping) return;
+                  if (!swipeEnabled || swiping) return;
+                  if (event.pointerType === 'mouse' && event.button !== 0) return;
                   if ((event.target as HTMLElement).closest('button')) return;
+                  if (dragResetTimeoutRef.current !== null) {
+                    window.clearTimeout(dragResetTimeoutRef.current);
+                    dragResetTimeoutRef.current = null;
+                  }
                   didDragRef.current = false;
                   dragStartRef.current = {
                     x: event.clientX,
@@ -1012,16 +1144,17 @@ export default function DescobertaPage() {
                     pointerId: event.pointerId,
                   };
                   dragOffsetRef.current = { x: 0, y: 0 };
-                  event.currentTarget.setPointerCapture?.(event.pointerId);
-                  applyCardTransform(0, 0, { animate: false, opacity: 1 });
                 }}
                 onPointerMove={(event) => {
+                  if (!swipeEnabled) return;
                   const start = dragStartRef.current;
                   if (!start || start.pointerId !== event.pointerId) return;
                   const dx = event.clientX - start.x;
                   const dy = event.clientY - start.y;
-                  if (Math.hypot(dx, dy) > 8) {
+                  if (!didDragRef.current) {
+                    if (Math.hypot(dx, dy) <= 8) return;
                     didDragRef.current = true;
+                    event.currentTarget.setPointerCapture?.(event.pointerId);
                   }
                   dragOffsetRef.current = { x: dx, y: dy };
                   if (rafIdRef.current !== null) return;
@@ -1042,13 +1175,16 @@ export default function DescobertaPage() {
                   if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
                     event.currentTarget.releasePointerCapture(event.pointerId);
                   }
-                  const dx = event.clientX - start.x;
-                  const dy = event.clientY - start.y;
                   if (rafIdRef.current !== null) {
                     cancelAnimationFrame(rafIdRef.current);
                     rafIdRef.current = null;
                   }
                   dragStartRef.current = null;
+                  if (!didDragRef.current) {
+                    return;
+                  }
+                  const dx = event.clientX - start.x;
+                  const dy = event.clientY - start.y;
                   const finalIntent = computeDragIntent(dx, dy);
                   if (finalIntent) {
                     const targetX =
@@ -1068,23 +1204,41 @@ export default function DescobertaPage() {
                   } else {
                     resetDragState(true);
                   }
+                  dragResetTimeoutRef.current = window.setTimeout(() => {
+                    didDragRef.current = false;
+                    dragResetTimeoutRef.current = null;
+                  }, 0);
                 }}
-                onPointerCancel={() => {
+                onPointerCancel={(event) => {
+                  if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                  }
+                  didDragRef.current = false;
                   resetDragState(true);
                 }}
                 style={{ willChange: 'transform' }}
-                className="touch-none select-none cursor-grab active:cursor-grabbing relative mx-auto w-[232px] overflow-hidden rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-muted)] shadow-2xl sm:w-[270px] lg:w-full"
+                className={`${
+                  swipeEnabled
+                    ? 'touch-none select-none cursor-grab active:cursor-grabbing'
+                    : 'touch-auto cursor-pointer'
+                } relative mx-auto w-[232px] overflow-hidden rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-muted)] shadow-2xl sm:w-[270px] lg:w-full`}
               >
                 <Link
                   href={`/conteudo/${topCard.id}`}
                   aria-label={`Ver detalhes de ${topCard.title}`}
+                  draggable={false}
+                  onDragStart={(event) => event.preventDefault()}
                   onClick={(event) => {
                     if (didDragRef.current) {
                       event.preventDefault();
                       didDragRef.current = false;
                     }
                   }}
-                  className="block cursor-grab active:cursor-grabbing"
+                  className={
+                    swipeEnabled
+                      ? 'block cursor-grab active:cursor-grabbing'
+                      : 'block cursor-pointer'
+                  }
                 >
                   <img
                     src={getTmdbPosterUrl(topCard.posterPath, 'w500')}
