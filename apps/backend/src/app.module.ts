@@ -26,6 +26,7 @@ import { MailModule } from './modules/mail/mail.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { TraktModule } from './modules/trakt/trakt.module';
 import { TrendsCalendarModule } from './modules/trends-calendar/trends-calendar.module';
+import { RatingsModule } from './modules/ratings/ratings.module';
 
 @Module({
   imports: [
@@ -92,6 +93,7 @@ import { TrendsCalendarModule } from './modules/trends-calendar/trends-calendar.
     NotificationsModule,
     TraktModule,
     TrendsCalendarModule,
+    RatingsModule,
   ],
   providers: [
     {

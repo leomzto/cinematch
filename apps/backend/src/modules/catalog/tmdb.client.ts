@@ -4,7 +4,7 @@ import { hasExcludedRealityGenre } from '../../common/content-helpers';
 import type { AppEnv } from '../../config/env.schema';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
-const REQUEST_TIMEOUT_MS = 6000;
+const REQUEST_TIMEOUT_MS = 3500;
 
 export interface TmdbGenreItem {
   id: number;

@@ -33,6 +33,7 @@ import { formatEpisodeCode } from '@cinematch/shared';
 import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { PopcornRating } from '@/components/ui/PopcornRating';
+import { ExternalRatingsStrip } from '@/components/content/ExternalRatingsStrip';
 import {
   ApiError,
   activateReleaseAlert,
@@ -804,6 +805,13 @@ export function QuickActionsSheet({
               {currentItem.releaseYear ? ` · ${currentItem.releaseYear}` : ''}
               {userState.rating ? ` · Sua nota: ${userState.rating}/6` : ''}
             </p>
+            <div className="mt-2 flex justify-center">
+              <ExternalRatingsStrip
+                compact
+                tmdbRating={currentItem.tmdbRating}
+                imdbRating={currentItem.imdbRating}
+              />
+            </div>
           </div>
         </div>
 

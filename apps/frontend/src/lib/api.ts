@@ -1,4 +1,5 @@
 import type {
+  AggregatedRatingsResponse,
   ApiErrorResponse,
   BlockTarget,
   CalendarPeriod,
@@ -432,90 +433,117 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   responseType?: 'json' | 'text' | 'void';
 }
 
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, skipAuth = false, skipRefresh = false, responseType = 'json', headers, ...rest } = options;
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const url = `${getApiBaseUrl()}${normalizedPath}`;
-  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
-  const serializedBody: BodyInit | undefined =
-    body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body);
+  const method = (options.method ?? 'GET').toUpperCase();
+  const dedupeKey =
+    method === 'GET' && options.body === undefined
+      ? `${options.skipAuth ? 'pub' : 'auth'}:${path}:${options.responseType ?? 'json'}`
+      : null;
 
-  const makeHeaders = (token: string | null): Headers => {
-    const h = new Headers(headers);
-    if (body !== undefined && !isFormData && !h.has('Content-Type')) {
-      h.set('Content-Type', 'application/json');
+  if (dedupeKey) {
+    const existing = inFlightGetRequests.get(dedupeKey);
+    if (existing) {
+      return existing as Promise<T>;
     }
-    if (!skipAuth && token) {
-      h.set('Authorization', `Bearer ${token}`);
-    }
-    return h;
-  };
-
-  const initialToken = skipAuth ? null : await getClientAccessToken(false);
-
-  let response: Response;
-  try {
-    response = await fetchWithTimeout(url, {
-      ...rest,
-      headers: makeHeaders(initialToken),
-      body: serializedBody,
-    });
-  } catch (err) {
-    const isTimeout = err instanceof Error && err.name === 'AbortError';
-    throw new ApiError({
-      statusCode: 0,
-      error: isTimeout ? 'TimeoutError' : 'NetworkError',
-      message: isTimeout
-        ? 'A conexão com o servidor do CineMatch excedeu o tempo limite. Tente novamente.'
-        : 'Não foi possível conectar ao servidor do CineMatch. Verifique se a API está ativa.',
-    });
   }
 
-  const canAttemptRefresh =
-    response.status === 401 &&
-    !skipAuth &&
-    !skipRefresh &&
-    Boolean(initialToken);
+  const run = async (): Promise<T> => {
+    const { body, skipAuth = false, skipRefresh = false, responseType = 'json', headers, ...rest } = options;
+    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    const url = `${getApiBaseUrl()}${normalizedPath}`;
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    const serializedBody: BodyInit | undefined =
+      body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body);
 
-  if (canAttemptRefresh && initialToken) {
-    const hasNewerCachedToken =
-      Boolean(cachedAccessToken) &&
-      cachedAccessToken !== initialToken &&
-      Date.now() < cachedAccessTokenExpiresAtMs - TOKEN_EXPIRY_SKEW_MS;
+    const makeHeaders = (token: string | null): Headers => {
+      const h = new Headers(headers);
+      if (body !== undefined && !isFormData && !h.has('Content-Type')) {
+        h.set('Content-Type', 'application/json');
+      }
+      if (!skipAuth && token) {
+        h.set('Authorization', `Bearer ${token}`);
+      }
+      return h;
+    };
 
-    const refreshedToken = hasNewerCachedToken
-      ? cachedAccessToken
-      : await getClientAccessToken(true);
+    const initialToken = skipAuth ? null : await getClientAccessToken(false);
 
-    if (refreshedToken) {
+    let response: Response;
+    try {
       response = await fetchWithTimeout(url, {
         ...rest,
-        headers: makeHeaders(refreshedToken),
+        headers: makeHeaders(initialToken),
         body: serializedBody,
+      });
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'AbortError';
+      throw new ApiError({
+        statusCode: 0,
+        error: isTimeout ? 'TimeoutError' : 'NetworkError',
+        message: isTimeout
+          ? 'A conexão com o servidor do CineMatch excedeu o tempo limite. Tente novamente.'
+          : 'Não foi possível conectar ao servidor do CineMatch. Verifique se a API está ativa.',
       });
     }
 
-    if (response.status === 401) {
-      clearAccessTokenCache();
+    const canAttemptRefresh =
+      response.status === 401 &&
+      !skipAuth &&
+      !skipRefresh &&
+      Boolean(initialToken);
+
+    if (canAttemptRefresh && initialToken) {
+      const hasNewerCachedToken =
+        Boolean(cachedAccessToken) &&
+        cachedAccessToken !== initialToken &&
+        Date.now() < cachedAccessTokenExpiresAtMs - TOKEN_EXPIRY_SKEW_MS;
+
+      const refreshedToken = hasNewerCachedToken
+        ? cachedAccessToken
+        : await getClientAccessToken(true);
+
+      if (refreshedToken) {
+        response = await fetchWithTimeout(url, {
+          ...rest,
+          headers: makeHeaders(refreshedToken),
+          body: serializedBody,
+        });
+      }
+
+      if (response.status === 401) {
+        clearAccessTokenCache();
+      }
     }
+
+    if (!response.ok) {
+      throw await parseErrorResponse(response);
+    }
+
+    if (responseType === 'void' || response.status === 204) {
+      return undefined as T;
+    }
+    if (responseType === 'text') {
+      return (await response.text()) as T;
+    }
+
+    const text = await response.text();
+    if (!text) {
+      return undefined as T;
+    }
+    return JSON.parse(text) as T;
+  };
+
+  if (!dedupeKey) {
+    return run();
   }
 
-  if (!response.ok) {
-    throw await parseErrorResponse(response);
-  }
-
-  if (responseType === 'void' || response.status === 204) {
-    return undefined as T;
-  }
-  if (responseType === 'text') {
-    return (await response.text()) as T;
-  }
-
-  const text = await response.text();
-  if (!text) {
-    return undefined as T;
-  }
-  return JSON.parse(text) as T;
+  const promise = run().finally(() => {
+    inFlightGetRequests.delete(dedupeKey);
+  });
+  inFlightGetRequests.set(dedupeKey, promise);
+  return promise;
 }
 
 // =====================================================================
@@ -670,14 +698,48 @@ export async function deleteBlock(blockId: string): Promise<void> {
 // Contents
 // =====================================================================
 
+let genresMemoryCache: { expiresAt: number; data: GenreDto[] } | null = null;
+let providersMemoryCache: { expiresAt: number; data: StreamingProviderDto[] } | null = null;
+const STATIC_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
+
 export async function getGenres(): Promise<GenreDto[]> {
-  const data = await apiRequest<GenreDto[] | { items: GenreDto[] }>('/contents/genres');
-  return Array.isArray(data) ? data : (data?.items ?? []);
+  if (genresMemoryCache && genresMemoryCache.expiresAt > Date.now()) {
+    return genresMemoryCache.data;
+  }
+  const data = await apiRequest<GenreDto[] | { items: GenreDto[] }>('/contents/genres', {
+    skipAuth: true,
+    skipRefresh: true,
+  });
+  const list = Array.isArray(data) ? data : (data?.items ?? []);
+  if (list.length > 0) {
+    genresMemoryCache = { expiresAt: Date.now() + STATIC_CATALOG_CACHE_TTL_MS, data: list };
+  }
+  return list;
 }
 
 export async function getProviders(): Promise<StreamingProviderDto[]> {
-  const data = await apiRequest<StreamingProviderDto[] | { items: StreamingProviderDto[] }>('/contents/providers');
-  return Array.isArray(data) ? data : (data?.items ?? []);
+  if (providersMemoryCache && providersMemoryCache.expiresAt > Date.now()) {
+    return providersMemoryCache.data;
+  }
+  const data = await apiRequest<StreamingProviderDto[] | { items: StreamingProviderDto[] }>(
+    '/contents/providers',
+    { skipAuth: true, skipRefresh: true },
+  );
+  const list = Array.isArray(data) ? data : (data?.items ?? []);
+  if (list.length > 0) {
+    providersMemoryCache = { expiresAt: Date.now() + STATIC_CATALOG_CACHE_TTL_MS, data: list };
+  }
+  return list;
+}
+
+export async function getAggregatedRatings(
+  mediaType: 'movie' | 'series',
+  id: string | number,
+): Promise<AggregatedRatingsResponse> {
+  return apiRequest<AggregatedRatingsResponse>(
+    `/ratings/${mediaType}/${encodeURIComponent(String(id))}`,
+    { skipAuth: true, skipRefresh: true },
+  );
 }
 
 export async function getContentDetail(id: number | string): Promise<ContentDetailDto> {

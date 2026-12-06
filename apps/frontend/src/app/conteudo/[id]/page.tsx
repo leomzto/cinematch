@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -47,6 +47,7 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PopcornRating } from '@/components/ui/PopcornRating';
+import { ExternalRatingsStrip } from '@/components/content/ExternalRatingsStrip';
 import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
 import { PersonProfileModal } from '@/components/content/PersonProfileModal';
 import { PosterCard } from '@/components/content/PosterCard';
@@ -63,6 +64,7 @@ import {
   createSession,
   deactivateReleaseAlert,
   deleteSession,
+  getAggregatedRatings,
   getCollections,
   getContentDetail,
   getProviderLogoUrl,
@@ -82,6 +84,7 @@ import type {
   ContentDetailDto,
   ContentProviderAvailabilityDto,
   ContentVideoDto,
+  ExternalRatingItem,
   ProviderKind,
   SessionStatus,
   WatchSessionDto,
@@ -234,6 +237,9 @@ export default function ConteudoDetailPage() {
 
   const [detail, setDetail] = useState<ContentDetailDto | null>(null);
   const [related, setRelated] = useState<ContentCardDto[]>([]);
+  const [relatedLoading, setRelatedLoading] = useState(true);
+  const [externalRatings, setExternalRatings] = useState<ExternalRatingItem[] | null>(null);
+  const [externalRatingsLoading, setExternalRatingsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -289,21 +295,50 @@ export default function ConteudoDetailPage() {
       if (!Number.isInteger(contentId) || contentId <= 0) {
         setError('Identificador de conteúdo inválido.');
         setLoading(false);
+        setRelatedLoading(false);
         return;
       }
 
       if (!silent) {
         setLoading(true);
+        setRelatedLoading(true);
       }
       setError(null);
+
+      // Dispara relacionados em paralelo sem bloquear o conteúdo principal
+      const relatedPromise = getRelatedContents(contentId)
+        .then((rel) => {
+          setRelated(rel);
+        })
+        .catch(() => {
+          if (!silent) setRelated([]);
+        })
+        .finally(() => {
+          setRelatedLoading(false);
+        });
+
       try {
-        const [item, rel] = await Promise.all([
-          getContentDetail(contentId),
-          getRelatedContents(contentId).catch(() => []),
-        ]);
+        const item = await getContentDetail(contentId);
         setDetail(item);
-        setRelated(rel);
         setGeneralNote(item.userState?.note ?? item.userNote ?? '');
+
+        if (!silent && typeof getAggregatedRatings === 'function') {
+          const mediaType = item.type === 'SERIES' ? 'series' : 'movie';
+          const ratingLookupId = item.imdbId || item.tmdbId || item.id;
+          if (ratingLookupId) {
+            setExternalRatingsLoading(true);
+            void getAggregatedRatings(mediaType, ratingLookupId)
+              .then((agg) => {
+                if (agg?.ratings && agg.ratings.length > 0) {
+                  setExternalRatings(agg.ratings);
+                }
+              })
+              .catch(() => undefined)
+              .finally(() => {
+                setExternalRatingsLoading(false);
+              });
+          }
+        }
       } catch (err) {
         setError(
           err instanceof ApiError
@@ -314,16 +349,36 @@ export default function ConteudoDetailPage() {
         if (!silent) {
           setLoading(false);
         }
+        void relatedPromise;
       }
     },
     [contentId],
   );
 
+  const initialAuthSnapshotRef = useRef(isAuthenticated);
+  const hasSyncedAuthRef = useRef(false);
+
   useEffect(() => {
-    if (!authLoading) {
-      void loadContent();
+    void loadContent(false);
+    hasSyncedAuthRef.current = !authLoading;
+    initialAuthSnapshotRef.current = isAuthenticated;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadContent]);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!hasSyncedAuthRef.current) {
+      hasSyncedAuthRef.current = true;
+      if (isAuthenticated && !initialAuthSnapshotRef.current) {
+        void loadContent(true);
+      }
+      return;
     }
-  }, [authLoading, loadContent]);
+    if (isAuthenticated && !initialAuthSnapshotRef.current) {
+      initialAuthSnapshotRef.current = true;
+      void loadContent(true);
+    }
+  }, [authLoading, isAuthenticated, loadContent]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -933,43 +988,17 @@ export default function ConteudoDetailPage() {
               </div>
             </div>
 
-            {/* Faixa de avaliações clicável -> RatingsBreakdownModal */}
-            {hasAnyExternalRating ? (
-              <div className="flex justify-center sm:justify-start">
-                <button
-                  type="button"
-                  onClick={() => setRatingsModalOpen(true)}
-                  className="inline-flex flex-wrap items-center gap-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2 text-xs transition-colors hover:border-[var(--primary)]/60 hover:bg-[var(--bg-hover)]"
-                >
-                  {tmdbPct !== null ? (
-                    <span className="inline-flex items-center gap-1 font-semibold text-[var(--text)]">
-                      <Star className="h-3.5 w-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
-                      <span className="text-[var(--text-muted)]">TMDB</span>
-                      <span>{tmdbPct}%</span>
-                    </span>
-                  ) : null}
-
-                  {detail.imdbRating !== null && detail.imdbRating !== undefined ? (
-                    <span className="inline-flex items-center gap-1 font-semibold text-[var(--text)]">
-                      <span className="text-[var(--text-muted)]">IMDb</span>
-                      <span>{detail.imdbRating.toFixed(1)}</span>
-                    </span>
-                  ) : null}
-
-                  {traktPct !== null && detail.traktRating !== null && detail.traktRating !== undefined ? (
-                    <span className="inline-flex items-center gap-1 font-semibold text-[var(--text)]">
-                      <span className="text-[var(--text-muted)]">Trakt</span>
-                      <span>{traktPct}%</span>
-                      <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                        {detail.traktRating.toFixed(1)}
-                      </span>
-                    </span>
-                  ) : null}
-
-                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                </button>
-              </div>
-            ) : null}
+            {/* Faixa de avaliações agregadas clicável -> RatingsBreakdownModal */}
+            <div className="flex justify-center sm:justify-start">
+              <ExternalRatingsStrip
+                externalRatings={externalRatings}
+                loading={externalRatingsLoading}
+                tmdbRating={detail.tmdbRating}
+                imdbRating={detail.imdbRating}
+                traktRating={detail.traktRating}
+                onClick={() => setRatingsModalOpen(true)}
+              />
+            </div>
 
             {/* Barra de 5 ações rápidas compactas */}
             <div className="grid grid-cols-5 gap-2 pt-1 sm:max-w-lg">
@@ -1826,7 +1855,7 @@ export default function ConteudoDetailPage() {
       ) : null}
 
       {/* 9. Relacionados & Coleção da Franquia */}
-      {(related.length > 0 || detail.extendedMeta?.collection) ? (
+      {(relatedLoading || related.length > 0 || detail.extendedMeta?.collection) ? (
         <section className="space-y-6">
           {detail.extendedMeta?.collection ? (
             <Card className="flex flex-wrap items-center justify-between gap-4">
@@ -1853,7 +1882,19 @@ export default function ConteudoDetailPage() {
             </Card>
           ) : null}
 
-          {related.length > 0 ? (
+          {relatedLoading && related.length === 0 ? (
+            <div className="space-y-3" aria-label="Carregando relacionados">
+              <h2 className="text-lg font-bold text-[var(--text)]">Relacionados</h2>
+              <div className="flex gap-3.5 overflow-x-auto pb-2">
+                {[1, 2, 3, 4].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-56 w-36 shrink-0 animate-pulse rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] sm:w-40"
+                  />
+                ))}
+              </div>
+            </div>
+          ) : related.length > 0 ? (
             <div className="space-y-3">
               <h2 className="text-lg font-bold text-[var(--text)]">Relacionados</h2>
               <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x">
@@ -2191,6 +2232,8 @@ export default function ConteudoDetailPage() {
         imdbVoteCount={detail.imdbVoteCount}
         traktRating={detail.traktRating}
         traktVotes={detail.traktVotes}
+        externalRatings={externalRatings}
+        loadingExternalRatings={externalRatingsLoading}
         userRating={userState?.rating}
         effectiveRating={effectiveRating}
         isAuthenticated={isAuthenticated}

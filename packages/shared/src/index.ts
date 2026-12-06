@@ -183,7 +183,31 @@ export interface HealthResponse {
   timestamp: string;
 }
 
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.0.3';
+
+export type RatingProvider =
+  | 'imdb'
+  | 'tmdb'
+  | 'trakt'
+  | 'rottentomatoes'
+  | 'metacritic'
+  | 'letterboxd';
+
+export interface ExternalRatingItem {
+  provider: RatingProvider;
+  score: number | string;
+  normalizedScore10: number;
+  votes?: number;
+}
+
+export interface AggregatedRatingsResponse {
+  imdbId: string;
+  mediaType: 'movie' | 'series';
+  source: 'mdblist' | 'cinemeta' | 'cache';
+  stale?: boolean;
+  updatedAt: string;
+  ratings: ExternalRatingItem[];
+}
 
 export type EpisodeNumberFormat = 'S01 | E1' | 'S01E01' | '1x01';
 

@@ -1,12 +1,24 @@
 import type {
+  AggregatedRatingsResponse,
   ApiErrorResponse,
   AuthResponseDto,
   ContentCardDto,
+  ExternalRatingItem,
+  RatingProvider,
   UserProfileDto,
   UserSocialLinksDto,
 } from '@cinematch/shared';
 
-export type { ApiErrorResponse, AuthResponseDto, ContentCardDto, UserProfileDto, UserSocialLinksDto };
+export type {
+  AggregatedRatingsResponse,
+  ApiErrorResponse,
+  AuthResponseDto,
+  ContentCardDto,
+  ExternalRatingItem,
+  RatingProvider,
+  UserProfileDto,
+  UserSocialLinksDto,
+};
 
 export type ContentType = 'MOVIE' | 'SERIES';
 export type SwipeAction = 'WATCHED_LIKED' | 'WATCHED_DISLIKED' | 'WISHLIST' | 'SKIP';

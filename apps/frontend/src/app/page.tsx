@@ -140,10 +140,13 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    void loadPopular(popularType);
-  }, [popularType, loadPopular]);
+    if (!isAuthenticated) {
+      void loadPopular(popularType);
+    }
+  }, [isAuthenticated, popularType, loadPopular]);
 
   useEffect(() => {
+    if (isAuthenticated) return;
     let cancelled = false;
     async function loadPreview() {
       try {
@@ -172,7 +175,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -199,6 +202,11 @@ export default function HomePage() {
       if (recsRes?.sections) {
         const flattened = recsRes.sections.flatMap((section) => section.items);
         setRecommendations(flattened);
+        if (flattened.length === 0) {
+          void loadPopular('ALL');
+        }
+      } else {
+        void loadPopular('ALL');
       }
       if (timelineRes?.items) {
         setTimeline(timelineRes.items);

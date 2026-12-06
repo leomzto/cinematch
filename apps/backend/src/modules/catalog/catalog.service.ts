@@ -866,125 +866,177 @@ export class CatalogService {
     }
 
     let availabilityRows = content.availability;
-    if (this.watchmodeService) {
+    const ensureAvailabilityPromise = (async () => {
+      if (!this.watchmodeService) return;
       const checkedBefore = content.watchmodeCheckedAt?.getTime() ?? null;
-      await this.watchmodeService
-        .ensureTitleAvailability({
-          id: content.id,
-          type: content.type,
-          tmdbId: content.tmdbId,
-          imdbId: content.imdbId,
-          watchmodeId: content.watchmodeId,
-          watchmodeCheckedAt: content.watchmodeCheckedAt,
-        })
-        .catch(() => undefined);
+      const isStale = !checkedBefore || Date.now() - checkedBefore >= 7 * 24 * 60 * 60 * 1000;
+      if (!isStale) return;
 
-      const shouldReloadAvailability =
-        !checkedBefore || Date.now() - checkedBefore >= 7 * 24 * 60 * 60 * 1000;
-      if (shouldReloadAvailability) {
-        availabilityRows = await this.prisma.contentAvailability.findMany({
-          where: { contentId: id },
-          include: { provider: true },
-          orderBy: [{ country: 'asc' }, { kind: 'asc' }],
-        });
+      // Se já existem provedores em cache local, atualiza em segundo plano sem bloquear a resposta
+      if (availabilityRows.length > 0) {
+        void this.watchmodeService
+          .ensureTitleAvailability({
+            id: content.id,
+            type: content.type,
+            tmdbId: content.tmdbId,
+            imdbId: content.imdbId,
+            watchmodeId: content.watchmodeId,
+            watchmodeCheckedAt: content.watchmodeCheckedAt,
+          })
+          .catch(() => undefined);
+        return;
       }
-    }
 
-    let userContent: {
-      isWatched: boolean;
-      watchedAddedAt: Date | null;
-      inWishlist: boolean;
-      wishlistAddedAt: Date | null;
-      isFavorite: boolean;
-      favoriteAddedAt: Date | null;
-      liked: boolean | null;
-      rating: number | null;
-      ratedAt: Date | null;
-      note: string | null;
-    } | null = null;
-    let sessionRows: Array<{
-      id: string;
-      status: string;
-      watchedAt: Date;
-      hasTime: boolean;
-      startedAt: Date | null;
-      endedAt: Date | null;
-      rating: number | null;
-      note: string | null;
-      createdAt: Date;
-      updatedAt: Date;
-    }> = [];
-    let releaseAlertActive = false;
+      // Sem cache prévio: aguarda no máximo 2,5s antes de seguir com catálogo local
+      await Promise.race([
+        this.watchmodeService
+          .ensureTitleAvailability({
+            id: content.id,
+            type: content.type,
+            tmdbId: content.tmdbId,
+            imdbId: content.imdbId,
+            watchmodeId: content.watchmodeId,
+            watchmodeCheckedAt: content.watchmodeCheckedAt,
+          })
+          .then(async () => {
+            availabilityRows = await this.prisma.contentAvailability.findMany({
+              where: { contentId: id },
+              include: { provider: true },
+              orderBy: [{ country: 'asc' }, { kind: 'asc' }],
+            });
+          })
+          .catch(() => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+      ]);
+    })();
 
-    let preferredLanguage = 'pt-BR';
-    let seriesDerivedRating: number | null = null;
+    const extendedMetaPromise = Promise.race([
+      this.resolveExtendedMeta({
+        type: content.type,
+        tmdbId: content.tmdbId,
+        runtimeMinutes: content.runtimeMinutes,
+        numberOfEpisodes: content.series?.numberOfEpisodes ?? null,
+        posterPath: content.posterPath,
+        backdropPath: content.backdropPath,
+        franchises: content.franchises.map((f) => f.franchise),
+        certifications: content.certifications.map((c) => ({
+          country: c.country,
+          certification: c.certification,
+        })),
+        releaseDate: content.releaseDate ? content.releaseDate.toISOString().slice(0, 10) : null,
+      }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+    ]).catch(() => null);
 
-    if (userId) {
-      const [uc, sessions, releaseAlert, userSettings, seriesSeasons] = await Promise.all([
-        this.prisma.userContent.findUnique({
-          where: { userId_contentId: { userId, contentId: id } },
-        }),
-        this.prisma.watchSession.findMany({
-          where: { userId, contentId: id },
-          orderBy: [{ watchedAt: 'desc' }, { createdAt: 'desc' }],
-        }),
-        this.prisma.userReleaseAlert.findUnique({
-          where: { userId_contentId: { userId, contentId: id } },
-          select: { contentId: true },
-        }),
-        this.prisma.userSettings.findUnique({
-          where: { userId },
-          select: { languageContent: true },
-        }),
-        content.type === 'SERIES'
-          ? this.prisma.season.findMany({
-              where: { seriesId: id },
-              select: {
-                id: true,
-                seasonNumber: true,
-                userRatings: { where: { userId }, select: { rating: true } },
-                episodes: {
-                  select: {
-                    userProgress: { where: { userId }, select: { rating: true } },
+    const [, resolvedExtendedMeta, userData] = await Promise.all([
+      ensureAvailabilityPromise,
+      extendedMetaPromise,
+      (async () => {
+        if (!userId) {
+          return {
+            userContent: null as {
+              isWatched: boolean;
+              watchedAddedAt: Date | null;
+              inWishlist: boolean;
+              wishlistAddedAt: Date | null;
+              isFavorite: boolean;
+              favoriteAddedAt: Date | null;
+              liked: boolean | null;
+              rating: number | null;
+              ratedAt: Date | null;
+              note: string | null;
+            } | null,
+            sessionRows: [] as Array<{
+              id: string;
+              status: string;
+              watchedAt: Date;
+              hasTime: boolean;
+              startedAt: Date | null;
+              endedAt: Date | null;
+              rating: number | null;
+              note: string | null;
+              createdAt: Date;
+              updatedAt: Date;
+            }>,
+            releaseAlertActive: false,
+            preferredLanguage: 'pt-BR',
+            seriesDerivedRating: null as number | null,
+          };
+        }
+        const [uc, sessions, releaseAlert, userSettings, seriesSeasons] = await Promise.all([
+          this.prisma.userContent.findUnique({
+            where: { userId_contentId: { userId, contentId: id } },
+          }),
+          this.prisma.watchSession.findMany({
+            where: { userId, contentId: id },
+            orderBy: [{ watchedAt: 'desc' }, { createdAt: 'desc' }],
+          }),
+          this.prisma.userReleaseAlert.findUnique({
+            where: { userId_contentId: { userId, contentId: id } },
+            select: { contentId: true },
+          }),
+          this.prisma.userSettings.findUnique({
+            where: { userId },
+            select: { languageContent: true },
+          }),
+          content.type === 'SERIES'
+            ? this.prisma.season.findMany({
+                where: { seriesId: id },
+                select: {
+                  id: true,
+                  seasonNumber: true,
+                  userRatings: { where: { userId }, select: { rating: true } },
+                  episodes: {
+                    select: {
+                      userProgress: { where: { userId }, select: { rating: true } },
+                    },
                   },
                 },
-              },
-            })
-          : Promise.resolve([]),
-      ]);
-      userContent = uc;
-      sessionRows = sessions;
-      releaseAlertActive = Boolean(releaseAlert);
-      preferredLanguage = userSettings?.languageContent ?? 'pt-BR';
+              })
+            : Promise.resolve([]),
+        ]);
 
-      if (content.type === 'SERIES' && seriesSeasons.length > 0) {
-        const regularRatings: number[] = [];
-        const allRatings: number[] = [];
-        for (const season of seriesSeasons) {
-          const manualSeasonRating = season.userRatings[0]?.rating ?? null;
-          const epRatings = season.episodes
-            .map((ep) => ep.userProgress[0]?.rating ?? null)
-            .filter((r): r is number => typeof r === 'number');
-          const epAvg =
-            epRatings.length > 0
-              ? Number((epRatings.reduce((acc, r) => acc + r, 0) / epRatings.length).toFixed(2))
-              : null;
-          const seasonEff = manualSeasonRating ?? epAvg;
-          if (seasonEff !== null) {
-            allRatings.push(seasonEff);
-            if (season.seasonNumber > 0) {
-              regularRatings.push(seasonEff);
+        let derived: number | null = null;
+        if (content.type === 'SERIES' && seriesSeasons.length > 0) {
+          const regularRatings: number[] = [];
+          const allRatings: number[] = [];
+          for (const season of seriesSeasons) {
+            const manualSeasonRating = season.userRatings[0]?.rating ?? null;
+            const epRatings = season.episodes
+              .map((ep) => ep.userProgress[0]?.rating ?? null)
+              .filter((r): r is number => typeof r === 'number');
+            const epAvg =
+              epRatings.length > 0
+                ? Number((epRatings.reduce((acc, r) => acc + r, 0) / epRatings.length).toFixed(2))
+                : null;
+            const seasonEff = manualSeasonRating ?? epAvg;
+            if (seasonEff !== null) {
+              allRatings.push(seasonEff);
+              if (season.seasonNumber > 0) {
+                regularRatings.push(seasonEff);
+              }
             }
           }
+          const source = regularRatings.length > 0 ? regularRatings : allRatings;
+          if (source.length > 0) {
+            derived = Number(
+              (source.reduce((acc, r) => acc + r, 0) / source.length).toFixed(2),
+            );
+          }
         }
-        const source = regularRatings.length > 0 ? regularRatings : allRatings;
-        if (source.length > 0) {
-          seriesDerivedRating = Number(
-            (source.reduce((acc, r) => acc + r, 0) / source.length).toFixed(2),
-          );
-        }
-      }
-    }
+
+        return {
+          userContent: uc,
+          sessionRows: sessions,
+          releaseAlertActive: Boolean(releaseAlert),
+          preferredLanguage: userSettings?.languageContent ?? 'pt-BR',
+          seriesDerivedRating: derived,
+        };
+      })(),
+    ]);
+
+    const { userContent, sessionRows, releaseAlertActive, preferredLanguage, seriesDerivedRating } =
+      userData;
 
     const baseRating = computeEffectiveRating(
       userContent?.rating ?? null,
@@ -1098,20 +1150,7 @@ export class CatalogService {
               : null,
           }
         : null,
-      extendedMeta: await this.resolveExtendedMeta({
-        type: content.type,
-        tmdbId: content.tmdbId,
-        runtimeMinutes: content.runtimeMinutes,
-        numberOfEpisodes: content.series?.numberOfEpisodes ?? null,
-        posterPath: content.posterPath,
-        backdropPath: content.backdropPath,
-        franchises: content.franchises.map((f) => f.franchise),
-        certifications: content.certifications.map((c) => ({
-          country: c.country,
-          certification: c.certification,
-        })),
-        releaseDate: content.releaseDate ? content.releaseDate.toISOString().slice(0, 10) : null,
-      }),
+      extendedMeta: resolvedExtendedMeta,
       userState: userId
         ? {
             isWatched: userContent?.isWatched ?? false,

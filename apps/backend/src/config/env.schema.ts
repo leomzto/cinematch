@@ -72,6 +72,7 @@ export const envSchema = z
       z.string().trim().url('TRAKT_REDIRECT_URI deve ser uma URL válida.').optional(),
     ),
     WATCHMODE_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    MDBLIST_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
   })
   .superRefine((env, ctx) => {
     const pubKey = env.CLERK_PUBLISHABLE_KEY ?? env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;

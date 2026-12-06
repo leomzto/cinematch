@@ -7,6 +7,8 @@ import { MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { PopcornRating } from '@/components/ui/PopcornRating';
+import { buildMergedRatingChips } from '@/components/content/ExternalRatingsStrip';
+import type { ExternalRatingItem, RatingProvider } from '@/lib/types';
 
 export interface RatingsBreakdownModalProps {
   open: boolean;
@@ -18,6 +20,8 @@ export interface RatingsBreakdownModalProps {
   imdbVoteCount?: number | null;
   traktRating?: number | null;
   traktVotes?: number | null;
+  externalRatings?: ExternalRatingItem[] | null;
+  loadingExternalRatings?: boolean;
   userRating?: number | null;
   effectiveRating?: number | null;
   isAuthenticated?: boolean;
@@ -25,6 +29,48 @@ export interface RatingsBreakdownModalProps {
   onRate?: (next: number | null) => Promise<void> | void;
   onOpenFullReview?: () => void;
 }
+
+const PROVIDER_META: Record<
+  RatingProvider,
+  { label: string; barClass: string; subtitle: string; iconTone: string }
+> = {
+  imdb: {
+    label: 'IMDb',
+    barClass: 'bg-[var(--star)]',
+    subtitle: 'Escala 0–10',
+    iconTone: 'fill-[var(--star)] text-[var(--star)]',
+  },
+  tmdb: {
+    label: 'TMDb',
+    barClass: 'bg-[var(--primary)]',
+    subtitle: 'Comunidade',
+    iconTone: 'fill-[var(--star)] text-[var(--star)]',
+  },
+  trakt: {
+    label: 'Trakt',
+    barClass: 'bg-[var(--success-text)]',
+    subtitle: 'Comunidade',
+    iconTone: 'fill-[var(--primary)] text-[var(--primary)]',
+  },
+  rottentomatoes: {
+    label: 'Rotten Tomatoes',
+    barClass: 'bg-[var(--danger-text)]',
+    subtitle: 'Tomatometer',
+    iconTone: 'fill-[var(--danger-text)] text-[var(--danger-text)]',
+  },
+  metacritic: {
+    label: 'Metacritic',
+    barClass: 'bg-[var(--primary)]',
+    subtitle: 'Metascore',
+    iconTone: 'fill-[var(--primary)] text-[var(--primary)]',
+  },
+  letterboxd: {
+    label: 'Letterboxd',
+    barClass: 'bg-[var(--success-text)]',
+    subtitle: 'Escala 0–5',
+    iconTone: 'fill-[var(--success-text)] text-[var(--success-text)]',
+  },
+};
 
 function formatCompactVotes(count: number | null | undefined): string | null {
   if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) {
@@ -39,11 +85,20 @@ function formatCompactVotes(count: number | null | undefined): string | null {
   return String(Math.round(count));
 }
 
-function toPercent(rating: number | null | undefined): number | null {
-  if (typeof rating !== 'number' || !Number.isFinite(rating) || rating <= 0) {
-    return null;
+function formatScoreValue(item: ExternalRatingItem): string {
+  if (item.provider === 'imdb' || item.provider === 'letterboxd') {
+    const n = typeof item.score === 'number' ? item.score : Number(item.score);
+    return Number.isFinite(n) ? n.toFixed(1) : String(item.score);
   }
-  return rating <= 10 ? Math.round(rating * 10) : Math.round(rating);
+  if (
+    item.provider === 'tmdb' ||
+    item.provider === 'trakt' ||
+    item.provider === 'rottentomatoes'
+  ) {
+    const n = typeof item.score === 'number' ? item.score : Number(item.score);
+    return Number.isFinite(n) ? `${Math.round(n)}%` : String(item.score);
+  }
+  return String(item.score);
 }
 
 export function RatingsBreakdownModal({
@@ -56,6 +111,8 @@ export function RatingsBreakdownModal({
   imdbVoteCount,
   traktRating,
   traktVotes,
+  externalRatings,
+  loadingExternalRatings = false,
   userRating,
   effectiveRating,
   isAuthenticated = false,
@@ -71,16 +128,25 @@ export function RatingsBreakdownModal({
     }
   }, [open, userRating]);
 
-  const tmdbPct = toPercent(tmdbRating);
-  const traktPct = toPercent(traktRating);
-  const imdbVal =
-    typeof imdbRating === 'number' && Number.isFinite(imdbRating) && imdbRating > 0
-      ? imdbRating
-      : null;
-
-  const tmdbVotesLabel = formatCompactVotes(tmdbVoteCount);
-  const imdbVotesLabel = formatCompactVotes(imdbVoteCount);
-  const traktVotesLabel = formatCompactVotes(traktVotes);
+  const items = buildMergedRatingChips({
+    externalRatings,
+    tmdbRating,
+    imdbRating,
+    traktRating,
+  }).map((item) => {
+    const fallbackVotes =
+      item.provider === 'tmdb'
+        ? tmdbVoteCount
+        : item.provider === 'imdb'
+          ? imdbVoteCount
+          : item.provider === 'trakt'
+            ? traktVotes
+            : undefined;
+    return {
+      ...item,
+      votes: item.votes ?? fallbackVotes ?? undefined,
+    };
+  });
 
   const hasChanges = (draftRating ?? null) !== (userRating ?? null);
 
@@ -91,80 +157,56 @@ export function RatingsBreakdownModal({
       title="Avaliações"
       description={title}
       variant="sheet"
-      maxWidthClass="max-w-md"
+      maxWidthClass="max-w-lg"
     >
       <div className="space-y-5">
-        {/* Bloco comparativo de fontes externas */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                TMDB
-              </span>
-              <Star className="h-3.5 w-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
-            </div>
-            <p className="mt-1.5 text-2xl font-bold leading-none text-[var(--text)]">
-              {tmdbPct !== null ? `${tmdbPct}%` : '—'}
-            </p>
-            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
-              {tmdbVotesLabel ? `${tmdbVotesLabel} votos` : 'Sem votos suficientes'}
-            </p>
-            {tmdbPct !== null ? (
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                <div
-                  className="h-full rounded-full bg-[var(--primary)]"
-                  style={{ width: `${Math.min(100, tmdbPct)}%` }}
-                />
-              </div>
-            ) : null}
+        {loadingExternalRatings && items.length === 0 ? (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="h-24 animate-pulse rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]"
+              />
+            ))}
           </div>
-
-          <div className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                IMDb
-              </span>
-              <Star className="h-3.5 w-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
-            </div>
-            <p className="mt-1.5 text-2xl font-bold leading-none text-[var(--text)]">
-              {imdbVal !== null ? imdbVal.toFixed(1) : '—'}
-            </p>
-            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
-              {imdbVotesLabel ? `${imdbVotesLabel} votos` : imdbVal !== null ? 'Escala 0–10' : 'Sem nota'}
-            </p>
-            {imdbVal !== null ? (
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+        ) : items.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {items.map((item) => {
+              const meta = PROVIDER_META[item.provider];
+              const votesLabel = formatCompactVotes(item.votes);
+              const pctWidth = Math.min(100, Math.max(0, Math.round(item.normalizedScore10 * 10)));
+              return (
                 <div
-                  className="h-full rounded-full bg-[var(--star)]"
-                  style={{ width: `${Math.min(100, Math.round(imdbVal * 10))}%` }}
-                />
-              </div>
-            ) : null}
+                  key={item.provider}
+                  className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      {meta.label}
+                    </span>
+                    <Star className={`h-3.5 w-3.5 shrink-0 ${meta.iconTone}`} aria-hidden="true" />
+                  </div>
+                  <p className="mt-1.5 text-2xl font-bold leading-none text-[var(--text)]">
+                    {formatScoreValue(item)}
+                  </p>
+                  <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                    {votesLabel ? `${votesLabel} votos` : meta.subtitle}
+                  </p>
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                    <div
+                      className={`h-full rounded-full ${meta.barClass}`}
+                      style={{ width: `${pctWidth}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
-
-          <div className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Trakt
-              </span>
-              <Star className="h-3.5 w-3.5 fill-[var(--primary)] text-[var(--primary)]" aria-hidden="true" />
-            </div>
-            <p className="mt-1.5 text-2xl font-bold leading-none text-[var(--text)]">
-              {traktPct !== null ? `${traktPct}%` : '—'}
-            </p>
-            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
-              {traktVotesLabel ? `${traktVotesLabel} votos` : traktPct !== null ? 'Comunidade' : 'Sem nota'}
-            </p>
-            {traktPct !== null ? (
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                <div
-                  className="h-full rounded-full bg-[var(--success-text)]"
-                  style={{ width: `${Math.min(100, traktPct)}%` }}
-                />
-              </div>
-            ) : null}
-          </div>
-        </div>
+        ) : (
+          <p className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-3 text-xs text-[var(--text-muted)]">
+            Ainda não há avaliações externas disponíveis para este título.
+          </p>
+        )}
 
         {/* Seção Sua avaliação */}
         <div className="space-y-3 rounded-[14px] border border-[var(--border)] bg-[var(--bg)] p-4">
