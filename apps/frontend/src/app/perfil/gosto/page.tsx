@@ -44,17 +44,71 @@ import type {
   TasteWeightDto,
 } from '@/lib/types';
 
-const DIMENSION_LABELS: Record<string, string> = {
-  GENRE: 'Gêneros',
-  PERSON: 'Atores, diretores e criadores',
-  FRANCHISE: 'Franquias',
-  KEYWORD: 'Palavras-chave e temas',
-  DECADE: 'Décadas',
-  ERA: 'Eras',
-  TYPE: 'Tipo de conteúdo',
-  LANGUAGE: 'Idiomas',
-  COUNTRY: 'Países',
-  STYLE: 'Estilo',
+type TasteLevelKey = 'VERY_LOW' | 'LOW' | 'MEDIUM' | 'HIGH' | 'VERY_HIGH';
+
+interface TasteLevelOption {
+  key: TasteLevelKey;
+  label: string;
+  manualValue: number;
+  badgeClass: string;
+}
+
+const TASTE_LEVELS: TasteLevelOption[] = [
+  {
+    key: 'VERY_LOW',
+    label: 'Muito Baixo',
+    manualValue: -4,
+    badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
+  },
+  {
+    key: 'LOW',
+    label: 'Baixo',
+    manualValue: -2,
+    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  },
+  {
+    key: 'MEDIUM',
+    label: 'Médio',
+    manualValue: 0,
+    badgeClass: 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)]',
+  },
+  {
+    key: 'HIGH',
+    label: 'Alto',
+    manualValue: 2,
+    badgeClass: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
+  },
+  {
+    key: 'VERY_HIGH',
+    label: 'Muito Alto',
+    manualValue: 4,
+    badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  },
+];
+
+function weightToTasteLevel(weight: number): TasteLevelOption {
+  if (weight >= 3) return TASTE_LEVELS[4];
+  if (weight >= 1) return TASTE_LEVELS[3];
+  if (weight > -1) return TASTE_LEVELS[2];
+  if (weight > -3) return TASTE_LEVELS[1];
+  return TASTE_LEVELS[0];
+}
+
+const TASTE_CATEGORIES: Array<{
+  id: 'GENRES' | 'ACTORS' | 'DIRECTORS' | 'KEYWORDS';
+  title: string;
+}> = [
+  { id: 'GENRES', title: '1. Gêneros' },
+  { id: 'ACTORS', title: '2. Atores/Atrizes' },
+  { id: 'DIRECTORS', title: '3. Diretores' },
+  { id: 'KEYWORDS', title: '4. Keywords' },
+];
+
+const INITIAL_CATEGORY_LIMIT = 5;
+const LOAD_MORE_STEP = 10;
+
+type TasteWeightWithRole = TasteWeightDto & {
+  personRole?: 'ACTOR' | 'DIRECTOR' | null;
 };
 
 function makeWeightKey(dimension: string, refKey: string): string {
@@ -117,6 +171,12 @@ export default function PerfilGostoPage() {
   // Local draft of manualWeight per (dimension::refKey)
   const [manualDrafts, setManualDrafts] = useState<Record<string, number | null>>({});
   const [dirtyKeys, setDirtyKeys] = useState<Record<string, boolean>>({});
+  const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>({
+    GENRES: INITIAL_CATEGORY_LIMIT,
+    ACTORS: INITIAL_CATEGORY_LIMIT,
+    DIRECTORS: INITIAL_CATEGORY_LIMIT,
+    KEYWORDS: INITIAL_CATEGORY_LIMIT,
+  });
 
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -171,18 +231,46 @@ export default function PerfilGostoPage() {
     }
   }, [isAuthenticated, loadProfiles]);
 
-  const groupedWeights = useMemo(() => {
-    const map = new Map<string, TasteWeightDto[]>();
-    for (const w of activeProfile?.weights ?? []) {
-      const list = map.get(w.dimension) ?? [];
-      list.push(w);
-      map.set(w.dimension, list);
+  const categorizedWeights = useMemo(() => {
+    const buckets: Record<'GENRES' | 'ACTORS' | 'DIRECTORS' | 'KEYWORDS', TasteWeightWithRole[]> = {
+      GENRES: [],
+      ACTORS: [],
+      DIRECTORS: [],
+      KEYWORDS: [],
+    };
+    const seenKeys = new Set<string>();
+    for (const raw of (activeProfile?.weights ?? []) as TasteWeightWithRole[]) {
+      const key = makeWeightKey(raw.dimension, raw.refKey);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      if (raw.dimension === 'GENRE') {
+        buckets.GENRES.push(raw);
+      } else if (raw.dimension === 'PERSON') {
+        if (raw.personRole === 'DIRECTOR') {
+          buckets.DIRECTORS.push(raw);
+        } else {
+          buckets.ACTORS.push(raw);
+        }
+      } else if (raw.dimension === 'KEYWORD') {
+        buckets.KEYWORDS.push(raw);
+      }
     }
-    for (const list of map.values()) {
+
+    for (const list of Object.values(buckets)) {
       list.sort((a, b) => Math.abs(b.effectiveWeight) - Math.abs(a.effectiveWeight));
     }
-    return Array.from(map.entries());
+
+    return TASTE_CATEGORIES.map((cat) => ({
+      ...cat,
+      items: buckets[cat.id],
+    }));
   }, [activeProfile]);
+
+  const totalCategorizedCount = useMemo(
+    () => categorizedWeights.reduce((sum, c) => sum + c.items.length, 0),
+    [categorizedWeights],
+  );
 
   const dirtyCount = useMemo(
     () => Object.values(dirtyKeys).filter(Boolean).length,
@@ -550,116 +638,152 @@ export default function PerfilGostoPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-bold text-[var(--text)]">
-                      Pesos por dimensão
+                      Preferências por categoria
                     </h3>
                     <p className="text-xs text-[var(--text-muted)]">
-                      Ajuste o controle deslizante para definir um peso manual (substitui o peso
-                      aprendido) ou limpe o ajuste manual para voltar ao aprendizado automático.
+                      Escolha um nível qualitativo (Muito Baixo a Muito Alto) para ajustar sua
+                      afinidade com segurança ou volte para o modo automático.
                     </p>
                   </div>
                   {dirtyCount > 0 ? (
                     <Button disabled={busy} onClick={() => void handleSaveWeights()}>
                       <Save className="h-4 w-4" aria-hidden="true" />
-                      Salvar pesos ({dirtyCount})
+                      Salvar ajustes ({dirtyCount})
                     </Button>
                   ) : null}
                 </div>
 
-                {groupedWeights.length === 0 ? (
+                {totalCategorizedCount === 0 ? (
                   <Card className="py-10 text-center text-sm text-[var(--text-muted)]">
-                    Nenhum peso registrado ainda neste perfil. Clique em &ldquo;Recalcular com
-                    histórico&rdquo; ou interaja com títulos em Descoberta e Biblioteca.
+                    Nenhuma preferência registrada ainda neste perfil. Clique em &ldquo;Recalcular
+                    com histórico&rdquo; ou interaja com títulos em Descoberta e Biblioteca.
                   </Card>
                 ) : (
                   <div className="space-y-4">
-                    {groupedWeights.map(([dimension, weights]) => (
-                      <Card key={dimension} className="space-y-4 p-4 sm:p-5">
-                        <h4 className="text-sm font-bold uppercase tracking-wider text-[var(--primary)]">
-                          {DIMENSION_LABELS[dimension] ?? dimension}
-                        </h4>
+                    {categorizedWeights.map((category) => {
+                      const visibleLimit = visibleCounts[category.id] ?? INITIAL_CATEGORY_LIMIT;
+                      const visibleItems = category.items.slice(0, visibleLimit);
+                      const remaining = Math.max(0, category.items.length - visibleItems.length);
 
-                        <div className="divide-y divide-[var(--border)]">
-                          {weights.map((w) => {
-                            const key = makeWeightKey(w.dimension, w.refKey);
-                            const draftManual =
-                              key in manualDrafts ? manualDrafts[key] : w.manualWeight;
-                            const isManual = draftManual !== null && draftManual !== undefined;
-                            const sliderValue = isManual ? draftManual : w.learnedWeight;
+                      return (
+                        <Card key={category.id} className="space-y-4 p-4 sm:p-5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-sm font-bold uppercase tracking-wider text-[var(--primary)]">
+                              {category.title}
+                            </h4>
+                            <span className="text-xs text-[var(--text-muted)]">
+                              {category.items.length}{' '}
+                              {category.items.length === 1 ? 'item' : 'itens'}
+                            </span>
+                          </div>
 
-                            return (
-                              <div
-                                key={key}
-                                className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:justify-between"
-                              >
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-sm font-semibold text-[var(--text)]">
-                                      {w.label}
-                                    </span>
-                                    {isManual ? (
-                                      <Badge className="border-[var(--primary)]/40 bg-[var(--primary)]/10 text-[var(--primary)]">
-                                        <Lock className="mr-1 h-3 w-3" aria-hidden="true" />
-                                        Manual
-                                      </Badge>
-                                    ) : (
-                                      <Badge>
-                                        <Unlock className="mr-1 h-3 w-3" aria-hidden="true" />
-                                        Automático
-                                      </Badge>
-                                    )}
-                                  </div>
-                                  <p className="text-xs text-[var(--text-muted)]">
-                                    Aprendido: <strong>{w.learnedWeight.toFixed(1)}</strong> •
-                                    Efetivo:{' '}
-                                    <strong>
-                                      {(isManual ? draftManual : w.effectiveWeight).toFixed(1)}
-                                    </strong>
-                                  </p>
-                                </div>
+                          {category.items.length === 0 ? (
+                            <p className="text-xs text-[var(--text-muted)]">
+                              Nenhum item aprendido nesta categoria ainda.
+                            </p>
+                          ) : (
+                            <>
+                              <div className="divide-y divide-[var(--border)]">
+                                {visibleItems.map((w) => {
+                                  const key = makeWeightKey(w.dimension, w.refKey);
+                                  const draftManual =
+                                    key in manualDrafts ? manualDrafts[key] : w.manualWeight;
+                                  const isManual =
+                                    draftManual !== null && draftManual !== undefined;
+                                  const currentWeight = isManual ? draftManual : w.effectiveWeight;
+                                  const currentLevel = weightToTasteLevel(currentWeight);
 
-                                <div className="flex flex-wrap items-center gap-3">
-                                  <input
-                                    type="range"
-                                    min={-10}
-                                    max={10}
-                                    step={0.5}
-                                    aria-label={`Peso manual de ${w.label}`}
-                                    value={Math.max(-10, Math.min(10, sliderValue))}
-                                    onChange={(e) =>
-                                      handleChangeWeight(w, Number(e.target.value))
-                                    }
-                                    className="w-36 accent-[var(--primary)]"
-                                  />
-                                  <input
-                                    type="number"
-                                    min={-10}
-                                    max={10}
-                                    step={0.5}
-                                    aria-label={`Valor numérico de ${w.label}`}
-                                    value={isManual ? draftManual : ''}
-                                    placeholder={w.learnedWeight.toFixed(1)}
-                                    onChange={(e) => {
-                                      const raw = e.target.value.trim();
-                                      handleChangeWeight(w, raw === '' ? null : Number(raw));
-                                    }}
-                                    className="w-20 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-right text-xs text-[var(--text)]"
-                                  />
-                                  {isManual ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleChangeWeight(w, null)}
-                                      className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
+                                  return (
+                                    <div
+                                      key={key}
+                                      className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:justify-between"
                                     >
-                                      Limpar manual
-                                    </button>
-                                  ) : null}
-                                </div>
+                                      <div className="min-w-0 space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="text-sm font-semibold text-[var(--text)]">
+                                            {w.label}
+                                          </span>
+                                          <Badge className={currentLevel.badgeClass}>
+                                            {currentLevel.label}
+                                          </Badge>
+                                          {isManual ? (
+                                            <Badge className="border-[var(--primary)]/40 bg-[var(--primary)]/10 text-[var(--primary)]">
+                                              <Lock className="mr-1 h-3 w-3" aria-hidden="true" />
+                                              Manual
+                                            </Badge>
+                                          ) : (
+                                            <Badge>
+                                              <Unlock className="mr-1 h-3 w-3" aria-hidden="true" />
+                                              Automático
+                                            </Badge>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div
+                                        className="flex flex-wrap items-center gap-1.5"
+                                        role="group"
+                                        aria-label={`Nível de afinidade para ${w.label}`}
+                                      >
+                                        {TASTE_LEVELS.map((level) => {
+                                          const selected = currentLevel.key === level.key;
+                                          return (
+                                            <button
+                                              key={level.key}
+                                              type="button"
+                                              aria-pressed={selected}
+                                              onClick={() =>
+                                                handleChangeWeight(w, level.manualValue)
+                                              }
+                                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                                selected
+                                                  ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]'
+                                              }`}
+                                            >
+                                              {level.label}
+                                            </button>
+                                          );
+                                        })}
+                                        {isManual ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleChangeWeight(w, null)}
+                                            className="rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
+                                          >
+                                            Automático
+                                          </button>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
-                            );
-                          })}
-                        </div>
-                      </Card>
-                    ))}
+
+                              {remaining > 0 ? (
+                                <div className="pt-2">
+                                  <Button
+                                    variant="secondary"
+                                    onClick={() =>
+                                      setVisibleCounts((prev) => ({
+                                        ...prev,
+                                        [category.id]:
+                                          (prev[category.id] ?? INITIAL_CATEGORY_LIMIT) +
+                                          LOAD_MORE_STEP,
+                                      }))
+                                    }
+                                    className="w-full justify-center text-xs sm:w-auto"
+                                  >
+                                    Exibir mais ({Math.min(LOAD_MORE_STEP, remaining)} de{' '}
+                                    {remaining})
+                                  </Button>
+                                </div>
+                              ) : null}
+                            </>
+                          )}
+                        </Card>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -691,8 +815,7 @@ export default function PerfilGostoPage() {
                             <div className="flex flex-wrap gap-1.5">
                               {topEntries.map((entry) => (
                                 <Badge key={`${snap.id}-${entry.label}`}>
-                                  {entry.label}: {entry.weight >= 0 ? '+' : ''}
-                                  {entry.weight.toFixed(1)}
+                                  {entry.label}: {weightToTasteLevel(entry.weight).label}
                                 </Badge>
                               ))}
                             </div>

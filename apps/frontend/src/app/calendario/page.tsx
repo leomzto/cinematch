@@ -83,7 +83,7 @@ export default function CalendarioPage() {
       setData(res);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : 'Não foi possível carregar o calendário.',
+        err instanceof ApiError ? err.message : 'Não foi possível carregar os lançamentos.',
       );
     } finally {
       setLoading(false);
@@ -131,7 +131,7 @@ export default function CalendarioPage() {
     <div className="space-y-8">
       <PageHeader
         eyebrow="ESTREIAS E EPISÓDIOS"
-        title="Calendário de Lançamentos"
+        title="Lançamentos"
         subtitle="Acompanhe próximas estreias de filmes, retornos de temporadas e novos episódios em ordem cronológica."
         actions={
           <Link

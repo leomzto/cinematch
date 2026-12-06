@@ -69,6 +69,7 @@ export const discoveryQuerySchema = z.object({
 export const swipeBodySchema = z.object({
   contentId: z.number().int().positive(),
   action: z.enum(['WATCHED_LIKED', 'WATCHED_DISLIKED', 'WISHLIST', 'SKIP']),
+  rating: z.number().int().min(1).max(6).optional(),
 });
 
 export const undoBodySchema = z

@@ -352,4 +352,170 @@ describe('TrendsCalendarService', () => {
     expect(cal.trackingSummary.compatibilityApplied).toBe(true);
     expect(cal.trackingSummary.hasProfilePreferences).toBe(true);
   });
+
+  it('aplica filtros de lançamento em getTrends (popular, anticipated e nowPlaying)', async () => {
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const recentDate = new Date(now - 15 * dayMs);
+    const oldDate = new Date(now - 200 * dayMs);
+    const futureDate = new Date(now + 45 * dayMs);
+
+    const catalogRows = [
+      {
+        id: 1,
+        type: 'MOVIE',
+        tmdbId: 1001,
+        originalTitle: 'Recent Movie',
+        releaseYear: 2026,
+        releaseDate: recentDate,
+        status: 'RELEASED',
+        runtimeMinutes: 120,
+        posterPath: '/1.jpg',
+        backdropPath: null,
+        tmdbRating: 7.8,
+        tmdbVoteCount: 500,
+        tmdbPopularity: 200,
+        traktRating: null,
+        traktVotes: null,
+        traktWatchers: null,
+        effectiveBrAge: 12,
+        translations: [{ language: 'pt-BR', title: 'Filme Recente', overview: 'Ok' }],
+        genres: [],
+      },
+      {
+        id: 2,
+        type: 'MOVIE',
+        tmdbId: 1002,
+        originalTitle: 'Old Movie',
+        releaseYear: 2020,
+        releaseDate: oldDate,
+        status: 'RELEASED',
+        runtimeMinutes: 110,
+        posterPath: '/2.jpg',
+        backdropPath: null,
+        tmdbRating: 8.1,
+        tmdbVoteCount: 1500,
+        tmdbPopularity: 180,
+        traktRating: null,
+        traktVotes: null,
+        traktWatchers: null,
+        effectiveBrAge: 14,
+        translations: [{ language: 'pt-BR', title: 'Filme Antigo', overview: 'Ok' }],
+        genres: [],
+      },
+      {
+        id: 3,
+        type: 'MOVIE',
+        tmdbId: 1003,
+        originalTitle: 'Future Movie',
+        releaseYear: 2027,
+        releaseDate: futureDate,
+        status: 'POST_PRODUCTION',
+        runtimeMinutes: 130,
+        posterPath: '/3.jpg',
+        backdropPath: null,
+        tmdbRating: 0,
+        tmdbVoteCount: 0,
+        tmdbPopularity: 300,
+        traktRating: null,
+        traktVotes: null,
+        traktWatchers: null,
+        effectiveBrAge: null,
+        translations: [{ language: 'pt-BR', title: 'Filme Futuro', overview: 'Em breve' }],
+        genres: [],
+      },
+      {
+        id: 4,
+        type: 'SERIES',
+        tmdbId: 2001,
+        originalTitle: 'Returning Series',
+        releaseYear: 2023,
+        releaseDate: oldDate,
+        status: 'RETURNING',
+        runtimeMinutes: 50,
+        posterPath: '/4.jpg',
+        backdropPath: null,
+        tmdbRating: 8.4,
+        tmdbVoteCount: 900,
+        tmdbPopularity: 220,
+        traktRating: null,
+        traktVotes: null,
+        traktWatchers: null,
+        effectiveBrAge: 16,
+        translations: [{ language: 'pt-BR', title: 'Série No Ar', overview: 'Ok' }],
+        genres: [],
+      },
+    ];
+
+    const prisma = {
+      externalApiCache: {
+        findUnique: jest.fn().mockImplementation(({ where }: { where: { key: string } }) => {
+          const expiresAt = new Date(Date.now() + 3600_000);
+          if (where.key.includes('popular_movie')) {
+            return Promise.resolve({
+              key: where.key,
+              payload: [
+                { contentId: 1, type: 'MOVIE', tmdbPopularity: 200 },
+                { contentId: 3, type: 'MOVIE', tmdbPopularity: 300 },
+              ],
+              expiresAt,
+            });
+          }
+          if (where.key.includes('upcoming_movie')) {
+            return Promise.resolve({
+              key: where.key,
+              payload: [
+                { contentId: 1, type: 'MOVIE', tmdbPopularity: 200 },
+                { contentId: 3, type: 'MOVIE', tmdbPopularity: 300 },
+              ],
+              expiresAt,
+            });
+          }
+          if (where.key.includes('now_playing_movie')) {
+            return Promise.resolve({
+              key: where.key,
+              payload: [
+                { contentId: 1, type: 'MOVIE', tmdbPopularity: 200 },
+                { contentId: 2, type: 'MOVIE', tmdbPopularity: 180 },
+                { contentId: 3, type: 'MOVIE', tmdbPopularity: 300 },
+              ],
+              expiresAt,
+            });
+          }
+          if (where.key.includes('on_the_air_series')) {
+            return Promise.resolve({
+              key: where.key,
+              payload: [{ contentId: 4, type: 'SERIES', tmdbPopularity: 220 }],
+              expiresAt,
+            });
+          }
+          return Promise.resolve({ key: where.key, payload: [], expiresAt });
+        }),
+      },
+      content: {
+        findMany: jest.fn().mockResolvedValue(catalogRows),
+      },
+      userContent: { findMany: jest.fn().mockResolvedValue([]) },
+      watchSession: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const redis = {
+      getJson: jest.fn().mockResolvedValue(null),
+      setJson: jest.fn().mockResolvedValue(undefined),
+    } as unknown as RedisService;
+
+    const tmdb = {
+      isConfigured: jest.fn().mockReturnValue(true),
+    } as unknown as TmdbClient;
+
+    const service = new TrendsCalendarService(prisma, redis, tmdb);
+    const res = await service.getTrends({ type: 'ALL', category: 'ALL', limit: 10 });
+
+    // Popular exclui não lançados (id 3)
+    expect(res.sections.popular.items.map((i) => i.id)).toEqual([1]);
+    // Anticipated inclui apenas futuros (id 3)
+    expect(res.sections.anticipated.items.map((i) => i.id)).toEqual([3]);
+    // NowPlaying inclui filme recente (id 1) e série em exibição (id 4), excluindo filme antigo (2) e futuro (3)
+    expect(res.sections.nowPlaying.items.map((i) => i.id).sort()).toEqual([1, 4]);
+  });
 });

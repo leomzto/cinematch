@@ -91,7 +91,7 @@ describe('CalendarioPage', () => {
   it('exibe calendário cronológico, seção TBA, filtro apenas acompanhados e toggle de alerta individual', async () => {
     render(<CalendarioPage />);
 
-    expect(await screen.findByRole('heading', { name: 'Calendário de Lançamentos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Lançamentos' })).toBeInTheDocument();
     expect(await screen.findByText('Estreia Iminente')).toBeInTheDocument();
     expect(screen.getByText('Série Aguardada')).toBeInTheDocument();
     expect(screen.getByText('Em breve')).toBeInTheDocument();

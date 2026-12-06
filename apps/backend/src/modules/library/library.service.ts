@@ -337,6 +337,30 @@ export class LibraryService {
         },
       });
 
+      if (content.type === 'SERIES' && nextInWishlist && tx.userSeries) {
+        const existingSeries = await tx.userSeries.findUnique({
+          where: { userId_seriesId: { userId, seriesId: contentId } },
+          select: { status: true },
+        });
+        if (!existingSeries) {
+          const seriesRow = tx.series
+            ? await tx.series.findUnique({
+                where: { contentId },
+                select: { contentId: true },
+              })
+            : { contentId };
+          if (seriesRow) {
+            await tx.userSeries.create({
+              data: {
+                userId,
+                seriesId: contentId,
+                status: 'WANT_TO_WATCH',
+              },
+            });
+          }
+        }
+      }
+
       const activitiesToCreate: Array<{ type: ActivityType; rating?: number | null }> = [];
       if (nextIsWatched && !existing?.isWatched) {
         activitiesToCreate.push({

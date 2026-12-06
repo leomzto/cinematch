@@ -9,9 +9,12 @@ import {
   LayoutGrid,
   List as ListIcon,
   Plus,
+  Search,
   Star,
   ThumbsDown,
   ThumbsUp,
+  Tv,
+  X,
 } from 'lucide-react';
 import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { CollectionCoverPreview } from '@/components/collections/CollectionCoverPreview';
@@ -80,6 +83,9 @@ export default function BibliotecaPage() {
   const [viewInitialized, setViewInitialized] = useState(false);
 
   const [items, setItems] = useState<LibraryItemDto[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [allSectionItems, setAllSectionItems] = useState<LibraryItemDto[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +119,7 @@ export default function BibliotecaPage() {
 
   useEffect(() => {
     if (settings && !viewInitialized) {
-      setViewMode(settings.listViewMode ?? 'GRID');
+      setViewMode(settings.collectionViewMode ?? settings.listViewMode ?? 'GRID');
       setViewInitialized(true);
     }
   }, [settings, viewInitialized]);
@@ -155,11 +161,51 @@ export default function BibliotecaPage() {
     }
   }, [isAuthenticated, loadItems]);
 
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!isAuthenticated || !q) {
+      setAllSectionItems([]);
+      setSearchLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSearchLoading(true);
+    Promise.all([
+      getLibrary({ tab: 'watched', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
+      getLibrary({ tab: 'favorites', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
+      getLibrary({ tab: 'wishlist', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
+    ])
+      .then((results) => {
+        if (cancelled) return;
+        const map = new Map<number, LibraryItemDto>();
+        for (const res of results) {
+          for (const item of res?.items ?? []) {
+            if (!map.has(item.content.id)) {
+              map.set(item.content.id, item);
+            }
+          }
+        }
+        setAllSectionItems(Array.from(map.values()));
+      })
+      .catch(() => {
+        if (!cancelled) setAllSectionItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSearchLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, searchQuery, typeFilter, sortBy, order]);
+
   async function handleToggleViewMode(nextMode: ViewMode) {
     setViewMode(nextMode);
     if (settings) {
       try {
-        const updated = await updateSettings({ listViewMode: nextMode });
+        const updated = await updateSettings({
+          collectionViewMode: nextMode,
+          listViewMode: nextMode,
+        });
         setSettingsState({
           ...settings,
           ...updated,
@@ -345,10 +391,19 @@ export default function BibliotecaPage() {
     );
   }
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const baseItems = normalizedQuery
+    ? (allSectionItems.length > 0 ? allSectionItems : items).filter((item) => {
+        const title = item.content.title.toLowerCase();
+        const original = (item.content.originalTitle ?? '').toLowerCase();
+        return title.includes(normalizedQuery) || original.includes(normalizedQuery);
+      })
+    : items;
+
   const visibleItems =
-    tab === 'watched' && likedFilter !== 'ALL'
-      ? items.filter((item) => (likedFilter === 'LIKED' ? item.liked === true : item.liked === false))
-      : items;
+    !normalizedQuery && tab === 'watched' && likedFilter !== 'ALL'
+      ? baseItems.filter((item) => (likedFilter === 'LIKED' ? item.liked === true : item.liked === false))
+      : baseItems;
 
   return (
     <div className="space-y-8">
@@ -357,15 +412,50 @@ export default function BibliotecaPage() {
         title="Minha coleção"
         subtitle="Suas histórias, organizadas do seu jeito."
         actions={
-          <Link
-            href="/colecoes"
-            className="inline-flex h-[42px] items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Criar lista</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/series"
+              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-muted)]"
+            >
+              <Tv className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+              <span>Minhas séries</span>
+            </Link>
+            <Link
+              href="/colecoes"
+              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Criar lista</span>
+            </Link>
+          </div>
         }
       />
+
+      {/* Pesquisa em todas as categorias da coleção */}
+      <div className="relative max-w-md">
+        <Search
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Pesquisar filmes e séries na sua coleção..."
+          aria-label="Pesquisar filmes e séries na coleção"
+          className="h-10 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] pl-10 pr-9 text-[12px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
+        />
+        {searchQuery ? (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="Limpar pesquisa da coleção"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
 
       {/* Abas estilo Figma underline + controles */}
       <div className="space-y-4">
@@ -524,9 +614,11 @@ export default function BibliotecaPage() {
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      {loading ? (
+      {loading || searchLoading ? (
         <Card className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-          Carregando títulos da sua coleção...
+          {searchLoading
+            ? 'Buscando títulos em toda a sua coleção...'
+            : 'Carregando títulos da sua coleção...'}
         </Card>
       ) : visibleItems.length === 0 ? (
         <Card className="space-y-3 py-10 text-center">

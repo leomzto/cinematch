@@ -220,11 +220,16 @@ export class SeriesService {
       }
     }
 
+    const nextStatusSource =
+      nextStatus === 'ABANDONED' && existingUs?.status === 'ABANDONED'
+        ? existingUs.statusSource
+        : 'USER';
+
     await tx.userSeries.upsert({
       where: { userId_seriesId: { userId, seriesId } },
       update: {
         status: nextStatus,
-        statusSource: existingUs?.status === nextStatus ? existingUs.statusSource : 'SYSTEM',
+        statusSource: nextStatusSource,
         lastInteractionAt: now,
         completedAt:
           nextStatus === 'COMPLETED' ? (existingUs?.completedAt ?? now) : null,
@@ -235,7 +240,7 @@ export class SeriesService {
         userId,
         seriesId,
         status: nextStatus,
-        statusSource: 'SYSTEM',
+        statusSource: 'USER',
         lastInteractionAt: now,
         completedAt: nextStatus === 'COMPLETED' ? now : null,
       },
@@ -366,13 +371,14 @@ export class SeriesService {
   }
 
   async getSeriesProgress(userId: string, contentId: number) {
-    const content = await this.ensureSeriesExists(contentId);
-
-    const settings = await this.prisma.userSettings.upsert({
-      where: { userId },
-      update: {},
-      create: { userId },
-    });
+    const [content, settings] = await Promise.all([
+      this.ensureSeriesExists(contentId),
+      this.prisma.userSettings.upsert({
+        where: { userId },
+        update: {},
+        create: { userId },
+      }),
+    ]);
 
     await this.runAutoAbandonCheck(userId, settings.abandonAfterDays, contentId);
 

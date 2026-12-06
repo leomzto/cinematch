@@ -112,7 +112,7 @@ describe('PerfilGostoPage', () => {
     expect(await screen.findByText('Perfil ativo: Perfil Geral')).toBeInTheDocument();
     expect(screen.getByText('Ficção científica')).toBeInTheDocument();
     expect(screen.getByText('Maratona Terror')).toBeInTheDocument();
-    expect(screen.getByText(/Ficção científica: \+3\.0/)).toBeInTheDocument();
+    expect(screen.getByText(/Ficção científica: Muito Alto/)).toBeInTheDocument();
 
     // Pause learning
     fireEvent.click(screen.getByRole('button', { name: /Pausar aprendizado/i }));
@@ -120,15 +120,13 @@ describe('PerfilGostoPage', () => {
       expect(setTasteLearningEnabledMock).toHaveBeenCalledWith(false);
     });
 
-    // Change manual weight via numeric input
-    fireEvent.change(screen.getByLabelText('Valor numérico de Ficção científica'), {
-      target: { value: '6' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Salvar pesos/i }));
+    // Change manual weight via qualitative level button
+    fireEvent.click(screen.getByRole('button', { name: 'Baixo' }));
+    fireEvent.click(screen.getByRole('button', { name: /Salvar ajustes/i }));
 
     await waitFor(() => {
       expect(updateTasteProfileWeightsMock).toHaveBeenCalledWith('prof-1', [
-        { dimension: 'GENRE', refKey: '878', manualWeight: 6 },
+        { dimension: 'GENRE', refKey: '878', manualWeight: -2 },
       ]);
     });
 

@@ -50,7 +50,7 @@ const PUBLIC_NAV_ITEMS = [
   { label: 'Início', href: '/', icon: Home },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
   { label: 'Tendências', href: '/tendencias', icon: Flame },
-  { label: 'Calendário', href: '/calendario', icon: CalendarDays },
+  { label: 'Lançamentos', href: '/calendario', icon: CalendarDays },
   { label: 'Coop', href: '/coop', icon: Users },
   { label: 'Busca', href: '/busca', icon: Search },
 ] as const;
@@ -64,27 +64,24 @@ const SPACE_NAV_ITEMS = [
 
 const EXPLORE_NAV_ITEMS = [
   { label: 'Tendências', href: '/tendencias', icon: Flame },
-  { label: 'Calendário', href: '/calendario', icon: CalendarDays },
+  { label: 'Lançamentos', href: '/calendario', icon: CalendarDays },
   { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
   { label: 'Histórico', href: '/historico', icon: Clock },
+  { label: 'Séries', href: '/series', icon: Tv },
   { label: 'Coop', href: '/coop', icon: Users },
+  { label: 'Perfil de Gosto', href: '/perfil/gosto', icon: SlidersHorizontal },
 ] as const;
 
 const MORE_NAV_ITEMS = [
-  { label: 'Séries', href: '/series', icon: Tv },
   { label: 'Coleções', href: '/colecoes', icon: FolderHeart },
-  { label: 'Estatísticas', href: '/estatisticas', icon: BarChart3 },
-  { label: 'Sorteio da Watchlist', href: '/sorteio', icon: Dices },
-  { label: 'Notificações', href: '/notificacoes', icon: Bell },
-  { label: 'Perfil de Gosto', href: '/perfil/gosto', icon: SlidersHorizontal },
 ] as const;
 
 const BOTTOM_MOBILE_TABS = [
   { label: 'Início', href: '/', icon: Home },
   { label: 'Descobrir', href: '/descoberta', icon: Compass },
   { label: 'Coleção', href: '/biblioteca', icon: Library },
+  { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
   { label: 'Coop', href: '/coop', icon: Users },
-  { label: 'Perfil', href: '/perfil', icon: User },
 ] as const;
 
 const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; label: string }> = [
@@ -94,7 +91,7 @@ const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; l
   { match: (p) => p.startsWith('/watchlist'), group: 'Seu espaço', label: 'Watchlist' },
   { match: (p) => p.startsWith('/historico'), group: 'Explore mais', label: 'Histórico' },
   { match: (p) => p.startsWith('/tendencias'), group: 'Explore mais', label: 'Tendências' },
-  { match: (p) => p.startsWith('/calendario'), group: 'Explore mais', label: 'Calendário' },
+  { match: (p) => p.startsWith('/calendario'), group: 'Explore mais', label: 'Lançamentos' },
   { match: (p) => p.startsWith('/recomendacoes'), group: 'Explore mais', label: 'Recomendações' },
   { match: (p) => p.startsWith('/coop'), group: 'Explore mais', label: 'Coop' },
   { match: (p) => p.startsWith('/perfil/gosto'), group: 'Sua conta', label: 'Perfil de gosto' },
@@ -656,7 +653,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                           />
                           <span>{label}</span>
                         </span>
-                        {href === '/notificacoes' && badgeText ? (
+                        {(href as string) === '/notificacoes' && badgeText ? (
                           <span className="rounded-full bg-[var(--primary)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--primary-foreground)]">
                             {badgeText}
                           </span>
@@ -967,9 +964,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   </span>
                 ) : null}
               </Link>
+              <Link
+                href="/configuracoes"
+                aria-label="Configurações"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+              >
+                <Settings className="h-[18px] w-[18px]" aria-hidden="true" />
+              </Link>
               <button
                 type="button"
-                aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
+                aria-label={menuOpen ? 'Fechar menu do perfil' : 'Abrir menu do perfil'}
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((prev) => !prev)}
                 className="inline-flex h-[34px] w-[34px] items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]"
@@ -1042,13 +1046,28 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   },
                 )}
               </nav>
-              <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3">
-                <div className="min-w-0">
-                  <p className="truncate text-[12px] font-semibold text-[var(--text)]">
-                    {displayLabel}
-                  </p>
-                  <p className="truncate text-[10px] text-[var(--text-muted)]">{user?.email}</p>
-                </div>
+              <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
+                <Link
+                  href="/perfil"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] p-1 transition-colors hover:bg-[var(--bg-muted)]"
+                >
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]">
+                    {resolvedAvatarUrl ? (
+                      <img src={resolvedAvatarUrl} alt={displayLabel} className="h-full w-full object-cover" />
+                    ) : (
+                      initials
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12px] font-semibold text-[var(--text)]">
+                      {displayLabel}
+                    </span>
+                    <span className="block truncate text-[10px] text-[var(--text-muted)]">
+                      {user?.email}
+                    </span>
+                  </span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}

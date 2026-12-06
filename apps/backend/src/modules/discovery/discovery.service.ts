@@ -676,14 +676,21 @@ export class DiscoveryService {
       throw new NotFoundException('Conteúdo não encontrado.');
     }
 
-    if (
-      (dto.action === 'WATCHED_LIKED' || dto.action === 'WATCHED_DISLIKED') &&
-      isContentUnreleased(content.status, content.releaseDate)
-    ) {
-      throw new BadRequestException(
-        'Não é permitido marcar como assistido um conteúdo que ainda não foi lançado.',
-      );
+    const isUnreleased = isContentUnreleased(content.status, content.releaseDate);
+    let effectiveAction: SwipeAction = dto.action;
+    if (isUnreleased) {
+      if (dto.action === 'WATCHED_LIKED') {
+        effectiveAction = 'WISHLIST';
+      } else if (dto.action === 'WATCHED_DISLIKED') {
+        effectiveAction = 'SKIP';
+      }
     }
+    const effectiveRating =
+      !isUnreleased &&
+      (effectiveAction === 'WATCHED_LIKED' || effectiveAction === 'WATCHED_DISLIKED') &&
+      typeof dto.rating === 'number'
+        ? dto.rating
+        : undefined;
 
     const settings = await this.prisma.userSettings.upsert({
       where: { userId },
@@ -715,14 +722,17 @@ export class DiscoveryService {
 
       let userContent = existing;
 
-      if (dto.action === 'WATCHED_LIKED' || dto.action === 'WATCHED_DISLIKED') {
-        const liked = dto.action === 'WATCHED_LIKED';
+      if (effectiveAction === 'WATCHED_LIKED' || effectiveAction === 'WATCHED_DISLIKED') {
+        const liked = effectiveAction === 'WATCHED_LIKED';
         userContent = await tx.userContent.upsert({
           where: { userId_contentId: { userId, contentId: dto.contentId } },
           update: {
             isWatched: true,
             watchedAddedAt: existing?.watchedAddedAt ?? now,
             liked,
+            ...(effectiveRating !== undefined
+              ? { rating: effectiveRating, ratedAt: now }
+              : {}),
           },
           create: {
             userId,
@@ -730,18 +740,23 @@ export class DiscoveryService {
             isWatched: true,
             watchedAddedAt: now,
             liked,
+            ...(effectiveRating !== undefined
+              ? { rating: effectiveRating, ratedAt: now }
+              : {}),
           },
         });
-      } else if (dto.action === 'WISHLIST') {
+      } else if (effectiveAction === 'WISHLIST') {
         userContent = await tx.userContent.upsert({
           where: { userId_contentId: { userId, contentId: dto.contentId } },
           update: {
             inWishlist: true,
             wishlistAddedAt: existing?.wishlistAddedAt ?? now,
+            ...(isUnreleased ? { isWatched: false } : {}),
           },
           create: {
             userId,
             contentId: dto.contentId,
+            isWatched: false,
             inWishlist: true,
             wishlistAddedAt: now,
           },
@@ -752,39 +767,48 @@ export class DiscoveryService {
         data: {
           userId,
           contentId: dto.contentId,
-          action: dto.action,
+          action: effectiveAction,
           previousState: previousState as unknown as Prisma.InputJsonValue,
         },
       });
 
-      if (dto.action === 'WATCHED_LIKED' || dto.action === 'WATCHED_DISLIKED') {
+      if (effectiveAction === 'WATCHED_LIKED' || effectiveAction === 'WATCHED_DISLIKED') {
         await tx.activity.create({
           data: {
             userId,
-            type: content.type === 'MOVIE' ? 'MOVIE_WATCHED' : 'OTHER',
+            type:
+              effectiveRating !== undefined
+                ? 'RATING_CHANGED'
+                : content.type === 'MOVIE'
+                  ? 'MOVIE_WATCHED'
+                  : 'OTHER',
             contentId: dto.contentId,
             occurredAt: now,
-            metadata: { swipeId: swipe.id, action: dto.action },
+            metadata: {
+              swipeId: swipe.id,
+              action: effectiveAction,
+              ...(effectiveRating !== undefined ? { rating: effectiveRating } : {}),
+            },
           },
         });
-      } else if (dto.action === 'WISHLIST') {
+      } else if (effectiveAction === 'WISHLIST') {
         await tx.activity.create({
           data: {
             userId,
             type: 'WISHLIST_ADDED',
             contentId: dto.contentId,
             occurredAt: now,
-            metadata: { swipeId: swipe.id, action: dto.action },
+            metadata: { swipeId: swipe.id, action: effectiveAction },
           },
         });
       }
 
-      if (settings.learningEnabled && dto.action !== 'SKIP') {
+      if (settings.learningEnabled && effectiveAction !== 'SKIP') {
         await this.adjustTasteWeights(
           tx,
           userId,
           dto.contentId,
-          this.getTasteDelta(dto.action),
+          this.getTasteDelta(effectiveAction),
         );
       }
 
@@ -794,7 +818,11 @@ export class DiscoveryService {
     return {
       swipe: result.swipe,
       userContent: result.userContent,
-      promptRating: settings.promptRatingAfterWatched,
+      effectiveAction,
+      promptRating:
+        settings.promptRatingAfterWatched &&
+        effectiveRating === undefined &&
+        (effectiveAction === 'WATCHED_LIKED' || effectiveAction === 'WATCHED_DISLIKED'),
       canUndo: true,
     };
   }

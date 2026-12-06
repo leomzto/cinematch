@@ -64,38 +64,40 @@ export class RecommendationsService {
         return result;
       }
 
-      const myPositive = await this.prisma.userContent.findMany({
-        where: {
-          userId,
-          OR: [{ isFavorite: true }, { liked: true }, { rating: { gte: 5 } }],
-        },
-        select: { contentId: true },
-        take: 40,
-      });
+      const [myPositive, myRooms] = await Promise.all([
+        this.prisma.userContent.findMany({
+          where: {
+            userId,
+            OR: [{ isFavorite: true }, { liked: true }, { rating: { gte: 5 } }],
+          },
+          select: { contentId: true },
+          take: 40,
+        }),
+        typeof this.prisma.coopParticipant?.findMany === 'function'
+          ? this.prisma.coopParticipant.findMany({
+              where: { userId, anonymizedAt: null },
+              select: { roomId: true },
+              take: 15,
+            })
+          : Promise.resolve([]),
+      ]);
       const myPositiveIds = (myPositive ?? []).map((p) => p.contentId);
 
       const peerWeight = new Map<string, number>();
 
-      if (typeof this.prisma.coopParticipant?.findMany === 'function') {
-        const myRooms = await this.prisma.coopParticipant.findMany({
-          where: { userId, anonymizedAt: null },
-          select: { roomId: true },
-          take: 15,
+      const roomIds = (myRooms ?? []).map((r) => r.roomId);
+      if (roomIds.length > 0 && typeof this.prisma.coopParticipant?.findMany === 'function') {
+        const coParticipants = await this.prisma.coopParticipant.findMany({
+          where: {
+            roomId: { in: roomIds },
+            userId: { not: null },
+            anonymizedAt: null,
+          },
+          select: { userId: true },
         });
-        const roomIds = (myRooms ?? []).map((r) => r.roomId);
-        if (roomIds.length > 0) {
-          const coParticipants = await this.prisma.coopParticipant.findMany({
-            where: {
-              roomId: { in: roomIds },
-              userId: { not: null },
-              anonymizedAt: null,
-            },
-            select: { userId: true },
-          });
-          for (const cp of coParticipants ?? []) {
-            if (cp.userId && cp.userId !== userId) {
-              peerWeight.set(cp.userId, (peerWeight.get(cp.userId) ?? 0) + 1.5);
-            }
+        for (const cp of coParticipants ?? []) {
+          if (cp.userId && cp.userId !== userId) {
+            peerWeight.set(cp.userId, (peerWeight.get(cp.userId) ?? 0) + 1.5);
           }
         }
       }
@@ -250,7 +252,7 @@ export class RecommendationsService {
 
   private async resolveWeightLabels(
     weights: Array<{ dimension: TasteDimension; refKey: string }>,
-  ): Promise<Map<string, string>> {
+  ): Promise<{ labels: Map<string, string>; personRoles: Map<string, 'ACTOR' | 'DIRECTOR'> }> {
     const genreIds: number[] = [];
     const personIds: number[] = [];
     const franchiseIds: number[] = [];
@@ -272,7 +274,15 @@ export class RecommendationsService {
       personIds.length > 0
         ? this.prisma.person.findMany({
             where: { id: { in: [...new Set(personIds)] } },
-            select: { id: true, name: true },
+            select: {
+              id: true,
+              name: true,
+              credits: {
+                where: { role: { in: ['DIRECTOR', 'CREATOR', 'ACTOR'] } },
+                select: { role: true },
+                take: 10,
+              },
+            },
           })
         : Promise.resolve([]),
       franchiseIds.length > 0
@@ -290,11 +300,25 @@ export class RecommendationsService {
     ]);
 
     const labels = new Map<string, string>();
+    const personRoles = new Map<string, 'ACTOR' | 'DIRECTOR'>();
     for (const g of genres) labels.set(`GENRE:${g.id}`, g.name);
-    for (const p of persons) labels.set(`PERSON:${p.id}`, p.name);
+    for (const p of persons) {
+      labels.set(`PERSON:${p.id}`, p.name);
+      const credits = Array.isArray((p as { credits?: Array<{ role: string }> }).credits)
+        ? (p as { credits: Array<{ role: string }> }).credits
+        : [];
+      let directorCount = 0;
+      let actorCount = 0;
+      for (const c of credits) {
+        if (c.role === 'DIRECTOR' || c.role === 'CREATOR') directorCount += 1;
+        else actorCount += 1;
+      }
+      personRoles.set(String(p.id), directorCount > actorCount ? 'DIRECTOR' : 'ACTOR');
+    }
     for (const f of franchises) labels.set(`FRANCHISE:${f.id}`, f.name);
     for (const k of keywords) labels.set(`KEYWORD:${k.id}`, k.name);
-    return labels;
+
+    return { labels, personRoles };
   }
 
   private async hydrateProfileDetail(userId: string, profileId: string) {
@@ -314,7 +338,7 @@ export class RecommendationsService {
       throw new NotFoundException('Perfil de gosto não encontrado.');
     }
 
-    const labelMap = await this.resolveWeightLabels(profile.weights);
+    const { labels: labelMap, personRoles } = await this.resolveWeightLabels(profile.weights);
 
     return {
       id: profile.id,
@@ -329,6 +353,7 @@ export class RecommendationsService {
         dimension: w.dimension,
         refKey: w.refKey,
         label: labelMap.get(`${w.dimension}:${w.refKey}`) ?? w.refKey,
+        personRole: w.dimension === 'PERSON' ? (personRoles.get(w.refKey) ?? 'ACTOR') : null,
         learnedWeight: w.learnedWeight,
         manualWeight: w.manualWeight,
         effectiveWeight: w.manualWeight ?? w.learnedWeight,
@@ -478,6 +503,10 @@ export class RecommendationsService {
 
     await this.prisma.$transaction(async (tx) => {
       for (const w of dto.weights) {
+        const safeManualWeight =
+          w.manualWeight === null
+            ? null
+            : Math.max(-5, Math.min(5, Number(w.manualWeight)));
         await tx.tasteWeight.upsert({
           where: {
             profileId_dimension_refKey: {
@@ -487,14 +516,14 @@ export class RecommendationsService {
             },
           },
           update: {
-            manualWeight: w.manualWeight,
+            manualWeight: safeManualWeight,
           },
           create: {
             profileId,
             dimension: w.dimension,
             refKey: w.refKey,
             learnedWeight: 0,
-            manualWeight: w.manualWeight,
+            manualWeight: safeManualWeight,
           },
         });
       }
@@ -1464,7 +1493,7 @@ export class RecommendationsService {
       }
     }
 
-    const labelMap = await this.resolveWeightLabels(activeWeights);
+    const { labels: labelMap } = await this.resolveWeightLabels(activeWeights);
     const engineWeights: EngineWeightEntry[] = activeWeights.map((w) => ({
       dimension: w.dimension,
       refKey: w.refKey,

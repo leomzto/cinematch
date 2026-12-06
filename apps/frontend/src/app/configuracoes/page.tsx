@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Camera, Check, ChevronDown, ChevronUp, ImagePlus, Loader2, Mail, ShieldAlert, Sliders, Sparkles, Trash2, Tv, User } from 'lucide-react';
+import { Bell, Camera, Check, ChevronDown, ChevronUp, Clapperboard, ImagePlus, Loader2, Mail, ShieldAlert, Sliders, Sparkles, Trash2, Tv, User } from 'lucide-react';
 import { BR_AGE_SCALE, formatBrAgeLabel } from '@cinematch/shared';
 import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
 import { CoverPickerModal, type CoverPickerSavePayload } from '@/components/profile/CoverPickerModal';
@@ -534,10 +534,10 @@ export default function ConfiguracoesPage() {
 
   const categoryLinks = [
     { id: 'geral' as const, label: 'Geral', anchor: 'cfg-geral' },
+    { id: 'cinema' as const, label: 'Preferências', anchor: 'cfg-cinema' },
     { id: 'conta' as const, label: 'Conta e segurança', anchor: 'cfg-conta' },
-    { id: 'privacidade' as const, label: 'Privacidade', anchor: 'cfg-privacidade' },
     { id: 'notificacoes' as const, label: 'Notificações', anchor: 'cfg-notificacoes' },
-    { id: 'cinema' as const, label: 'Preferências de cinema', anchor: 'cfg-cinema' },
+    { id: 'privacidade' as const, label: 'Privacidade', anchor: 'cfg-privacidade' },
   ];
 
   const themeCards: Array<{
@@ -682,13 +682,6 @@ export default function ConfiguracoesPage() {
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="eyebrow">APARÊNCIA</p>
-                    <Link
-                      href="/onboarding?force=1"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-[11px] font-semibold text-[var(--primary)] transition-colors hover:border-[var(--primary)]/50"
-                    >
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
-                      Refazer personalização inicial
-                    </Link>
                   </div>
                   <div className="grid gap-3.5 sm:grid-cols-3">
                     {themeCards.map((card) => {
@@ -774,40 +767,71 @@ export default function ConfiguracoesPage() {
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <label htmlFor="cfg-list-view" className="block text-[13px] font-medium text-[var(--text)]">
-                      Visualização padrão de Minha coleção
-                    </label>
-                    <select
-                      id="cfg-list-view"
-                      value={form.listViewMode}
-                      onChange={(event) =>
-                        updateFormImmediate({ listViewMode: event.target.value as ViewMode })
-                      }
-                      className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)]"
+                  {/* Switch Grade / Lista */}
+                  <div className="space-y-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/60 p-3.5">
+                    <p className="text-[13px] font-medium text-[var(--text)]">
+                      Visualização padrão da coleção
+                    </p>
+                    <div
+                      role="group"
+                      aria-label="Visualização padrão da coleção"
+                      className="inline-flex rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-0.5"
                     >
-                      <option value="GRID">Grade</option>
-                      <option value="LIST">Lista</option>
-                    </select>
+                      {(
+                        [
+                          { value: 'GRID' as ViewMode, label: 'Grade' },
+                          { value: 'LIST' as ViewMode, label: 'Lista' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = (form.collectionViewMode ?? form.listViewMode) === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              updateFormImmediate({
+                                collectionViewMode: opt.value,
+                                listViewMode: opt.value,
+                              })
+                            }
+                            className={`rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                              active
+                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  {/* N7/S3: BR Age limits */}
+                  {/* Classificação máxima (BR) unificada */}
                   <div className="space-y-1.5">
-                    <label htmlFor="cfg-max-movie" className="block text-[13px] font-medium text-[var(--text)]">
-                      Classificação máxima — Filmes (BR)
+                    <label htmlFor="cfg-max-cert" className="block text-[13px] font-medium text-[var(--text)]">
+                      Classificação máxima (BR)
                     </label>
                     <select
-                      id="cfg-max-movie"
-                      value={form.maxCertificationMovie === null ? 'NULL' : String(form.maxCertificationMovie)}
-                      onChange={(event) =>
-                        updateFormImmediate({
-                          maxCertificationMovie:
-                            event.target.value === 'NULL' ? null : Number(event.target.value),
-                        })
+                      id="cfg-max-cert"
+                      aria-label="Classificação máxima (BR)"
+                      value={
+                        form.maxCertificationMovie === null
+                          ? 'NULL'
+                          : String(form.maxCertificationMovie)
                       }
+                      onChange={(event) => {
+                        const val =
+                          event.target.value === 'NULL' ? null : Number(event.target.value);
+                        updateFormImmediate({
+                          maxCertificationMovie: val,
+                          maxCertificationSeries: val,
+                        });
+                      }}
                       className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)]"
                     >
-                      <option value="NULL">Sem limite (mostrar inclusive N/I)</option>
+                      <option value="NULL">Sem limite</option>
                       {BR_AGE_SCALE.map((age) => (
                         <option key={age} value={String(age)}>
                           {formatBrAgeLabel(age)}
@@ -816,42 +840,38 @@ export default function ConfiguracoesPage() {
                     </select>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="cfg-max-series" className="block text-[13px] font-medium text-[var(--text)]">
-                      Classificação máxima — Séries (BR)
-                    </label>
-                    <select
-                      id="cfg-max-series"
-                      value={form.maxCertificationSeries === null ? 'NULL' : String(form.maxCertificationSeries)}
-                      onChange={(event) =>
-                        updateFormImmediate({
-                          maxCertificationSeries:
-                            event.target.value === 'NULL' ? null : Number(event.target.value),
-                        })
-                      }
-                      className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-[13px] text-[var(--text)]"
+                  {/* Dias para reaparecimento de títulos pulados: 3 bolinhas (3, 5, 7) */}
+                  <div className="space-y-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/60 p-3.5">
+                    <p className="text-[13px] font-medium text-[var(--text)]">
+                      Dias para reaparecimento de títulos pulados
+                    </p>
+                    <div
+                      role="group"
+                      aria-label="Dias para reaparecimento de títulos pulados"
+                      className="flex items-center gap-3"
                     >
-                      <option value="NULL">Sem limite (mostrar inclusive N/I)</option>
-                      {BR_AGE_SCALE.map((age) => (
-                        <option key={age} value={String(age)}>
-                          {formatBrAgeLabel(age)}
-                        </option>
-                      ))}
-                    </select>
+                      {([3, 5, 7] as const).map((days) => {
+                        const selected = form.skipReappearDays === days;
+                        return (
+                          <button
+                            key={days}
+                            type="button"
+                            aria-pressed={selected}
+                            aria-label={`${days} dias`}
+                            onClick={() => updateFormImmediate({ skipReappearDays: days })}
+                            className={`flex h-10 w-10 items-center justify-center rounded-full border text-[13px] font-bold transition-all ${
+                              selected
+                                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-[var(--gold)]/60 hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {days}
+                          </button>
+                        );
+                      })}
+                      <span className="text-[11px] text-[var(--text-muted)]">dias</span>
+                    </div>
                   </div>
-
-                  <Input
-                    label="Dias para reaparecer títulos pulados"
-                    name="skipReappearDays"
-                    type="number"
-                    min={1}
-                    value={String(form.skipReappearDays)}
-                    onChange={(event) =>
-                      updateFormDebounced({
-                        skipReappearDays: Math.max(1, Number(event.target.value) || 1),
-                      })
-                    }
-                  />
                 </div>
 
                 <div className="space-y-4 border-t border-[var(--border)] pt-5">
@@ -1184,8 +1204,26 @@ export default function ConfiguracoesPage() {
             </Card>
           </div>
 
-          {/* Preferências de cinema: Gêneros & Meus streamings */}
+          {/* Preferências: Meus streamings, Gêneros (3 claquetes) e Refazer personalização */}
           <div id="cfg-cinema" className="space-y-6 scroll-mt-28">
+            <Card className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-[24px] font-medium text-[var(--text)]">
+                  Personalização inicial
+                </h2>
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  Refaça o questionário inicial para recalibrar seus gostos, streamings e recomendações.
+                </p>
+              </div>
+              <Link
+                href="/onboarding?force=1"
+                className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--primary)]/50 bg-[var(--primary-tint)] px-4 py-2 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                Refazer personalização inicial
+              </Link>
+            </Card>
+
             {genres.length > 0 ? (
               <Card className="space-y-4">
                 <div className="border-b border-[var(--border)] pb-4">
@@ -1193,34 +1231,64 @@ export default function ConfiguracoesPage() {
                     Preferências de gêneros
                   </h2>
                   <p className="text-[12px] text-[var(--text-muted)]">
-                    Defina gêneros para explorar mais ou evitar nas recomendações — salvo automaticamente ao alterar.
+                    Use as 3 claquetes de cinema: 1 = Evitar, 2 = Neutro, 3 = Explorar — salvo automaticamente.
                   </p>
                 </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {genres.map((genre) => {
                     const mode = genreModes[genre.id] ?? 'NEUTRAL';
+                    const activeLevel = mode === 'AVOID' ? 1 : mode === 'EXPLORE' ? 3 : 2;
+                    const modeLabel =
+                      mode === 'AVOID' ? 'Evitar' : mode === 'EXPLORE' ? 'Explorar' : 'Neutro';
                     return (
                       <div
                         key={genre.id}
                         className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2"
                       >
-                        <span className="truncate text-[13px] text-[var(--text)]">{genre.name}</span>
-                        <select
+                        <div className="min-w-0">
+                          <span className="block truncate text-[13px] font-medium text-[var(--text)]">
+                            {genre.name}
+                          </span>
+                          <span className="text-[10px] text-[var(--text-muted)]">{modeLabel}</span>
+                        </div>
+                        <div
+                          role="group"
                           aria-label={`Preferência para ${genre.name}`}
-                          value={mode}
-                          onChange={(event) =>
-                            handleGenreModeChange(
-                              genre.id,
-                              event.target.value as GenrePreferenceMode | 'NEUTRAL',
-                            )
-                          }
-                          className="rounded-[5px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text)]"
+                          className="flex shrink-0 items-center gap-1"
                         >
-                          <option value="NEUTRAL">Neutro</option>
-                          <option value="EXPLORE">Explorar</option>
-                          <option value="AVOID">Evitar</option>
-                        </select>
+                          {(
+                            [
+                              { level: 1, nextMode: 'AVOID' as const, label: 'Evitar' },
+                              { level: 2, nextMode: 'NEUTRAL' as const, label: 'Neutro' },
+                              { level: 3, nextMode: 'EXPLORE' as const, label: 'Explorar' },
+                            ] as const
+                          ).map((opt) => {
+                            const lit = opt.level <= activeLevel;
+                            const isCurrent = mode === opt.nextMode;
+                            return (
+                              <button
+                                key={opt.level}
+                                type="button"
+                                aria-label={`${genre.name}: ${opt.label}`}
+                                aria-pressed={isCurrent}
+                                title={`${opt.level} claquete${opt.level > 1 ? 's' : ''} — ${opt.label}`}
+                                onClick={() => handleGenreModeChange(genre.id, opt.nextMode)}
+                                className={`inline-flex h-7 w-7 items-center justify-center rounded-[5px] border transition-colors ${
+                                  lit
+                                    ? mode === 'AVOID'
+                                      ? 'border-[var(--danger-text)]/50 bg-[var(--danger-bg)] text-[var(--danger-text)]'
+                                      : mode === 'EXPLORE'
+                                        ? 'border-[var(--gold)]/60 bg-[var(--primary-tint)] text-[var(--gold)]'
+                                        : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)]'
+                                    : 'border-transparent bg-transparent text-[var(--text-muted)]/40 hover:text-[var(--text-muted)]'
+                                }`}
+                              >
+                                <Clapperboard className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })}

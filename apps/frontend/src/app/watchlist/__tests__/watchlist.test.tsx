@@ -104,13 +104,16 @@ describe('WatchlistPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Já assisti/i }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Você gostou deste título?');
+    expect(dialog).toHaveTextContent(/baldes de pipoca/i);
+    expect(screen.getByRole('button', { name: /Não avaliar/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Gostei' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Avaliar com 5 baldes' }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar avaliação/i }));
     await waitFor(() => {
       expect(updateLibraryItemMock).toHaveBeenCalledWith(301, {
         isWatched: true,
         liked: true,
+        rating: 5,
         inWishlist: false,
       });
     });

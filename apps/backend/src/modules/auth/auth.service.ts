@@ -135,6 +135,7 @@ type UserRecord = {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_USERNAME_REGEX = /^[a-z0-9_]{3,24}$/;
+const USERNAME_CHANGE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface ClerkIdentityResolutionInput {
   clerkUserId: string;
@@ -151,6 +152,7 @@ export interface ClerkIdentityResolutionInput {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly usernameChangedAtByUser = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -1001,7 +1003,26 @@ export class AuthService {
       throw new BadRequestException('O e-mail da conta não pode ser alterado.');
     }
 
+    let isChangingUsername = false;
     if (dto.username !== undefined) {
+      const currentUser = this.prisma.user.findUnique
+        ? await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { username: true },
+          })
+        : null;
+      isChangingUsername =
+        !currentUser || currentUser.username.toLowerCase() !== dto.username.toLowerCase();
+
+      if (isChangingUsername) {
+        const lastChangedAt = this.usernameChangedAtByUser.get(userId);
+        if (lastChangedAt && Date.now() - lastChangedAt < USERNAME_CHANGE_COOLDOWN_MS) {
+          throw new BadRequestException(
+            'Você só pode alterar seu @username uma vez a cada 7 dias.',
+          );
+        }
+      }
+
       const conflict = await this.prisma.user.findFirst({
         where: {
           username: { equals: dto.username, mode: 'insensitive' },
@@ -1100,6 +1121,9 @@ export class AuthService {
         },
         select: USER_PROFILE_SELECT,
       });
+      if (dto.username !== undefined && isChangingUsername) {
+        this.usernameChangedAtByUser.set(userId, Date.now());
+      }
       if (dto.username !== undefined && user.clerkUserId) {
         void this.clerkTokenVerifier?.syncUsernameToClerk(user.clerkUserId, user.username);
       }

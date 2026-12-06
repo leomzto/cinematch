@@ -1,9 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, BellOff, BellRing, Bookmark, Calendar, CheckCircle2, Dices, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
-import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bell,
+  BellOff,
+  BellRing,
+  Bookmark,
+  Calendar,
+  CheckCircle2,
+  Dices,
+  MoreHorizontal,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { libraryItemToContentCard } from '@/components/content/PosterCard';
 import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { StreamingFilterBar } from '@/components/content/StreamingFilterBar';
@@ -11,6 +25,7 @@ import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PopcornRating } from '@/components/ui/PopcornRating';
 import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -22,6 +37,7 @@ import {
   getReleaseAlerts,
   getTmdbBackdropUrl,
   getTmdbPosterUrl,
+  searchCatalog,
   updateLibraryItem,
 } from '@/lib/api';
 import type {
@@ -52,7 +68,39 @@ export default function WatchlistPage() {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [pendingMarkWatched, setPendingMarkWatched] = useState<LibraryItemDto | null>(null);
+  const [selectedBucketRating, setSelectedBucketRating] = useState<number | null>(null);
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
+
+  // Pesquisa na Watchlist (local + catálogo com Optimistic UI)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [catalogResults, setCatalogResults] = useState<ContentCardDto[]>([]);
+  const [searchingCatalog, setSearchingCatalog] = useState(false);
+  const [addingCatalogId, setAddingCatalogId] = useState<number | null>(null);
+
+  // Sorteio integrado na Watchlist
+  const [drawOpen, setDrawOpen] = useState(false);
+  const [drawType, setDrawType] = useState<'ALL' | ContentType>('ALL');
+  const [drawGenreId, setDrawGenreId] = useState<number | 'ALL'>('ALL');
+  const [drawMaxCert, setDrawMaxCert] = useState<number | 'ALL'>('ALL');
+  const [drawMaxRuntime, setDrawMaxRuntime] = useState<number | 'ALL'>('ALL');
+  const [drawnItem, setDrawnItem] = useState<LibraryItemDto | null>(null);
+
+  // Long-press para abrir ações rápidas
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function startLongPress(item: LibraryItemDto) {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(() => {
+      setQuickActionItem(libraryItemToContentCard(item));
+    }, 450);
+  }
+
+  function cancelLongPress() {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -151,22 +199,158 @@ export default function WatchlistPage() {
     }
   }
 
-  const featuredCards = useMemo(() => items.slice(0, 3), [items]);
-  const savedForLater = useMemo(() => items.slice(3), [items]);
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredItems = useMemo(() => {
+    if (!normalizedSearch) return items;
+    return items.filter((item) => {
+      const title = item.content.title.toLowerCase();
+      const orig = (item.content.originalTitle ?? '').toLowerCase();
+      return title.includes(normalizedSearch) || orig.includes(normalizedSearch);
+    });
+  }, [items, normalizedSearch]);
 
-  async function handleConfirmWatched(liked: boolean) {
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!isAuthenticated || q.length < 2 || typeof searchCatalog !== 'function') {
+      setCatalogResults([]);
+      setSearchingCatalog(false);
+      return;
+    }
+    let cancelled = false;
+    setSearchingCatalog(true);
+    const timer = setTimeout(() => {
+      void searchCatalog({
+        q,
+        type: typeTab === 'MOVIE' || typeTab === 'SERIES' ? typeTab : undefined,
+        limit: 8,
+      })
+        .then((res) => {
+          if (!cancelled) {
+            setCatalogResults(res?.items ?? []);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setCatalogResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchingCatalog(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isAuthenticated, searchQuery, typeTab]);
+
+  const availableDrawGenres = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const item of items) {
+      for (const g of item.content.genres ?? []) {
+        if (!map.has(g.id)) map.set(g.id, g.name);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }, [items]);
+
+  const eligibleDrawItems = useMemo(() => {
+    return items.filter((item) => {
+      if (drawType !== 'ALL' && item.content.type !== drawType) return false;
+      if (
+        drawGenreId !== 'ALL' &&
+        !(item.content.genres ?? []).some((g) => g.id === drawGenreId)
+      ) {
+        return false;
+      }
+      if (
+        drawMaxCert !== 'ALL' &&
+        typeof item.content.effectiveBrAge === 'number' &&
+        item.content.effectiveBrAge > drawMaxCert
+      ) {
+        return false;
+      }
+      if (
+        drawMaxRuntime !== 'ALL' &&
+        typeof item.content.runtimeMinutes === 'number' &&
+        item.content.runtimeMinutes > drawMaxRuntime
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [items, drawType, drawGenreId, drawMaxCert, drawMaxRuntime]);
+
+  function handleRunDraw() {
+    if (eligibleDrawItems.length === 0) {
+      setDrawnItem(null);
+      return;
+    }
+    const pool =
+      eligibleDrawItems.length > 1 && drawnItem
+        ? eligibleDrawItems.filter((it) => it.content.id !== drawnItem.content.id)
+        : eligibleDrawItems;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    setDrawnItem(picked);
+  }
+
+  async function handleAddCatalogItemOptimistic(card: ContentCardDto) {
+    if (wishlistIdSet.has(card.id)) return;
+    setAddingCatalogId(card.id);
+    setError(null);
+    const optimisticItem: LibraryItemDto = {
+      content: card,
+      isWatched: false,
+      inWishlist: true,
+      isFavorite: false,
+      liked: null,
+      rating: null,
+      effectiveRating: null,
+      sessionAverageRating: null,
+      sessionsCount: 0,
+      note: null,
+      watchedAddedAt: null,
+      wishlistAddedAt: new Date().toISOString(),
+      favoriteAddedAt: null,
+    };
+    setItems((prev) => [optimisticItem, ...prev]);
+    setTotal((prev) => prev + 1);
+    setFeedback(`"${card.title}" adicionado à Watchlist.`);
+    try {
+      await updateLibraryItem(card.id, { inWishlist: true });
+      window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
+    } catch (err) {
+      setItems((prev) => prev.filter((it) => it.content.id !== card.id));
+      setTotal((prev) => Math.max(0, prev - 1));
+      setError(err instanceof ApiError ? err.message : 'Não foi possível adicionar à Watchlist.');
+    } finally {
+      setAddingCatalogId(null);
+    }
+  }
+
+  const featuredCards = useMemo(() => filteredItems.slice(0, 3), [filteredItems]);
+  const savedForLater = useMemo(() => filteredItems.slice(3), [filteredItems]);
+
+  async function handleConfirmWatched(rating: number | null) {
     if (!pendingMarkWatched) return;
     const item = pendingMarkWatched;
     setBusyId(item.content.id);
     setError(null);
+    const liked = rating !== null ? classifyRatingBucket(rating) : true;
     try {
       await updateLibraryItem(item.content.id, {
         isWatched: true,
         liked,
+        ...(rating !== null ? { rating } : {}),
         inWishlist: false,
       });
       setPendingMarkWatched(null);
-      setFeedback(`"${item.content.title}" marcado como assistido (${liked ? 'Gostei' : 'Não gostei'}).`);
+      setSelectedBucketRating(null);
+      setFeedback(
+        rating !== null
+          ? `"${item.content.title}" marcado como assistido com ${rating}/${MAX_RATING_BUCKETS} ${rating === 1 ? 'balde' : 'baldes'}.`
+          : `"${item.content.title}" marcado como assistido sem avaliação.`,
+      );
       window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
       await loadWatchlist();
     } catch (err) {
@@ -243,13 +427,18 @@ export default function WatchlistPage() {
         subtitle="Uma boa história guardada para o momento certo."
         actions={
           <>
-            <Link
-              href="/sorteio"
+            <button
+              type="button"
+              onClick={() => {
+                setDrawType(typeTab === 'MOVIE' || typeTab === 'SERIES' ? typeTab : 'ALL');
+                setDrawOpen((prev) => !prev);
+              }}
+              aria-expanded={drawOpen}
               className="inline-flex h-[42px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/45"
             >
               <Dices className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
               <span>Sortear</span>
-            </Link>
+            </button>
             <Link
               href="/busca"
               className="inline-flex h-[42px] items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
@@ -260,6 +449,243 @@ export default function WatchlistPage() {
           </>
         }
       />
+
+      {/* Pesquisa na Watchlist + Adição rápida do catálogo (Optimistic UI) */}
+      <div className="space-y-3">
+        <div className="relative max-w-lg">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Pesquisar filmes e séries na Watchlist ou adicionar novos..."
+            aria-label="Pesquisar filmes e séries na Watchlist"
+            className="h-10 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] pl-10 pr-9 text-[12px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Limpar pesquisa da Watchlist"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+
+        {normalizedSearch.length >= 2 && (searchingCatalog || catalogResults.length > 0) ? (
+          <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3 space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              {searchingCatalog ? 'Buscando no catálogo...' : 'Resultados do catálogo'}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {catalogResults.map((card) => {
+                const alreadyIn = wishlistIdSet.has(card.id);
+                return (
+                  <div
+                    key={card.id}
+                    className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border)]/70 bg-[var(--bg)] p-2"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <img
+                        src={getTmdbPosterUrl(card.posterPath, 'w342')}
+                        alt={`Pôster de ${card.title}`}
+                        className="h-11 w-8 shrink-0 rounded-[3px] object-cover"
+                      />
+                      <div className="min-w-0">
+                        <Link
+                          href={`/conteudo/${card.id}`}
+                          className="block truncate text-[12px] font-semibold text-[var(--text)] hover:text-[var(--gold)]"
+                        >
+                          {card.title}
+                        </Link>
+                        <p className="text-[10px] text-[var(--text-muted)]">
+                          {card.type === 'SERIES' ? 'Série' : 'Filme'}
+                          {card.releaseYear ? ` · ${card.releaseYear}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    {alreadyIn ? (
+                      <Badge variant="primary">Na Watchlist</Badge>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        disabled={addingCatalogId === card.id}
+                        onClick={() => void handleAddCatalogItemOptimistic(card)}
+                        className="shrink-0 px-2.5 py-1 text-[11px]"
+                      >
+                        Adicionar
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Sorteio integrado na Watchlist */}
+      {drawOpen ? (
+        <section
+          aria-label="Sorteio integrado da Watchlist"
+          className="rounded-[10px] border border-[var(--gold)]/35 bg-[var(--bg-elevated)] p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Dices className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
+              <h2 className="text-[16px] font-bold text-[var(--text)]">Sorteio da Watchlist</h2>
+              <Badge variant="primary">{eligibleDrawItems.length} elegíveis</Badge>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDrawOpen(false)}
+              aria-label="Fechar sorteio"
+              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+            {(
+              [
+                { value: 'ALL', label: 'Todos' },
+                { value: 'MOVIE', label: 'Filme' },
+                { value: 'SERIES', label: 'Série' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={drawType === opt.value}
+                onClick={() => {
+                  setDrawType(opt.value);
+                  setDrawnItem(null);
+                }}
+                className={`rounded-[6px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                  drawType === opt.value
+                    ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
+                    : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+
+            <select
+              aria-label="Filtrar sorteio por gênero"
+              value={drawGenreId}
+              onChange={(e) => {
+                setDrawGenreId(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value));
+                setDrawnItem(null);
+              }}
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-[11px] text-[var(--text)]"
+            >
+              <option value="ALL">Gênero: Todos</option>
+              {availableDrawGenres.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filtrar sorteio por classificação"
+              value={drawMaxCert}
+              onChange={(e) => {
+                setDrawMaxCert(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value));
+                setDrawnItem(null);
+              }}
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-[11px] text-[var(--text)]"
+            >
+              <option value="ALL">Classificação: Todas</option>
+              <option value="0">Livre</option>
+              <option value="10">Até 10 anos</option>
+              <option value="12">Até 12 anos</option>
+              <option value="14">Até 14 anos</option>
+              <option value="16">Até 16 anos</option>
+              <option value="18">Até 18 anos</option>
+            </select>
+
+            <select
+              aria-label="Filtrar sorteio por duração"
+              value={drawMaxRuntime}
+              onChange={(e) => {
+                setDrawMaxRuntime(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value));
+                setDrawnItem(null);
+              }}
+              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-[11px] text-[var(--text)]"
+            >
+              <option value="ALL">Duração: Qualquer</option>
+              <option value="90">Até 90 min</option>
+              <option value="120">Até 120 min</option>
+              <option value="150">Até 150 min</option>
+            </select>
+
+            <Button
+              variant="primary"
+              disabled={eligibleDrawItems.length === 0}
+              onClick={handleRunDraw}
+              className="ml-auto px-4 py-1.5 text-[12px]"
+            >
+              <Dices className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+              {drawnItem ? 'Sortear outro' : 'Sortear agora'}
+            </Button>
+          </div>
+
+          {drawnItem ? (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-[var(--primary)]/40 bg-[var(--bg)] p-4">
+              <div className="flex items-center gap-3.5">
+                <img
+                  src={getTmdbPosterUrl(drawnItem.content.posterPath, 'w342')}
+                  alt={`Pôster de ${drawnItem.content.title}`}
+                  className="h-20 w-14 rounded-[4px] object-cover"
+                />
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--gold)]">
+                    Título sorteado
+                  </p>
+                  <Link
+                    href={`/conteudo/${drawnItem.content.id}`}
+                    className="text-[17px] font-bold text-[var(--text)] hover:text-[var(--gold)]"
+                  >
+                    {drawnItem.content.title}
+                  </Link>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    {drawnItem.content.type === 'SERIES' ? 'Série' : 'Filme'}
+                    {drawnItem.content.releaseYear ? ` · ${drawnItem.content.releaseYear}` : ''}
+                    {drawnItem.content.runtimeMinutes ? ` · ${drawnItem.content.runtimeMinutes} min` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setPendingMarkWatched(drawnItem);
+                    setSelectedBucketRating(null);
+                  }}
+                  className="px-3 py-1.5 text-[11px]"
+                >
+                  Já assisti
+                </Button>
+                <Link
+                  href={`/conteudo/${drawnItem.content.id}`}
+                  className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text)] hover:border-[var(--gold)]/50"
+                >
+                  Ver detalhes
+                </Link>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
@@ -631,6 +1057,10 @@ export default function WatchlistPage() {
                   return (
                     <article
                       key={item.content.id}
+                      onPointerDown={() => startLongPress(item)}
+                      onPointerUp={cancelLongPress}
+                      onPointerLeave={cancelLongPress}
+                      onPointerCancel={cancelLongPress}
                       className="flex items-center justify-between gap-4 rounded-[7px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-4"
                     >
                       <div className="flex min-w-0 items-center gap-4">
@@ -714,13 +1144,84 @@ export default function WatchlistPage() {
         </>
       )}
 
-      <MarkWatchedModal
-        open={Boolean(pendingMarkWatched)}
-        title={pendingMarkWatched?.content.title ?? ''}
-        isSubmitting={busyId !== null}
-        onClose={() => setPendingMarkWatched(null)}
-        onConfirm={(liked) => void handleConfirmWatched(liked)}
-      />
+      {pendingMarkWatched ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="watchlist-mark-watched-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl space-y-5">
+            <div className="space-y-1">
+              <h2
+                id="watchlist-mark-watched-title"
+                className="text-[18px] font-bold text-[var(--text)]"
+              >
+                Avaliar &ldquo;{pendingMarkWatched.content.title}&rdquo;
+              </h2>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                Escolha sua avaliação de 1 a {MAX_RATING_BUCKETS} baldes de pipoca ou selecione &ldquo;Não avaliar&rdquo; para concluir.
+              </p>
+            </div>
+
+            <div className="flex flex-col items-center gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-4">
+              <PopcornRating
+                value={selectedBucketRating}
+                onChange={(val) => setSelectedBucketRating(val)}
+              />
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {Array.from({ length: MAX_RATING_BUCKETS }, (_, i) => i + 1).map((bucket) => (
+                  <button
+                    key={bucket}
+                    type="button"
+                    aria-label={`Avaliar com ${bucket} ${bucket === 1 ? 'balde' : 'baldes'}`}
+                    aria-pressed={selectedBucketRating === bucket}
+                    onClick={() => setSelectedBucketRating(bucket)}
+                    className={`h-8 w-8 rounded-[6px] border text-[12px] font-bold transition-colors ${
+                      selectedBucketRating === bucket
+                        ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                        : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--gold)]/60'
+                    }`}
+                  >
+                    {bucket}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                variant="ghost"
+                disabled={busyId !== null}
+                onClick={() => {
+                  setPendingMarkWatched(null);
+                  setSelectedBucketRating(null);
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busyId !== null}
+                onClick={() => void handleConfirmWatched(null)}
+              >
+                Não avaliar
+              </Button>
+              <Button
+                variant="primary"
+                disabled={busyId !== null || selectedBucketRating === null}
+                onClick={() => {
+                  if (selectedBucketRating !== null) {
+                    void handleConfirmWatched(selectedBucketRating);
+                  }
+                }}
+              >
+                Confirmar avaliação
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <QuickActionsSheet
         open={Boolean(quickActionItem)}

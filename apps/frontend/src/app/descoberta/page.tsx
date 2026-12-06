@@ -107,6 +107,7 @@ export default function DescobertaPage() {
   const [undoCount, setUndoCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [overviewExpanded, setOverviewExpanded] = useState(false);
 
   // Post-watched rating modal (RF015)
   const [ratingPromptItem, setRatingPromptItem] = useState<DiscoveryItemDto | null>(null);
@@ -134,6 +135,7 @@ export default function DescobertaPage() {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
+  const didDragRef = useRef(false);
   const rafIdRef = useRef<number | null>(null);
   const dragIntentRef = useRef<SwipeAction | null>(null);
   const [dragIntent, setDragIntent] = useState<SwipeAction | null>(null);
@@ -365,10 +367,10 @@ export default function DescobertaPage() {
   }, [filters.maxAge, settingsMaxAge]);
 
   const topCard = deck[0] ?? null;
-  const nextCard = deck[1] ?? null;
 
   useEffect(() => {
     resetDragState(false);
+    setOverviewExpanded(false);
   }, [topCard?.id, resetDragState]);
 
   useEffect(() => {
@@ -396,24 +398,45 @@ export default function DescobertaPage() {
       }
 
       const current = topCard;
+      const previousUndoCount = undoCount;
       setSwiping(true);
       setError(null);
-      setFeedback(null);
+      // Optimistic UI: avança imediatamente para o próximo cartão
+      setDeck((prev) => prev.slice(1));
+      setUndoCount((prev) => prev + 1);
+      setFeedback(`"${current.title}" marcado como: ${SWIPE_LABELS[action]}.`);
+      resetDragState(false);
 
       try {
-        const res = await swipeDiscovery({ contentId: current.id, action });
-        setDeck((prev) => prev.slice(1));
-        setUndoCount((prev) => (res.canUndo === false ? prev : prev + 1));
-        setFeedback(`"${current.title}" marcado como: ${SWIPE_LABELS[action]}.`);
+        const res = (await swipeDiscovery({ contentId: current.id, action })) as {
+          canUndo?: boolean;
+          effectiveAction?: SwipeAction;
+          promptRating?: boolean;
+        };
+        const effectiveAction = res?.effectiveAction ?? action;
+        if (res?.canUndo === false) {
+          setUndoCount(previousUndoCount);
+        }
+        if (effectiveAction !== action) {
+          setFeedback(
+            effectiveAction === 'WISHLIST'
+              ? `"${current.title}" ainda não foi lançado e foi adicionado à sua Watchlist.`
+              : `"${current.title}" ainda não foi lançado e foi pulado.`,
+          );
+        }
 
-        if (
-          settings?.promptRatingAfterWatched &&
-          (action === 'WATCHED_LIKED' || action === 'WATCHED_DISLIKED')
-        ) {
+        const shouldPromptRating =
+          (res?.promptRating ?? settings?.promptRatingAfterWatched) &&
+          (effectiveAction === 'WATCHED_LIKED' || effectiveAction === 'WATCHED_DISLIKED');
+        if (shouldPromptRating) {
           setRatingPromptItem(current);
           setPromptRatingValue(current.userState?.rating ?? null);
         }
       } catch (err) {
+        // Rollback otimista em caso de erro
+        setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+        setUndoCount(previousUndoCount);
+        setFeedback(null);
         setError(
           err instanceof ApiError
             ? err.message
@@ -421,10 +444,9 @@ export default function DescobertaPage() {
         );
       } finally {
         setSwiping(false);
-        resetDragState(false);
       }
     },
-    [topCard, swiping, isAuthenticated, settings?.promptRatingAfterWatched, resetDragState],
+    [topCard, swiping, isAuthenticated, undoCount, settings?.promptRatingAfterWatched, resetDragState],
   );
 
   const handleDirectBucketRate = useCallback(
@@ -437,19 +459,37 @@ export default function DescobertaPage() {
 
       const current = topCard;
       const liked = classifyRatingBucket(score);
+      const previousUndoCount = undoCount;
       setSwiping(true);
       setError(null);
-      setFeedback(null);
       setDeck((prev) => prev.slice(1));
+      setUndoCount((prev) => prev + 1);
+      setFeedback(
+        `"${current.title}" avaliado com ${score}/${MAX_RATING_BUCKETS} ${score === 1 ? 'balde' : 'baldes'} (${liked ? 'Assistido + Gostou' : 'Assistido + Não gostou'}).`,
+      );
       resetDragState(false);
 
       try {
-        await updateLibraryItem(current.id, { rating: score });
-        setFeedback(
-          `"${current.title}" avaliado com ${score}/${MAX_RATING_BUCKETS} ${score === 1 ? 'balde' : 'baldes'} (${liked ? 'Assistido + Gostou' : 'Assistido + Não gostou'}).`,
-        );
+        const res = (await swipeDiscovery({
+          contentId: current.id,
+          action: liked ? 'WATCHED_LIKED' : 'WATCHED_DISLIKED',
+          rating: score,
+        } as Parameters<typeof swipeDiscovery>[0])) as {
+          canUndo?: boolean;
+          effectiveAction?: SwipeAction;
+        };
+        if (res?.canUndo === false) {
+          setUndoCount(previousUndoCount);
+        }
+        if (res?.effectiveAction === 'WISHLIST') {
+          setFeedback(`"${current.title}" ainda não foi lançado e foi adicionado à sua Watchlist.`);
+        } else if (res?.effectiveAction === 'SKIP') {
+          setFeedback(`"${current.title}" ainda não foi lançado e foi pulado.`);
+        }
       } catch (err) {
         setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+        setUndoCount(previousUndoCount);
+        setFeedback(null);
         setError(
           err instanceof ApiError
             ? err.message
@@ -459,7 +499,7 @@ export default function DescobertaPage() {
         setSwiping(false);
       }
     },
-    [topCard, swiping, isAuthenticated, resetDragState],
+    [topCard, swiping, isAuthenticated, undoCount, resetDragState],
   );
 
   const handleUndo = useCallback(async () => {
@@ -715,18 +755,6 @@ export default function DescobertaPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {isAuthenticated ? (
-            <Button
-              variant="secondary"
-              onClick={() => void handleUndo()}
-              disabled={undoCount === 0 || swiping}
-              className="h-[38px] px-3.5 text-[12px]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Desfazer
-            </Button>
-          ) : null}
-
           <Button
             variant="secondary"
             onClick={() => setFiltersOpen((prev) => !prev)}
@@ -976,7 +1004,8 @@ export default function DescobertaPage() {
                 ref={cardRef}
                 onPointerDown={(event) => {
                   if (swiping) return;
-                  if ((event.target as HTMLElement).closest('a,button')) return;
+                  if ((event.target as HTMLElement).closest('button')) return;
+                  didDragRef.current = false;
                   dragStartRef.current = {
                     x: event.clientX,
                     y: event.clientY,
@@ -989,10 +1018,12 @@ export default function DescobertaPage() {
                 onPointerMove={(event) => {
                   const start = dragStartRef.current;
                   if (!start || start.pointerId !== event.pointerId) return;
-                  dragOffsetRef.current = {
-                    x: event.clientX - start.x,
-                    y: event.clientY - start.y,
-                  };
+                  const dx = event.clientX - start.x;
+                  const dy = event.clientY - start.y;
+                  if (Math.hypot(dx, dy) > 8) {
+                    didDragRef.current = true;
+                  }
+                  dragOffsetRef.current = { x: dx, y: dy };
                   if (rafIdRef.current !== null) return;
                   rafIdRef.current = requestAnimationFrame(() => {
                     rafIdRef.current = null;
@@ -1044,12 +1075,24 @@ export default function DescobertaPage() {
                 style={{ willChange: 'transform' }}
                 className="touch-none select-none cursor-grab active:cursor-grabbing relative mx-auto w-[232px] overflow-hidden rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-muted)] shadow-2xl sm:w-[270px] lg:w-full"
               >
-                <img
-                  src={getTmdbPosterUrl(topCard.posterPath, 'w500')}
-                  alt={`Pôster de ${topCard.title}`}
-                  draggable={false}
-                  className="pointer-events-none aspect-[310/455] w-full object-cover"
-                />
+                <Link
+                  href={`/conteudo/${topCard.id}`}
+                  aria-label={`Ver detalhes de ${topCard.title}`}
+                  onClick={(event) => {
+                    if (didDragRef.current) {
+                      event.preventDefault();
+                      didDragRef.current = false;
+                    }
+                  }}
+                  className="block cursor-grab active:cursor-grabbing"
+                >
+                  <img
+                    src={getTmdbPosterUrl(topCard.posterPath, 'w500')}
+                    alt={`Pôster de ${topCard.title}`}
+                    draggable={false}
+                    className="pointer-events-none aspect-[310/455] w-full object-cover"
+                  />
+                </Link>
 
                 {dragIntent ? (
                   <div
@@ -1089,12 +1132,7 @@ export default function DescobertaPage() {
               </div>
 
               <div className="text-center lg:text-left">
-                <p className="text-[13px] font-semibold text-[var(--gold)]">
-                  {nextCard
-                    ? `Fila ativa · ${deck.length} títulos prontos`
-                    : 'Último cartão do lote atual'}
-                </p>
-                <div className="mt-1 flex items-center justify-center gap-4 text-[11px] text-[var(--text-muted)] lg:justify-start">
+                <div className="flex items-center justify-center gap-4 text-[11px] text-[var(--text-muted)] lg:justify-start">
                   <Link href={`/conteudo/${topCard.id}`} className="hover:text-[var(--gold)]">
                     Ver ficha completa →
                   </Link>
@@ -1114,11 +1152,9 @@ export default function DescobertaPage() {
             {/* Coluna direita: Detalhes, 6 baldes Figma, 4 botões de ação */}
             <div className="space-y-6">
               <div className="space-y-3">
-                <p className="eyebrow">
-                  SELEÇÃO CINEMATCH &nbsp;/&nbsp; 01 DE {String(Math.max(1, deck.length)).padStart(2, '0')}
-                </p>
+                <p className="eyebrow">SELEÇÃO CINEMATCH</p>
 
-                <h2 className="font-display text-[37px] font-medium leading-[1.08] text-[var(--text)] sm:text-[50px]">
+                <h2 className="font-display line-clamp-2 min-h-[42px] text-[37px] font-medium leading-[1.08] text-[var(--text)] sm:min-h-[56px] sm:text-[50px]">
                   {topCard.title}
                 </h2>
 
@@ -1147,9 +1183,41 @@ export default function DescobertaPage() {
                   ) : null}
                 </div>
 
-                <p className="max-w-2xl text-[14px] leading-[1.68] text-[var(--text)]/90">
-                  {topCard.overview?.trim() || 'Sem sinopse disponível para este título.'}
-                </p>
+                {(() => {
+                  const overviewText =
+                    topCard.overview?.trim() || 'Sem sinopse disponível para este título.';
+                  const isLongOverview = overviewText.length > 180;
+                  return (
+                    <div className="relative min-h-[88px] max-w-2xl">
+                      <p className="line-clamp-3 text-[14px] leading-[1.68] text-[var(--text)]/90">
+                        {overviewText}
+                      </p>
+                      {isLongOverview && !overviewExpanded ? (
+                        <button
+                          type="button"
+                          onClick={() => setOverviewExpanded(true)}
+                          className="mt-1 text-[12px] font-semibold text-[var(--gold)] hover:underline"
+                        >
+                          Ver mais
+                        </button>
+                      ) : null}
+                      {isLongOverview && overviewExpanded ? (
+                        <div className="absolute inset-x-0 top-0 z-20 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 shadow-xl">
+                          <p className="max-h-[220px] overflow-y-auto text-[14px] leading-[1.68] text-[var(--text)]/95">
+                            {overviewText}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setOverviewExpanded(false)}
+                            className="mt-2 text-[12px] font-semibold text-[var(--gold)] hover:underline"
+                          >
+                            Ver menos
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Card "Já assistiu? O que ficou com você?" com 6 baldes de pipoca Figma */}
@@ -1329,6 +1397,27 @@ export default function DescobertaPage() {
           </div>
         </div>
       </Modal>
+      {/* Toast/popup flutuante de Desfazer na parte inferior da tela */}
+      {isAuthenticated && undoCount > 0 ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)]/95 px-4 py-3 shadow-2xl backdrop-blur"
+        >
+          <p className="truncate text-[12px] font-medium text-[var(--text)]">
+            {feedback || 'Ação registrada na descoberta.'}
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() => void handleUndo()}
+            disabled={swiping}
+            className="h-[34px] shrink-0 px-3 text-[12px]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Desfazer
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

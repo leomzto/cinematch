@@ -519,23 +519,40 @@ export default function RecomendacoesPage() {
             </select>
           </div>
 
-          <div className="space-y-1">
-            <label
-              htmlFor="rec-type-select"
-              className="block text-xs font-medium text-[var(--text-muted)]"
-            >
+          <div className="space-y-1.5">
+            <span className="block text-xs font-medium text-[var(--text-muted)]">
               Formato para nova geração
-            </label>
-            <select
-              id="rec-type-select"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as 'ALL' | ContentType)}
-              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
+            </span>
+            <div
+              role="group"
+              aria-label="Formato para nova geração"
+              className="grid grid-cols-3 gap-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--bg-muted)] p-1"
             >
-              <option value="ALL">Filmes e séries</option>
-              <option value="MOVIE">Somente filmes</option>
-              <option value="SERIES">Somente séries</option>
-            </select>
+              {(
+                [
+                  { value: 'ALL', label: 'Todos' },
+                  { value: 'MOVIE', label: 'Filmes' },
+                  { value: 'SERIES', label: 'Séries' },
+                ] as const
+              ).map((opt) => {
+                const selected = typeFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setTypeFilter(opt.value)}
+                    className={`rounded-[5px] px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                      selected
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

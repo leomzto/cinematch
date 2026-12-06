@@ -280,7 +280,7 @@ describe('DescobertaPage', () => {
   });
 
   it('renderiza fileira interativa de 6 baldes no card, avança imediatamente e mostra classificação automática', async () => {
-    updateLibraryItemMock.mockResolvedValue({});
+    swipeDiscoveryMock.mockResolvedValue({ canUndo: true });
 
     render(<DescobertaPage />);
 
@@ -295,11 +295,15 @@ describe('DescobertaPage', () => {
 
     expect(screen.getByText('A Origem')).toBeInTheDocument();
     await waitFor(() => {
-      expect(updateLibraryItemMock).toHaveBeenCalledWith(101, { rating: 2 });
+      expect(swipeDiscoveryMock).toHaveBeenCalledWith({
+        contentId: 101,
+        action: 'WATCHED_DISLIKED',
+        rating: 2,
+      });
     });
     expect(
-      await screen.findByText(/"Clube da Luta" avaliado com 2\/6 baldes \(Assistido \+ Não gostou\)\./),
-    ).toBeInTheDocument();
+      (await screen.findAllByText(/"Clube da Luta" avaliado com 2\/6 baldes \(Assistido \+ Não gostou\)\./)).length,
+    ).toBeGreaterThan(0);
 
     // Nota 6 (4..6) -> Assistido + Gostou
     const secondRatingRow = screen.getByRole('group', {
@@ -308,11 +312,15 @@ describe('DescobertaPage', () => {
     fireEvent.click(within(secondRatingRow).getByRole('button', { name: '6 baldes' }));
 
     await waitFor(() => {
-      expect(updateLibraryItemMock).toHaveBeenCalledWith(102, { rating: 6 });
+      expect(swipeDiscoveryMock).toHaveBeenCalledWith({
+        contentId: 102,
+        action: 'WATCHED_LIKED',
+        rating: 6,
+      });
     });
     expect(
-      await screen.findByText(/"A Origem" avaliado com 6\/6 baldes \(Assistido \+ Gostou\)\./),
-    ).toBeInTheDocument();
+      (await screen.findAllByText(/"A Origem" avaliado com 6\/6 baldes \(Assistido \+ Gostou\)\./)).length,
+    ).toBeGreaterThan(0);
   });
 
   it('exibe prévia pública navegável para visitante sem login e solicita login apenas em ações protegidas', async () => {

@@ -1,10 +1,11 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import type { ContentType, Prisma } from '@cinematch/database';
+import type { ContentType, Prisma, ProductionStatus } from '@cinematch/database';
 import type { ContentCardDto } from '@cinematch/shared';
 import { loadContentCardMap } from '../../common/content-card-loader';
 import {
   EXCLUDED_REALITY_VARIETY_WHERE,
   hasExcludedRealityGenre,
+  isContentUnreleased,
 } from '../../common/content-helpers';
 import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -219,6 +220,7 @@ export class TrendsCalendarService {
     metaMap: Map<
       number,
       {
+        status: ProductionStatus | null;
         traktRating: number | null;
         traktVotes: number | null;
         traktWatchers: number | null;
@@ -227,6 +229,19 @@ export class TrendsCalendarService {
       }
     >,
     limit: number,
+    filterFn?: (
+      card: ContentCardDto,
+      meta:
+        | {
+            status: ProductionStatus | null;
+            traktRating: number | null;
+            traktVotes: number | null;
+            traktWatchers: number | null;
+            tmdbPopularity: number | null;
+            releaseDate: Date | null;
+          }
+        | undefined,
+    ) => boolean,
   ): TrendContentItemDto[] {
     const combined = new Map<
       number,
@@ -290,6 +305,7 @@ export class TrendsCalendarService {
       if (!card) continue;
       if (card.genres?.some((g) => hasExcludedRealityGenre([g.id]))) continue;
       const meta = metaMap.get(contentId);
+      if (filterFn && !filterFn(card, meta)) continue;
       results.push({
         ...card,
         sources: [...entry.sources],
@@ -412,6 +428,7 @@ export class TrendsCalendarService {
             where: { id: { in: idList } },
             select: {
               id: true,
+              status: true,
               traktRating: true,
               traktVotes: true,
               traktWatchers: true,
@@ -435,6 +452,7 @@ export class TrendsCalendarService {
       metaRows.map((row) => [
         row.id,
         {
+          status: row.status ?? null,
           traktRating: row.traktRating,
           traktVotes: row.traktVotes,
           traktWatchers: row.traktWatchers,
@@ -443,6 +461,11 @@ export class TrendsCalendarService {
         },
       ]),
     );
+
+    const now = new Date();
+    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const ninetyDaysAgoMs = todayUtc.getTime() - 90 * 24 * 60 * 60 * 1000;
+    const nowMs = now.getTime();
 
     const trendingItems = this.mergeSources(
       tmdbTrendingRefs,
@@ -457,6 +480,7 @@ export class TrendsCalendarService {
       cardMap,
       metaMap,
       query.limit,
+      (_card, meta) => !isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null),
     );
     const anticipatedItems = this.mergeSources(
       tmdbUpcomingMovies,
@@ -464,6 +488,9 @@ export class TrendsCalendarService {
       cardMap,
       metaMap,
       query.limit,
+      (_card, meta) =>
+        isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null) ||
+        (meta?.releaseDate != null && meta.releaseDate.getTime() > todayUtc.getTime()),
     );
     const nowPlayingItems = this.mergeSources(
       tmdbNowPlaying,
@@ -471,6 +498,23 @@ export class TrendsCalendarService {
       cardMap,
       metaMap,
       query.limit,
+      (card, meta) => {
+        if (isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null)) {
+          return false;
+        }
+        if (card.type === 'MOVIE') {
+          if (!meta?.releaseDate) return false;
+          const releaseMs = meta.releaseDate.getTime();
+          return releaseMs >= ninetyDaysAgoMs && releaseMs <= nowMs;
+        }
+        // SERIES: em exibição (RETURNING) ou lançamento recente nos últimos 90 dias
+        if (meta?.status === 'RETURNING') return true;
+        if (meta?.releaseDate) {
+          const releaseMs = meta.releaseDate.getTime();
+          return releaseMs >= ninetyDaysAgoMs && releaseMs <= nowMs;
+        }
+        return false;
+      },
     );
 
     const communityLists = communityListsRaw.map((list) => ({

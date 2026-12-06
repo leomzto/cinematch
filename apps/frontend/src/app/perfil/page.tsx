@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   BarChart3,
   Camera,
   Check,
@@ -13,11 +15,13 @@ import {
   ImagePlus,
   Loader2,
   Lock,
+  Plus,
+  Search,
   Settings,
   Share2,
   SlidersHorizontal,
   Sparkles,
-  Trash2,
+  Star,
   Tv,
   User as UserIcon,
   X,
@@ -45,6 +49,7 @@ import {
   getStatsOverview,
   getTmdbBackdropUrl,
   getTmdbPosterUrl,
+  updateLibraryItem,
 } from '@/lib/api';
 import type {
   ContentCardDto,
@@ -116,6 +121,13 @@ export default function PerfilPage() {
   const [savingMedia, setSavingMedia] = useState<'avatar' | 'cover' | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [mediaFeedback, setMediaFeedback] = useState<string | null>(null);
+
+  // Modal de seleção dos "Quatro títulos"
+  const [favPickerSlot, setFavPickerSlot] = useState<number | null>(null);
+  const [likedCandidates, setLikedCandidates] = useState<LibraryItemDto[]>([]);
+  const [loadingLiked, setLoadingLiked] = useState(false);
+  const [favSearch, setFavSearch] = useState('');
+  const [savingFavSlot, setSavingFavSlot] = useState(false);
 
   useEffect(() => {
     if (!editProfileOpen || !user) return;
@@ -192,7 +204,29 @@ export default function PerfilPage() {
 
     if (statsRes) setStats(statsRes);
     if (favRes?.items) {
-      setFavorites(favRes.items.slice(0, 4));
+      const uniqueFavs = favRes.items.filter(
+        (item, idx, arr) => arr.findIndex((x) => x.content.id === item.content.id) === idx,
+      );
+      let ordered = uniqueFavs;
+      if (typeof window !== 'undefined' && user?.id) {
+        try {
+          const savedRaw = window.localStorage.getItem(`cinematch:top4:${user.id}`);
+          if (savedRaw) {
+            const savedIds = JSON.parse(savedRaw) as number[];
+            if (Array.isArray(savedIds) && savedIds.length > 0) {
+              const byId = new Map(uniqueFavs.map((i) => [i.content.id, i]));
+              const prioritized = savedIds
+                .map((id) => byId.get(id))
+                .filter((i): i is LibraryItemDto => Boolean(i));
+              const rest = uniqueFavs.filter((i) => !savedIds.includes(i.content.id));
+              ordered = [...prioritized, ...rest];
+            }
+          }
+        } catch {
+          // ignore localStorage errors
+        }
+      }
+      setFavorites(ordered.slice(0, 4));
     }
     if (seriesRes?.items) {
       setWatchedSeries(seriesRes.items.filter((i) => i.content.type === 'SERIES'));
@@ -206,6 +240,101 @@ export default function PerfilPage() {
   useEffect(() => {
     void loadProfileShowcase();
   }, [loadProfileShowcase]);
+
+  const persistFavoritesOrder = useCallback(
+    (nextList: LibraryItemDto[]) => {
+      if (typeof window !== 'undefined' && user?.id) {
+        try {
+          window.localStorage.setItem(
+            `cinematch:top4:${user.id}`,
+            JSON.stringify(nextList.map((i) => i.content.id)),
+          );
+        } catch {
+          // ignore
+        }
+      }
+    },
+    [user?.id],
+  );
+
+  async function openFavPicker(slotIndex: number) {
+    setFavPickerSlot(slotIndex);
+    setFavSearch('');
+    setLoadingLiked(true);
+    try {
+      const res =
+        typeof getLibrary === 'function'
+          ? await getLibrary({ tab: 'watched', page: 1, limit: 100 }).catch(() => null)
+          : null;
+      const items = (res?.items ?? [])
+        .filter((item) => item.liked === true || item.isFavorite || (item.rating ?? 0) >= 4)
+        .filter(
+          (item, idx, arr) => arr.findIndex((x) => x.content.id === item.content.id) === idx,
+        );
+      items.sort((a, b) => {
+        const ra = a.rating ?? a.content.tmdbRating ?? -1;
+        const rb = b.rating ?? b.content.tmdbRating ?? -1;
+        if (rb !== ra) return rb - ra;
+        return a.content.title.localeCompare(b.content.title, 'pt-BR');
+      });
+      setLikedCandidates(items);
+    } finally {
+      setLoadingLiked(false);
+    }
+  }
+
+  async function handleSelectFavoriteForSlot(candidate: LibraryItemDto) {
+    if (favPickerSlot === null) return;
+    setSavingFavSlot(true);
+    setMediaError(null);
+    try {
+      if (!candidate.isFavorite && typeof updateLibraryItem === 'function') {
+        await updateLibraryItem(candidate.content.id, { isFavorite: true });
+      }
+      const next = [...favorites];
+      const existingIdx = next.findIndex((i) => i.content.id === candidate.content.id);
+      if (existingIdx !== -1) {
+        next.splice(existingIdx, 1);
+      }
+      const updatedCandidate: LibraryItemDto = { ...candidate, isFavorite: true };
+      if (favPickerSlot < next.length) {
+        next[favPickerSlot] = updatedCandidate;
+      } else {
+        next.push(updatedCandidate);
+      }
+      const trimmed = next.slice(0, 4);
+      setFavorites(trimmed);
+      persistFavoritesOrder(trimmed);
+      setFavPickerSlot(null);
+      setMediaFeedback(`"${candidate.content.title}" adicionado aos seus Quatro títulos!`);
+    } catch (err) {
+      setMediaError(
+        err instanceof ApiError ? err.message : 'Não foi possível atualizar seus favoritos.',
+      );
+    } finally {
+      setSavingFavSlot(false);
+    }
+  }
+
+  function handleMoveFavorite(index: number, direction: -1 | 1) {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= favorites.length) return;
+    const next = [...favorites];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIndex, 0, moved);
+    setFavorites(next);
+    persistFavoritesOrder(next);
+  }
+
+  const filteredLikedCandidates = useMemo(() => {
+    const q = favSearch.trim().toLowerCase();
+    const chosenIds = new Set(favorites.map((f) => f.content.id));
+    return likedCandidates.filter((item) => {
+      if (chosenIds.has(item.content.id)) return false;
+      if (!q) return true;
+      return item.content.title.toLowerCase().includes(q);
+    });
+  }, [likedCandidates, favSearch, favorites]);
 
   const topGenresText = useMemo(() => {
     return stats?.topGenres?.length
@@ -408,7 +537,19 @@ export default function PerfilPage() {
 
       {/* Hero Social com Capa e Avatar sobreposto (Figma + Moviebase 5/6) */}
       <section className="overflow-hidden rounded-[16px] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-card)]">
-        <div className="relative h-[180px] w-full bg-[var(--bg-muted)] sm:h-[225px]">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setCoverPickerOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setCoverPickerOpen(true);
+            }
+          }}
+          aria-label="Abrir opções da capa do perfil"
+          className="relative aspect-[16/5] min-h-[140px] max-h-[240px] w-full cursor-pointer bg-[var(--bg-muted)]"
+        >
           {coverBackdrop ? (
             <img
               src={coverBackdrop}
@@ -417,7 +558,7 @@ export default function PerfilPage() {
               className="h-full w-full object-cover opacity-80"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1b2638] via-[#121a28] to-[#0b101b] text-[12px] text-[#8e97a8]">
+            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1b2638] via-[#121a28] to-[#0b101b] px-4 text-center text-[12px] text-[#8e97a8]">
               Escolha um título favorito ou assistido para usar como capa do perfil
             </div>
           )}
@@ -431,28 +572,13 @@ export default function PerfilPage() {
           />
 
           <div className="absolute right-3 bottom-3 flex flex-wrap items-center gap-2 sm:right-5 sm:bottom-4">
-            {activeCoverUrl ? (
-              <button
-                type="button"
-                disabled={savingMedia !== null}
-                onClick={() =>
-                  void handleSaveCover({
-                    coverUrl: null,
-                    coverPositionX: 50,
-                    coverPositionY: 50,
-                  })
-                }
-                aria-label="Remover capa do perfil"
-                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-white/15 bg-[#0b101b]/85 px-2.5 text-[11px] font-medium text-[#f4f6fc] backdrop-blur hover:border-[var(--danger-text)]/50 hover:text-[var(--danger-text)] disabled:opacity-50"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Remover capa</span>
-              </button>
-            ) : null}
             <button
               type="button"
               disabled={savingMedia !== null}
-              onClick={() => setCoverPickerOpen(true)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setCoverPickerOpen(true);
+              }}
               aria-label="Alterar / reposicionar capa"
               className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-white/15 bg-[#0b101b]/85 px-3 text-[11px] font-semibold text-[#f4f6fc] backdrop-blur transition-colors hover:border-[var(--primary)]/70 hover:text-[#9ba8ff] disabled:opacity-50"
             >
@@ -466,8 +592,12 @@ export default function PerfilPage() {
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
               <div className="relative -mt-14 w-[104px] shrink-0 sm:-mt-16 sm:w-[112px]">
-                <div
-                  className={`flex h-[104px] w-[104px] items-center justify-center overflow-hidden rounded-full border-4 border-[var(--bg-elevated)] text-[28px] font-bold text-[var(--primary)] shadow-xl ring-1 ring-[var(--border)] sm:h-[112px] sm:w-[112px] ${
+                <button
+                  type="button"
+                  disabled={savingMedia !== null}
+                  onClick={() => setAvatarPickerOpen(true)}
+                  aria-label="Editar ou remover foto de perfil"
+                  className={`flex h-[104px] w-[104px] cursor-pointer items-center justify-center overflow-hidden rounded-full border-4 border-[var(--bg-elevated)] text-[28px] font-bold text-[var(--primary)] shadow-xl ring-1 ring-[var(--border)] transition-opacity hover:opacity-95 sm:h-[112px] sm:w-[112px] ${
                     activeAvatarUrl ? 'bg-white' : 'bg-[var(--primary-tint)]'
                   }`}
                 >
@@ -480,7 +610,7 @@ export default function PerfilPage() {
                   ) : (
                     initials || <UserIcon className="h-10 w-10" aria-hidden="true" />
                   )}
-                </div>
+                </button>
                 <button
                   type="button"
                   disabled={savingMedia !== null}
@@ -514,21 +644,18 @@ export default function PerfilPage() {
                   </span>
                   <span>·</span>
                   <span>Desde {memberSince}</span>
-                  {activeAvatarUrl ? (
-                    <button
-                      type="button"
-                      disabled={savingMedia !== null}
-                      onClick={() => void handleSaveAvatar(null)}
-                      className="text-[11px] font-medium text-[var(--danger-text)] hover:underline disabled:opacity-50"
-                    >
-                      Remover foto de perfil
-                    </button>
-                  ) : null}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                href="/series"
+                className="inline-flex h-[40px] shrink-0 items-center justify-center gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] px-4 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--primary)]"
+              >
+                <Tv className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+                <span>Minhas séries</span>
+              </Link>
               <button
                 type="button"
                 onClick={() => setEditProfileOpen(true)}
@@ -659,11 +786,15 @@ export default function PerfilPage() {
       {/* Quatro títulos favoritos / As histórias que me definem */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <div>
+          <div className="space-y-1">
             <p className="eyebrow">QUATRO TÍTULOS, MUITO SOBRE MIM</p>
             <h2 className="font-display text-[28px] font-semibold text-[var(--text)]">
               As histórias que me definem
             </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Escolha até 4 títulos entre os que você marcou como Gostei, reordene as posições e
+              destaque-os no seu perfil e no cartão compartilhável.
+            </p>
           </div>
           <Link
             href="/biblioteca"
@@ -673,35 +804,65 @@ export default function PerfilPage() {
           </Link>
         </div>
 
-        {favorites.length > 0 ? (
-          <div className="cm-density-grid grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {favorites.map((item) => (
-              <PosterCard
-                key={item.content.id}
-                item={libraryItemToContentCard(item)}
-                onQuickActions={setQuickActionItem}
-              />
-            ))}
-          </div>
-        ) : (
-          <Card className="space-y-3 text-center">
-            <p className="font-display text-[24px] font-medium text-[var(--text)]">
-              Escolha seus primeiros favoritos
-            </p>
-            <p className="text-[12px] text-[var(--text-muted)]">
-              Marque até 4 filmes ou séries como Favoritos na sua coleção para destacá-los no seu
-              perfil e no cartão compartilhável.
-            </p>
-            <div className="pt-1">
-              <Link
-                href="/biblioteca"
-                className="inline-flex rounded-[10px] bg-[var(--primary)] px-4 py-2 text-[12px] font-semibold text-[var(--primary-foreground)]"
+        <div className="cm-density-grid grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((slotIndex) => {
+            const item = favorites[slotIndex];
+            if (item) {
+              return (
+                <div key={item.content.id} className="space-y-2">
+                  <PosterCard
+                    item={libraryItemToContentCard(item)}
+                    onQuickActions={setQuickActionItem}
+                  />
+                  <div className="flex items-center justify-between gap-1 px-0.5">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={slotIndex === 0}
+                        onClick={() => handleMoveFavorite(slotIndex, -1)}
+                        aria-label={`Mover ${item.content.title} para esquerda`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)] disabled:opacity-35"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={slotIndex >= favorites.length - 1}
+                        onClick={() => handleMoveFavorite(slotIndex, 1)}
+                        aria-label={`Mover ${item.content.title} para direita`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)] disabled:opacity-35"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void openFavPicker(slotIndex)}
+                      className="rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+                    >
+                      Trocar
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <button
+                key={`empty-slot-${slotIndex}`}
+                type="button"
+                onClick={() => void openFavPicker(slotIndex)}
+                aria-label={`Adicionar título na posição ${slotIndex + 1}`}
+                className="flex aspect-[2/3] w-full flex-col items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[var(--border)] bg-[var(--bg-elevated)]/50 p-4 text-center text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/70 hover:bg-[var(--primary-tint)]/20 hover:text-[var(--text)]"
               >
-                Abrir Minha coleção
-              </Link>
-            </div>
-          </Card>
-        )}
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-[var(--border)] bg-[var(--bg)] text-[var(--primary)]">
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="text-xs font-semibold">Adicionar título</span>
+                <span className="text-[11px] opacity-75">Posição {slotIndex + 1}</span>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* Carrossel horizontal separado: Séries (Moviebase 5/6) */}
@@ -1052,6 +1213,84 @@ export default function PerfilPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={favPickerSlot !== null}
+        onClose={() => setFavPickerSlot(null)}
+        title={`Escolher título — Posição ${(favPickerSlot ?? 0) + 1}`}
+        description="Selecione um título entre os que você marcou como Gostei (ordenados pela sua nota). Ele será favoritado automaticamente."
+      >
+        <div className="space-y-4">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={favSearch}
+              onChange={(e) => setFavSearch(e.target.value)}
+              placeholder="Buscar entre os títulos que você gostou..."
+              aria-label="Buscar títulos marcados como Gostei"
+              className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-9 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
+            />
+          </div>
+
+          {loadingLiked ? (
+            <div className="flex items-center justify-center gap-2 py-8 text-xs text-[var(--text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>Carregando títulos marcados como Gostei...</span>
+            </div>
+          ) : filteredLikedCandidates.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[var(--text-muted)]">
+              Nenhum título disponível encontrado. Marque filmes como &ldquo;Gostei&rdquo; na
+              Descoberta ou na sua Biblioteca para adicioná-los aqui.
+            </p>
+          ) : (
+            <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+              {filteredLikedCandidates.map((candidate) => (
+                <button
+                  key={candidate.content.id}
+                  type="button"
+                  disabled={savingFavSlot}
+                  onClick={() => void handleSelectFavoriteForSlot(candidate)}
+                  className="flex w-full items-center gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] p-2 text-left transition-colors hover:border-[var(--primary)]/60 hover:bg-[var(--bg-muted)] disabled:opacity-50"
+                >
+                  <img
+                    src={getTmdbPosterUrl(candidate.content.posterPath, 'w342')}
+                    alt={`Pôster de ${candidate.content.title}`}
+                    className="h-14 w-10 shrink-0 rounded-[6px] object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-[var(--text)]">
+                      {candidate.content.title}
+                    </p>
+                    <p className="mt-0.5 flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                      {candidate.content.releaseYear ? (
+                        <span>{candidate.content.releaseYear}</span>
+                      ) : null}
+                      {candidate.rating !== null && candidate.rating !== undefined ? (
+                        <span className="inline-flex items-center gap-1 text-amber-400">
+                          <Star className="h-3 w-3 fill-amber-400" aria-hidden="true" />
+                          {candidate.rating} / 6
+                        </span>
+                      ) : candidate.content.tmdbRating !== null ? (
+                        <span className="inline-flex items-center gap-1 text-amber-400">
+                          <Star className="h-3 w-3 fill-amber-400" aria-hidden="true" />
+                          {candidate.content.tmdbRating.toFixed(1)}
+                        </span>
+                      ) : null}
+                    </p>
+                  </div>
+                  <span className="rounded-md bg-[var(--primary)]/15 px-2.5 py-1 text-[11px] font-semibold text-[var(--primary)]">
+                    Escolher
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </Modal>
 
       <QuickActionsSheet

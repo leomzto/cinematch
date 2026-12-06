@@ -275,7 +275,8 @@ export default function SeriesPage() {
                         <Badge className={SERIES_STATUS_BADGE_CLASSES[item.status]}>
                           {SERIES_STATUS_LABELS[item.status]}
                         </Badge>
-                        {item.statusSource === 'SYSTEM' ? (
+                        {item.statusSource === 'SYSTEM' &&
+                        (item.status === 'ABANDONED' || item.status === 'PAUSED') ? (
                           <Badge className="border-amber-500/40 bg-amber-500/10 text-amber-300">
                             {getSystemStatusReasonLabel(item.status)}
                           </Badge>

@@ -18,8 +18,22 @@ export interface ShareProfileCardModalProps {
   favorites: LibraryItemDto[];
 }
 
-async function loadImageSafe(src: string | null | undefined): Promise<HTMLImageElement | null> {
-  if (!src) return null;
+function toCanvasSafeUrl(src: string): string {
+  if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('/')) {
+    return src;
+  }
+  try {
+    const parsed = new URL(src);
+    if (parsed.protocol === 'https:' && parsed.hostname === 'image.tmdb.org') {
+      return `/api/tmdb-image?url=${encodeURIComponent(src)}`;
+    }
+  } catch {
+    // fallback to original src
+  }
+  return src;
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -27,6 +41,50 @@ async function loadImageSafe(src: string | null | undefined): Promise<HTMLImageE
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+async function loadImageSafe(src: string | null | undefined): Promise<HTMLImageElement | null> {
+  if (!src) return null;
+  const safeSrc = toCanvasSafeUrl(src);
+  const loaded = await loadImageElement(safeSrc);
+  if (loaded) return loaded;
+  if (safeSrc !== src) {
+    return loadImageElement(src);
+  }
+  return null;
+}
+
+function drawImageCover(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  posXPercent = 50,
+  posYPercent = 50,
+) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) {
+    ctx.drawImage(img, dx, dy, dw, dh);
+    return;
+  }
+  const targetRatio = dw / dh;
+  const imgRatio = iw / ih;
+  let sw = iw;
+  let sh = ih;
+  let sx = 0;
+  let sy = 0;
+
+  if (imgRatio > targetRatio) {
+    sw = ih * targetRatio;
+    sx = (iw - sw) * (Math.max(0, Math.min(100, posXPercent)) / 100);
+  } else {
+    sh = iw / targetRatio;
+    sy = (ih - sh) * (Math.max(0, Math.min(100, posYPercent)) / 100);
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
 function roundRectPath(
@@ -90,7 +148,16 @@ export function ShareProfileCardModal({
     const coverImg = await loadImageSafe(coverBackdrop);
     if (coverImg) {
       ctx.save();
-      ctx.drawImage(coverImg, 0, 0, canvas.width, 320);
+      drawImageCover(
+        ctx,
+        coverImg,
+        0,
+        0,
+        canvas.width,
+        320,
+        user.coverPositionX ?? 50,
+        user.coverPositionY ?? 50,
+      );
       ctx.restore();
     } else {
       const grad = ctx.createLinearGradient(0, 0, canvas.width, 320);
@@ -213,7 +280,7 @@ export function ShareProfileCardModal({
 
       const img = posterImgs[i];
       if (img) {
-        ctx.drawImage(img, px, py, posterW, posterH);
+        drawImageCover(ctx, img, px, py, posterW, posterH, 50, 50);
       } else if (topFour[i]?.content?.title) {
         ctx.fillStyle = '#8E97A8';
         ctx.font = 'bold 18px system-ui, sans-serif';

@@ -6,7 +6,9 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookmarkCheck,
+  CalendarDays,
   Compass,
+  Flame,
   Heart,
   RefreshCw,
   Search,
@@ -401,6 +403,90 @@ export default function HomePage() {
           </div>
         </section>
 
+        {/* Acessos rápidos com prévias: Tendências, Lançamentos e Recomendações */}
+        <section aria-label="Acessos rápidos" className="grid gap-4 md:grid-cols-3">
+          <Link
+            href="/tendencias"
+            className="group flex flex-col justify-between gap-3 rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/55"
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--gold)]">
+                  <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                  Tendências
+                </span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--gold)]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h2 className="font-display text-[22px] font-medium text-[var(--text)]">
+                Em alta e nos cinemas
+              </h2>
+              <p className="line-clamp-2 text-[12px] text-[var(--text-muted)]">
+                {trendingPreview.length > 0
+                  ? `Destaques agora: ${trendingPreview
+                      .slice(0, 2)
+                      .map((t) => t.title)
+                      .join(', ')}.`
+                  : 'Veja o que está em alta, mais populares, em cartaz e mais aguardados.'}
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/calendario"
+            className="group flex flex-col justify-between gap-3 rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/55"
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--gold)]">
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  Lançamentos
+                </span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--gold)]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h2 className="font-display text-[22px] font-medium text-[var(--text)]">
+                Estreias e episódios
+              </h2>
+              <p className="line-clamp-2 text-[12px] text-[var(--text-muted)]">
+                {releaseAlerts.length > 0
+                  ? `${releaseAlerts.length} alerta(s) ativo(s) no seu radar de estreias.`
+                  : 'Acompanhe próximas estreias de filmes, temporadas e novos episódios.'}
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/recomendacoes"
+            className="group flex flex-col justify-between gap-3 rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/55"
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--gold)]">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  Recomendações
+                </span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--gold)]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h2 className="font-display text-[22px] font-medium text-[var(--text)]">
+                Feitas para o seu perfil
+              </h2>
+              <p className="line-clamp-2 text-[12px] text-[var(--text-muted)]">
+                {recommendations.length > 0
+                  ? `${recommendations.length} sugestão(ões) prontas, começando por ${recommendations[0].content.title}.`
+                  : 'Gere sugestões personalizadas com base nas suas avaliações e gosto.'}
+              </p>
+            </div>
+          </Link>
+        </section>
+
         {/* Bento 2: Escolhidos para você + Sua atividade */}
         <section className="grid gap-8 lg:grid-cols-[1.65fr_1fr]">
           <div className="space-y-5">
@@ -514,7 +600,7 @@ export default function HomePage() {
                   Ver tendências →
                 </Link>
                 <Link href="/calendario" className="text-[var(--text-muted)] hover:text-[var(--text)]">
-                  Calendário →
+                  Lançamentos →
                 </Link>
               </div>
             </div>
@@ -697,6 +783,81 @@ export default function HomePage() {
               </p>
             </div>
           </div>
+        </section>
+
+        {/* Acessos rápidos públicos: Tendências, Lançamentos e Recomendações */}
+        <section aria-label="Explorar CineMatch" className="grid gap-4 md:grid-cols-3">
+          <Link
+            href="/tendencias"
+            className="group flex flex-col justify-between gap-3 rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/55"
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--gold)]">
+                  <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                  Tendências
+                </span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--gold)]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h2 className="font-display text-[22px] font-medium text-[var(--text)]">
+                Em alta e nos cinemas
+              </h2>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                Explore os títulos mais populares, em cartaz no Brasil e mais aguardados.
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/calendario"
+            className="group flex flex-col justify-between gap-3 rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/55"
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--gold)]">
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  Lançamentos
+                </span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--gold)]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h2 className="font-display text-[22px] font-medium text-[var(--text)]">
+                Estreias e episódios
+              </h2>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                Fique por dentro das próximas estreias de filmes, temporadas e episódios.
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/recomendacoes"
+            className="group flex flex-col justify-between gap-3 rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/55"
+          >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--gold)]">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  Recomendações
+                </span>
+                <ArrowRight
+                  className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--gold)]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h2 className="font-display text-[22px] font-medium text-[var(--text)]">
+                Curadoria sob medida
+              </h2>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                Descubra filmes e séries com estimativa de compatibilidade para o seu gosto.
+              </p>
+            </div>
+          </Link>
         </section>
 
         {/* Siga a sua curiosidade — Vitrine de Populares */}
