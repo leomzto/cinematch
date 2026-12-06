@@ -69,6 +69,10 @@ export class ConfiguredMediaAdapter implements StreamingProvider {
   private cachedRawKey: string | null = null;
   private cachedItems: ConfiguredManifestItem[] = [];
 
+  private resolveManifestPath(filePath: string): string {
+    return path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);
+  }
+
   private loadManifest(): ConfiguredManifestItem[] {
     const inlineJson = process.env.CINESTREAM_MEDIA_MANIFEST_JSON?.trim() ?? '';
     const filePath = process.env.CINESTREAM_MEDIA_MANIFEST_PATH?.trim() ?? '';
@@ -81,7 +85,7 @@ export class ConfiguredMediaAdapter implements StreamingProvider {
     let rawJson = inlineJson;
     if (!rawJson && filePath) {
       try {
-        const resolved = path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);
+        const resolved = this.resolveManifestPath(filePath);
         if (fs.existsSync(resolved)) {
           rawJson = fs.readFileSync(resolved, 'utf8');
         }

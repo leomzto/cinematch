@@ -47,6 +47,15 @@ export class CollectionsService {
     return path.resolve(process.cwd(), 'uploads', 'covers');
   }
 
+  private resolveSafeCoverPath(baseDir: string, key: string): string {
+    const safeName = path.basename(key);
+    const targetPath = path.resolve(baseDir, safeName);
+    if (safeName !== key || !targetPath.startsWith(baseDir + path.sep)) {
+      throw new BadRequestException('Chave de capa inválida.');
+    }
+    return targetPath;
+  }
+
   private async getUserLanguage(userId: string): Promise<string> {
     const settings = await this.prisma.userSettings.findUnique({
       where: { userId },
@@ -877,10 +886,7 @@ export class CollectionsService {
     await fs.mkdir(coversDir, { recursive: true });
 
     const safeKey = `${randomUUID()}.${detected.ext}`;
-    const destPath = path.resolve(coversDir, safeKey);
-    if (!destPath.startsWith(coversDir + path.sep)) {
-      throw new BadRequestException('Caminho de capa inválido.');
-    }
+    const destPath = this.resolveSafeCoverPath(coversDir, safeKey);
 
     await fs.writeFile(destPath, file.buffer);
 
@@ -911,11 +917,7 @@ export class CollectionsService {
       throw new BadRequestException('Chave de capa inválida.');
     }
 
-    const coversDir = this.getCoversDir();
-    const targetPath = path.resolve(coversDir, key);
-    if (!targetPath.startsWith(coversDir + path.sep)) {
-      throw new BadRequestException('Chave de capa inválida.');
-    }
+    const targetPath = this.resolveSafeCoverPath(this.getCoversDir(), key);
 
     try {
       const buffer = await fs.readFile(targetPath);
@@ -927,9 +929,12 @@ export class CollectionsService {
 
   private async safeUnlinkCover(key: string): Promise<void> {
     if (!isSafeCoverKey(key) || path.basename(key) !== key) return;
-    const coversDir = this.getCoversDir();
-    const targetPath = path.resolve(coversDir, key);
-    if (!targetPath.startsWith(coversDir + path.sep)) return;
+    let targetPath: string;
+    try {
+      targetPath = this.resolveSafeCoverPath(this.getCoversDir(), key);
+    } catch {
+      return;
+    }
     await fs.unlink(targetPath).catch(() => undefined);
   }
 
