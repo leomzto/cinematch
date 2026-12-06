@@ -1,0 +1,230 @@
+import { apiRequest } from './api';
+import type { ContentDetailDto, ContentType } from './types';
+
+export type CinestreamFormat = 'HLS' | 'DASH' | 'MP4' | 'IFRAME';
+export type CinestreamSourceKind = 'DIRECT_PLAYBACK' | 'OFFICIAL_LINK';
+
+export interface CinestreamAudioTrack {
+  code: string;
+  label: string;
+  isDubbed: boolean;
+  isDefault?: boolean;
+}
+
+export interface CinestreamSubtitleTrack {
+  code: string;
+  label: string;
+  format: 'vtt' | 'srt' | 'embedded';
+  url?: string;
+  isDefault?: boolean;
+}
+
+export interface CinestreamSource {
+  providerId: string;
+  providerName: string;
+  kind: CinestreamSourceKind;
+  format: CinestreamFormat;
+  url: string;
+  quality?: string;
+  label?: string;
+  audioTracks: CinestreamAudioTrack[];
+  subtitleTracks: CinestreamSubtitleTrack[];
+  requiresSubscription?: boolean;
+  price?: number | null;
+  country?: string;
+}
+
+export interface CinestreamProviderHealth {
+  id: string;
+  name: string;
+  kind: CinestreamSourceKind;
+  priority: number;
+  configured: boolean;
+  formats: CinestreamFormat[];
+  reason?: string;
+}
+
+export interface CinestreamProviderError {
+  providerId: string;
+  providerName: string;
+  message: string;
+}
+
+export interface CinestreamCatalogItem {
+  id: number;
+  tmdbId: number;
+  type: ContentType;
+  title: string;
+  originalTitle: string;
+  overview: string | null;
+  releaseYear: number | null;
+  releaseDate: string | null;
+  runtimeMinutes: number | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  tmdbRating: number | null;
+  imdbRating: number | null;
+  effectiveBrAge: number | null;
+  genres: Array<{ id: number; name: string }>;
+  hasDirectPlayback: boolean;
+  hasPtBrSubtitles: boolean;
+  hasPtBrAudio: boolean;
+  officialLinksCount: number;
+}
+
+export interface CinestreamCatalogShelf {
+  id: string;
+  title: string;
+  subtitle?: string;
+  items: CinestreamCatalogItem[];
+}
+
+export interface CinestreamCatalogResponse {
+  hero: CinestreamCatalogItem | null;
+  shelves: CinestreamCatalogShelf[];
+  searchResults?: CinestreamCatalogItem[];
+  genres: Array<{ id: number; name: string }>;
+  providers: CinestreamProviderHealth[];
+  providerErrors: CinestreamProviderError[];
+}
+
+export interface CinestreamEpisodeInfo {
+  id?: number;
+  episodeNumber: number;
+  name: string;
+  overview: string | null;
+  airDate: string | null;
+  runtimeMinutes: number | null;
+  stillPath: string | null;
+  tmdbRating: number | null;
+}
+
+export interface CinestreamSeasonInfo {
+  seasonNumber: number;
+  name: string | null;
+  airDate: string | null;
+  episodeCount: number;
+  posterPath: string | null;
+  episodes: CinestreamEpisodeInfo[];
+}
+
+export interface CinestreamAggregatedSources {
+  directSources: CinestreamSource[];
+  officialLinks: CinestreamSource[];
+  hasDirectPlayback: boolean;
+  hasPtBrAudio: boolean;
+  hasPtBrSubtitles: boolean;
+  meetsPtBrSubtitleRequirement: boolean;
+  audioNotice: string;
+  availableAudioLanguages: Array<{ code: string; label: string; isDubbed: boolean }>;
+  availableSubtitleLanguages: Array<{ code: string; label: string }>;
+  providerErrors: CinestreamProviderError[];
+}
+
+export interface CinestreamTitleDetailResponse {
+  content: ContentDetailDto;
+  seasons: CinestreamSeasonInfo[];
+  sources: CinestreamAggregatedSources;
+  providers: CinestreamProviderHealth[];
+  providerErrors: CinestreamProviderError[];
+}
+
+export interface CinestreamContinueWatchingEntry {
+  contentId: number;
+  type: ContentType;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  positionSeconds: number;
+  durationSeconds: number;
+  completed?: boolean;
+  updatedAt: string;
+}
+
+const PROGRESS_STORAGE_KEY = 'cinematch:cinestream-progress-v1';
+
+export async function getCinestreamCatalog(params: {
+  type?: 'ALL' | ContentType;
+  q?: string;
+  genreId?: number;
+  onlyPtBrSubtitles?: boolean;
+} = {}): Promise<CinestreamCatalogResponse> {
+  const qs = new URLSearchParams();
+  if (params.type) qs.set('type', params.type);
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.genreId) qs.set('genreId', String(params.genreId));
+  if (params.onlyPtBrSubtitles) qs.set('onlyPtBrSubtitles', 'true');
+  const suffix = qs.toString();
+  return apiRequest<CinestreamCatalogResponse>(`/cinestream/catalog${suffix ? `?${suffix}` : ''}`);
+}
+
+export async function getCinestreamTitleDetail(
+  contentId: number | string,
+  params: { season?: number; episode?: number; providerId?: string } = {},
+): Promise<CinestreamTitleDetailResponse> {
+  const qs = new URLSearchParams();
+  if (typeof params.season === 'number') qs.set('season', String(params.season));
+  if (typeof params.episode === 'number') qs.set('episode', String(params.episode));
+  if (params.providerId) qs.set('providerId', params.providerId);
+  const suffix = qs.toString();
+  return apiRequest<CinestreamTitleDetailResponse>(
+    `/cinestream/titles/${contentId}${suffix ? `?${suffix}` : ''}`,
+  );
+}
+
+export function loadContinueWatchingList(): CinestreamContinueWatchingEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is CinestreamContinueWatchingEntry =>
+          Boolean(item) &&
+          typeof (item as CinestreamContinueWatchingEntry).contentId === 'number' &&
+          typeof (item as CinestreamContinueWatchingEntry).title === 'string',
+      )
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  } catch {
+    return [];
+  }
+}
+
+export function getSavedPlaybackProgress(
+  contentId: number,
+  seasonNumber?: number,
+  episodeNumber?: number,
+): CinestreamContinueWatchingEntry | null {
+  const list = loadContinueWatchingList();
+  return (
+    list.find(
+      (entry) =>
+        entry.contentId === contentId &&
+        (seasonNumber === undefined || entry.seasonNumber === seasonNumber) &&
+        (episodeNumber === undefined || entry.episodeNumber === episodeNumber),
+    ) ?? null
+  );
+}
+
+export function savePlaybackProgress(entry: CinestreamContinueWatchingEntry): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = loadContinueWatchingList();
+    const filtered = current.filter(
+      (item) =>
+        !(
+          item.contentId === entry.contentId &&
+          item.seasonNumber === entry.seasonNumber &&
+          item.episodeNumber === entry.episodeNumber
+        ),
+    );
+    const next = [entry, ...filtered].slice(0, 24);
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}

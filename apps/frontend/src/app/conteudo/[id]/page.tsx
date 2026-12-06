@@ -1000,6 +1000,27 @@ export default function ConteudoDetailPage() {
               />
             </div>
 
+            {/* Botões Assistir (CineStream) e Trailer */}
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1 sm:justify-start">
+              <Link
+                href={`/stream/${detail.id}`}
+                className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-[var(--primary)] px-4 text-xs font-bold text-[var(--primary-foreground)] shadow transition-colors hover:bg-[var(--primary-hover)]"
+              >
+                <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                Assistir no CineStream
+              </Link>
+              {primaryTrailer ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveVideo(primaryTrailer)}
+                  className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+                >
+                  <Film className="h-4 w-4" aria-hidden="true" />
+                  Assistir trailer
+                </button>
+              ) : null}
+            </div>
+
             {/* Barra de 5 ações rápidas compactas */}
             <div className="grid grid-cols-5 gap-2 pt-1 sm:max-w-lg">
               <button

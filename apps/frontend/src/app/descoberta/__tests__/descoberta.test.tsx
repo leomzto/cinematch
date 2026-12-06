@@ -471,4 +471,38 @@ describe('DescobertaPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('Clube da Luta')).not.toBeInTheDocument();
   });
+
+  it('exibe toast flutuante de Desfazer acima do menu mobile e oculta automaticamente após 7,5 segundos', async () => {
+    swipeDiscoveryMock.mockResolvedValue({
+      swipeId: 's-timer',
+      action: 'WISHLIST',
+      contentId: 101,
+      canUndo: true,
+    });
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<DescobertaPage />);
+
+      expect(await screen.findByText('Clube da Luta')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Watchlist/i }));
+
+      const undoBtn = await screen.findByRole('button', { name: /Desfazer/i });
+      const toast = undoBtn.closest('[role="status"]')!;
+      expect(toast).toBeInTheDocument();
+      expect(toast.className).toContain('bottom-[calc(5.5rem+env(safe-area-inset-bottom))]');
+
+      // Antes de 7,5s ainda visível
+      await vi.advanceTimersByTimeAsync(7000);
+      expect(screen.getByRole('button', { name: /Desfazer/i })).toBeInTheDocument();
+
+      // Após 7,5s desaparece automaticamente
+      await vi.advanceTimersByTimeAsync(600);
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /Desfazer/i })).not.toBeInTheDocument();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -66,6 +66,7 @@ interface FilterState {
 }
 
 const SWIPE_ENABLED_STORAGE_KEY = 'cinematch:discovery-swipe-enabled';
+const UNDO_TOAST_DURATION_MS = 7500;
 
 const SWIPE_LABELS: Record<SwipeAction, string> = {
   WATCHED_LIKED: 'Assistiu e gostou',
@@ -109,6 +110,8 @@ export default function DescobertaPage() {
   const [loadingDeck, setLoadingDeck] = useState(false);
   const [swiping, setSwiping] = useState(false);
   const [undoCount, setUndoCount] = useState(0);
+  const [undoToastVisible, setUndoToastVisible] = useState(false);
+  const undoToastTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [overviewExpanded, setOverviewExpanded] = useState(false);
@@ -463,7 +466,29 @@ export default function DescobertaPage() {
       if (dragResetTimeoutRef.current !== null) {
         window.clearTimeout(dragResetTimeoutRef.current);
       }
+      if (undoToastTimerRef.current !== null) {
+        window.clearTimeout(undoToastTimerRef.current);
+      }
     };
+  }, []);
+
+  const hideUndoToast = useCallback(() => {
+    if (undoToastTimerRef.current !== null) {
+      window.clearTimeout(undoToastTimerRef.current);
+      undoToastTimerRef.current = null;
+    }
+    setUndoToastVisible(false);
+  }, []);
+
+  const showUndoToast = useCallback(() => {
+    if (undoToastTimerRef.current !== null) {
+      window.clearTimeout(undoToastTimerRef.current);
+    }
+    setUndoToastVisible(true);
+    undoToastTimerRef.current = window.setTimeout(() => {
+      undoToastTimerRef.current = null;
+      setUndoToastVisible(false);
+    }, UNDO_TOAST_DURATION_MS);
   }, []);
 
   const handleSwipe = useCallback(
@@ -492,6 +517,7 @@ export default function DescobertaPage() {
       setDeck((prev) => prev.slice(1));
       setUndoCount((prev) => prev + 1);
       setFeedback(`"${current.title}" marcado como: ${SWIPE_LABELS[action]}.`);
+      showUndoToast();
       resetDragState(false);
 
       try {
@@ -503,6 +529,9 @@ export default function DescobertaPage() {
         const effectiveAction = res?.effectiveAction ?? action;
         if (res?.canUndo === false) {
           setUndoCount(previousUndoCount);
+          if (previousUndoCount === 0) {
+            hideUndoToast();
+          }
         }
         if (effectiveAction !== action) {
           setFeedback(
@@ -524,6 +553,7 @@ export default function DescobertaPage() {
         interactedIdsRef.current.delete(current.id);
         setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
         setUndoCount(previousUndoCount);
+        hideUndoToast();
         setFeedback(null);
         setError(
           err instanceof ApiError
@@ -535,7 +565,16 @@ export default function DescobertaPage() {
         setSwiping(false);
       }
     },
-    [topCard, swiping, isAuthenticated, undoCount, settings?.promptRatingAfterWatched, resetDragState],
+    [
+      topCard,
+      swiping,
+      isAuthenticated,
+      undoCount,
+      settings?.promptRatingAfterWatched,
+      resetDragState,
+      showUndoToast,
+      hideUndoToast,
+    ],
   );
 
   const handleDirectBucketRate = useCallback(
@@ -558,6 +597,7 @@ export default function DescobertaPage() {
       setFeedback(
         `"${current.title}" avaliado com ${score}/${MAX_RATING_BUCKETS} ${score === 1 ? 'balde' : 'baldes'} (${liked ? 'Assistido + Gostou' : 'Assistido + Não gostou'}).`,
       );
+      showUndoToast();
       resetDragState(false);
 
       try {
@@ -571,6 +611,9 @@ export default function DescobertaPage() {
         };
         if (res?.canUndo === false) {
           setUndoCount(previousUndoCount);
+          if (previousUndoCount === 0) {
+            hideUndoToast();
+          }
         }
         if (res?.effectiveAction === 'WISHLIST') {
           setFeedback(`"${current.title}" ainda não foi lançado e foi adicionado à sua Watchlist.`);
@@ -581,6 +624,7 @@ export default function DescobertaPage() {
         interactedIdsRef.current.delete(current.id);
         setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
         setUndoCount(previousUndoCount);
+        hideUndoToast();
         setFeedback(null);
         setError(
           err instanceof ApiError
@@ -592,7 +636,7 @@ export default function DescobertaPage() {
         setSwiping(false);
       }
     },
-    [topCard, swiping, isAuthenticated, undoCount, resetDragState],
+    [topCard, swiping, isAuthenticated, undoCount, resetDragState, showUndoToast, hideUndoToast],
   );
 
   const handleUndo = useCallback(async () => {
@@ -603,7 +647,13 @@ export default function DescobertaPage() {
     setFeedback(null);
     try {
       const res = await undoDiscovery();
-      setUndoCount((prev) => Math.max(0, prev - 1));
+      const remaining = Math.max(0, undoCount - 1);
+      setUndoCount(remaining);
+      if (remaining > 0) {
+        showUndoToast();
+      } else {
+        hideUndoToast();
+      }
       if (res.item) {
         interactedIdsRef.current.delete(res.item.id);
         setDeck((prev) => [res.item!, ...prev.filter((item) => item.id !== res.item!.id)]);
@@ -621,7 +671,7 @@ export default function DescobertaPage() {
       swipingRef.current = false;
       setSwiping(false);
     }
-  }, [swiping, undoCount, loadDeck]);
+  }, [swiping, undoCount, loadDeck, showUndoToast, hideUndoToast]);
 
   const handleQuickBlock = useCallback(async () => {
     if (!topCard || swiping || swipingRef.current) return;
@@ -1551,12 +1601,12 @@ export default function DescobertaPage() {
           </div>
         </div>
       </Modal>
-      {/* Toast/popup flutuante de Desfazer na parte inferior da tela */}
-      {isAuthenticated && undoCount > 0 ? (
+      {/* Toast/popup flutuante de Desfazer posicionado acima do menu inferior mobile */}
+      {isAuthenticated && undoCount > 0 && undoToastVisible ? (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)]/95 px-4 py-3 shadow-2xl backdrop-blur"
+          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-[16px] border border-[var(--border)] bg-[var(--bg-elevated)]/95 px-4 py-2.5 shadow-2xl backdrop-blur-xl md:bottom-6"
         >
           <p className="truncate text-[12px] font-medium text-[var(--text)]">
             {feedback || 'Ação registrada na descoberta.'}

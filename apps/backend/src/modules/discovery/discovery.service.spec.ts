@@ -95,4 +95,75 @@ describe('DiscoveryController & DiscoveryService', () => {
     // 30 foi explicitamente marcado como isWatched: false -> continua elegível (N5/RF034)
     expect(notInClause?.id?.notIn).not.toContain(30);
   });
+
+  it('remove título da Watchlist automaticamente ao fazer swipe WATCHED_LIKED ou WATCHED_DISLIKED', async () => {
+    const upsertSpy = jest.fn().mockResolvedValue({
+      userId: 'user-1',
+      contentId: 55,
+      isWatched: true,
+      inWishlist: false,
+      wishlistAddedAt: null,
+      liked: true,
+    });
+
+    const prismaMock = {
+      content: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 55,
+          type: 'MOVIE',
+          status: 'RELEASED',
+          releaseDate: new Date('2020-01-01'),
+        }),
+      },
+      userSettings: {
+        upsert: jest.fn().mockResolvedValue({
+          userId: 'user-1',
+          learningEnabled: false,
+          promptRatingAfterWatched: false,
+        }),
+      },
+      $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          userContent: {
+            findUnique: jest.fn().mockResolvedValue({
+              userId: 'user-1',
+              contentId: 55,
+              isWatched: false,
+              watchedAddedAt: null,
+              inWishlist: true,
+              wishlistAddedAt: new Date('2026-01-01'),
+              isFavorite: false,
+              favoriteAddedAt: null,
+              liked: null,
+              rating: null,
+              ratedAt: null,
+              note: null,
+            }),
+            upsert: upsertSpy,
+          },
+          swipe: { create: jest.fn().mockResolvedValue({ id: 'swipe-1' }) },
+          activity: { create: jest.fn().mockResolvedValue({ id: 'act-1' }) },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new DiscoveryService(
+      prismaMock,
+      { isConfigured: () => false } as unknown as TmdbClient,
+      {} as CatalogService,
+    );
+
+    await service.swipe('user-1', { contentId: 55, action: 'WATCHED_LIKED' });
+
+    expect(upsertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          isWatched: true,
+          liked: true,
+          inWishlist: false,
+          wishlistAddedAt: null,
+        }),
+      }),
+    );
+  });
 });

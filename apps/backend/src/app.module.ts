@@ -27,6 +27,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { TraktModule } from './modules/trakt/trakt.module';
 import { TrendsCalendarModule } from './modules/trends-calendar/trends-calendar.module';
 import { RatingsModule } from './modules/ratings/ratings.module';
+import { CinestreamModule } from './modules/cinestream/cinestream.module';
 
 @Module({
   imports: [
@@ -94,6 +95,7 @@ import { RatingsModule } from './modules/ratings/ratings.module';
     TraktModule,
     TrendsCalendarModule,
     RatingsModule,
+    CinestreamModule,
   ],
   providers: [
     {

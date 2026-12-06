@@ -7,7 +7,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },
-  "files": ["api/index.ts"],
-  "include": ["api/**/*.ts"],
+  "files": [],
+  "include": [],
   "exclude": ["apps", "packages", "node_modules", "scripts", "neon.ts"]
 }

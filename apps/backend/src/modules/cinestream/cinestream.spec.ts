@@ -1,0 +1,239 @@
+import type { PrismaService } from '../../prisma/prisma.service';
+import { ConfiguredMediaAdapter } from './adapters/configured-media.adapter';
+import { OfficialAvailabilityAdapter } from './adapters/official-availability.adapter';
+import type {
+  StreamingMediaQuery,
+  StreamingProvider,
+  StreamingProviderHealth,
+  StreamingProviderSearchQuery,
+  StreamingProviderSearchResult,
+  StreamingSeasonInfo,
+  StreamingSource,
+} from './contracts/streaming-provider.contract';
+import { ProviderManagerService } from './provider-manager.service';
+
+describe('CineStream Extensibility & ProviderManager', () => {
+  const originalManifestEnv = process.env.CINESTREAM_MEDIA_MANIFEST_JSON;
+
+  afterEach(() => {
+    if (originalManifestEnv === undefined) {
+      delete process.env.CINESTREAM_MEDIA_MANIFEST_JSON;
+    } else {
+      process.env.CINESTREAM_MEDIA_MANIFEST_JSON = originalManifestEnv;
+    }
+  });
+
+  it('permite registrar dinamicamente um novo provedor sem alterar núcleo nem adaptadores existentes', async () => {
+    const prismaMock = {
+      content: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 1,
+          availability: [
+            {
+              providerId: 8,
+              country: 'BR',
+              kind: 'SUBSCRIPTION',
+              webUrl: 'https://www.netflix.com/br/title/60000',
+              format: 'HD',
+              price: null,
+              provider: { name: 'Netflix' },
+            },
+          ],
+        }),
+      },
+      season: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const configuredAdapter = new ConfiguredMediaAdapter();
+    const officialAdapter = new OfficialAvailabilityAdapter(prismaMock);
+    const manager = new ProviderManagerService([configuredAdapter, officialAdapter]);
+
+    // Registra um novo adaptador externo em tempo de execução sem alterar os anteriores
+    const customDynamicProvider: StreamingProvider = {
+      id: 'partner-hls-br',
+      name: 'Parceiro HLS Brasil',
+      kind: 'DIRECT_PLAYBACK',
+      priority: 90,
+      isConfigured: () => true,
+      getConfigStatus: (): StreamingProviderHealth => ({
+        id: 'partner-hls-br',
+        name: 'Parceiro HLS Brasil',
+        kind: 'DIRECT_PLAYBACK',
+        priority: 90,
+        configured: true,
+        formats: ['HLS', 'MP4', 'DASH', 'IFRAME'],
+      }),
+      searchCatalog: async (_q: StreamingProviderSearchQuery): Promise<StreamingProviderSearchResult> => ({
+        providerId: 'partner-hls-br',
+        items: [
+          {
+            tmdbId: 550,
+            type: 'MOVIE',
+            title: 'Clube da Luta',
+            providerId: 'partner-hls-br',
+            providerName: 'Parceiro HLS Brasil',
+            hasDirectPlayback: true,
+            hasPtBrAudio: false,
+            hasPtBrSubtitles: true,
+            formats: ['HLS'],
+          },
+        ],
+      }),
+      getPlaybackSources: async (_q: StreamingMediaQuery): Promise<StreamingSource[]> => [
+        {
+          providerId: 'partner-hls-br',
+          providerName: 'Parceiro HLS Brasil',
+          kind: 'DIRECT_PLAYBACK',
+          format: 'HLS',
+          url: 'https://cdn.example.com/550/master.m3u8',
+          quality: '1080p',
+          audioTracks: [{ code: 'en', label: 'Inglês (Original)', isDubbed: false, isDefault: true }],
+          subtitleTracks: [
+            {
+              code: 'pt-BR',
+              label: 'Português (Brasil)',
+              format: 'vtt',
+              url: 'https://cdn.example.com/550/pt-br.vtt',
+              isDefault: true,
+            },
+          ],
+        },
+      ],
+      getSeasonsAndEpisodes: async (): Promise<StreamingSeasonInfo[]> => [],
+    };
+
+    manager.registerProvider(customDynamicProvider);
+
+    const search = await manager.searchAcrossProviders({ query: 'Clube' });
+    expect(search.items).toHaveLength(1);
+    expect(search.items[0].providerId).toBe('partner-hls-br');
+
+    const sources = await manager.getAggregatedSources({
+      tmdbId: 550,
+      type: 'MOVIE',
+      country: 'BR',
+    });
+
+    // Separação estrita: link oficial da Netflix fica em officialLinks, nunca em directSources
+    expect(sources.directSources).toHaveLength(1);
+    expect(sources.directSources[0].providerId).toBe('partner-hls-br');
+    expect(sources.directSources[0].format).toBe('HLS');
+    expect(sources.officialLinks).toHaveLength(1);
+    expect(sources.officialLinks[0].kind).toBe('OFFICIAL_LINK');
+    expect(sources.officialLinks[0].url).toContain('netflix.com');
+
+    // Confirma legendas PT-BR e informa honestamente ausência de dublagem PT-BR
+    expect(sources.hasDirectPlayback).toBe(true);
+    expect(sources.hasPtBrSubtitles).toBe(true);
+    expect(sources.hasPtBrAudio).toBe(false);
+    expect(sources.audioNotice).toMatch(/Áudio dublado em português \(PT-BR\) não confirmado/i);
+  });
+
+  it('isola falhas individuais de um provedor e garante fallback para outros adaptadores', async () => {
+    const failingProvider: StreamingProvider = {
+      id: 'failing-adapter',
+      name: 'Provedor Instável',
+      kind: 'DIRECT_PLAYBACK',
+      priority: 120,
+      isConfigured: () => true,
+      getConfigStatus: () => ({
+        id: 'failing-adapter',
+        name: 'Provedor Instável',
+        kind: 'DIRECT_PLAYBACK',
+        priority: 120,
+        configured: true,
+        formats: ['MP4'],
+      }),
+      searchCatalog: async () => {
+        throw new Error('Timeout remoto');
+      },
+      getPlaybackSources: async () => {
+        throw new Error('HTTP 503');
+      },
+      getSeasonsAndEpisodes: async () => {
+        throw new Error('Indisponível');
+      },
+    };
+
+    process.env.CINESTREAM_MEDIA_MANIFEST_JSON = JSON.stringify([
+      {
+        tmdbId: 27205,
+        type: 'MOVIE',
+        title: 'A Origem',
+        sources: [
+          {
+            format: 'MP4',
+            url: 'https://cdn.example.com/27205/movie.mp4',
+            quality: '1080p',
+            audioTracks: [
+              { code: 'pt-BR', label: 'Português (Brasil)', isDubbed: true, isDefault: true },
+            ],
+            subtitleTracks: [
+              {
+                code: 'pt-BR',
+                label: 'Português (Brasil)',
+                format: 'vtt',
+                url: 'https://cdn.example.com/27205/pt-br.vtt',
+                isDefault: true,
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    const configuredAdapter = new ConfiguredMediaAdapter();
+    const manager = new ProviderManagerService([failingProvider, configuredAdapter]);
+
+    const result = await manager.getAggregatedSources({ tmdbId: 27205, type: 'MOVIE' });
+
+    expect(result.hasDirectPlayback).toBe(true);
+    expect(result.hasPtBrAudio).toBe(true);
+    expect(result.hasPtBrSubtitles).toBe(true);
+    expect(result.directSources).toHaveLength(1);
+    expect(result.directSources[0].providerId).toBe('configured-media');
+    expect(result.providerErrors).toEqual([
+      {
+        providerId: 'failing-adapter',
+        providerName: 'Provedor Instável',
+        message: 'HTTP 503',
+      },
+    ]);
+  });
+
+  it('não fabrica reprodução direta quando apenas Watchmode/TMDB oficial está disponível', async () => {
+    const prismaMock = {
+      content: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 99,
+          availability: [
+            {
+              providerId: 119,
+              country: 'BR',
+              kind: 'SUBSCRIPTION',
+              webUrl: 'https://www.primevideo.com/detail/xyz',
+              format: '4K',
+              price: null,
+              provider: { name: 'Prime Video' },
+            },
+          ],
+        }),
+      },
+      season: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const configuredAdapter = new ConfiguredMediaAdapter();
+    const officialAdapter = new OfficialAvailabilityAdapter(prismaMock);
+    const manager = new ProviderManagerService([configuredAdapter, officialAdapter]);
+
+    expect(configuredAdapter.isConfigured()).toBe(false);
+
+    const sources = await manager.getAggregatedSources({ tmdbId: 12345, type: 'MOVIE' });
+    expect(sources.hasDirectPlayback).toBe(false);
+    expect(sources.directSources).toHaveLength(0);
+    expect(sources.officialLinks).toHaveLength(1);
+    expect(sources.officialLinks[0].kind).toBe('OFFICIAL_LINK');
+  });
+});

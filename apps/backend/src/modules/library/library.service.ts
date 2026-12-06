@@ -300,7 +300,18 @@ export class LibraryService {
         );
       }
 
-      const nextInWishlist = dto.inWishlist ?? existing?.inWishlist ?? false;
+      const markedWatchedOrRated =
+        nextIsWatched &&
+        (dto.isWatched === true ||
+          dto.liked === true ||
+          dto.liked === false ||
+          hasExplicitRating);
+      const nextInWishlist =
+        dto.inWishlist !== undefined
+          ? dto.inWishlist
+          : markedWatchedOrRated
+            ? false
+            : (existing?.inWishlist ?? false);
       const nextIsFavorite = dto.isFavorite ?? existing?.isFavorite ?? false;
       const nextNote = dto.note !== undefined ? dto.note : (existing?.note ?? null);
 
@@ -309,12 +320,7 @@ export class LibraryService {
         : dto.isWatched === false
           ? null
           : (existing?.watchedAddedAt ?? null);
-      const wishlistAddedAt =
-        dto.inWishlist === undefined
-          ? (existing?.wishlistAddedAt ?? null)
-          : dto.inWishlist
-            ? (existing?.wishlistAddedAt ?? now)
-            : null;
+      const wishlistAddedAt = nextInWishlist ? (existing?.wishlistAddedAt ?? now) : null;
       const favoriteAddedAt =
         dto.isFavorite === undefined
           ? (existing?.favoriteAddedAt ?? null)
@@ -390,9 +396,9 @@ export class LibraryService {
       } else if (dto.isWatched === false && existing?.isWatched) {
         activitiesToCreate.push({ type: 'WATCHED_REMOVED' });
       }
-      if (dto.inWishlist === true && !existing?.inWishlist) {
+      if (nextInWishlist && !existing?.inWishlist) {
         activitiesToCreate.push({ type: 'WISHLIST_ADDED' });
-      } else if (dto.inWishlist === false && existing?.inWishlist) {
+      } else if (!nextInWishlist && existing?.inWishlist) {
         activitiesToCreate.push({ type: 'WISHLIST_REMOVED' });
       }
       if (dto.isFavorite === true && !existing?.isFavorite) {

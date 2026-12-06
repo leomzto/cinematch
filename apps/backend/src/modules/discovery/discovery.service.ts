@@ -760,6 +760,8 @@ export class DiscoveryService {
           update: {
             isWatched: true,
             watchedAddedAt: existing?.watchedAddedAt ?? now,
+            inWishlist: false,
+            wishlistAddedAt: null,
             liked,
             ...(effectiveRating !== undefined
               ? { rating: effectiveRating, ratedAt: now }
@@ -770,6 +772,8 @@ export class DiscoveryService {
             contentId: dto.contentId,
             isWatched: true,
             watchedAddedAt: now,
+            inWishlist: false,
+            wishlistAddedAt: null,
             liked,
             ...(effectiveRating !== undefined
               ? { rating: effectiveRating, ratedAt: now }

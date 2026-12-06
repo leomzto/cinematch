@@ -49,6 +49,7 @@ function resolveLocalEffectiveTheme(theme?: ThemeMode): 'dark' | 'light' {
 
 const PUBLIC_NAV_ITEMS = [
   { label: 'Início', href: '/', icon: Home },
+  { label: 'CineStream', href: '/stream', icon: Tv },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
   { label: 'Tendências', href: '/tendencias', icon: Flame },
   { label: 'Lançamentos', href: '/calendario', icon: CalendarDays },
@@ -58,6 +59,7 @@ const PUBLIC_NAV_ITEMS = [
 
 const SPACE_NAV_ITEMS = [
   { label: 'Meu cinema', href: '/', icon: Home },
+  { label: 'CineStream', href: '/stream', icon: Tv },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
   { label: 'Minha coleção', href: '/biblioteca', icon: Library },
   { label: 'Watchlist', href: '/watchlist', icon: Bookmark },
@@ -87,6 +89,7 @@ const BOTTOM_MOBILE_TABS = [
 
 const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; label: string }> = [
   { match: (p) => p === '/', group: 'Seu espaço', label: 'Meu cinema' },
+  { match: (p) => p.startsWith('/stream'), group: 'CineStream', label: 'CineStream' },
   { match: (p) => p.startsWith('/descoberta'), group: 'Seu espaço', label: 'Descoberta' },
   { match: (p) => p.startsWith('/biblioteca'), group: 'Seu espaço', label: 'Minha coleção' },
   { match: (p) => p.startsWith('/watchlist'), group: 'Seu espaço', label: 'Watchlist' },
@@ -1088,7 +1091,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Área de conteúdo principal */}
-        <main className="mx-auto w-full max-w-[1920px] flex-1 px-5 py-7 pb-28 sm:px-8 md:px-6 lg:px-12 lg:py-9 md:pb-12">
+        <main className="mx-auto w-full max-w-[1920px] flex-1 px-5 py-7 pb-32 sm:px-8 md:px-6 lg:px-12 lg:py-9 md:pb-12">
           {user && user.emailVerified === false && pathname !== '/verificar-conta' ? (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--gold)]/35 bg-[var(--primary-tint)] px-4 py-3 text-xs text-[var(--text)]">
               <div className="flex items-center gap-2.5">
@@ -1113,10 +1116,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </footer>
         </main>
 
-        {/* Navegação inferior Mobile (Figma 12 & 13) */}
+        {/* Dock inferior flutuante Mobile */}
         <nav
           aria-label="Navegação rápida móvel"
-          className="fixed inset-x-0 bottom-0 z-30 flex h-[74px] items-stretch justify-around border-t border-[var(--border)] bg-[var(--bg-elevated)]/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 mx-auto flex h-[64px] max-w-md items-center justify-around gap-1 rounded-[22px] border border-[var(--border)]/80 bg-[var(--bg-elevated)]/90 px-2 shadow-[0_12px_36px_rgba(0,0,0,0.42)] backdrop-blur-xl md:hidden"
         >
           {BOTTOM_MOBILE_TABS.map(({ label, href, icon: Icon }) => {
             const active = isRouteActive(pathname, href);
@@ -1125,16 +1128,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-1 flex-col items-center justify-center gap-1 text-[10px] transition-colors ${
-                  active ? 'font-semibold text-[var(--primary)]' : 'font-normal text-[var(--text-muted)]'
+                className={`relative flex flex-1 flex-col items-center justify-center gap-1 rounded-[16px] py-1.5 text-[10px] transition-colors ${
+                  active
+                    ? 'bg-[var(--primary)]/15 font-semibold text-[var(--primary)]'
+                    : 'font-normal text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
-                {active ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-0 h-[2px] w-[32px] rounded-full bg-[var(--primary)]"
-                  />
-                ) : null}
                 <Icon
                   className={`h-5 w-5 ${active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'}`}
                   aria-hidden="true"
