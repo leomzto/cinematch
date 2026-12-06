@@ -266,9 +266,33 @@ export function QuickActionsSheet({
       setErrorMessage('Entre na sua conta para atualizar sua biblioteca.');
       return;
     }
-    setBusyAction('watched');
     setErrorMessage(null);
     setStatusMessage(null);
+
+    if (currentItem.id && currentItem.id > 0) {
+      const previousItem = currentItem;
+      const wasWatched = userState.isWatched;
+      commitUpdatedState(
+        wasWatched ? { isWatched: false } : { isWatched: true, inWishlist: false },
+        currentItem.id,
+      );
+      setStatusMessage(wasWatched ? 'Removido de assistidos.' : 'Marcado como assistido.');
+      try {
+        if (wasWatched) {
+          await removeWatchedFromLibrary(currentItem.id);
+        } else {
+          await updateLibraryItem(currentItem.id, { isWatched: true });
+        }
+      } catch (err) {
+        setLocalItem(previousItem);
+        onItemUpdated?.(previousItem);
+        setStatusMessage(null);
+        setErrorMessage(formatActionError(err, 'Não foi possível atualizar.'));
+      }
+      return;
+    }
+
+    setBusyAction('watched');
     try {
       const targetId = await ensureContentId();
       if (userState.isWatched) {
@@ -451,17 +475,32 @@ export function QuickActionsSheet({
       setErrorMessage('Entre na sua conta para editar sua Watchlist.');
       return;
     }
-    setBusyAction('wishlist');
     setErrorMessage(null);
     setStatusMessage(null);
+    const next = !userState.inWishlist;
+    const msg = next ? 'Adicionado à Lista de interesse.' : 'Removido da Lista de interesse.';
+
+    if (currentItem.id && currentItem.id > 0) {
+      const previousItem = currentItem;
+      commitUpdatedState({ inWishlist: next }, currentItem.id);
+      setStatusMessage(msg);
+      try {
+        await updateLibraryItem(currentItem.id, { inWishlist: next });
+      } catch (err) {
+        setLocalItem(previousItem);
+        onItemUpdated?.(previousItem);
+        setStatusMessage(null);
+        setErrorMessage(formatActionError(err, 'Não foi possível atualizar a lista.'));
+      }
+      return;
+    }
+
+    setBusyAction('wishlist');
     try {
       const targetId = await ensureContentId();
-      const next = !userState.inWishlist;
       await updateLibraryItem(targetId, { inWishlist: next });
       commitUpdatedState({ inWishlist: next }, targetId);
-      setStatusMessage(
-        next ? 'Adicionado à Lista de interesse.' : 'Removido da Lista de interesse.',
-      );
+      setStatusMessage(msg);
     } catch (err) {
       setErrorMessage(formatActionError(err, 'Não foi possível atualizar a lista.'));
     } finally {
@@ -474,15 +513,32 @@ export function QuickActionsSheet({
       setErrorMessage('Entre na sua conta para gerenciar favoritos.');
       return;
     }
-    setBusyAction('favorite');
     setErrorMessage(null);
     setStatusMessage(null);
+    const next = !userState.isFavorite;
+    const msg = next ? 'Adicionado aos favoritos.' : 'Removido dos favoritos.';
+
+    if (currentItem.id && currentItem.id > 0) {
+      const previousItem = currentItem;
+      commitUpdatedState({ isFavorite: next }, currentItem.id);
+      setStatusMessage(msg);
+      try {
+        await updateLibraryItem(currentItem.id, { isFavorite: next });
+      } catch (err) {
+        setLocalItem(previousItem);
+        onItemUpdated?.(previousItem);
+        setStatusMessage(null);
+        setErrorMessage(formatActionError(err, 'Não foi possível favoritar.'));
+      }
+      return;
+    }
+
+    setBusyAction('favorite');
     try {
       const targetId = await ensureContentId();
-      const next = !userState.isFavorite;
       await updateLibraryItem(targetId, { isFavorite: next });
       commitUpdatedState({ isFavorite: next }, targetId);
-      setStatusMessage(next ? 'Adicionado aos favoritos.' : 'Removido dos favoritos.');
+      setStatusMessage(msg);
     } catch (err) {
       setErrorMessage(formatActionError(err, 'Não foi possível favoritar.'));
     } finally {
@@ -523,9 +579,41 @@ export function QuickActionsSheet({
       setErrorMessage('Entre na sua conta para avaliar em baldes.');
       return;
     }
-    setBusyAction(`popcorn-${buckets ?? 'clear'}`);
     setErrorMessage(null);
     setStatusMessage(null);
+
+    if (currentItem.id && currentItem.id > 0) {
+      const previousItem = currentItem;
+      if (buckets === null) {
+        commitUpdatedState({ rating: null, effectiveRating: null }, currentItem.id);
+        setStatusMessage('Nota removida.');
+      } else {
+        const liked = buckets >= 4;
+        commitUpdatedState(
+          { isWatched: true, rating: buckets, effectiveRating: buckets, liked, inWishlist: false },
+          currentItem.id,
+        );
+        setStatusMessage(
+          `Marcado como visto · ${buckets} ${buckets === 1 ? 'balde' : 'baldes'} (${liked ? 'Gostei' : 'Não gostei'}).`,
+        );
+      }
+      try {
+        if (buckets === null) {
+          await updateLibraryItem(currentItem.id, { rating: null });
+        } else {
+          const liked = buckets >= 4;
+          await updateLibraryItem(currentItem.id, { isWatched: true, rating: buckets, liked });
+        }
+      } catch (err) {
+        setLocalItem(previousItem);
+        onItemUpdated?.(previousItem);
+        setStatusMessage(null);
+        setErrorMessage(formatActionError(err, 'Não foi possível salvar a avaliação.'));
+      }
+      return;
+    }
+
+    setBusyAction(`popcorn-${buckets ?? 'clear'}`);
     try {
       const targetId = await ensureContentId();
       if (buckets === null) {

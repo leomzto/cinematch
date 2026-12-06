@@ -6,7 +6,7 @@
 .DESCRIPTION
   Uso:
     npm run demo:public
-    powershell -NoProfile -ExecutionPolicy Bypass -File start-demo.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-demo.ps1
 #>
 param(
   [int]$FrontendPort = 3000,
@@ -147,7 +147,7 @@ function Stop-ProcessTree([int]$ProcessId) {
   }
 }
 
-$repoRoot = $PSScriptRoot
+$repoRoot = Split-Path -Parent $PSScriptRoot
 $envMap = Read-RootEnvMap -EnvFilePath (Join-Path $repoRoot '.env')
 
 $backendPort = 3001

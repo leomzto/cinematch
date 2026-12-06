@@ -1,160 +1,182 @@
+<div align="center">
+
+<img src="apps/frontend/public/icons/cinematch-logo.svg" alt="CineMatch Logo" width="72" />
+
 # CineMatch
 
-Plataforma completa de descoberta, avaliação, acompanhamento e organização de filmes e séries, construída com **NestJS 11**, **Next.js 16 + React 19 + Tailwind CSS 4**, **Prisma 6**, **PostgreSQL 16** e **Socket.IO**.
+**Plataforma completa de descoberta, avaliação, organização e decisão em grupo de filmes e séries.**
+
+[![Next.js](https://img.shields.io/badge/Next.js-16.4-0B101B?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19.3-0B101B?style=flat-square&logo=react&logoColor=687BFF)](https://react.dev/)
+[![NestJS](https://img.shields.io/badge/NestJS-11.2-0B101B?style=flat-square&logo=nestjs&logoColor=687BFF)](https://nestjs.com/)
+[![Prisma](https://img.shields.io/badge/Prisma-6.19-0B101B?style=flat-square&logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-0B101B?style=flat-square&logo=postgresql&logoColor=687BFF)](https://neon.tech/)
+[![Clerk](https://img.shields.io/badge/Auth-Clerk-0B101B?style=flat-square&logo=clerk&logoColor=white)](https://clerk.com/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-0B101B?style=flat-square&logo=tailwindcss&logoColor=687BFF)](https://tailwindcss.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-0B101B?style=flat-square&logo=typescript&logoColor=687BFF)](https://www.typescriptlang.org/)
+
+</div>
 
 ---
 
-## Principais Funcionalidades
+## Visão Geral
 
-- **Avaliação em 6 baldes de pipoca (`1..6`):**
-  - Notas `1..3` marcam automaticamente **Assistido + Não Gostou**; notas `4..6` marcam **Assistido + Gostou**.
-  - Ajuste manual posterior entre Gostei / Não Gostei preserva a nota atribuída e permite divergência; nova avaliação em baldes re-sincroniza a preferência.
-- **Navegação pública sem autenticação:**
-  - Acesso direto à página inicial (`/`), descoberta (`/descoberta`), busca (`/busca`), detalhes (`/conteudo/[id]`), coleções públicas e retrospectivas, com endpoints públicos `/api/v1/contents/popular`, `/api/v1/contents/:id` e `/api/v1/discovery`.
-- **Onboarding opcional pós-cadastro (`/onboarding`):**
-  - Fluxo inicial para indicar gostos em filmes e séries populares (`Gostou`, `Não Gostou`, `Watchlist`, `1..6` baldes e `Pular`) que alimenta os pesos do modo Smart e salva o estado `OnboardingStatus` no perfil sem reaparecer após conclusão ou pulo.
-- **Recomendações Smart sem repetição:**
-  - Exclui assistidos, Watchlist, pulados na janela configurada e títulos recomendados recentemente; considera notas em 6 baldes, gostos manuais, gêneros, perfil Smart e histórico.
-- **Modo Coop em tempo real (`/coop` e `/coop/[code]`):**
-  - Pool compartilhado de candidatos com ordens independentes por participante, troca automática ao pular (`POST /api/v1/coop/rooms/:code/rounds/:roundId/skip`), preservação de quórum dinâmico e encerramento automático persistido no banco (`autoCloseAt` de 10 minutos após atingir a meta de matches) preservando histórico de rodadas.
-- **Segurança de conta e configurações modernas (`/configuracoes`):**
-  - Troca de senha (`POST /api/v1/auth/change-password`), e-mail imutável no frontend e backend, campos de senha com exibir/ocultar e indicador de Caps Lock, seletor pesquisável de fuso IANA e switches ON/OFF para preferências binárias.
+O **CineMatch** é um monorepo full-stack pensado para tornar o acompanhamento e a descoberta de filmes e séries rápidos, fluidos e personalizados em **Desktop, Tablet e Mobile** (com temas **Dark**, **Light** e **OLED**).
+
+### Principais Funcionalidades
+
+- **Descoberta Fluida (`/descoberta`):** baralho estilo Tinder com gestos de *swipe* (ligável/desligável), ações otimistas instantâneas, atalhos por teclado e toast flutuante para desfazer. Títulos marcados como assistidos ou Watchlist são filtrados do baralho.
+- **Avaliação em 6 Baldes de Pipoca (`1..6`):** notas `1..3` marcam automaticamente **Assistido + Não gostou**; notas `4..6` marcam **Assistido + Gostou**, mantendo suporte a ajuste manual e diário de sessões.
+- **Biblioteca, Watchlist & Histórico (`/biblioteca`, `/watchlist`, `/historico`):** gestão completa com filtros por plataforma, gênero e classificação indicativa BR (`L`, `10`, `12`, `14`, `16`, `18`), sorteio na Watchlist (`/sorteio`) e remoção automática da Watchlist ao avaliar ou marcar como assistido.
+- **Rastreador de Séries (`/series` & `/calendario`):** progresso por temporada e episódio, próximo episódio a assistir e calendário de estreias.
+- **Recomendações Smart & Perfil de Gosto (`/recomendacoes`, `/perfil/gosto`):** recomendações sem repetição baseadas em notas, gostos, gêneros e histórico, além de onboarding opcional (`/onboarding`).
+- **Modo Co-op em Tempo Real (`/coop` & `/coop/[code]`):** salas sincronizadas via Socket.IO para decidir o que assistir em grupo com *matches* e histórico de rodadas.
+- **Coleções Compartilháveis (`/colecoes` & `/compartilhar/colecao/[token]`):** listas manuais ou inteligentes com capa customizável e link público de compartilhamento.
+- **CineStream Extensível (`/stream` & `/stream/[id]`):** módulo independente de catálogo e reprodução baseado em contrato `StreamingProvider` e links oficiais de disponibilidade (TMDB/Watchmode), sem dependência inversa do núcleo do CineMatch.
+- **Avaliações Agregadas & Estatísticas (`/conteudo/[id]`, `/estatisticas`):** notas agregadas (TMDB, IMDb, Rotten Tomatoes, Metacritic, Letterboxd via MDBList/Cinemeta) com cache em banco e painéis de atividade.
 
 ---
 
-## Arquitetura do Monorepositório
+## Estrutura do Monorepo
 
-- `apps/backend` (`@cinematch/backend`): API REST (`/api/v1`) e gateway WebSocket (`/coop`) em NestJS 11 + TypeScript, validação Zod, logs estruturados com Pino (com redação de credenciais), CORS com suporte dinâmico a LAN em desenvolvimento, Helmet e rate limiting (`@nestjs/throttler`).
-  - **13 módulos funcionais:** `auth`, `settings`, `catalog`, `discovery`, `library`, `search`, `series`, `timeline`, `collections`, `recommendations`, `stats`, `coop`, `notifications` + endpoint `/api/v1/health`.
-- `apps/frontend` (`@cinematch/frontend`): aplicação web em Next.js 16 (App Router) + Tailwind CSS 4 com 23 rotas compiladas, proxy `/api/v1/:path*` para o backend e resolução dinâmica de origem WebSocket em rede local.
-- `packages/database` (`@cinematch/database`): schema Prisma (`prisma/schema.prisma`), migrations incrementais (`20261129200845_init` e `20261201000000_cinematch_evolution` com `OnboardingStatus`, escala `1..6`, `CoopRoom.autoCloseAt`, `CoopVoteAction` e Trigger B1), guardrail lexical (`tests/pg/migration-guardrail.ts`) e suíte PostgreSQL real (`tests/pg/`).
-- `packages/shared` (`@cinematch/shared`): constantes (`MAX_RATING_BUCKETS = 6`), helpers (`classifyRatingBucket`, `computeEffectiveRating`), normalização de classificação indicativa BR e tipos DTO compartilhados.
-- `scripts/`: scripts de inicialização (`scripts/dev.mjs`, `scripts/pg-local.mjs`).
-- `docs/`: documentação de arquitetura, plano e matriz de rastreabilidade.
+```text
+CineMatch/
+├── api/
+│   └── index.js                 # Entrypoint Serverless da Vercel -> apps/backend/dist/serverless
+├── apps/
+│   ├── backend/                 # API REST + WebSocket NestJS 11 (18 módulos)
+│   │   └── src/modules/         # auth, catalog, cinestream, collections, coop, discovery,
+│   │                            # library, mail, notifications, ratings, recommendations,
+│   │                            # search, series, settings, stats, timeline, trakt, trends-calendar
+│   └── frontend/                # App Web Next.js 16 (App Router, Turbopack, Tailwind CSS 4)
+│       └── src/app/             # Páginas, Proxy (/api/v1), favicon (icon.svg) e estilos globais
+├── packages/
+│   ├── database/                # Schema Prisma, migrations PostgreSQL e client gerado
+│   └── shared/                  # Constantes, tipos DTO e regras compartilhadas (BR age, 6 baldes)
+├── scripts/
+│   ├── setup.mjs                # Setup inicial multiplataforma (Windows / macOS / Linux)
+│   ├── dev.mjs                  # Sobe Postgres local + Backend + Frontend juntos
+│   ├── pg-local.mjs             # PostgreSQL 16 embarcado (desenvolvimento sem Docker)
+│   ├── migrate-deploy-safe.mjs  # Deploy seguro de migrations no build da Vercel
+│   ├── migrate-local-to-neon.mjs# Migração assistida de banco local -> Neon
+│   ├── clerk-migrate-users.mjs  # Utilitário de migração de usuários para Clerk
+│   └── start-demo.ps1           # Sobe o ambiente completo com túnel HTTPS público (ngrok)
+├── docs/                        # Documentação técnica, integrações e arquitetura
+├── .env.example                 # Modelo completo de variáveis de ambiente
+├── docker-compose.yml           # Postgres 16 + Redis 7 + MinIO opcionais via Docker
+├── tsconfig.base.json           # Base TypeScript compartilhada entre workspaces
+└── vercel.json                  # Configuração de build, funções serverless e rewrites na Vercel
+```
 
 ---
 
 ## Pré-requisitos
 
-- **Node.js** `>= 22` e **npm** `>= 10`
-- **PostgreSQL 16** (ou `15+` com extensões `pg_trgm` e `unaccent`)
-  - Em desenvolvimento local sem Docker, o projeto inclui PostgreSQL 16.16 embarcado via `npm run db:local`.
-- **Redis 7+** (opcional em dev; quando indisponível, o backend utiliza fallback seguro em memória).
+- **Node.js `>= 22.0.0`** e **npm `>= 10.0.0`**
+- **PostgreSQL** (Neon em nuvem, `docker compose` ou o PostgreSQL embarcado incluso via `npm run db:local`)
+- Contas/chaves de integração no `.env`:
+  - **Obrigatórias:** `DATABASE_URL`, `DIRECT_URL`, Clerk (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`) e `TMDB_API_KEY`
+  - **Opcionais / Complementares:** `REDIS_URL` (o backend usa fallback em memória se ausente), `TRAKT_CLIENT_ID`, `WATCHMODE_API_KEY`, `MDBLIST_API_KEY`, `RESEND_API_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET`, `CINESTREAM_MEDIA_MANIFEST_JSON`
 
 ---
 
-## Configuração Inicial
+## Como Rodar em Qualquer Máquina
 
-1. Instale as dependências:
-   ```bash
-   npm install
-   ```
+### 1. Setup automático em 1 comando
 
-2. Configure os arquivos de ambiente locais a partir dos exemplos (nunca versione `.env` nem exponha chaves reais):
-   - Raiz: `.env.example` -> `.env`
-   - Backend (opcional/específico): `apps/backend/.env.example`
-   - Frontend (opcional/específico): `apps/frontend/.env.example`
-
-   ```bash
-   cp .env.example .env
-   ```
-   Preencha localmente `DATABASE_URL`, segredos do Clerk e suas chaves (`TMDB_API_KEY`, `TRAKT_CLIENT_ID`, `WATCHMODE_API_KEY`) para sincronização ao vivo de catálogos, tendências e streaming.
-
-3. Inicie o PostgreSQL local (via serviço embarcado ou Docker):
-   ```bash
-   # Opção A: PostgreSQL 16.16 embarcado local (sem Docker)
-   npm run db:local
-
-   # Opção B: Containers PostgreSQL + Redis
-   docker compose up -d
-   ```
-
-4. Aplique as migrations existentes (nunca apague `.local/postgres-data` se quiser preservar seus dados locais) e gere o Prisma Client:
-   ```bash
-   npx prisma migrate deploy --schema packages/database/prisma/schema.prisma
-   npm run db:generate
-   ```
-
-5. Compile todos os pacotes e aplicações:
-   ```bash
-   npm run build
-   ```
-
----
-
-## Execução em Desenvolvimento e Produção
-
-- **Ambiente completo unificado (PostgreSQL embarcado + Backend `0.0.0.0:3001` + Frontend `0.0.0.0:3000`):**
-  ```bash
-  npm run dev
-  ```
-
-- **Execução separada em desenvolvimento:**
-  ```bash
-  # Backend (NestJS em 0.0.0.0:3001)
-  npm run dev:backend
-
-  # Frontend (Next.js em 0.0.0.0:3000)
-  npm run dev:frontend
-  ```
-  Health check: `GET http://localhost:3001/api/v1/health`
-
-- **Produção (após `npm run build`):**
-  ```bash
-  npm run start --workspace=@cinematch/backend
-  npm run start --workspace=@cinematch/frontend
-  ```
-
----
-
-## Acesso pelo Celular na Rede Local (LAN)
-
-Tanto o frontend (`0.0.0.0:3000`) quanto o backend (`0.0.0.0:3001`) escutam na rede local em desenvolvimento:
-
-1. Descubra o IPv4 local da sua máquina na mesma rede Wi-Fi do celular (ex.: `192.168.1.50` via `ipconfig` no Windows ou `hostname -I` no Linux).
-2. No navegador do celular, acesse:
-   ```text
-   http://<IP-DA-MAQUINA>:3000
-   ```
-3. As chamadas REST do frontend são roteadas via proxy `/api/v1/:path*` no Next.js (`apps/frontend/next.config.ts`) e o CORS/WebSocket `/coop` aceitam automaticamente origens privadas da rede local (`192.168.*`, `10.*`, `172.16-31.*`, `localhost`, `*.local`) em desenvolvimento, sem precisar fixar um único IP em `NEXT_PUBLIC_API_URL`.
-4. **Dica no Windows:** caso o celular não consiga conectar, libere as portas TCP `3000` e `3001` no Firewall do Windows para perfil de rede Privada.
-
----
-
-## Suítes de Testes e Verificação
-
-- **Typecheck e build completo do monorepo:**
-  ```bash
-  npm run build
-  npm run typecheck --workspace=@cinematch/frontend
-  npm run typecheck:tests --workspace=@cinematch/database
-  ```
-
-- **Testes de pacotes, backend, frontend e banco:**
-  ```bash
-  npm run test:shared
-  npm run test:unit --workspace=@cinematch/database
-  RUN_PG_TESTS=true npm run test:pg --workspace=@cinematch/database
-  npm test --workspace=@cinematch/backend
-  npm run test:e2e --workspace=@cinematch/backend
-  npm test --workspace=@cinematch/frontend
-  ```
-
-- **Suíte E2E ponta a ponta no navegador (Playwright Chromium):**
-  ```bash
-  npx --workspace=@cinematch/frontend playwright test --workers=1 --reporter=list
-  ```
-  *(Requer backend ouvindo na porta `3001` e frontend na porta `3000`, com PostgreSQL ativo.)*
-
----
-
-## Política de Migrations
-
-Todas as alterações de schema devem ser incrementais e preservar os índices manuais, `CHECK` constraints (`1..6`), arrays `NOT NULL` e a trigger `Content_reset_collection_poster_cover_trg` (Alternativa B1), validados pelo `migration-guardrail.ts`:
+Clone o repositório e execute o script de setup (funciona em **Windows, macOS e Linux**):
 
 ```bash
-npx prisma migrate dev --create-only --schema packages/database/prisma/schema.prisma
-npx prisma migrate deploy --schema packages/database/prisma/schema.prisma
-npm run db:generate
-npm run db:diff
+git clone https://github.com/leomzto/cinematch.git
+cd cinematch
+npm run setup
 ```
+
+O script `npm run setup`:
+1. Valida a versão do Node (`>= 22`).
+2. Cria `.env` a partir de `.env.example` (sem sobrescrever caso já exista).
+3. Instala todas as dependências do monorepo (`npm install`).
+4. Gera o Prisma Client (`npm run db:generate`).
+5. Compila os pacotes internos `@cinematch/shared` e `@cinematch/database`.
+
+### 2. Configure o `.env`
+
+Edite o arquivo `.env` na raiz com sua string de conexão PostgreSQL/Neon e chaves do Clerk/TMDB.
+Consulte [`.env.example`](.env.example) para ver todas as variáveis comentadas.
+
+### 3. Aplique as migrations (se for um banco novo)
+
+```bash
+npx prisma migrate deploy --schema packages/database/prisma/schema.prisma
+```
+
+### 4. Inicie a aplicação completa
+
+```bash
+npm run dev
+```
+
+Isso inicia em paralelo:
+- **PostgreSQL local** (se configurado via `db:local`)
+- **Backend NestJS** em `http://localhost:3001` (`GET /api/v1/health`)
+- **Frontend Next.js** em `http://localhost:3000`
+
+> **Alternativa com Docker (PostgreSQL + Redis + MinIO):**
+> ```bash
+> docker compose up -d
+> npm run dev:backend
+> npm run dev:frontend
+> ```
+
+---
+
+## Scripts Disponíveis
+
+| Comando | Descrição |
+| :--- | :--- |
+| `npm run setup` | Prepara `.env`, instala pacotes, gera Prisma Client e compila `shared`/`database` |
+| `npm run dev` | Inicia banco local + backend + frontend em um único terminal |
+| `npm run dev:backend` | Inicia apenas a API NestJS (`localhost:3001`) |
+| `npm run dev:frontend` | Inicia apenas o app Next.js (`localhost:3000`) |
+| `npm run build` | Compila `shared`, `database`, `backend` e `frontend` para produção |
+| `npm run build:vercel` | Executa migrations seguras (`migrate-deploy-safe.mjs`) + build completo |
+| `npm run test` | Executa suítes de testes (`shared`, `backend` + e2e, `frontend`) |
+| `npm run db:local` | Sobe o PostgreSQL 16 embarcado localmente (sem Docker) |
+| `npm run db:validate` | Valida o `schema.prisma` |
+| `npm run db:generate` | Gera o `@prisma/client` |
+| `npm run demo:public` | *(Windows)* Inicia tudo localmente e expõe via túnel ngrok |
+| `npm run format:check` | Verifica formatação com Prettier |
+
+### Testes por Workspace
+
+```bash
+# Backend (Jest)
+npm run test --workspace=@cinematch/backend
+
+# Frontend (Vitest)
+npm run test --workspace=@cinematch/frontend
+
+# Shared
+npm run test --workspace=@cinematch/shared
+```
+
+---
+
+## Deploy (Vercel + Neon)
+
+O repositório já está configurado para deploy unificado na **Vercel** via [`vercel.json`](vercel.json):
+- **Build:** `npm run build:vercel` (aplica migrations pendentes no Neon + compila pacotes, backend e Next.js).
+- **API Serverless:** requisições `/api/v1/*` e `/api/*` são encaminhadas para [`api/index.js`](api/index.js) (`apps/backend/dist/serverless`).
+- **Variáveis na Vercel:** cadastre as variáveis de [`.env.example`](.env.example) no painel do projeto na Vercel com `NEXT_PUBLIC_API_URL=/api/v1`.
+
+---
+
+## Documentação Complementar (`docs/`)
+
+- [`docs/DOCUMENTACAO_CINEMATCH.md`](docs/DOCUMENTACAO_CINEMATCH.md) — Documentação geral do sistema
+- [`docs/ARQUITETURA_INICIAL.md`](docs/ARQUITETURA_INICIAL.md) — Decisões arquiteturais base
+- [`docs/MATRIZ_RASTREABILIDADE_FINAL.md`](docs/MATRIZ_RASTREABILIDADE_FINAL.md) — Rastreabilidade de requisitos
+- [`docs/ACOMPANHAMENTO_DESENVOLVIMENTO.md`](docs/ACOMPANHAMENTO_DESENVOLVIMENTO.md) — Histórico de evolução
+- [`docs/CLERK.md`](docs/CLERK.md) — Configuração e fluxo de autenticação Clerk
+- [`docs/RESEND.md`](docs/RESEND.md) — Configuração de e-mails transacionais Resend
+- [`docs/cinestream-providers.md`](docs/cinestream-providers.md) — Guia de extensão de provedores no CineStream

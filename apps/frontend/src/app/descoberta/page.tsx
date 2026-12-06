@@ -509,61 +509,58 @@ export default function DescobertaPage() {
 
       const current = topCard;
       const previousUndoCount = undoCount;
-      swipingRef.current = true;
       interactedIdsRef.current.add(current.id);
-      setSwiping(true);
       setError(null);
-      // Optimistic UI: avança imediatamente para o próximo cartão
+      // Optimistic UI: avança imediatamente sem bloquear o próximo cartão
       setDeck((prev) => prev.slice(1));
       setUndoCount((prev) => prev + 1);
       setFeedback(`"${current.title}" marcado como: ${SWIPE_LABELS[action]}.`);
       showUndoToast();
       resetDragState(false);
 
-      try {
-        const res = (await swipeDiscovery({ contentId: current.id, action })) as {
-          canUndo?: boolean;
-          effectiveAction?: SwipeAction;
-          promptRating?: boolean;
-        };
-        const effectiveAction = res?.effectiveAction ?? action;
-        if (res?.canUndo === false) {
-          setUndoCount(previousUndoCount);
-          if (previousUndoCount === 0) {
-            hideUndoToast();
+      void (async () => {
+        try {
+          const res = (await swipeDiscovery({ contentId: current.id, action })) as {
+            canUndo?: boolean;
+            effectiveAction?: SwipeAction;
+            promptRating?: boolean;
+          };
+          const effectiveAction = res?.effectiveAction ?? action;
+          if (res?.canUndo === false) {
+            setUndoCount(previousUndoCount);
+            if (previousUndoCount === 0) {
+              hideUndoToast();
+            }
           }
-        }
-        if (effectiveAction !== action) {
-          setFeedback(
-            effectiveAction === 'WISHLIST'
-              ? `"${current.title}" ainda não foi lançado e foi adicionado à sua Watchlist.`
-              : `"${current.title}" ainda não foi lançado e foi pulado.`,
+          if (effectiveAction !== action) {
+            setFeedback(
+              effectiveAction === 'WISHLIST'
+                ? `"${current.title}" ainda não foi lançado e foi adicionado à sua Watchlist.`
+                : `"${current.title}" ainda não foi lançado e foi pulado.`,
+            );
+          }
+
+          const shouldPromptRating =
+            (res?.promptRating ?? settings?.promptRatingAfterWatched) &&
+            (effectiveAction === 'WATCHED_LIKED' || effectiveAction === 'WATCHED_DISLIKED');
+          if (shouldPromptRating) {
+            setRatingPromptItem(current);
+            setPromptRatingValue(current.userState?.rating ?? null);
+          }
+        } catch (err) {
+          // Rollback otimista em caso de erro
+          interactedIdsRef.current.delete(current.id);
+          setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+          setUndoCount(previousUndoCount);
+          hideUndoToast();
+          setFeedback(null);
+          setError(
+            err instanceof ApiError
+              ? err.message
+              : 'Não foi possível registrar sua escolha. Tente novamente.',
           );
         }
-
-        const shouldPromptRating =
-          (res?.promptRating ?? settings?.promptRatingAfterWatched) &&
-          (effectiveAction === 'WATCHED_LIKED' || effectiveAction === 'WATCHED_DISLIKED');
-        if (shouldPromptRating) {
-          setRatingPromptItem(current);
-          setPromptRatingValue(current.userState?.rating ?? null);
-        }
-      } catch (err) {
-        // Rollback otimista em caso de erro
-        interactedIdsRef.current.delete(current.id);
-        setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
-        setUndoCount(previousUndoCount);
-        hideUndoToast();
-        setFeedback(null);
-        setError(
-          err instanceof ApiError
-            ? err.message
-            : 'Não foi possível registrar sua escolha. Tente novamente.',
-        );
-      } finally {
-        swipingRef.current = false;
-        setSwiping(false);
-      }
+      })();
     },
     [
       topCard,
@@ -588,9 +585,7 @@ export default function DescobertaPage() {
       const current = topCard;
       const liked = classifyRatingBucket(score);
       const previousUndoCount = undoCount;
-      swipingRef.current = true;
       interactedIdsRef.current.add(current.id);
-      setSwiping(true);
       setError(null);
       setDeck((prev) => prev.slice(1));
       setUndoCount((prev) => prev + 1);
@@ -600,41 +595,40 @@ export default function DescobertaPage() {
       showUndoToast();
       resetDragState(false);
 
-      try {
-        const res = (await swipeDiscovery({
-          contentId: current.id,
-          action: liked ? 'WATCHED_LIKED' : 'WATCHED_DISLIKED',
-          rating: score,
-        } as Parameters<typeof swipeDiscovery>[0])) as {
-          canUndo?: boolean;
-          effectiveAction?: SwipeAction;
-        };
-        if (res?.canUndo === false) {
-          setUndoCount(previousUndoCount);
-          if (previousUndoCount === 0) {
-            hideUndoToast();
+      void (async () => {
+        try {
+          const res = (await swipeDiscovery({
+            contentId: current.id,
+            action: liked ? 'WATCHED_LIKED' : 'WATCHED_DISLIKED',
+            rating: score,
+          } as Parameters<typeof swipeDiscovery>[0])) as {
+            canUndo?: boolean;
+            effectiveAction?: SwipeAction;
+          };
+          if (res?.canUndo === false) {
+            setUndoCount(previousUndoCount);
+            if (previousUndoCount === 0) {
+              hideUndoToast();
+            }
           }
+          if (res?.effectiveAction === 'WISHLIST') {
+            setFeedback(`"${current.title}" ainda não foi lançado e foi adicionado à sua Watchlist.`);
+          } else if (res?.effectiveAction === 'SKIP') {
+            setFeedback(`"${current.title}" ainda não foi lançado e foi pulado.`);
+          }
+        } catch (err) {
+          interactedIdsRef.current.delete(current.id);
+          setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+          setUndoCount(previousUndoCount);
+          hideUndoToast();
+          setFeedback(null);
+          setError(
+            err instanceof ApiError
+              ? err.message
+              : 'Não foi possível salvar sua avaliação. Tente novamente.',
+          );
         }
-        if (res?.effectiveAction === 'WISHLIST') {
-          setFeedback(`"${current.title}" ainda não foi lançado e foi adicionado à sua Watchlist.`);
-        } else if (res?.effectiveAction === 'SKIP') {
-          setFeedback(`"${current.title}" ainda não foi lançado e foi pulado.`);
-        }
-      } catch (err) {
-        interactedIdsRef.current.delete(current.id);
-        setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
-        setUndoCount(previousUndoCount);
-        hideUndoToast();
-        setFeedback(null);
-        setError(
-          err instanceof ApiError
-            ? err.message
-            : 'Não foi possível salvar sua avaliação. Tente novamente.',
-        );
-      } finally {
-        swipingRef.current = false;
-        setSwiping(false);
-      }
+      })();
     },
     [topCard, swiping, isAuthenticated, undoCount, resetDragState, showUndoToast, hideUndoToast],
   );

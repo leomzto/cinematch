@@ -86,8 +86,8 @@ export const POSTER_PLACEHOLDER_SVG = `data:image/svg+xml;utf8,${encodeURICompon
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 480" fill="none">
     <rect width="320" height="480" rx="16" fill="#141821"/>
     <rect x="20" y="20" width="280" height="440" rx="12" stroke="#2a3244" stroke-width="2" stroke-dasharray="6 6"/>
-    <circle cx="160" cy="205" r="36" fill="#1c2230" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="2"/>
-    <path d="M148 190L178 205L148 220V190Z" fill="#f59e0b"/>
+    <circle cx="160" cy="205" r="36" fill="#1c2230" stroke="#687bff" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M148 190L178 205L148 220V190Z" fill="#687bff"/>
     <text x="160" y="275" text-anchor="middle" fill="#9aa6bd" font-family="system-ui, sans-serif" font-size="14" font-weight="600">CineMatch</text>
     <text x="160" y="298" text-anchor="middle" fill="#64748b" font-family="system-ui, sans-serif" font-size="12">Sem pôster disponível</text>
   </svg>`,
@@ -347,6 +347,7 @@ export function clearAccessTokenCache(): void {
   cachedAccessToken = null;
   cachedAccessTokenExpiresAtMs = 0;
   inFlightTokenPromise = null;
+  clearApiResponseCache();
 }
 
 export async function getClientAccessToken(forceRefresh = false): Promise<string | null> {
@@ -434,13 +435,56 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
 }
 
 const inFlightGetRequests = new Map<string, Promise<unknown>>();
+const GET_CACHE_TTL_MS = 15_000;
+const MAX_GET_CACHE_ENTRIES = 80;
+const NON_CACHEABLE_GET_PREFIXES = [
+  '/coop',
+  '/discovery',
+  '/auth/me',
+  '/health',
+  '/notifications',
+];
+const getResponseCache = new Map<string, { value: unknown; expiresAt: number }>();
+
+export function clearApiResponseCache(): void {
+  getResponseCache.clear();
+}
+
+function isCacheableGetRequest(
+  path: string,
+  options: RequestOptions,
+): boolean {
+  if (typeof window === 'undefined' || process.env.NODE_ENV === 'test') {
+    return false;
+  }
+  if (options.cache === 'no-store') {
+    return false;
+  }
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return !NON_CACHEABLE_GET_PREFIXES.some((prefix) => normalizedPath.startsWith(prefix));
+}
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
+  if (method !== 'GET') {
+    getResponseCache.clear();
+  }
+
   const dedupeKey =
     method === 'GET' && options.body === undefined
       ? `${options.skipAuth ? 'pub' : 'auth'}:${path}:${options.responseType ?? 'json'}`
       : null;
+
+  const canCache = Boolean(dedupeKey && isCacheableGetRequest(path, options));
+  if (canCache && dedupeKey) {
+    const cached = getResponseCache.get(dedupeKey);
+    if (cached) {
+      if (cached.expiresAt > Date.now()) {
+        return cached.value as T;
+      }
+      getResponseCache.delete(dedupeKey);
+    }
+  }
 
   if (dedupeKey) {
     const existing = inFlightGetRequests.get(dedupeKey);
@@ -539,9 +583,25 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return run();
   }
 
-  const promise = run().finally(() => {
-    inFlightGetRequests.delete(dedupeKey);
-  });
+  const promise = run()
+    .then((result) => {
+      if (canCache && result !== undefined) {
+        if (getResponseCache.size >= MAX_GET_CACHE_ENTRIES) {
+          const oldestKey = getResponseCache.keys().next().value;
+          if (oldestKey !== undefined) {
+            getResponseCache.delete(oldestKey);
+          }
+        }
+        getResponseCache.set(dedupeKey, {
+          value: result,
+          expiresAt: Date.now() + GET_CACHE_TTL_MS,
+        });
+      }
+      return result;
+    })
+    .finally(() => {
+      inFlightGetRequests.delete(dedupeKey);
+    });
   inFlightGetRequests.set(dedupeKey, promise);
   return promise;
 }
