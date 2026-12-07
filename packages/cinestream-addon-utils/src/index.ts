@@ -96,10 +96,8 @@ export function classifyStremioStream(stream: StremioStream): AddonPlaybackForma
     ) {
       return 'MP4';
     }
-    const hint = stream.behaviorHints?.proxyHeaders ? 'HLS' : null;
-    if (hint) return hint;
-    // Streams HTTPS/HTTP sem extensão no path: se marcado notWebReady (comum em links MP4/MKV de add-ons), usa MP4 direto em vez de descartar
-    return stream.behaviorHints?.notWebReady ? 'MP4' : 'HLS';
+    // Sem extensão .m3u8/.mpd explícita, URLs HTTP(S) diretas de add-ons (ex.: /ff/r/... e /play/...) redirecionam para MP4/MKV nativo
+    return 'MP4';
   } catch {
     return 'UNSUPPORTED';
   }

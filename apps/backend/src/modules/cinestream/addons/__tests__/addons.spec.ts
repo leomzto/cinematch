@@ -156,11 +156,17 @@ describe('CineStream Add-ons Platform', () => {
           url: 'https://bxteam.cloud/play/sample-stream',
           behaviorHints: { notWebReady: true },
         },
+        {
+          name: 'FenixFlix 1080p',
+          title: 'Clube da Luta\n🇧🇷 Dublado',
+          url: 'https://stream.fenixhub.online/ff/r/sample-token',
+          behaviorHints: { notWebReady: false },
+        },
         { name: 'Torrent P2P', infoHash: '0123456789abcdef0123456789abcdef01234567' },
         { name: 'Magnet', url: 'magnet:?xt=urn:btih:0123456789abcdef' },
       ]);
 
-      expect(streams).toHaveLength(5);
+      expect(streams).toHaveLength(6);
       expect(streams[0]).toMatchObject({
         format: 'HLS',
         quality: '1080p',
@@ -196,6 +202,17 @@ describe('CineStream Add-ons Platform', () => {
         url: 'https://flixnest.app/flix-streams',
       });
       expect(streams[4]).toMatchObject({
+        format: 'MP4',
+        quality: '1080p',
+        audioTracks: [
+          expect.objectContaining({
+            code: 'pt-BR',
+            confirmedPtBr: true,
+            isDubbed: true,
+          }),
+        ],
+      });
+      expect(streams[5]).toMatchObject({
         format: 'MP4',
         quality: '1080p',
         audioTracks: [

@@ -8,6 +8,8 @@ import { VidoraAdapter } from './adapters/vidora.adapter';
 import { AddonCacheService } from './addons/addon-cache.service';
 import { AddonCatalogService } from './addons/addon-catalog.service';
 import { AddonConfigurationService } from './addons/addon-configuration.service';
+import { AddonDirectoryController } from './addons/addon-directory.controller';
+import { AddonDirectoryService } from './addons/addon-directory.service';
 import { AddonManagerService } from './addons/addon-manager.service';
 import { AddonManifestService } from './addons/addon-manifest.service';
 import { AddonMetadataService } from './addons/addon-metadata.service';
@@ -24,7 +26,7 @@ import { ProviderManagerService } from './provider-manager.service';
 
 @Module({
   imports: [CatalogModule],
-  controllers: [CinestreamController, CinestreamAddonsController],
+  controllers: [CinestreamController, AddonDirectoryController, CinestreamAddonsController],
   providers: [
     ConfiguredMediaAdapter,
     VidoraAdapter,
@@ -61,6 +63,7 @@ import { ProviderManagerService } from './provider-manager.service';
     AddonMetadataService,
     AddonSubtitleService,
     AddonStreamService,
+    AddonDirectoryService,
   ],
   exports: [
     ProviderManagerService,
@@ -68,6 +71,7 @@ import { ProviderManagerService } from './provider-manager.service';
     AddonManagerService,
     AddonCatalogService,
     AddonStreamService,
+    AddonDirectoryService,
   ],
 })
 export class CinestreamModule {}

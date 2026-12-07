@@ -270,6 +270,7 @@ export function CineStreamPlayer({
             const hls = new Hls({ enableWorker: true });
             hlsRef.current = hls;
             let recoveredMediaOnce = false;
+            let nativeFallbackTried = false;
             let preferredApplied = false;
 
             const syncHlsAudioTracks = () => {
@@ -311,6 +312,13 @@ export function CineStreamPlayer({
             });
             hls.on(Hls.Events.ERROR, (_evt, data) => {
               if (cancelled || !data?.fatal) return;
+              const detailStr = typeof data.details === 'string' ? data.details : '';
+              if (detailStr === 'manifestParsingError' && !nativeFallbackTried) {
+                nativeFallbackTried = true;
+                cleanupEngines();
+                video.src = activeSource.url;
+                return;
+              }
               if (
                 data.type === Hls.ErrorTypes.MEDIA_ERROR &&
                 !recoveredMediaOnce &&
@@ -1028,7 +1036,7 @@ export function CineStreamPlayer({
             ref={videoRef}
             playsInline
             preload="metadata"
-            crossOrigin="anonymous"
+            crossOrigin={activeSource.subtitleTracks.length > 0 ? 'anonymous' : undefined}
             className="aspect-video w-full bg-black"
             onLoadedMetadata={(e) => {
               const video = e.currentTarget as VideoWithAudioTracks;

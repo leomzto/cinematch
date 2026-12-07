@@ -92,7 +92,7 @@ export async function importCinestreamAddon(
 ): Promise<{ addon: CinestreamAddonView }> {
   return apiRequest<{ addon: CinestreamAddonView }>('/cinestream/addons/import', {
     method: 'POST',
-    body: JSON.stringify({ manifestUrl }),
+    body: { manifestUrl },
   });
 }
 
@@ -102,7 +102,7 @@ export async function updateCinestreamAddonPreference(
 ): Promise<{ addon: CinestreamAddonView }> {
   return apiRequest<{ addon: CinestreamAddonView }>(`/cinestream/addons/${addonId}/preference`, {
     method: 'PATCH',
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -138,4 +138,109 @@ export async function getCinestreamAddonStreams(
   return apiRequest<CinestreamAddonStreamsResponse>(
     `/cinestream/addons/streams/${contentId}${suffix ? `?${suffix}` : ''}`,
   );
+}
+
+export interface DirectoryCategory {
+  name: string;
+  slug: string;
+}
+
+export interface DirectoryAddonSummary {
+  uuid: string;
+  slug: string;
+  manifestId: string;
+  name: string;
+  version: string;
+  description: string | null;
+  logoUrl: string | null;
+  directoryUrl: string | null;
+  manifestUrl: string | null;
+  configureUrl: string | null;
+  stars: number;
+  recentStars?: number;
+  nsfw: boolean;
+  categories: DirectoryCategory[];
+  types: string[];
+  resources: string[];
+  hasCatalogs: boolean;
+  requiresConfiguration: boolean;
+  isP2pOnly: boolean;
+  compatible: boolean;
+  compatibilityNote: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface DirectoryAddonDetail extends DirectoryAddonSummary {
+  documentation: string | null;
+  idPrefixes: string[];
+  catalogsCount: number;
+}
+
+export interface DirectoryPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+  nextCursor: string | null;
+}
+
+export async function getAddonStoreCategories(): Promise<{
+  categories: DirectoryCategory[];
+  attributionUrl: string;
+}> {
+  return apiRequest('/cinestream/addons/store/categories');
+}
+
+export async function getAddonStoreRising(): Promise<{
+  addons: DirectoryAddonSummary[];
+  attributionUrl: string;
+}> {
+  return apiRequest('/cinestream/addons/store/rising');
+}
+
+export async function listAddonStoreAddons(
+  params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    category?: string;
+    sortBy?: 'stars' | 'createdAt';
+    order?: 'asc' | 'desc';
+    cursor?: string;
+  } = {},
+): Promise<{
+  addons: DirectoryAddonSummary[];
+  pagination: DirectoryPagination;
+  attributionUrl: string;
+}> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.search?.trim()) qs.set('search', params.search.trim());
+  if (params.category?.trim()) qs.set('category', params.category.trim());
+  if (params.sortBy) qs.set('sortBy', params.sortBy);
+  if (params.order) qs.set('order', params.order);
+  if (params.cursor) qs.set('cursor', params.cursor);
+  const suffix = qs.toString();
+  return apiRequest(`/cinestream/addons/store/addons${suffix ? `?${suffix}` : ''}`);
+}
+
+export async function getAddonStoreDetail(uuidOrSlug: string): Promise<{
+  addon: DirectoryAddonDetail;
+  attributionUrl: string;
+}> {
+  return apiRequest(`/cinestream/addons/store/addons/${encodeURIComponent(uuidOrSlug)}`);
+}
+
+export async function installStoreAddon(payload: {
+  uuidOrSlug: string;
+  manifestUrl?: string;
+}): Promise<{ addon: CinestreamAddonView }> {
+  return apiRequest('/cinestream/addons/store/install', {
+    method: 'POST',
+    body: payload,
+  });
 }

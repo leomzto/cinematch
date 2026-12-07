@@ -17,10 +17,12 @@ import {
   Search,
   Sparkles,
   Star,
+  Store,
   Trash2,
   Tv,
   Volume2,
 } from 'lucide-react';
+import { AddonStoreSection } from '@/components/cinestream/AddonStoreSection';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
@@ -47,7 +49,7 @@ import {
 } from '@/lib/cinestream-api';
 import type { ContentType } from '@/lib/types';
 
-type StreamModality = 'addons' | 'providers';
+type StreamModality = 'addons' | 'store' | 'providers';
 
 function formatPublicProviderName(name: string): string {
   const cleaned = name.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
@@ -305,6 +307,16 @@ export default function CineStreamHomePage() {
     setContinueList(loadContinueWatchingList(user?.id ?? null));
   }, [authLoading, user?.id]);
 
+  const refreshInstalledAddons = useCallback(async () => {
+    if (authLoading) return;
+    try {
+      const listRes = await listCinestreamAddons();
+      setAddonsList(listRes.items ?? []);
+    } catch {
+      // Erro principal tratado por fetchAddonsData
+    }
+  }, [authLoading]);
+
   const fetchAddonsData = useCallback(async () => {
     if (authLoading || streamMode !== 'addons') return;
     setAddonsLoading(true);
@@ -368,10 +380,12 @@ export default function CineStreamHomePage() {
   useEffect(() => {
     if (streamMode === 'addons') {
       void fetchAddonsData();
+    } else if (streamMode === 'store') {
+      void refreshInstalledAddons();
     } else {
       void fetchProvidersCatalog();
     }
-  }, [streamMode, fetchAddonsData, fetchProvidersCatalog]);
+  }, [streamMode, fetchAddonsData, refreshInstalledAddons, fetchProvidersCatalog]);
 
   const handleToggleAddon = async (addon: CinestreamAddonView) => {
     setMutatingAddonId(addon.id);
@@ -430,7 +444,7 @@ export default function CineStreamHomePage() {
       setImportModalOpen(false);
       setManifestUrlInput('');
       setActionFeedback(`Add-on "${res.addon.name}" importado e pronto para uso.`);
-      await fetchAddonsData();
+      await Promise.all([refreshInstalledAddons(), fetchAddonsData()]);
     } catch (err) {
       setImportError(
         err instanceof Error
@@ -648,6 +662,24 @@ export default function CineStreamHomePage() {
           <button
             type="button"
             role="tab"
+            aria-selected={streamMode === 'store'}
+            onClick={() => {
+              setStreamMode('store');
+              setActiveHeroIndex(0);
+            }}
+            className={`inline-flex items-center gap-2 rounded-[6px] border px-4 py-2 text-xs font-extrabold tracking-wide transition-all ${
+              streamMode === 'store'
+                ? 'border-[#0064FF] bg-[#0064FF] text-white shadow-[0_6px_18px_-4px_rgba(0,100,255,0.7)]'
+                : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/40 hover:text-white'
+            }`}
+          >
+            <Store className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Loja de Addons</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={streamMode === 'providers'}
             onClick={() => {
               setStreamMode('providers');
@@ -667,7 +699,9 @@ export default function CineStreamHomePage() {
         <p className="text-xs text-slate-300">
           {streamMode === 'addons'
             ? `${enabledAddonsCount} add-on(s) ativo(s) · compatível com protocolo Stremio`
-            : 'Fontes nativas independentes (Vidora, StreamBetter e Pomfy)'}
+            : streamMode === 'store'
+              ? 'Descubra e instale add-ons compatíveis com Stremio'
+              : 'Fontes nativas independentes (Vidora, StreamBetter e Pomfy)'}
         </p>
       </section>
 
@@ -713,6 +747,14 @@ export default function CineStreamHomePage() {
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   Atualizar
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setStreamMode('store')}
+                >
+                  <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                  Explorar loja
                 </Button>
                 <Button
                   type="button"
@@ -1162,6 +1204,16 @@ export default function CineStreamHomePage() {
             </section>
           ) : null}
         </div>
+      ) : streamMode === 'store' ? (
+        <AddonStoreSection
+          installedAddons={addonsList}
+          onRefreshInstalled={refreshInstalledAddons}
+          onOpenImportUrlModal={() => {
+            setImportError(null);
+            setImportModalOpen(true);
+          }}
+          onGoToManageAddons={() => setStreamMode('addons')}
+        />
       ) : (
         /* ================================================================= */
         /* MODALIDADE 2: PROVEDORES NATIVOS (PRESERVADA INTEGRALMENTE)       */
