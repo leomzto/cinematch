@@ -97,15 +97,45 @@ describe('Loja de Addons no CineStream (/stream)', () => {
     getAddonStoreDetailMock.mockReset();
     installStoreAddonMock.mockReset();
 
+    getCinestreamCatalogMock.mockResolvedValue({
+      hero: null,
+      shelves: [],
+      genres: [],
+      providers: [],
+      providerErrors: [],
+    });
     listCinestreamAddonsMock.mockResolvedValue({
       items: [
         {
           id: 'installed-bx',
-          addonKey: 'global:com.bxstreams',
+          addonKey: 'user:u1:com.bxstreams',
           manifestId: 'com.bxstreams',
           name: 'BXStreams',
           version: '1.0.3',
-          description: 'BXStreams padrão',
+          description: 'BXStreams instalado da loja',
+          logoUrl: null,
+          protocol: 'STREMIO',
+          trustLevel: 'COMMUNITY',
+          status: 'ACTIVE',
+          isGlobalDefault: false,
+          isBlocked: false,
+          blockReason: null,
+          enabledForUser: true,
+          priority: 100,
+          canUninstall: true,
+          configurable: false,
+          resources: ['stream'],
+          types: ['movie', 'series'],
+          catalogsCount: 0,
+          lastError: null,
+        },
+        {
+          id: 'installed-ff',
+          addonKey: 'global:com.fenixflix',
+          manifestId: 'com.fenixflix',
+          name: 'FenixFlix',
+          version: '1.3.2',
+          description: 'FenixFlix padrão',
           logoUrl: null,
           protocol: 'STREMIO',
           trustLevel: 'GLOBAL_DEFAULT',
@@ -117,9 +147,9 @@ describe('Loja de Addons no CineStream (/stream)', () => {
           priority: 200,
           canUninstall: false,
           configurable: false,
-          resources: ['stream'],
+          resources: ['stream', 'catalog'],
           types: ['movie', 'series'],
-          catalogsCount: 0,
+          catalogsCount: 6,
           lastError: null,
         },
       ],
@@ -189,6 +219,7 @@ describe('Loja de Addons no CineStream (/stream)', () => {
     // Atualiza lista instalada após instalar
     listCinestreamAddonsMock.mockResolvedValueOnce({
       items: [
+        { manifestId: 'com.fenixflix', id: 'installed-ff', name: 'FenixFlix', isGlobalDefault: true },
         { manifestId: 'com.bxstreams', id: 'installed-bx', name: 'BXStreams' },
         { manifestId: 'community.muft', id: 'installed-muft', name: 'Muft', canUninstall: true },
       ],
@@ -201,6 +232,12 @@ describe('Loja de Addons no CineStream (/stream)', () => {
         manifestUrl: undefined,
       });
     });
+
+    // Filtra diretamente por Instalados dentro da Loja antes de pesquisar
+    fireEvent.click(screen.getByRole('button', { name: /Instalados \(3\)/i }));
+    expect(await screen.findByText('Add-ons instalados (3)')).toBeInTheDocument();
+    expect(screen.getByText('Padrão')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos da loja' }));
 
     // Pesquisa e filtro por categoria
     fireEvent.click(screen.getByRole('button', { name: /tv shows/i }));
@@ -216,6 +253,14 @@ describe('Loja de Addons no CineStream (/stream)', () => {
     await waitFor(() => {
       expect(listAddonStoreAddonsMock).toHaveBeenLastCalledWith(
         expect.objectContaining({ search: 'legendas', page: 1 }),
+      );
+    });
+
+    // Toggle Catálogo próprio dos add-ons libera add-ons de catálogo na Loja
+    fireEvent.click(screen.getByRole('switch', { name: /Usar catálogo próprio dos add-ons/i }));
+    await waitFor(() => {
+      expect(listAddonStoreAddonsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ includeCatalogs: true }),
       );
     });
 
@@ -256,8 +301,8 @@ describe('Loja de Addons no CineStream (/stream)', () => {
       );
     });
 
-    // Retorna para a aba principal de Add-ons normalmente
-    fireEvent.click(screen.getByRole('tab', { name: 'Add-ons' }));
-    expect(await screen.findByRole('heading', { name: 'BXStreams' })).toBeInTheDocument();
+    // Retorna para a aba Meus Add-ons normalmente
+    fireEvent.click(screen.getByRole('tab', { name: /Meus Add-ons/i }));
+    expect(await screen.findByRole('heading', { name: 'FenixFlix' })).toBeInTheDocument();
   });
 });

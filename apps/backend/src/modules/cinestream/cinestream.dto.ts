@@ -5,6 +5,7 @@ export const cinestreamCatalogQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
   genreId: z.coerce.number().int().positive().optional(),
   providerId: z.string().trim().min(1).max(64).optional(),
+  source: z.enum(['providers', 'tmdb']).optional(),
   limit: z.coerce.number().int().min(4).max(30).optional().default(14),
   onlyPtBrSubtitles: z
     .enum(['true', 'false'])

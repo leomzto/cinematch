@@ -19,6 +19,7 @@ interface GlobalAddonSeedSpec {
 const LEGACY_UNCONFIGURED_GLOBAL_ADDON_KEYS = [
   'global:com.penguplay',
   'global:org.flickystream.addon',
+  'global:com.bxstreams',
 ];
 
 const GLOBAL_DEFAULT_ADDONS: GlobalAddonSeedSpec[] = [
@@ -31,15 +32,6 @@ const GLOBAL_DEFAULT_ADDONS: GlobalAddonSeedSpec[] = [
     envVar: 'CINESTREAM_FENIXFLIX_MANIFEST_URL',
     defaultManifestUrl:
       'https://fenixflix.fenixhub.online/qualities=4k,1080p,720p,sd%7Caudio=dublado%7Ccatalogs=populares_movie,populares_series,recentes_movie,sazonal_movie,recentes_series,episodios_novos%7Cfallback=1/manifest.json',
-  },
-  {
-    addonKey: 'global:com.bxstreams',
-    manifestId: 'com.bxstreams',
-    defaultName: 'BXStreams',
-    defaultDescription:
-      'Add-on padrão global compatível com Stremio para streams dublados/legendados do BXStreams.',
-    envVar: 'CINESTREAM_BXSTREAMS_MANIFEST_URL',
-    defaultManifestUrl: 'https://bxteam.cloud/manifest.json',
   },
 ];
 
@@ -190,7 +182,6 @@ export class DefaultAddonsService implements OnModuleInit {
           where: {
             addonKey: { in: LEGACY_UNCONFIGURED_GLOBAL_ADDON_KEYS },
             isGlobalDefault: true,
-            status: 'PENDING_CONFIGURATION',
           },
         });
       }

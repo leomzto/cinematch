@@ -11,6 +11,7 @@ import {
   Info,
   Link2,
   Plus,
+  Power,
   Puzzle,
   RefreshCw,
   Search,
@@ -40,6 +41,9 @@ import {
 
 interface AddonStoreSectionProps {
   installedAddons: CinestreamAddonView[];
+  includeCatalogs?: boolean;
+  mutatingAddonId?: string | null;
+  onToggleInstalledAddon?: (addon: CinestreamAddonView) => void;
   onRefreshInstalled: () => Promise<void>;
   onOpenImportUrlModal: () => void;
   onGoToManageAddons: () => void;
@@ -174,6 +178,9 @@ function StoreAddonCard({
 
 export function AddonStoreSection({
   installedAddons,
+  includeCatalogs = false,
+  mutatingAddonId = null,
+  onToggleInstalledAddon,
   onRefreshInstalled,
   onOpenImportUrlModal,
   onGoToManageAddons,
@@ -212,11 +219,24 @@ export function AddonStoreSection({
     return map;
   }, [installedAddons]);
 
+  const showInstalledOnly = selectedCategory === '__installed__';
+
+  const filteredInstalledAddons = useMemo(() => {
+    const q = appliedSearch.trim().toLowerCase();
+    if (!q) return installedAddons;
+    return installedAddons.filter(
+      (a) =>
+        a.name.toLowerCase().includes(q) ||
+        a.manifestId.toLowerCase().includes(q) ||
+        (a.description ?? '').toLowerCase().includes(q),
+    );
+  }, [installedAddons, appliedSearch]);
+
   const loadDirectoryStaticData = useCallback(async () => {
     try {
       const [catRes, risingRes] = await Promise.all([
-        getAddonStoreCategories(),
-        getAddonStoreRising(),
+        getAddonStoreCategories({ includeCatalogs }),
+        getAddonStoreRising({ includeCatalogs }),
       ]);
       setCategories(catRes.categories ?? []);
       setRisingAddons(risingRes.addons ?? []);
@@ -224,9 +244,14 @@ export function AddonStoreSection({
     } catch {
       // Falha em categorias/em alta é tratada junto com a listagem principal sem bloquear URL direta
     }
-  }, []);
+  }, [includeCatalogs]);
 
   const loadStoreList = useCallback(async () => {
+    if (showInstalledOnly) {
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -237,6 +262,7 @@ export function AddonStoreSection({
         category: selectedCategory || undefined,
         sortBy,
         order: 'desc',
+        includeCatalogs,
       });
       setAddons(res.addons ?? []);
       setPagination(res.pagination ?? null);
@@ -250,7 +276,7 @@ export function AddonStoreSection({
     } finally {
       setLoading(false);
     }
-  }, [page, appliedSearch, selectedCategory, sortBy]);
+  }, [page, appliedSearch, selectedCategory, sortBy, includeCatalogs, showInstalledOnly]);
 
   useEffect(() => {
     void loadDirectoryStaticData();
@@ -436,51 +462,67 @@ export function AddonStoreSection({
           </div>
         </div>
 
-        {/* Categorias */}
-        {categories.length > 0 ? (
-          <div
-            role="list"
-            aria-label="Categorias da Loja de Addons"
-            className="scrollbar-none flex items-center gap-2 overflow-x-auto pb-1"
+        {/* Categorias + filtro Instalados */}
+        <div
+          role="list"
+          aria-label="Categorias da Loja de Addons"
+          className="scrollbar-none flex items-center gap-2 overflow-x-auto pb-1"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setPage(1);
+              setSelectedCategory('');
+            }}
+            className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              selectedCategory === ''
+                ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/40 hover:text-white'
+            }`}
           >
-            <button
-              type="button"
-              onClick={() => {
-                setPage(1);
-                setSelectedCategory('');
-              }}
-              className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                selectedCategory === ''
-                  ? 'border-[#0064FF] bg-[#0064FF] text-white'
-                  : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/40 hover:text-white'
-              }`}
-            >
-              Todas
-            </button>
-            {categories
-              .filter((c) => c.slug === 'movies' || c.slug === 'subtitles' || c.slug === 'tv+shows')
-              .map((cat) => {
-                const active = selectedCategory === cat.slug;
-                return (
-                  <button
-                    key={cat.slug}
-                    type="button"
-                    onClick={() => {
-                      setPage(1);
-                      setSelectedCategory(active ? '' : cat.slug);
-                    }}
-                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold capitalize transition-colors ${
-                      active
-                        ? 'border-[#0064FF] bg-[#0064FF] text-white'
-                        : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/40 hover:text-white'
-                    }`}
-                  >
-                    {cat.name}
-                  </button>
-                );
-              })}
-          </div>
-        ) : null}
+            Todas
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPage(1);
+              setSelectedCategory(showInstalledOnly ? '' : '__installed__');
+            }}
+            className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              showInstalledOnly
+                ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/40 hover:text-white'
+            }`}
+          >
+            Instalados ({installedAddons.length})
+          </button>
+          {categories
+            .filter((c) =>
+              includeCatalogs
+                ? true
+                : c.slug === 'movies' || c.slug === 'subtitles' || c.slug === 'tv+shows',
+            )
+            .map((cat) => {
+              const active = selectedCategory === cat.slug;
+              return (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => {
+                    setPage(1);
+                    setSelectedCategory(active ? '' : cat.slug);
+                  }}
+                  className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold capitalize transition-colors ${
+                    active
+                      ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                      : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/40 hover:text-white'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              );
+            })}
+        </div>
       </section>
 
       {/* Estado de erro da API externa (sem impedir Adicionar addon por URL) */}
@@ -529,8 +571,107 @@ export function AddonStoreSection({
         </div>
       ) : null}
 
+      {/* Listagem filtrada por Instalados */}
+      {showInstalledOnly ? (
+        <section aria-label="Add-ons instalados" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-bold text-white sm:text-lg">
+              Add-ons instalados ({filteredInstalledAddons.length})
+            </h3>
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('')}
+              className="rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-semibold text-[#0064FF] hover:border-[#0064FF]"
+            >
+              Mostrar todos da loja
+            </button>
+          </div>
+          {filteredInstalledAddons.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-slate-300">
+              Nenhum add-on instalado corresponde à busca.
+            </Card>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {filteredInstalledAddons.map((addon) => {
+                const isMutating = mutatingAddonId === addon.id || installingSlug === addon.manifestId;
+                return (
+                  <article
+                    key={addon.id}
+                    className="flex flex-col justify-between gap-3 rounded-[10px] border border-white/10 bg-[#081022]/90 p-4"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {addon.logoUrl ? (
+                            <img
+                              src={addon.logoUrl}
+                              alt=""
+                              className="h-9 w-9 shrink-0 rounded-[7px] bg-white/10 object-cover"
+                            />
+                          ) : (
+                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] bg-[#0064FF]/20 text-[#60a5fa]">
+                              <Puzzle className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h4 className="truncate text-sm font-bold text-white">{addon.name}</h4>
+                              {addon.isGlobalDefault ? (
+                                <span className="rounded bg-[#0064FF]/25 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-200">
+                                  Padrão
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="truncate text-[11px] text-slate-400">
+                              {addon.manifestId} · v{addon.version}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      {addon.description ? (
+                        <p className="line-clamp-2 text-xs text-slate-300">{addon.description}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+                      {onToggleInstalledAddon ? (
+                        <button
+                          type="button"
+                          aria-pressed={addon.enabledForUser}
+                          disabled={isMutating}
+                          onClick={() => onToggleInstalledAddon(addon)}
+                          className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1 text-xs font-bold transition-colors ${
+                            addon.enabledForUser
+                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                              : 'border-white/15 bg-white/5 text-slate-200'
+                          }`}
+                        >
+                          <Power className="h-3 w-3" aria-hidden="true" />
+                          {addon.enabledForUser ? 'Ativo' : 'Ativar'}
+                        </button>
+                      ) : null}
+                      {addon.canUninstall ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs text-red-200 hover:bg-red-500/20"
+                          disabled={isMutating}
+                          onClick={() => void handleUninstallAddon(addon)}
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          Remover
+                        </Button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : null}
+
       {/* Seções iniciais: Em destaque, Em alta e Populares */}
-      {!loading && !error && isDefaultHomeFeed ? (
+      {!showInstalledOnly && !loading && !error && isDefaultHomeFeed ? (
         <>
           {featuredAddons.length > 0 ? (
             <section aria-label="Addons em destaque" className="space-y-3">
@@ -600,7 +741,7 @@ export function AddonStoreSection({
       ) : null}
 
       {/* Listagem completa (filtrada ou paginada) */}
-      {!loading && !error ? (
+      {!showInstalledOnly && !loading && !error ? (
         <section aria-label="Listagem completa da Loja de Addons" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-bold text-white sm:text-lg">

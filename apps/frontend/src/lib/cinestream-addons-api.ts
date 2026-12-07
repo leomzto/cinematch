@@ -212,18 +212,24 @@ export interface DirectoryPagination {
   nextCursor: string | null;
 }
 
-export async function getAddonStoreCategories(): Promise<{
+export async function getAddonStoreCategories(
+  params: { includeCatalogs?: boolean } = {},
+): Promise<{
   categories: DirectoryCategory[];
   attributionUrl: string;
 }> {
-  return apiRequest('/cinestream/addons/store/categories');
+  const qs = params.includeCatalogs ? '?includeCatalogs=true' : '';
+  return apiRequest(`/cinestream/addons/store/categories${qs}`);
 }
 
-export async function getAddonStoreRising(): Promise<{
+export async function getAddonStoreRising(
+  params: { includeCatalogs?: boolean } = {},
+): Promise<{
   addons: DirectoryAddonSummary[];
   attributionUrl: string;
 }> {
-  return apiRequest('/cinestream/addons/store/rising');
+  const qs = params.includeCatalogs ? '?includeCatalogs=true' : '';
+  return apiRequest(`/cinestream/addons/store/rising${qs}`);
 }
 
 export async function listAddonStoreAddons(
@@ -235,6 +241,7 @@ export async function listAddonStoreAddons(
     sortBy?: 'stars' | 'createdAt';
     order?: 'asc' | 'desc';
     cursor?: string;
+    includeCatalogs?: boolean;
   } = {},
 ): Promise<{
   addons: DirectoryAddonSummary[];
@@ -249,6 +256,7 @@ export async function listAddonStoreAddons(
   if (params.sortBy) qs.set('sortBy', params.sortBy);
   if (params.order) qs.set('order', params.order);
   if (params.cursor) qs.set('cursor', params.cursor);
+  if (params.includeCatalogs) qs.set('includeCatalogs', 'true');
   const suffix = qs.toString();
   return apiRequest(`/cinestream/addons/store/addons${suffix ? `?${suffix}` : ''}`);
 }

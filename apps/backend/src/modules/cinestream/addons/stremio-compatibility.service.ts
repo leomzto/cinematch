@@ -43,10 +43,10 @@ const resourceSchema = z.union([
 ]);
 
 export const stremioManifestSchema = z.object({
-  id: z.string().trim().min(3).max(160),
+  id: z.string().trim().min(3).max(256),
   version: z.string().trim().min(1).max(64),
   name: z.string().trim().min(1).max(160),
-  description: z.string().max(1200).optional(),
+  description: z.string().max(8000).optional(),
   logo: z.string().optional(),
   background: z.string().optional(),
   types: z.array(z.string().min(1)).min(1),

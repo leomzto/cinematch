@@ -53,7 +53,7 @@ export default function CineStreamTitlePage() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
 
   const contentId = Number(params.id);
   const initialSeasonParam = searchParams.get('season');
@@ -165,6 +165,7 @@ export default function CineStreamTitlePage() {
       : undefined;
 
   useEffect(() => {
+    if (authLoading) return;
     if (!Number.isFinite(contentId) || contentId <= 0 || !data?.content) return;
     if (
       data.content.type === 'SERIES' &&
@@ -192,7 +193,7 @@ export default function CineStreamTitlePage() {
     return () => {
       cancelled = true;
     };
-  }, [contentId, data?.content, effectiveSeriesSeason, effectiveSeriesEpisode]);
+  }, [authLoading, user?.id, contentId, data?.content, effectiveSeriesSeason, effectiveSeriesEpisode]);
 
   const content = data?.content ?? null;
   const seasons = useMemo(() => {

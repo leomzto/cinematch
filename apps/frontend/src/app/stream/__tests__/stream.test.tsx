@@ -10,6 +10,7 @@ import {
   savePlaybackProgress,
 } from '@/lib/cinestream-api';
 
+const getCinestreamCatalogMock = vi.fn();
 const listCinestreamAddonsMock = vi.fn();
 const getCinestreamAddonCatalogMock = vi.fn();
 const importCinestreamAddonMock = vi.fn();
@@ -24,6 +25,14 @@ vi.mock('@/context/AuthContext', () => ({
   }),
 }));
 
+vi.mock('@/lib/cinestream-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/cinestream-api')>();
+  return {
+    ...actual,
+    getCinestreamCatalog: (...args: unknown[]) => getCinestreamCatalogMock(...args),
+  };
+});
+
 vi.mock('@/lib/cinestream-addons-api', () => ({
   listCinestreamAddons: (...args: unknown[]) => listCinestreamAddonsMock(...args),
   getCinestreamAddonCatalog: (...args: unknown[]) => getCinestreamAddonCatalogMock(...args),
@@ -36,17 +45,25 @@ vi.mock('@/lib/cinestream-addons-api', () => ({
 describe('CineStream Frontend (/stream & Player)', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    getCinestreamCatalogMock.mockReset();
     listCinestreamAddonsMock.mockReset();
     getCinestreamAddonCatalogMock.mockReset();
     importCinestreamAddonMock.mockReset();
     updateCinestreamAddonPreferenceMock.mockReset();
     removeCinestreamAddonMock.mockReset();
 
+    getCinestreamCatalogMock.mockResolvedValue({
+      hero: null,
+      shelves: [],
+      genres: [],
+      providers: [],
+      providerErrors: [],
+    });
     listCinestreamAddonsMock.mockResolvedValue({ items: [] });
     getCinestreamAddonCatalogMock.mockResolvedValue({ shelves: [], errors: [] });
   });
 
-  it('abre na modalidade Add-ons por padrão com FenixFlix, BXStreams, importação Stremio e sem tags de add-on nos pôsteres', async () => {
+  it('usa ordem Tudo -> Filmes -> Séries, alterna Catálogo TMDB/Add-ons via Switch e exibe add-ons apenas em Meus Add-ons com tag Padrão no FenixFlix', async () => {
     listCinestreamAddonsMock.mockResolvedValue({
       items: [
         {
@@ -72,30 +89,42 @@ describe('CineStream Frontend (/stream & Player)', () => {
           catalogsCount: 6,
           lastError: null,
         },
+      ],
+    });
+    getCinestreamCatalogMock.mockResolvedValue({
+      hero: null,
+      shelves: [
         {
-          id: 'addon-bxstreams',
-          addonKey: 'global:com.bxstreams',
-          manifestId: 'com.bxstreams',
-          name: 'BXStreams',
-          version: '1.0.3',
-          description: 'BXStreams Stremio',
-          logoUrl: null,
-          protocol: 'STREMIO',
-          trustLevel: 'GLOBAL_DEFAULT',
-          status: 'ACTIVE',
-          isGlobalDefault: true,
-          isBlocked: false,
-          blockReason: null,
-          enabledForUser: true,
-          priority: 90,
-          canUninstall: false,
-          configurable: false,
-          resources: ['stream'],
-          types: ['movie', 'series'],
-          catalogsCount: 0,
-          lastError: null,
+          id: 'tmdb-popular',
+          title: 'Filmes populares',
+          items: [
+            {
+              id: 101,
+              tmdbId: 550,
+              type: 'MOVIE',
+              title: 'Clube da Luta TMDB',
+              originalTitle: 'Fight Club',
+              overview: 'Drama cult.',
+              releaseYear: 1999,
+              releaseDate: '1999-10-15',
+              runtimeMinutes: 139,
+              posterPath: '/fight.jpg',
+              backdropPath: '/fight-bg.jpg',
+              tmdbRating: 8.8,
+              imdbRating: 8.8,
+              effectiveBrAge: 18,
+              genres: [],
+              hasDirectPlayback: true,
+              hasPtBrSubtitles: true,
+              hasPtBrAudio: false,
+              officialLinksCount: 0,
+            },
+          ],
         },
       ],
+      genres: [],
+      providers: [],
+      providerErrors: [],
     });
     getCinestreamAddonCatalogMock.mockResolvedValue({
       shelves: [
@@ -134,19 +163,39 @@ describe('CineStream Frontend (/stream & Player)', () => {
 
     render(<CineStreamHomePage />);
 
-    const addonsTab = screen.getByRole('tab', { name: 'Add-ons' });
-    const storeTab = screen.getByRole('tab', { name: 'Loja de Addons' });
-    expect(addonsTab).toHaveAttribute('aria-selected', 'true');
-    expect(storeTab).toHaveAttribute('aria-selected', 'false');
-    expect(screen.queryByRole('tab', { name: 'Provedores nativos' })).not.toBeInTheDocument();
+    // Ordem obrigatória na barra superior: Tudo -> Filmes -> Séries
+    const typeTabs = screen
+      .getByRole('tablist', { name: 'Tipo no Claquet TV+' })
+      .querySelectorAll('[role="tab"]');
+    expect(Array.from(typeTabs).map((el) => el.textContent?.trim())).toEqual([
+      'Tudo',
+      'Filmes',
+      'Séries',
+    ]);
 
-    expect(await screen.findByRole('heading', { name: 'FenixFlix' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'BXStreams' })).toBeInTheDocument();
-    expect(screen.getByText('Filmes Populares · FenixFlix')).toBeInTheDocument();
+    const catalogTab = screen.getByRole('tab', { name: 'Catálogo' });
+    const myAddonsTab = screen.getByRole('tab', { name: /Meus Add-ons/i });
+    const storeTab = screen.getByRole('tab', { name: 'Loja de Addons' });
+    expect(catalogTab).toHaveAttribute('aria-selected', 'true');
+    expect(myAddonsTab).toHaveAttribute('aria-selected', 'false');
+    expect(storeTab).toHaveAttribute('aria-selected', 'false');
+
+    // Por padrão usa catálogo TMDB do Claquet e não lista os add-ons instalados na tela inicial
+    expect(await screen.findByText('Filmes populares')).toBeInTheDocument();
+    expect(screen.getByText(/Usando catálogo TMDB do Claquet/i)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'FenixFlix' })).not.toBeInTheDocument();
+
+    // Switch alterna para Catálogo próprio dos add-ons
+    fireEvent.click(screen.getByRole('switch', { name: /Usar catálogo próprio dos add-ons/i }));
+    expect(await screen.findByText('Filmes Populares · FenixFlix')).toBeInTheDocument();
     expect(screen.getByText(/Timeout 8s/i)).toBeInTheDocument();
     expect(screen.getAllByText('8.4').length).toBeGreaterThan(0);
 
-    // Toggle individual de preferência do add-on
+    // Clicando em Meus Add-ons exibe FenixFlix com tag Padrão, toggle e importação manual
+    fireEvent.click(myAddonsTab);
+    expect(await screen.findByRole('heading', { name: 'FenixFlix' })).toBeInTheDocument();
+    expect(screen.getByText('Padrão')).toBeInTheDocument();
+
     const toggleButtons = screen.getAllByRole('button', { name: 'Ativo' });
     fireEvent.click(toggleButtons[0]);
     await waitFor(() => {
@@ -155,7 +204,6 @@ describe('CineStream Frontend (/stream & Player)', () => {
       });
     });
 
-    // Importação por URL de manifesto Stremio
     fireEvent.click(screen.getByRole('button', { name: /Adicionar add-on/i }));
     const manifestInput = screen.getByLabelText(/URL do manifesto Stremio/i);
     fireEvent.change(manifestInput, {

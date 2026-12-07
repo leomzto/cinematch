@@ -152,6 +152,7 @@ export async function getCinestreamCatalog(params: {
   q?: string;
   genreId?: number;
   providerId?: string;
+  source?: 'providers' | 'tmdb';
   onlyPtBrSubtitles?: boolean;
 } = {}): Promise<CinestreamCatalogResponse> {
   const qs = new URLSearchParams();
@@ -159,6 +160,7 @@ export async function getCinestreamCatalog(params: {
   if (params.q?.trim()) qs.set('q', params.q.trim());
   if (params.genreId) qs.set('genreId', String(params.genreId));
   if (params.providerId) qs.set('providerId', params.providerId);
+  if (params.source) qs.set('source', params.source);
   if (params.onlyPtBrSubtitles) qs.set('onlyPtBrSubtitles', 'true');
   const suffix = qs.toString();
   return apiRequest<CinestreamCatalogResponse>(`/cinestream/catalog${suffix ? `?${suffix}` : ''}`);

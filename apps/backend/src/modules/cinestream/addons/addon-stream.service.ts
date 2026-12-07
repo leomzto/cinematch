@@ -59,7 +59,8 @@ export class AddonStreamService {
       rawStreams = Array.isArray(data?.streams) ? data.streams : [];
     }
 
-    const normalized = this.stremio.normalizeStreams(addon.addonKey, addon.name, rawStreams);
+    const displayName = addon.isGlobalDefault ? `${addon.name} (Padrão)` : addon.name;
+    const normalized = this.stremio.normalizeStreams(addon.addonKey, displayName, rawStreams);
     this.cache.set(addon.id, 'stream', cacheKey, normalized, STREAM_CACHE_TTL_MS);
     return normalized;
   }

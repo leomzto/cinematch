@@ -44,6 +44,7 @@ export interface ResolvedActiveAddon {
   id: string;
   addonKey: string;
   name: string;
+  isGlobalDefault: boolean;
   protocol: 'STREMIO' | 'CINESTREAM_NATIVE';
   manifestUrl: string | null;
   manifest: StremioManifest;
@@ -182,6 +183,7 @@ export class AddonManagerService {
         id: row.id,
         addonKey: row.addonKey,
         name: row.name,
+        isGlobalDefault: row.isGlobalDefault,
         protocol: row.protocol,
         manifestUrl,
         manifest,

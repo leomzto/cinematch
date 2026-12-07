@@ -1,5 +1,6 @@
 import dns from 'node:dns';
 import type { PrismaService } from '../../../../prisma/prisma.service';
+import { importAddonSchema } from '../cinestream-addons.dto';
 import { AddonCacheService } from '../addon-cache.service';
 import { AddonCatalogService } from '../addon-catalog.service';
 import { AddonManagerService } from '../addon-manager.service';
@@ -266,7 +267,7 @@ describe('CineStream Add-ons Platform', () => {
   });
 
   describe('DefaultAddonsService & Isolamento de Falhas', () => {
-    it('sincroniza FenixFlix e BXStreams de forma idempotente sem duplicação e sem apagar preferências', async () => {
+    it('sincroniza apenas FenixFlix como add-on padrão idempotente sem duplicação e sem apagar preferências', async () => {
       delete process.env.CINESTREAM_FENIXFLIX_MANIFEST_URL;
       delete process.env.CINESTREAM_BXSTREAMS_MANIFEST_URL;
 
@@ -337,11 +338,18 @@ describe('CineStream Add-ons Platform', () => {
       const firstRun = await defaultAddons.syncDefaults();
       const secondRun = await defaultAddons.syncDefaults();
 
-      expect(firstRun).toHaveLength(2);
-      expect(secondRun).toHaveLength(2);
-      expect(store.size).toBe(2);
+      expect(firstRun).toHaveLength(1);
+      expect(secondRun).toHaveLength(1);
+      expect(store.size).toBe(1);
       expect(store.get('global:com.fenixflix')?.status).toBe('ACTIVE');
-      expect(store.get('global:com.bxstreams')?.status).toBe('ACTIVE');
+      expect(store.get('global:com.bxstreams')).toBeUndefined();
+      expect((prismaMock.cineStreamAddon.deleteMany as jest.Mock).mock.calls[0]?.[0]).toEqual(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            addonKey: { in: expect.arrayContaining(['global:com.bxstreams']) },
+          }),
+        }),
+      );
       expect((prismaMock.cineStreamAddon.deleteMany as jest.Mock).mock.calls.length).toBe(2);
       expect(
         (prismaMock.userCineStreamAddonPreference.deleteMany as jest.Mock).mock.calls.length,
@@ -451,6 +459,87 @@ describe('CineStream Add-ons Platform', () => {
       expect(streamResult.hasPtBrAudio).toBe(true);
       expect(streamResult.errors).toHaveLength(1);
       expect(streamResult.errors[0].addonName).toBe('Addon Offline');
+    });
+
+    it('aceita URLs longas de manifest.json configuradas (>2000 chars) e diferencia add-on Padrão de customizado', async () => {
+      const longConfig = 'cfg=' + 'a'.repeat(2100);
+      const longUrl = `https://addon.example.org/${longConfig}/manifest.json`;
+      expect(() => importAddonSchema.parse({ manifestUrl: longUrl })).not.toThrow();
+
+      const security = new AddonSecurityService();
+      const stremio = new StremioCompatibilityService();
+      const cache = new AddonCacheService();
+
+      const fakeManager = {
+        getActiveAddonsForExecution: jest.fn().mockResolvedValue([
+          {
+            id: 'default-ff',
+            addonKey: 'global:com.fenixflix',
+            name: 'FenixFlix',
+            isGlobalDefault: true,
+            protocol: 'STREMIO',
+            manifestUrl: 'https://ff-default.example.org/manifest.json',
+            manifest: {
+              id: 'com.fenixflix',
+              version: '1.3.2',
+              name: 'FenixFlix',
+              types: ['movie'],
+              resources: ['stream'],
+              catalogs: [],
+              idPrefixes: ['tt'],
+            },
+          },
+          {
+            id: 'user-ff',
+            addonKey: 'user:u1:com.fenixflix',
+            name: 'FenixFlix',
+            isGlobalDefault: false,
+            protocol: 'STREMIO',
+            manifestUrl: 'https://ff-custom.example.org/manifest.json',
+            manifest: {
+              id: 'com.fenixflix',
+              version: '1.3.2',
+              name: 'FenixFlix',
+              types: ['movie'],
+              resources: ['stream'],
+              catalogs: [],
+              idPrefixes: ['tt'],
+            },
+          },
+        ]),
+      } as unknown as AddonManagerService;
+
+      const prismaMock = {
+        content: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 42,
+            tmdbId: 550,
+            imdbId: 'tt0137523',
+            type: 'MOVIE',
+          }),
+        },
+      } as unknown as PrismaService;
+
+      jest.spyOn(security, 'fetchJsonSafely').mockResolvedValue({
+        streams: [{ name: 'FenixFlix', title: '1080p', url: 'https://cdn.example.org/v.mp4' }],
+      });
+
+      const subtitleService = new AddonSubtitleService(stremio, security, cache);
+      const streamService = new AddonStreamService(
+        prismaMock,
+        fakeManager,
+        subtitleService,
+        stremio,
+        security,
+        cache,
+      );
+
+      const result = await streamService.getStreamsForContent(42, 'user-1', {});
+      expect(result.playableSources).toHaveLength(2);
+      expect(result.playableSources.map((s) => s.providerName).sort()).toEqual([
+        'FenixFlix',
+        'FenixFlix (Padrão)',
+      ]);
     });
   });
 });

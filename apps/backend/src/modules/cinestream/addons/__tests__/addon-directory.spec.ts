@@ -175,6 +175,17 @@ describe('AddonDirectoryService (Loja de Addons / stremio-addons.net)', () => {
     expect(result.pagination.totalPages).toBe(3);
     expect(result.addons).toHaveLength(1);
     expect(result.addons[0].hasCatalogs).toBe(true);
+
+    const withCatalogs = await service.listAddons({
+      page: 1,
+      limit: 18,
+      sortBy: 'stars',
+      order: 'desc',
+      nsfw: 'exclude',
+      includeCatalogs: true,
+    });
+    expect(withCatalogs.addons).toHaveLength(2);
+    expect(withCatalogs.addons.map((a) => a.slug)).toContain('streaming-catalogs');
   });
 
   it('sanitiza HTML de descrição/documentação e URLs inseguras nos detalhes do add-on', async () => {

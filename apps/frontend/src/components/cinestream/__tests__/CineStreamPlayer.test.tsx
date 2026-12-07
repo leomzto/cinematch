@@ -606,10 +606,17 @@ describe('CineStreamPlayer', () => {
     expect(await screen.findByText(/Transmitir para TV \(Claquet Cast\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Selecionar TV \(Google Cast\)/i })).toBeInTheDocument();
     expect(screen.getByText(/Abrir em app DLNA \(Android\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Web Video Caster \(DLNA\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/BubbleUPnP \(DLNA\)/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Baixar playlist \.m3u/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Copiar link da legenda/i })).toBeInTheDocument();
+    expect(screen.getByText(/VLC Mobile/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Fechar$/i })).toBeInTheDocument();
+
+    expect(screen.queryByRole('button', { name: /Transmitir pelo navegador/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Buscar TVs DLNA/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Baixar playlist \.m3u/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Abrir no VLC/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Web Video Caster \(DLNA\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/BubbleUPnP \(DLNA\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copiar link do vídeo/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copiar link da legenda/i })).not.toBeInTheDocument();
 
     const intent = buildAndroidDlnaIntentUrl({
       streamUrl: 'https://cdn.example.com/movie-1080p.mp4',

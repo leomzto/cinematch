@@ -9,9 +9,22 @@ export const directoryAddonsQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).default('desc'),
   nsfw: z.enum(['exclude', 'include', 'only']).default('exclude'),
   cursor: z.string().trim().max(500).optional(),
+  includeCatalogs: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
 });
 
 export type DirectoryAddonsQueryDto = z.infer<typeof directoryAddonsQuerySchema>;
+
+export const directoryIncludeCatalogsQuerySchema = z.object({
+  includeCatalogs: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+});
+
+export type DirectoryIncludeCatalogsQueryDto = z.infer<typeof directoryIncludeCatalogsQuerySchema>;
 
 export const directorySlugParamSchema = z.object({
   uuidOrSlug: z
@@ -29,7 +42,7 @@ export const directoryInstallSchema = z.object({
     .string()
     .trim()
     .url('Informe uma URL válida terminando em /manifest.json.')
-    .max(1024)
+    .max(16384)
     .optional(),
 });
 

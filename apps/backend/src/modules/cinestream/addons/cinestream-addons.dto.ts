@@ -5,7 +5,7 @@ export const importAddonSchema = z.object({
     .string()
     .trim()
     .url('Informe uma URL válida para o manifest.json.')
-    .max(512, 'URL muito longa.'),
+    .max(16384, 'URL muito longa.'),
 });
 
 export type ImportAddonDto = z.infer<typeof importAddonSchema>;

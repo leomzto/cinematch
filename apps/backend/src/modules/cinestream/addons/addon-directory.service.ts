@@ -27,6 +27,17 @@ const DETAIL_TTL_MS = 10 * 60_000;
 
 const ALLOWED_STORE_CATEGORY_SLUGS = new Set(['movies', 'subtitles', 'tv+shows']);
 const ALLOWED_STORE_CATEGORY_LIST = ['movies', 'subtitles', 'tv+shows'];
+const CATALOG_STORE_CATEGORY_SLUGS = new Set([
+  'movies',
+  'subtitles',
+  'tv+shows',
+  'metadata',
+  'anime',
+  'asian+drama',
+  'bollywood',
+  'misc',
+]);
+const CATALOG_STORE_CATEGORY_LIST = ['movies', 'subtitles', 'tv+shows', 'metadata', 'anime'];
 
 export interface DirectoryCategoryDto {
   name: string;
@@ -282,47 +293,56 @@ export class AddonDirectoryService {
     return summary;
   }
 
-  private isStreamOrSubtitleStoreAddon(item: DirectoryAddonDetailDto): boolean {
-    const hasStreamOrSubtitle = item.resources.some((r) => r === 'stream' || r === 'subtitles');
-    if (!hasStreamOrSubtitle) return false;
+  private isStreamOrSubtitleStoreAddon(
+    item: DirectoryAddonDetailDto,
+    includeCatalogs = false,
+  ): boolean {
+    const hasRelevantResource = item.resources.some(
+      (r) => r === 'stream' || r === 'subtitles' || (includeCatalogs && r === 'catalog'),
+    );
+    if (!hasRelevantResource) return false;
+    const allowedCats = includeCatalogs ? CATALOG_STORE_CATEGORY_SLUGS : ALLOWED_STORE_CATEGORY_SLUGS;
     if (item.categories.length === 0) {
       return item.types.some((t) => t === 'movie' || t === 'series');
     }
-    return item.categories.some((c) => ALLOWED_STORE_CATEGORY_SLUGS.has(c.slug));
+    return item.categories.some((c) => allowedCats.has(c.slug));
   }
 
-  async getCategories(): Promise<{
+  async getCategories(includeCatalogs = false): Promise<{
     categories: DirectoryCategoryDto[];
     attributionUrl: string;
   }> {
+    const cacheKey = includeCatalogs ? 'with-catalogs' : 'allowed';
     const cached = this.cache.get<DirectoryCategoryDto[]>(
       'directory',
       CACHE_NAMESPACE_CATEGORIES,
-      'allowed',
+      cacheKey,
     );
     if (cached) {
       return { categories: cached, attributionUrl: DIRECTORY_ATTRIBUTION_URL };
     }
 
+    const allowedSet = includeCatalogs ? CATALOG_STORE_CATEGORY_SLUGS : ALLOWED_STORE_CATEGORY_SLUGS;
     const data = await this.fetchDirectoryJson<{ categories?: unknown }>(
       `${DIRECTORY_API_BASE}/categories`,
     );
     const categories = this.normalizeCategories(data?.categories).filter((c) =>
-      ALLOWED_STORE_CATEGORY_SLUGS.has(c.slug),
+      allowedSet.has(c.slug),
     );
-    this.cache.set('directory', CACHE_NAMESPACE_CATEGORIES, 'allowed', categories, CATEGORIES_TTL_MS);
+    this.cache.set('directory', CACHE_NAMESPACE_CATEGORIES, cacheKey, categories, CATEGORIES_TTL_MS);
 
     return { categories, attributionUrl: DIRECTORY_ATTRIBUTION_URL };
   }
 
-  async getRising(): Promise<{
+  async getRising(includeCatalogs = false): Promise<{
     addons: DirectoryAddonSummaryDto[];
     attributionUrl: string;
   }> {
+    const cacheKey = includeCatalogs ? 'with-catalogs' : 'allowed';
     const cached = this.cache.get<DirectoryAddonSummaryDto[]>(
       'directory',
       CACHE_NAMESPACE_RISING,
-      'allowed',
+      cacheKey,
     );
     if (cached) {
       return { addons: cached, attributionUrl: DIRECTORY_ATTRIBUTION_URL };
@@ -336,15 +356,17 @@ export class AddonDirectoryService {
       .map((item) => this.normalizeAddon(item))
       .filter(
         (item): item is DirectoryAddonDetailDto =>
-          Boolean(item && !item.nsfw && this.isStreamOrSubtitleStoreAddon(item)),
+          Boolean(item && !item.nsfw && this.isStreamOrSubtitleStoreAddon(item, includeCatalogs)),
       )
       .map((detail) => this.toSummary(detail));
 
-    this.cache.set('directory', CACHE_NAMESPACE_RISING, 'allowed', addons, RISING_TTL_MS);
+    this.cache.set('directory', CACHE_NAMESPACE_RISING, cacheKey, addons, RISING_TTL_MS);
     return { addons, attributionUrl: DIRECTORY_ATTRIBUTION_URL };
   }
 
-  async listAddons(query: DirectoryAddonsQueryDto): Promise<{
+  async listAddons(
+    query: Omit<DirectoryAddonsQueryDto, 'includeCatalogs'> & { includeCatalogs?: boolean },
+  ): Promise<{
     addons: DirectoryAddonSummaryDto[];
     pagination: DirectoryPaginationDto;
     attributionUrl: string;
@@ -373,14 +395,20 @@ export class AddonDirectoryService {
       parts.push(`cursor=${encodeURIComponent(query.cursor)}`);
     }
 
+    const includeCatalogs = Boolean(query.includeCatalogs);
+    const allowedSet = includeCatalogs ? CATALOG_STORE_CATEGORY_SLUGS : ALLOWED_STORE_CATEGORY_SLUGS;
+    const defaultCategoryList = includeCatalogs
+      ? CATALOG_STORE_CATEGORY_LIST
+      : ALLOWED_STORE_CATEGORY_LIST;
+
     const requestedSlugs = query.category
       ? query.category
           .split(',')
           .map((s) => s.trim())
-          .filter((slug) => ALLOWED_STORE_CATEGORY_SLUGS.has(slug))
+          .filter((slug) => allowedSet.has(slug))
       : [];
     const effectiveCategorySlugs =
-      requestedSlugs.length > 0 ? requestedSlugs : ALLOWED_STORE_CATEGORY_LIST;
+      requestedSlugs.length > 0 ? requestedSlugs : defaultCategoryList;
 
     for (const slug of effectiveCategorySlugs) {
       const encodedSlug = slug
@@ -401,7 +429,7 @@ export class AddonDirectoryService {
       .map((item) => this.normalizeAddon(item))
       .filter(
         (item): item is DirectoryAddonDetailDto =>
-          Boolean(item && this.isStreamOrSubtitleStoreAddon(item)),
+          Boolean(item && this.isStreamOrSubtitleStoreAddon(item, includeCatalogs)),
       )
       .map((detail) => this.toSummary(detail));
 

@@ -6,9 +6,11 @@ import { OptionalJwtAuthGuard } from '../../../common/optional-jwt-auth.guard';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
 import {
   directoryAddonsQuerySchema,
+  directoryIncludeCatalogsQuerySchema,
   directoryInstallSchema,
   directorySlugParamSchema,
   type DirectoryAddonsQueryDto,
+  type DirectoryIncludeCatalogsQueryDto,
   type DirectoryInstallDto,
 } from './addon-directory.dto';
 import { AddonDirectoryService } from './addon-directory.service';
@@ -19,16 +21,24 @@ export class AddonDirectoryController {
 
   @Get('categories')
   @UseGuards(OptionalJwtAuthGuard)
-  async getCategories(@Res({ passthrough: true }) res: Response) {
+  async getCategories(
+    @Query(new ZodValidationPipe(directoryIncludeCatalogsQuerySchema))
+    query: DirectoryIncludeCatalogsQueryDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=1800');
-    return this.directoryService.getCategories();
+    return this.directoryService.getCategories(Boolean(query.includeCatalogs));
   }
 
   @Get('rising')
   @UseGuards(OptionalJwtAuthGuard)
-  async getRising(@Res({ passthrough: true }) res: Response) {
+  async getRising(
+    @Query(new ZodValidationPipe(directoryIncludeCatalogsQuerySchema))
+    query: DirectoryIncludeCatalogsQueryDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-    return this.directoryService.getRising();
+    return this.directoryService.getRising(Boolean(query.includeCatalogs));
   }
 
   @Get('addons')

@@ -145,8 +145,9 @@ export class CinestreamService {
       (p) => p.kind === 'DIRECT_PLAYBACK' && p.configured,
     );
     const searchQ = query.q?.trim();
+    const forceTmdbCatalog = query.source === 'tmdb';
 
-    if (activeDirectProviders.length === 0) {
+    if (activeDirectProviders.length === 0 && !forceTmdbCatalog) {
       const genresRaw = await this.prisma.genre.findMany({ orderBy: { name: 'asc' } });
       return {
         hero: null,
@@ -163,8 +164,12 @@ export class CinestreamService {
       (query.providerId
         ? activeDirectProviders.find((p) => p.id === query.providerId)
         : undefined) ?? activeDirectProviders[0];
-    const selectedProvider = this.providerManager.getProvider(selectedProviderHealth.id);
-    const catalogMode = selectedProvider?.catalogMode ?? 'LISTED';
+    const selectedProvider = selectedProviderHealth
+      ? this.providerManager.getProvider(selectedProviderHealth.id)
+      : undefined;
+    const catalogMode = forceTmdbCatalog
+      ? 'TMDB_ON_DEMAND'
+      : (selectedProvider?.catalogMode ?? 'LISTED');
 
     let availableTmdbIds: number[] = [];
     let providerSearch: {
@@ -196,7 +201,7 @@ export class CinestreamService {
           searchResults: searchQ ? [] : undefined,
           genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
           providers: allProviders,
-          selectedProviderId: selectedProviderHealth.id,
+          selectedProviderId: selectedProviderHealth?.id ?? (forceTmdbCatalog ? 'tmdb' : null),
           providerErrors: providerSearch.providerErrors,
         };
       }
@@ -388,14 +393,14 @@ export class CinestreamService {
       shelves.push({
         id: 'recommended',
         title: 'Recomendados para você',
-        subtitle: 'Seleção personalizada com base no seu perfil de gosto no CineMatch',
+        subtitle: 'Seleção personalizada com base no seu perfil de gosto no Claquet',
         items: recommendedItems,
       });
     }
     if (trendingItems.length > 0) {
       shelves.push({
         id: 'trending',
-        title: 'Em alta neste provedor',
+        title: forceTmdbCatalog ? 'Em alta no catálogo TMDB' : 'Em alta neste provedor',
         items: trendingItems,
       });
     }
@@ -427,7 +432,7 @@ export class CinestreamService {
       searchResults: searchQ ? searchItems : undefined,
       genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
       providers: allProviders,
-      selectedProviderId: selectedProviderHealth.id,
+      selectedProviderId: selectedProviderHealth?.id ?? (forceTmdbCatalog ? 'tmdb' : null),
       providerErrors: providerSearch.providerErrors,
     };
   }

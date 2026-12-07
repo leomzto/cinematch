@@ -25,6 +25,7 @@ import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
+import { Switch } from '@/components/ui/Switch';
 import { useAuth } from '@/context/AuthContext';
 import { getTmdbBackdropUrl, getTmdbPosterUrl } from '@/lib/api';
 import {
@@ -39,14 +40,38 @@ import {
 } from '@/lib/cinestream-addons-api';
 import {
   fetchRemotePlaybackProgress,
+  getCinestreamCatalog,
   loadContinueWatchingList,
   mergeRemotePlaybackProgress,
   syncPlaybackProgressToServer,
+  type CinestreamCatalogItem,
+  type CinestreamCatalogResponse,
   type CinestreamContinueWatchingEntry,
 } from '@/lib/cinestream-api';
 import type { ContentType } from '@/lib/types';
 
-type StreamModality = 'addons' | 'store';
+type StreamModality = 'catalog' | 'my-addons' | 'store';
+type CatalogSourceMode = 'tmdb' | 'addons';
+const CATALOG_SOURCE_STORAGE_KEY = 'claquet:tv-catalog-source';
+
+function toAddonCatalogItemFromTmdb(item: CinestreamCatalogItem): CinestreamAddonCatalogItem {
+  return {
+    addonKey: 'tmdb',
+    addonName: 'TMDB',
+    externalId: String(item.tmdbId || item.id),
+    imdbId: null,
+    tmdbId: item.tmdbId,
+    type: item.type,
+    title: item.title,
+    posterUrl: getTmdbPosterUrl(item.posterPath, 'w342'),
+    backdropUrl: getTmdbBackdropUrl(item.backdropPath, 'w1280'),
+    overview: item.overview,
+    releaseYear: item.releaseYear,
+    contentId: item.id,
+    tmdbRating: item.tmdbRating,
+    effectiveBrAge: item.effectiveBrAge,
+  };
+}
 
 function getAddonStatusBadge(addon: CinestreamAddonView): {
   label: string;
@@ -196,15 +221,22 @@ function StreamCarouselRow({
 export default function CineStreamHomePage() {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
 
-  const [streamMode, setStreamMode] = useState<StreamModality>('addons');
+  const [streamMode, setStreamMode] = useState<StreamModality>('catalog');
+  const [catalogSource, setCatalogSource] = useState<CatalogSourceMode>(() => {
+    if (typeof window === 'undefined') return 'tmdb';
+    return window.localStorage.getItem(CATALOG_SOURCE_STORAGE_KEY) === 'addons'
+      ? 'addons'
+      : 'tmdb';
+  });
   const [activeType, setActiveType] = useState<'ALL' | ContentType>('ALL');
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
 
-  // Estado dos Add-ons (Stremio + padrão globais)
+  // Estado dos Add-ons e Catálogo (TMDB ou Add-ons)
   const [addonsList, setAddonsList] = useState<CinestreamAddonView[]>([]);
   const [selectedAddonId, setSelectedAddonId] = useState<string | undefined>(undefined);
   const [addonCatalog, setAddonCatalog] = useState<CinestreamAddonCatalogResponse | null>(null);
+  const [tmdbCatalog, setTmdbCatalog] = useState<CinestreamCatalogResponse | null>(null);
   const [addonsLoading, setAddonsLoading] = useState(true);
   const [addonsError, setAddonsError] = useState<string | null>(null);
   const [mutatingAddonId, setMutatingAddonId] = useState<string | null>(null);
@@ -255,40 +287,74 @@ export default function CineStreamHomePage() {
     }
   }, [authLoading]);
 
+  const handleCatalogSourceToggle = (useAddonsCatalog: boolean) => {
+    const next: CatalogSourceMode = useAddonsCatalog ? 'addons' : 'tmdb';
+    setCatalogSource(next);
+    if (next === 'tmdb') {
+      setSelectedAddonId(undefined);
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(CATALOG_SOURCE_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
   const fetchAddonsData = useCallback(async () => {
-    if (authLoading || streamMode !== 'addons') return;
+    if (authLoading) return;
     setAddonsLoading(true);
     setAddonsError(null);
     try {
-      const [listRes, catalogRes] = await Promise.all([
-        listCinestreamAddons(),
-        getCinestreamAddonCatalog({
-          type: activeType,
-          q: appliedQuery || undefined,
-          addonId: selectedAddonId,
-        }),
-      ]);
-      setAddonsList(listRes.items ?? []);
-      setAddonCatalog(catalogRes);
-      setActiveHeroIndex(0);
+      const listPromise = listCinestreamAddons();
+      if (streamMode === 'my-addons' || streamMode === 'store') {
+        const listRes = await listPromise;
+        setAddonsList(listRes.items ?? []);
+        return;
+      }
+
+      if (catalogSource === 'tmdb') {
+        const [listRes, tmdbRes] = await Promise.all([
+          listPromise,
+          getCinestreamCatalog({
+            type: activeType,
+            q: appliedQuery || undefined,
+            source: 'tmdb',
+          }),
+        ]);
+        setAddonsList(listRes.items ?? []);
+        setTmdbCatalog(tmdbRes);
+        setAddonCatalog(null);
+        setActiveHeroIndex(0);
+      } else {
+        const [listRes, catalogRes] = await Promise.all([
+          listPromise,
+          getCinestreamAddonCatalog({
+            type: activeType,
+            q: appliedQuery || undefined,
+            addonId: selectedAddonId,
+          }),
+        ]);
+        setAddonsList(listRes.items ?? []);
+        setAddonCatalog(catalogRes);
+        setTmdbCatalog(null);
+        setActiveHeroIndex(0);
+      }
     } catch (err) {
       setAddonsError(
         err instanceof Error
           ? err.message
-          : 'Não foi possível carregar os add-ons do Claquet TV+.',
+          : 'Não foi possível carregar o catálogo e os add-ons do Claquet TV+.',
       );
     } finally {
       setAddonsLoading(false);
     }
-  }, [authLoading, streamMode, activeType, appliedQuery, selectedAddonId]);
+  }, [authLoading, streamMode, catalogSource, activeType, appliedQuery, selectedAddonId]);
 
   useEffect(() => {
-    if (streamMode === 'addons') {
-      void fetchAddonsData();
-    } else {
-      void refreshInstalledAddons();
-    }
-  }, [streamMode, fetchAddonsData, refreshInstalledAddons]);
+    void fetchAddonsData();
+  }, [fetchAddonsData]);
 
   const handleToggleAddon = async (addon: CinestreamAddonView) => {
     setMutatingAddonId(addon.id);
@@ -359,10 +425,39 @@ export default function CineStreamHomePage() {
     }
   };
 
+  const activeCatalogShelves = useMemo(() => {
+    if (catalogSource === 'tmdb') {
+      return (tmdbCatalog?.shelves ?? []).map((shelf) => ({
+        id: shelf.id,
+        title: shelf.title,
+        subtitle: shelf.subtitle,
+        items: shelf.items.map(toAddonCatalogItemFromTmdb),
+      }));
+    }
+    return (addonCatalog?.shelves ?? []).map((shelf) => ({
+      id: shelf.id,
+      title: shelf.title,
+      subtitle: `Via ${shelf.addonName}`,
+      items: shelf.items,
+    }));
+  }, [catalogSource, tmdbCatalog, addonCatalog]);
+
+  const activeSearchResults = useMemo(() => {
+    if (catalogSource === 'tmdb') {
+      return (tmdbCatalog?.searchResults ?? []).map(toAddonCatalogItemFromTmdb);
+    }
+    return addonCatalog?.searchResults ?? [];
+  }, [catalogSource, tmdbCatalog, addonCatalog]);
+
   const addonHeroItems = useMemo(() => {
     const seen = new Set<string>();
     const list: CinestreamAddonCatalogItem[] = [];
-    for (const shelf of addonCatalog?.shelves ?? []) {
+    if (catalogSource === 'tmdb' && tmdbCatalog?.hero) {
+      const heroItem = toAddonCatalogItemFromTmdb(tmdbCatalog.hero);
+      seen.add(`${heroItem.type}-${heroItem.externalId}`);
+      list.push(heroItem);
+    }
+    for (const shelf of activeCatalogShelves) {
       for (const item of shelf.items) {
         const key = `${item.type}-${item.externalId}`;
         if (!seen.has(key) && (item.backdropUrl || item.posterUrl)) {
@@ -374,7 +469,7 @@ export default function CineStreamHomePage() {
       if (list.length >= 6) break;
     }
     return list;
-  }, [addonCatalog]);
+  }, [catalogSource, tmdbCatalog, activeCatalogShelves]);
 
   const activeAddonHero = addonHeroItems[activeHeroIndex] ?? addonHeroItems[0] ?? null;
   const enabledAddonsCount = addonsList.filter(
@@ -406,8 +501,8 @@ export default function CineStreamHomePage() {
             {(
               [
                 { value: 'ALL', label: 'Tudo' },
-                { value: 'SERIES', label: 'Séries' },
                 { value: 'MOVIE', label: 'Filmes' },
+                { value: 'SERIES', label: 'Séries' },
               ] as const
             ).map(({ value, label }) => {
               const active = activeType === value;
@@ -463,7 +558,7 @@ export default function CineStreamHomePage() {
         </div>
       </nav>
 
-      {/* Seletor entre Add-ons e Loja de Addons */}
+      {/* Seletor entre Catálogo, Meus Add-ons, Loja de Addons e Switch de origem do catálogo */}
       <section
         aria-label="Seletor de modalidade do Claquet TV+"
         className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-gradient-to-r from-[#071126] via-[#050c1b] to-[#071126] px-4 py-3"
@@ -476,19 +571,37 @@ export default function CineStreamHomePage() {
           <button
             type="button"
             role="tab"
-            aria-selected={streamMode === 'addons'}
+            aria-selected={streamMode === 'catalog'}
             onClick={() => {
-              setStreamMode('addons');
+              setStreamMode('catalog');
               setActiveHeroIndex(0);
             }}
             className={`inline-flex items-center gap-2 rounded-[6px] border px-4 py-2 text-xs font-extrabold tracking-wide transition-all ${
-              streamMode === 'addons'
+              streamMode === 'catalog'
+                ? 'border-[#0064FF] bg-[#0064FF] text-white shadow-[0_6px_18px_-4px_rgba(0,100,255,0.7)]'
+                : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/40 hover:text-white'
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Catálogo</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={streamMode === 'my-addons'}
+            onClick={() => {
+              setStreamMode('my-addons');
+              setActiveHeroIndex(0);
+            }}
+            className={`inline-flex items-center gap-2 rounded-[6px] border px-4 py-2 text-xs font-extrabold tracking-wide transition-all ${
+              streamMode === 'my-addons'
                 ? 'border-[#0064FF] bg-[#0064FF] text-white shadow-[0_6px_18px_-4px_rgba(0,100,255,0.7)]'
                 : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/40 hover:text-white'
             }`}
           >
             <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Add-ons</span>
+            <span>Meus Add-ons ({addonsList.length})</span>
           </button>
 
           <button
@@ -510,29 +623,51 @@ export default function CineStreamHomePage() {
           </button>
         </div>
 
-        <p className="text-xs text-slate-300">
-          {streamMode === 'addons'
-            ? `${enabledAddonsCount} add-on(s) ativo(s) · compatível com protocolo Stremio`
-            : 'Descubra e instale add-ons compatíveis com Stremio'}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2.5 rounded-[8px] border border-white/10 bg-white/[0.04] px-3 py-1.5">
+            <Switch
+              checked={catalogSource === 'addons'}
+              size="sm"
+              ariaLabel="Usar catálogo próprio dos add-ons"
+              onChange={handleCatalogSourceToggle}
+            />
+            <div className="leading-tight">
+              <p className="text-xs font-semibold text-white">
+                Catálogo próprio dos add-ons
+              </p>
+              <p className="text-[10px] text-slate-300">
+                {catalogSource === 'addons'
+                  ? 'Add-ons de catálogo liberados na Loja'
+                  : 'Usando catálogo TMDB do Claquet'}
+              </p>
+            </div>
+          </div>
+
+          <p className="hidden text-xs text-slate-300 lg:block">
+            {enabledAddonsCount} add-on(s) ativo(s)
+          </p>
+        </div>
       </section>
 
       {streamMode === 'store' ? (
         <AddonStoreSection
           installedAddons={addonsList}
+          includeCatalogs={catalogSource === 'addons'}
+          mutatingAddonId={mutatingAddonId}
+          onToggleInstalledAddon={(addon) => void handleToggleAddon(addon)}
           onRefreshInstalled={refreshInstalledAddons}
           onOpenImportUrlModal={() => {
             setImportError(null);
             setImportModalOpen(true);
           }}
-          onGoToManageAddons={() => setStreamMode('addons')}
+          onGoToManageAddons={() => setStreamMode('my-addons')}
         />
-      ) : (
+      ) : streamMode === 'my-addons' ? (
         <div className="space-y-7">
           {addonsError ? <AlertBanner variant="error" message={addonsError} /> : null}
           {actionFeedback ? <AlertBanner variant="success" message={actionFeedback} /> : null}
 
-          {/* Faixa enxuta de gerenciamento dos Add-ons instalados */}
+          {/* Gerenciamento dos Add-ons instalados */}
           <section
             aria-label="Add-ons disponíveis no Claquet TV+"
             className="space-y-4 rounded-[12px] border border-white/10 bg-[#050c1b]/80 p-4 sm:p-5"
@@ -543,8 +678,8 @@ export default function CineStreamHomePage() {
                   Seus Add-ons do Claquet TV+
                 </h2>
                 <p className="text-xs text-slate-300">
-                  FenixFlix e BXStreams já vêm sincronizados para todos os usuários. Você pode
-                  ativar, desativar ou importar manifestos Stremio compatíveis.
+                  FenixFlix vem sincronizado como add-on padrão. Ative, desative ou importe outros
+                  manifestos Stremio compatíveis.
                 </p>
               </div>
 
@@ -659,8 +794,8 @@ export default function CineStreamHomePage() {
 
                         <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-300">
                           {addon.isGlobalDefault ? (
-                            <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold text-white">
-                              Padrão global
+                            <span className="rounded bg-[#0064FF]/25 px-1.5 py-0.5 font-bold uppercase tracking-wider text-sky-200">
+                              Padrão
                             </span>
                           ) : null}
                           <span className="rounded bg-white/5 px-1.5 py-0.5">
@@ -697,11 +832,13 @@ export default function CineStreamHomePage() {
                           {addon.catalogsCount > 0 ? (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setSelectedAddonId((prev) =>
                                   prev === addon.id ? undefined : addon.id,
-                                )
-                              }
+                                );
+                                handleCatalogSourceToggle(true);
+                                setStreamMode('catalog');
+                              }}
                               className={`rounded-[5px] border px-2.5 py-1 text-xs font-semibold transition-colors ${
                                 isFiltered
                                   ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
@@ -732,8 +869,13 @@ export default function CineStreamHomePage() {
               </div>
             )}
           </section>
+        </div>
+      ) : (
+        <div className="space-y-7">
+          {addonsError ? <AlertBanner variant="error" message={addonsError} /> : null}
+          {actionFeedback ? <AlertBanner variant="success" message={actionFeedback} /> : null}
 
-          {(addonCatalog?.errors?.length ?? 0) > 0 ? (
+          {(addonCatalog?.errors?.length ?? 0) > 0 && catalogSource === 'addons' ? (
             <div
               role="status"
               className="flex items-start gap-2.5 rounded-[10px] border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100"
@@ -919,10 +1061,19 @@ export default function CineStreamHomePage() {
           ) : null}
 
           {appliedQuery.trim() ? (
-            <section className="space-y-4" aria-label="Resultados da busca nos add-ons">
+            <section
+              className="space-y-4"
+              aria-label={
+                catalogSource === 'tmdb'
+                  ? 'Resultados da busca no catálogo TMDB'
+                  : 'Resultados da busca nos add-ons'
+              }
+            >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-[var(--text)] sm:text-lg">
-                  Resultados nos add-ons para &ldquo;{appliedQuery}&rdquo;
+                  {catalogSource === 'tmdb'
+                    ? `Resultados no catálogo TMDB para “${appliedQuery}”`
+                    : `Resultados nos add-ons para “${appliedQuery}”`}
                 </h2>
                 <button
                   type="button"
@@ -935,10 +1086,10 @@ export default function CineStreamHomePage() {
                   Limpar busca
                 </button>
               </div>
-              {(addonCatalog?.searchResults?.length ?? 0) === 0 ? (
+              {activeSearchResults.length === 0 ? (
                 <Card className="p-8 text-center text-sm text-[var(--text-muted)]">
-                  Nenhum item retornado pelos catálogos dos add-ons ativos. Você também pode abrir
-                  qualquer título pelo catálogo do Claquet em{' '}
+                  Nenhum item encontrado para essa busca. Você também pode abrir qualquer título pelo
+                  catálogo do Claquet em{' '}
                   <Link href="/descoberta" className="font-semibold text-[#0064FF] underline">
                     Descoberta
                   </Link>
@@ -946,7 +1097,7 @@ export default function CineStreamHomePage() {
                 </Card>
               ) : (
                 <div className="flex flex-wrap gap-3.5">
-                  {addonCatalog?.searchResults?.map((item) => (
+                  {activeSearchResults.map((item) => (
                     <AddonPosterCard
                       key={`${item.addonKey}-${item.type}-${item.externalId}`}
                       item={item}
@@ -957,12 +1108,12 @@ export default function CineStreamHomePage() {
             </section>
           ) : null}
 
-          {(addonCatalog?.shelves ?? []).map((shelf) => (
+          {activeCatalogShelves.map((shelf) => (
             <StreamCarouselRow
               key={shelf.id}
               ariaLabel={shelf.title}
               title={shelf.title}
-              subtitle={`Via ${shelf.addonName}`}
+              subtitle={shelf.subtitle}
             >
               {shelf.items.map((item) => (
                 <AddonPosterCard
@@ -974,7 +1125,7 @@ export default function CineStreamHomePage() {
           ))}
 
           {!addonsLoading &&
-          (addonCatalog?.shelves?.length ?? 0) === 0 &&
+          activeCatalogShelves.length === 0 &&
           !appliedQuery.trim() ? (
             <section
               aria-label="Descoberta com add-ons no Claquet TV+"
