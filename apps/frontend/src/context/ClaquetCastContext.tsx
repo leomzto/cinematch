@@ -325,6 +325,16 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
 
   const connectAndCastGoogleCast = useCallback(
     async (media: CastMediaPayload): Promise<boolean> => {
+      if (media.format === 'IFRAME') {
+        setSession((prev) => ({
+          ...prev,
+          error: null,
+          compatibilityWarning:
+            'Esta fonte usa player embutido (IFRAME) e não expõe um fluxo de vídeo direto para a TV. Selecione outra fonte MP4 ou HLS.',
+        }));
+        return false;
+      }
+
       setSession((prev) => ({
         ...prev,
         status: 'connecting',
@@ -333,21 +343,20 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
       }));
 
       try {
-        const prepared = await prepareMediaSafely(media, 'google_cast');
-        if (!prepared.compatible) {
-          setSession((prev) => ({
-            ...prev,
-            status: prev.device ? 'connected' : 'idle',
-            compatibilityWarning: prepared.reason ?? 'Fonte incompatível com Google Cast.',
-          }));
-          return false;
-        }
-
         const adapter = googleAdapterRef.current ?? new GoogleCastAdapter();
         googleAdapterRef.current = adapter;
 
+        // Solicita sessão imediatamente dentro do gesto do usuário antes de qualquer chamada de rede
         const dev = await adapter.requestSession();
-        await adapter.loadMedia(media, prepared.resolvedUrl, prepared.mimeType);
+
+        const prepared = await prepareMediaSafely(media, 'google_cast');
+        const effectiveUrl = prepared.resolvedUrl || media.streamUrl;
+        const effectiveMime =
+          prepared.compatible && prepared.mimeType
+            ? prepared.mimeType
+            : inferStreamMimeType(media.streamUrl, media.format);
+
+        await adapter.loadMedia(media, effectiveUrl, effectiveMime);
 
         setSession({
           status: 'connected',
@@ -357,12 +366,12 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
             friendlyName: dev.deviceName,
             protocol: 'google_cast',
           },
-          media: { ...media, streamUrl: prepared.resolvedUrl },
+          media: { ...media, streamUrl: effectiveUrl },
           playbackState: 'PLAYING',
           positionSeconds: Math.floor(media.currentTimeSeconds ?? 0),
           durationSeconds: 0,
           error: null,
-          compatibilityWarning: prepared.reason ?? null,
+          compatibilityWarning: !prepared.compatible ? (prepared.reason ?? null) : (prepared.reason ?? null),
         });
         return true;
       } catch (err) {

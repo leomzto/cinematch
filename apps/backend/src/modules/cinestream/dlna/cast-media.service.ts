@@ -101,12 +101,16 @@ export class CastMediaService {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3500);
       try {
+        const defaultUserAgent =
+          headers['user-agent'] ||
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
         let res = await fetch(currentUrl, {
           method: 'HEAD',
           redirect: 'manual',
           signal: controller.signal,
           headers: {
-            ...(headers['user-agent'] ? { 'User-Agent': headers['user-agent'] } : {}),
+            'User-Agent': defaultUserAgent,
             ...(headers.referer ? { Referer: headers.referer } : {}),
             ...(headers.origin ? { Origin: headers.origin } : {}),
           },
@@ -120,15 +124,15 @@ export class CastMediaService {
           continue;
         }
 
-        // Fallback para Range GET 0-0 se o CDN recusar HEAD (405 / 403 / 501)
-        if (res.status === 405 || res.status === 501) {
+        // Fallback para Range GET 0-0 se o CDN recusar HEAD (403 / 405 / 501)
+        if (res.status === 403 || res.status === 405 || res.status === 501) {
           res = await fetch(currentUrl, {
             method: 'GET',
             redirect: 'manual',
             signal: controller.signal,
             headers: {
               Range: 'bytes=0-0',
-              ...(headers['user-agent'] ? { 'User-Agent': headers['user-agent'] } : {}),
+              'User-Agent': defaultUserAgent,
               ...(headers.referer ? { Referer: headers.referer } : {}),
               ...(headers.origin ? { Origin: headers.origin } : {}),
             },
@@ -140,6 +144,18 @@ export class CastMediaService {
             redirected = true;
             continue;
           }
+        }
+
+        // Só confia no Content-Type se o servidor respondeu 2xx; páginas 403/503 de proteção anti-bot
+        // ao IP do servidor não significam que a URL é HTML na rede do usuário.
+        if (!res.ok) {
+          return {
+            finalUrl: currentUrl,
+            redirected,
+            contentType: null,
+            supportsRange: false,
+            contentLength: null,
+          };
         }
 
         const contentTypeHeader = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() || null;
