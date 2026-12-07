@@ -1,5 +1,5 @@
 /**
- * Templates HTML + texto plano do CineMatch seguindo a identidade visual Golden-Amber.
+ * Templates HTML + texto plano do Claquet seguindo a identidade visual Golden-Amber.
  */
 
 export type SecurityAlertEventType =
@@ -193,15 +193,15 @@ export function renderWelcomeEmail(params: WelcomeTemplateParams): RenderedEmail
   const safeBaseUrl = sanitizeHttpUrl(params.appUrl, DEFAULT_APP_URL);
   const rawName = params.recipientName.trim() || 'cinéfilo';
   const safeName = escapeHtml(rawName);
-  const subject = 'Bem-vindo ao CineMatch!';
+  const subject = 'Bem-vindo ao Claquet!';
 
   const bodyHtml = `
     <p style="margin: 0 0 14px 0; color: #f8f7f4;">
-      Olá, <strong style="color: #f5b727;">${safeName}</strong>! Sua conta no CineMatch está pronta.
+      Olá, <strong style="color: #f5b727;">${safeName}</strong>! Sua conta no Claquet está pronta.
     </p>
     <p style="margin: 0 0 14px 0; color: #d1d5db;">
       Descubra filmes e séries feitos para o seu gosto, organize sua watchlist e crie salas no
-      <strong style="color: #f8f7f4;">Modo Coop</strong> para dar match no próximo título com amigos.
+      <strong style="color: #f8f7f4;">Claquet Match</strong> para dar match no próximo título com amigos.
     </p>
     <div style="margin-top: 18px; padding: 14px 16px; border-radius: 10px; background-color: #181c20; border: 1px solid #2a323b;">
       <p style="margin: 0 0 6px 0; font-size: 13px; font-weight: 700; color: #f5b727;">
@@ -216,22 +216,22 @@ export function renderWelcomeEmail(params: WelcomeTemplateParams): RenderedEmail
   `;
 
   const html = renderGoldenAmberLayout({
-    preheader: 'Sua conta no CineMatch foi criada. Explore recomendações personalizadas e salas Coop.',
+    preheader: 'Sua conta no Claquet foi criada. Explore recomendações personalizadas e salas Claquet Match.',
     badge: 'Boas-vindas',
-    heading: 'Bem-vindo ao CineMatch',
+    heading: 'Bem-vindo ao Claquet',
     bodyHtml,
-    ctaLabel: 'Explorar CineMatch',
+    ctaLabel: 'Explorar Claquet',
     ctaUrl: safeBaseUrl,
-    footerNote: 'Este e-mail foi enviado porque você criou uma conta no CineMatch.',
+    footerNote: 'Este e-mail foi enviado porque você criou uma conta no Claquet.',
     unsubscribeUrl: params.unsubscribeUrl,
   });
 
   const textLines = [
-    `Olá, ${rawName}! Bem-vindo ao CineMatch!`,
+    `Olá, ${rawName}! Bem-vindo ao Claquet!`,
     '',
-    'Sua conta está pronta. Descubra filmes e séries sob medida, organize sua watchlist e convide amigos no Modo Coop.',
+    'Sua conta está pronta. Descubra filmes e séries sob medida, organize sua watchlist e convide amigos no Claquet Match.',
     '',
-    `Acessar o CineMatch: ${safeBaseUrl}`,
+    `Acessar o Claquet: ${safeBaseUrl}`,
   ];
   if (params.unsubscribeUrl) {
     textLines.push('', `Cancelar inscrição de notificações por e-mail: ${params.unsubscribeUrl}`);
@@ -256,29 +256,29 @@ const SECURITY_EVENT_COPY: Record<
   { subject: string; badge: string; heading: string; summary: string }
 > = {
   ACCOUNT_LINKED: {
-    subject: 'Aviso de segurança: nova conta vinculada ao CineMatch',
+    subject: 'Aviso de segurança: nova conta vinculada ao Claquet',
     badge: 'Segurança',
     heading: 'Nova conta vinculada ao seu perfil',
-    summary: 'Um novo método de autenticação foi vinculado à sua conta do CineMatch.',
+    summary: 'Um novo método de autenticação foi vinculado à sua conta do Claquet.',
   },
   DELETION_REQUESTED: {
     subject: 'Aviso de segurança: solicitação de exclusão de conta',
     badge: 'Exclusão',
     heading: 'Solicitação de exclusão registrada',
     summary:
-      'Recebemos uma solicitação para excluir a sua conta do CineMatch. Caso não reconheça essa ação, cancele imediatamente nas configurações.',
+      'Recebemos uma solicitação para excluir a sua conta do Claquet. Caso não reconheça essa ação, cancele imediatamente nas configurações.',
   },
   DELETION_CANCELLED: {
     subject: 'Aviso de segurança: exclusão de conta cancelada',
     badge: 'Segurança',
     heading: 'Exclusão de conta cancelada',
-    summary: 'A solicitação de exclusão da sua conta do CineMatch foi cancelada e seu perfil permanece ativo.',
+    summary: 'A solicitação de exclusão da sua conta do Claquet foi cancelada e seu perfil permanece ativo.',
   },
   NEW_DEVICE_LOGIN: {
-    subject: 'Aviso de segurança: novo acesso detectado no CineMatch',
+    subject: 'Aviso de segurança: novo acesso detectado no Claquet',
     badge: 'Novo acesso',
     heading: 'Novo acesso detectado na sua conta',
-    summary: 'Identificamos um novo login na sua conta do CineMatch.',
+    summary: 'Identificamos um novo login na sua conta do Claquet.',
   },
 };
 
@@ -326,7 +326,7 @@ export function renderSecurityAlertEmail(params: SecurityAlertTemplateParams): R
     ctaLabel: 'Revisar segurança da conta',
     ctaUrl: settingsUrl,
     footerNote:
-      'Este é um aviso crítico de segurança da sua conta CineMatch e é enviado independentemente das preferências de notificação.',
+      'Este é um aviso crítico de segurança da sua conta Claquet e é enviado independentemente das preferências de notificação.',
     unsubscribeUrl: null,
   });
 
@@ -378,7 +378,7 @@ export function renderReleaseAlertEmail(params: ReleaseAlertTemplateParams): Ren
 
   const subject = cleanEpisode
     ? sanitizeSubject(`Novo episódio: ${cleanTitle} (${cleanEpisode})`)
-    : sanitizeSubject(`Lançamento no CineMatch: ${cleanTitle}`);
+    : sanitizeSubject(`Lançamento no Claquet: ${cleanTitle}`);
 
   const ctaUrl =
     typeof params.contentId === 'number' && Number.isInteger(params.contentId) && params.contentId > 0
@@ -408,13 +408,13 @@ export function renderReleaseAlertEmail(params: ReleaseAlertTemplateParams): Ren
   `;
 
   const html = renderGoldenAmberLayout({
-    preheader: `${cleanTitle} chegou conforme seu alerta no CineMatch.`,
+    preheader: `${cleanTitle} chegou conforme seu alerta no Claquet.`,
     badge: 'Alerta de estreia',
     heading: cleanEpisode ? 'Novo episódio disponível' : 'Lançamento disponível',
     bodyHtml,
-    ctaLabel: 'Ver título no CineMatch',
+    ctaLabel: 'Ver título no Claquet',
     ctaUrl,
-    footerNote: 'Você recebeu este alerta porque ativou notificações de lançamento no CineMatch.',
+    footerNote: 'Você recebeu este alerta porque ativou notificações de lançamento no Claquet.',
     unsubscribeUrl: params.unsubscribeUrl,
   });
 
@@ -429,7 +429,7 @@ export function renderReleaseAlertEmail(params: ReleaseAlertTemplateParams): Ren
   if (cleanReleaseDate) {
     textLines.push(`Data de lançamento: ${cleanReleaseDate}`);
   }
-  textLines.push('', `Ver no CineMatch: ${ctaUrl}`);
+  textLines.push('', `Ver no Claquet: ${ctaUrl}`);
   if (params.unsubscribeUrl) {
     textLines.push('', `Cancelar inscrição: ${params.unsubscribeUrl}`);
   }
@@ -458,7 +458,7 @@ export function renderCoopInviteEmail(params: CoopInviteTemplateParams): Rendere
   const cleanRoomTitle = params.roomTitle?.trim() || null;
   const safeRoomTitle = cleanRoomTitle ? escapeHtml(cleanRoomTitle) : null;
 
-  const subject = sanitizeSubject(`${cleanInviter} convidou você para uma sala Coop no CineMatch`);
+  const subject = sanitizeSubject(`${cleanInviter} convidou você para uma sala Claquet Match`);
   const joinUrl = `${safeBaseUrl}/coop/${encodeURIComponent(cleanCode)}`;
 
   const roomTitleHtml = safeRoomTitle
@@ -468,7 +468,7 @@ export function renderCoopInviteEmail(params: CoopInviteTemplateParams): Rendere
   const bodyHtml = `
     <p style="margin: 0 0 14px 0; color: #f8f7f4;">
       <strong style="color: #f5b727;">${safeInviter}</strong> convidou você para escolher um título juntos no
-      <strong style="color: #f8f7f4;">Modo Coop</strong> do CineMatch!
+      <strong style="color: #f8f7f4;">Claquet Match</strong>!
     </p>
     <div style="padding: 18px; border-radius: 12px; background-color: #181c20; border: 1px solid rgba(245, 183, 39, 0.35);">
       ${roomTitleHtml}
@@ -482,18 +482,18 @@ export function renderCoopInviteEmail(params: CoopInviteTemplateParams): Rendere
   `;
 
   const html = renderGoldenAmberLayout({
-    preheader: `${cleanInviter} enviou um convite para a sala Coop ${cleanCode}.`,
-    badge: 'Modo Coop',
-    heading: 'Convite para sala Coop',
+    preheader: `${cleanInviter} enviou um convite para a sala Claquet Match ${cleanCode}.`,
+    badge: 'Claquet Match',
+    heading: 'Convite para sala Claquet Match',
     bodyHtml,
-    ctaLabel: 'Entrar na sala Coop',
+    ctaLabel: 'Entrar na sala Claquet Match',
     ctaUrl: joinUrl,
-    footerNote: 'Convite enviado através do CineMatch Modo Coop.',
+    footerNote: 'Convite enviado através do Claquet Match.',
     unsubscribeUrl: params.unsubscribeUrl,
   });
 
   const textLines = [
-    `${cleanInviter} convidou você para uma sala Coop no CineMatch!`,
+    `${cleanInviter} convidou você para uma sala Claquet Match!`,
     '',
   ];
   if (cleanRoomTitle) {

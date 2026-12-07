@@ -67,6 +67,13 @@ export interface CinestreamAddonCatalogResponse {
   errors: Array<{ addonId: string; addonName: string; message: string }>;
 }
 
+export interface ClientStreamRequest {
+  addonId: string;
+  addonKey: string;
+  addonName: string;
+  requestUrls: string[];
+}
+
 export interface CinestreamAddonStreamsResponse {
   playableSources: CinestreamSource[];
   externalLinks: Array<{
@@ -90,6 +97,7 @@ export interface CinestreamAddonStreamsResponse {
   hasPtBrSubtitles: boolean;
   audioNotice: string;
   errors: Array<{ addonId: string; addonName: string; message: string }>;
+  clientStreamRequests?: ClientStreamRequest[];
 }
 
 export async function listCinestreamAddons(): Promise<{ items: CinestreamAddonView[] }> {
@@ -158,21 +166,150 @@ export async function getCinestreamAddonStreams(
     return `${proxyBase}?url=${encodeURIComponent(rawUrl)}`;
   };
 
-  return {
-    ...data,
-    playableSources: (data.playableSources ?? []).map((src) => ({
-      ...src,
-      subtitleTracks: (src.subtitleTracks ?? []).map((sub) => ({
-        ...sub,
-        format: 'vtt' as const,
-        url: toProxyUrl(sub.url),
-      })),
-    })),
-    subtitles: (data.subtitles ?? []).map((sub) => ({
+  const proxiedSubtitles = (data.subtitles ?? []).map((sub) => ({
+    ...sub,
+    format: 'vtt' as const,
+    url: toProxyUrl(sub.url) ?? sub.url,
+  }));
+
+  const normalizedPlayable: CinestreamSource[] = (data.playableSources ?? []).map((src) => ({
+    ...src,
+    subtitleTracks: (src.subtitleTracks ?? []).map((sub) => ({
       ...sub,
       format: 'vtt' as const,
-      url: toProxyUrl(sub.url) ?? sub.url,
+      url: toProxyUrl(sub.url),
     })),
+  }));
+
+  const errors = [...(data.errors ?? [])];
+  const clientRequests = Array.isArray(data.clientStreamRequests)
+    ? data.clientStreamRequests
+    : [];
+
+  if (clientRequests.length > 0 && typeof fetch === 'function') {
+    interface RawBrowserStream {
+      name?: string;
+      title?: string;
+      description?: string;
+      url?: string;
+    }
+
+    const inferFormat = (rawUrl: string): CinestreamSource['format'] => {
+      const lower = rawUrl.toLowerCase();
+      if (lower.includes('.m3u8')) return 'HLS';
+      if (lower.includes('.mpd')) return 'DASH';
+      return 'MP4';
+    };
+
+    const extractQuality = (text: string): string | undefined => {
+      const match = text.match(/\b(2160p|4k|1080p|720p|480p)\b/i);
+      if (!match) return undefined;
+      return match[1].toUpperCase() === '2160P' ? '4K' : match[1].toUpperCase();
+    };
+
+    const subtitleTracksForClient = proxiedSubtitles.map((sub) => ({
+      code: sub.code,
+      label: sub.label,
+      format: 'vtt' as const,
+      url: sub.url,
+    }));
+
+    const resolvedLists = await Promise.all(
+      clientRequests.map(async (req): Promise<CinestreamSource[]> => {
+        for (const reqUrl of req.requestUrls) {
+          try {
+            const response = await fetch(reqUrl, {
+              method: 'GET',
+              headers: { Accept: 'application/json' },
+              signal: AbortSignal.timeout(12_000),
+            });
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const json = (await response.json()) as { streams?: RawBrowserStream[] };
+            const rawStreams = Array.isArray(json?.streams) ? json.streams : [];
+            if (rawStreams.length === 0) continue;
+
+            const sources: CinestreamSource[] = [];
+            for (const item of rawStreams) {
+              if (!item?.url || !/^https?:\/\//i.test(item.url.trim())) continue;
+              const url = item.url.trim();
+              const titleText =
+                [item.name, item.title, item.description]
+                  .filter((part): part is string => Boolean(part?.trim()))
+                  .join(' · ')
+                  .replace(/\s+/g, ' ')
+                  .trim() || req.addonName;
+              const lowerText = titleText.toLowerCase();
+              const hasPtBrAudio =
+                /\b(?:dublado|pt-?br|portugu[eê]s|dual(?:\s+audio|\s+[aá]udio)?)\b/i.test(
+                  lowerText,
+                );
+              const quality = extractQuality(titleText);
+
+              sources.push({
+                providerId: `addon:${req.addonKey}`,
+                providerName: req.addonName,
+                kind: 'DIRECT_PLAYBACK',
+                format: inferFormat(url),
+                url,
+                ...(quality ? { quality } : {}),
+                label: `${req.addonName} · ${titleText}`,
+                audioTracks: hasPtBrAudio
+                  ? [{ code: 'pt-BR', label: 'Português (Brasil)', isDubbed: true }]
+                  : [],
+                subtitleTracks: subtitleTracksForClient,
+              });
+            }
+            return sources;
+          } catch (err) {
+            if (reqUrl === req.requestUrls[req.requestUrls.length - 1]) {
+              errors.push({
+                addonId: req.addonId,
+                addonName: req.addonName,
+                message:
+                  err instanceof Error
+                    ? err.message
+                    : 'Falha ao consultar add-on diretamente pelo navegador.',
+              });
+            }
+          }
+        }
+        return [];
+      }),
+    );
+
+    for (const list of resolvedLists) {
+      normalizedPlayable.push(...list);
+    }
+  }
+
+  const hasPtBrAudio =
+    Boolean(data.hasPtBrAudio) ||
+    normalizedPlayable.some((src) => src.audioTracks?.some((a) => a.isDubbed || a.code === 'pt-BR'));
+  const hasPtBrSubtitles = Boolean(data.hasPtBrSubtitles) || proxiedSubtitles.length > 0;
+
+  let audioNotice = data.audioNotice;
+  if (normalizedPlayable.length > 0 && (data.playableSources?.length ?? 0) === 0) {
+    if (hasPtBrAudio) {
+      audioNotice = 'Áudio dublado em português (PT-BR) identificado nos add-ons ativos.';
+    } else if (hasPtBrSubtitles) {
+      audioNotice =
+        'Áudio dublado em português (PT-BR) não confirmado nos add-ons ativos; legendas PT-BR disponíveis.';
+    } else {
+      audioNotice =
+        'Áudio dublado e legendas em português (PT-BR) não confirmados para estas fontes de add-ons.';
+    }
+  }
+
+  return {
+    ...data,
+    playableSources: normalizedPlayable,
+    subtitles: proxiedSubtitles,
+    hasPtBrAudio,
+    hasPtBrSubtitles,
+    audioNotice,
+    errors,
   };
 }
 

@@ -84,7 +84,7 @@ describe('AuthContext (sessão Clerk e falhas explícitas)', () => {
       user: { id: 'user_clerk_err' },
     });
     getMeMock.mockRejectedValue(
-      new Error('Já existe uma conta CineMatch com este e-mail aguardando vínculo seguro.'),
+      new Error('Já existe uma conta Claquet com este e-mail aguardando vínculo seguro.'),
     );
     getSettingsMock.mockResolvedValue(null);
 
@@ -101,7 +101,7 @@ describe('AuthContext (sessão Clerk e falhas explícitas)', () => {
     });
     expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
     expect(screen.getByTestId('auth-error')).toHaveTextContent(
-      'Já existe uma conta CineMatch com este e-mail aguardando vínculo seguro.',
+      'Já existe uma conta Claquet com este e-mail aguardando vínculo seguro.',
     );
 
     consoleSpy.mockRestore();

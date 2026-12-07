@@ -110,7 +110,7 @@ export class ConfiguredMediaAdapter implements StreamingProvider {
       const validated = manifestSchema.safeParse(parsed);
       if (!validated.success) {
         this.logger.warn(
-          `Manifesto CineStream inválido: ${validated.error.issues.map((i) => i.message).join('; ')}`,
+          `Manifesto Claquet TV+ inválido: ${validated.error.issues.map((i) => i.message).join('; ')}`,
         );
         this.cachedRawKey = cacheKey;
         this.cachedItems = [];
@@ -121,7 +121,7 @@ export class ConfiguredMediaAdapter implements StreamingProvider {
       return validated.data;
     } catch (err) {
       this.logger.warn(
-        `Falha ao interpretar JSON de mídia CineStream: ${
+        `Falha ao interpretar JSON de mídia Claquet TV+: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );

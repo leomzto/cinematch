@@ -201,7 +201,7 @@ export class AddonSecurityService {
         redirect: 'manual',
         headers: {
           Accept: accept,
-          'User-Agent': 'CineMatch-CineStream/1.1',
+          'User-Agent': 'Claquet-TVPlus/1.2',
         },
         signal: AbortSignal.timeout(timeoutMs),
       });

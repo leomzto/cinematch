@@ -673,5 +673,67 @@ describe('CineStream Add-ons Platform', () => {
       expect(homeRes.errors[0].message).toContain('Tempo limite esgotado');
       expect(fetchedUrls.some((u) => u.includes('streaming.amp'))).toBe(false);
     });
+
+    it('delega add-ons com vínculo de IP (como comet.elfhosted.com) para clientStreamRequests sem consultar no servidor', async () => {
+      const security = new AddonSecurityService();
+      const stremio = new StremioCompatibilityService();
+      const cache = new AddonCacheService();
+
+      const fakeManager = {
+        getActiveAddonsForExecution: jest.fn().mockResolvedValue([
+          {
+            id: 'addon-comet',
+            addonKey: 'user:u1:elfhosted.comet',
+            name: 'Comet | ElfHosted',
+            isGlobalDefault: false,
+            protocol: 'STREMIO',
+            manifestUrl: 'https://comet.elfhosted.com/cfg123/manifest.json',
+            manifest: {
+              id: 'elfhosted.comet',
+              version: '1.0.0',
+              name: 'Comet | ElfHosted',
+              types: ['movie'],
+              resources: ['stream'],
+              catalogs: [],
+              idPrefixes: ['tt'],
+            },
+          },
+        ]),
+      } as unknown as AddonManagerService;
+
+      const prismaMock = {
+        content: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 42,
+            tmdbId: 550,
+            imdbId: 'tt0137523',
+            type: 'MOVIE',
+          }),
+        },
+      } as unknown as PrismaService;
+
+      const fetchSpy = jest.spyOn(security, 'fetchJsonSafely');
+      const subtitleService = new AddonSubtitleService(stremio, security, cache);
+      const streamService = new AddonStreamService(
+        prismaMock,
+        fakeManager,
+        subtitleService,
+        stremio,
+        security,
+        cache,
+      );
+
+      const result = await streamService.getStreamsForContent(42, 'user-1', {});
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(result.playableSources).toEqual([]);
+      expect(result.clientStreamRequests).toEqual([
+        {
+          addonId: 'addon-comet',
+          addonKey: 'user:u1:elfhosted.comet',
+          addonName: 'Comet | ElfHosted',
+          requestUrls: ['https://comet.elfhosted.com/cfg123/stream/movie/tt0137523.json'],
+        },
+      ]);
+    });
   });
 });

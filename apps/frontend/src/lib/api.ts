@@ -88,7 +88,7 @@ export const POSTER_PLACEHOLDER_SVG = `data:image/svg+xml;utf8,${encodeURICompon
     <rect x="20" y="20" width="280" height="440" rx="12" stroke="#2a3244" stroke-width="2" stroke-dasharray="6 6"/>
     <circle cx="160" cy="205" r="36" fill="#1c2230" stroke="#687bff" stroke-opacity="0.55" stroke-width="2"/>
     <path d="M148 190L178 205L148 220V190Z" fill="#687bff"/>
-    <text x="160" y="275" text-anchor="middle" fill="#9aa6bd" font-family="system-ui, sans-serif" font-size="14" font-weight="600">CineMatch</text>
+    <text x="160" y="275" text-anchor="middle" fill="#9aa6bd" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Claquet</text>
     <text x="160" y="298" text-anchor="middle" fill="#64748b" font-family="system-ui, sans-serif" font-size="12">Sem pôster disponível</text>
   </svg>`,
 )}`;
@@ -527,8 +527,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         statusCode: 0,
         error: isTimeout ? 'TimeoutError' : 'NetworkError',
         message: isTimeout
-          ? 'A conexão com o servidor do CineMatch excedeu o tempo limite. Tente novamente.'
-          : 'Não foi possível conectar ao servidor do CineMatch. Verifique se a API está ativa.',
+          ? 'A conexão com o servidor do Claquet excedeu o tempo limite. Tente novamente.'
+          : 'Não foi possível conectar ao servidor do Claquet. Verifique se a API está ativa.',
       });
     }
 

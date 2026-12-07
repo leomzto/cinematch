@@ -39,7 +39,7 @@ export const MOBILE_DOCK_OPTIONS: ReadonlyArray<{
   { href: '/watchlist', label: 'Watchlist', shortLabel: 'Watchlist' },
   { href: '/recomendacoes', label: 'Recomendações', shortLabel: 'Para você' },
   { href: '/coop', label: 'Coop', shortLabel: 'Coop' },
-  { href: '/stream', label: 'CineStream', shortLabel: 'Stream' },
+  { href: '/stream', label: 'Claquet TV+', shortLabel: 'TV+' },
   { href: '/series', label: 'Séries', shortLabel: 'Séries' },
   { href: '/busca', label: 'Busca', shortLabel: 'Busca' },
   { href: '/tendencias', label: 'Tendências', shortLabel: 'Em alta' },
@@ -83,7 +83,7 @@ export function sanitizeMobileDockRoutes(input: unknown): MobileDockRoute[] {
   return unique;
 }
 
-export interface CineMatchUiPrefs {
+export interface ClaquetUiPrefs {
   pureBlack: boolean;
   episodeNumberFormat: EpisodeNumberFormat;
   startRoute: StartRouteOption;
@@ -121,7 +121,7 @@ export const DEFAULT_HOME_SECTIONS_ORDER = [
   'releases',
 ];
 
-export const DEFAULT_UI_PREFS: CineMatchUiPrefs = {
+export const DEFAULT_UI_PREFS: ClaquetUiPrefs = {
   pureBlack: false,
   episodeNumberFormat: 'S01 | E1',
   startRoute: '/',
@@ -154,7 +154,7 @@ export const DEFAULT_UI_PREFS: CineMatchUiPrefs = {
 const UI_PREFS_STORAGE_KEY = 'cinematch:ui-prefs';
 export const UI_PREFS_UPDATED_EVENT = 'cinematch:ui-prefs-updated';
 
-export function mergeWithDefaultUiPrefs(partial?: Partial<CineMatchUiPrefs> | null): CineMatchUiPrefs {
+export function mergeWithDefaultUiPrefs(partial?: Partial<ClaquetUiPrefs> | null): ClaquetUiPrefs {
   if (!partial || typeof partial !== 'object') {
     return {
       ...DEFAULT_UI_PREFS,
@@ -179,11 +179,11 @@ export function mergeWithDefaultUiPrefs(partial?: Partial<CineMatchUiPrefs> | nu
   };
 }
 
-export function extractUiPrefsFromSettings(settings: UserSettingsDto | null | undefined): CineMatchUiPrefs {
+export function extractUiPrefsFromSettings(settings: UserSettingsDto | null | undefined): ClaquetUiPrefs {
   const layout = settings?.recommendationSectionLayout;
   const raw =
     layout && typeof layout === 'object' && !Array.isArray(layout)
-      ? (layout.v102Prefs as Partial<CineMatchUiPrefs> | undefined)
+      ? (layout.v102Prefs as Partial<ClaquetUiPrefs> | undefined)
       : undefined;
   if (raw) {
     return mergeWithDefaultUiPrefs(raw);
@@ -193,14 +193,14 @@ export function extractUiPrefsFromSettings(settings: UserSettingsDto | null | un
 
 export function mergeUiPrefsIntoLayout(
   existingLayout: Record<string, unknown> | null | undefined,
-  nextPrefs: Partial<CineMatchUiPrefs>,
+  nextPrefs: Partial<ClaquetUiPrefs>,
 ): Record<string, unknown> {
   const base =
     existingLayout && typeof existingLayout === 'object' && !Array.isArray(existingLayout)
       ? { ...existingLayout }
       : {};
   const current = mergeWithDefaultUiPrefs(
-    (base.v102Prefs as Partial<CineMatchUiPrefs> | undefined) ?? loadLocalUiPrefs(),
+    (base.v102Prefs as Partial<ClaquetUiPrefs> | undefined) ?? loadLocalUiPrefs(),
   );
   const merged = mergeWithDefaultUiPrefs({
     ...current,
@@ -217,20 +217,20 @@ export function mergeUiPrefsIntoLayout(
   };
 }
 
-export function loadLocalUiPrefs(): CineMatchUiPrefs {
+export function loadLocalUiPrefs(): ClaquetUiPrefs {
   if (typeof window === 'undefined') {
     return mergeWithDefaultUiPrefs(null);
   }
   try {
     const raw = window.localStorage.getItem(UI_PREFS_STORAGE_KEY);
     if (!raw) return mergeWithDefaultUiPrefs(null);
-    return mergeWithDefaultUiPrefs(JSON.parse(raw) as Partial<CineMatchUiPrefs>);
+    return mergeWithDefaultUiPrefs(JSON.parse(raw) as Partial<ClaquetUiPrefs>);
   } catch {
     return mergeWithDefaultUiPrefs(null);
   }
 }
 
-export function saveLocalUiPrefs(prefs: CineMatchUiPrefs): void {
+export function saveLocalUiPrefs(prefs: ClaquetUiPrefs): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs));

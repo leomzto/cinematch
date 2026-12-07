@@ -533,7 +533,7 @@ export class AuthService {
           existingByInternalId.clerkUserId !== clerkUserId
         ) {
           throw new ConflictException(
-            'Esta conta CineMatch já está vinculada a outro identificador Clerk.',
+            'Esta conta Claquet já está vinculada a outro identificador Clerk.',
           );
         }
 
@@ -565,7 +565,7 @@ export class AuthService {
             email: linked.email,
             displayName: linked.displayName,
             eventType: 'ACCOUNT_LINKED',
-            details: 'Sua conta CineMatch foi vinculada com sucesso ao provedor Clerk.',
+            details: 'Sua conta Claquet foi vinculada com sucesso ao provedor Clerk.',
             dedupeKey: `clerk-account-linked:${linked.id}:${clerkUserId}`,
           });
         }
@@ -604,7 +604,7 @@ export class AuthService {
       } else {
         // Segurança crítica: jamais vincular automaticamente contas apenas por coincidência de e-mail
         throw new ConflictException(
-          'Já existe uma conta CineMatch com este e-mail aguardando vínculo seguro. Utilize seu acesso migrado ou vincule o método dentro da conta autenticada.',
+          'Já existe uma conta Claquet com este e-mail aguardando vínculo seguro. Utilize seu acesso migrado ou vincule o método dentro da conta autenticada.',
         );
       }
     }
@@ -707,7 +707,7 @@ export class AuthService {
             continue;
           }
           throw new ConflictException(
-            'Conflito ao provisionar usuário Clerk no CineMatch.',
+            'Conflito ao provisionar usuário Clerk no Claquet.',
           );
         }
         throw err;
@@ -1252,7 +1252,7 @@ export class AuthService {
       email: user.email,
       displayName: user.displayName,
       eventType: 'DELETION_REQUESTED',
-      details: 'Sua conta CineMatch foi excluída imediatamente conforme solicitado.',
+      details: 'Sua conta Claquet foi excluída imediatamente conforme solicitado.',
       dedupeKey: `deletion-immediate:${user.id}:${requestedAt.toISOString()}`,
     });
 
@@ -1289,7 +1289,7 @@ export class AuthService {
       email: user.email,
       displayName: user.displayName,
       eventType: 'DELETION_CANCELLED',
-      details: 'A solicitação de exclusão da sua conta CineMatch foi cancelada.',
+      details: 'A solicitação de exclusão da sua conta Claquet foi cancelada.',
       dedupeKey: `deletion-cancelled:${user.id}:${previousRequestIso}`,
     });
 

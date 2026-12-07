@@ -158,7 +158,7 @@ export class TraktClient {
       'Content-Type': 'application/json',
       'trakt-api-version': '2',
       'trakt-api-key': clientId,
-      'User-Agent': 'CineMatch/1.0',
+      'User-Agent': 'Claquet/1.2',
     };
     if (accessToken) {
       headers.Authorization = `Bearer ${accessToken}`;
@@ -260,7 +260,7 @@ export class TraktClient {
           'Content-Type': 'application/json',
           'trakt-api-version': '2',
           'trakt-api-key': clientId,
-          'User-Agent': 'CineMatch/1.0',
+          'User-Agent': 'Claquet/1.2',
         },
         body: JSON.stringify({
           code,
@@ -300,7 +300,7 @@ export class TraktClient {
           'Content-Type': 'application/json',
           'trakt-api-version': '2',
           'trakt-api-key': clientId,
-          'User-Agent': 'CineMatch/1.0',
+          'User-Agent': 'Claquet/1.2',
         },
         body: JSON.stringify({
           refresh_token: refreshToken,

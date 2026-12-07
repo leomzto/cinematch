@@ -1,17 +1,17 @@
 export const USERNAME_RULES_REGEX = /^[a-z0-9_]{3,24}$/;
 
-export function normalizeCineMatchUsername(input: string): string {
+export function normalizeClaquetUsername(input: string): string {
   return input
     .trim()
     .replace(/^@+/, '')
     .toLowerCase();
 }
 
-export function validateCineMatchUsername(input: string): {
+export function validateClaquetUsername(input: string): {
   normalized: string;
   error: string | null;
 } {
-  const normalized = normalizeCineMatchUsername(input);
+  const normalized = normalizeClaquetUsername(input);
   if (normalized.length < 3) {
     return {
       normalized,

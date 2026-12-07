@@ -1058,7 +1058,7 @@ export default function HomePage() {
           </section>
         ) : null}
 
-        {/* Card CineMatch Coop (Figma 01 & 11) */}
+        {/* Card Claquet Match (Figma 01 & 11) */}
         <section className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 sm:p-10">
           <div className="grid gap-8 lg:grid-cols-[1fr_1.05fr] lg:items-center">
             <div className="space-y-6">

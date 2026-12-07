@@ -758,11 +758,11 @@ export default function ConteudoDetailPage() {
   async function handleShare() {
     if (!detail) return;
     const url = typeof window !== 'undefined' ? window.location.href : '';
-    const summary = `${detail.title}${detail.releaseYear ? ` (${detail.releaseYear})` : ''} — Veja no CineMatch: ${url}`;
+    const summary = `${detail.title}${detail.releaseYear ? ` (${detail.releaseYear})` : ''} — Veja no Claquet: ${url}`;
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({
-          title: `${detail.title} — CineMatch`,
+          title: `${detail.title} — Claquet`,
           text: summary,
           url,
         });
@@ -1000,14 +1000,14 @@ export default function ConteudoDetailPage() {
               />
             </div>
 
-            {/* Botões Assistir (CineStream) e Trailer */}
+            {/* Botões Assistir (Claquet TV+) e Trailer */}
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1 sm:justify-start">
               <Link
                 href={`/stream/${detail.id}`}
                 className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-[var(--primary)] px-4 text-xs font-bold text-[var(--primary-foreground)] shadow transition-colors hover:bg-[var(--primary-hover)]"
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                Assistir no CineStream
+                Assistir no Claquet TV+
               </Link>
               {primaryTrailer ? (
                 <button

@@ -11,7 +11,7 @@ export interface UnsubscribeResponse {
 
 /**
  * Endpoints públicos de gerenciamento de e-mails transacionais.
- * Nota: JwtAuthGuard é opt-in no CineMatch, portanto esta rota sem guard é pública para links de descadastro.
+ * Nota: JwtAuthGuard é opt-in no Claquet, portanto esta rota sem guard é pública para links de descadastro.
  */
 @Controller('mail')
 export class MailController {

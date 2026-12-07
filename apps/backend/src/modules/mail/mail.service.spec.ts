@@ -12,7 +12,7 @@ import { sanitizeHttpUrl } from './mail.templates';
 function createMockConfig(overrides: Record<string, string | undefined> = {}): ConfigService<AppEnv, true> {
   const values: Record<string, string | undefined> = {
     RESEND_API_KEY: 're_test_valid_key_123',
-    EMAIL_FROM: 'CineMatch <noreply@cinematch.test>',
+    EMAIL_FROM: 'Claquet <noreply@claquet.test>',
     APP_URL: 'https://cinematch.example.com',
     ...overrides,
   };
@@ -126,7 +126,7 @@ describe('MailModule / MailService', () => {
       expect(resend.emails.send).toHaveBeenCalledTimes(1);
       const sentPayload = resend.emails.send.mock.calls[0][0];
       expect(sentPayload.to).toBe('cine@cinematch.test');
-      expect(sentPayload.from).toBe('CineMatch <noreply@cinematch.test>');
+      expect(sentPayload.from).toBe('Claquet <noreply@claquet.test>');
       expect(sentPayload.html).toContain('#0f1214');
       expect(sentPayload.html).toContain('#f5b727');
       expect(sentPayload.html).toContain('/api/v1/mail/unsubscribe?token=unsub_token_123456');

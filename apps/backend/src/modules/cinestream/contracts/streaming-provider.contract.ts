@@ -133,7 +133,7 @@ export interface AggregatedSourcesResult {
 }
 
 /**
- * Contrato obrigatório para qualquer adaptador externo do CineStream.
+ * Contrato obrigatório para qualquer adaptador externo do Claquet TV+.
  * Novos provedores implementam esta interface de forma isolada e são
  * registrados dinamicamente via `ProviderManagerService` ou token `CINESTREAM_PROVIDERS`.
  */

@@ -5,7 +5,7 @@ describe('validateEnv', () => {
     const env = validateEnv({ NODE_ENV: 'development' });
     expect(env.PORT).toBe(3001);
     expect(env.CORS_ORIGIN).toBe('http://localhost:3000');
-    expect(env.EMAIL_FROM).toBe('CineMatch <onboarding@resend.dev>');
+    expect(env.EMAIL_FROM).toBe('Claquet <onboarding@resend.dev>');
     expect(env.APP_URL).toBe('http://localhost:3000');
     expect(env.APP_BASE_URL).toBe('http://localhost:3000');
     expect(env.CLERK_AUTHORIZED_PARTIES).toContain('http://cinematch.localhost:3000');

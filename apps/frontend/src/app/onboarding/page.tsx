@@ -729,7 +729,7 @@ export default function OnboardingPage() {
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            {/* Prévia visual "Fique por dentro" (Moviebase 8.jpeg adaptado ao CineMatch) */}
+            {/* Prévia visual "Fique por dentro" (Moviebase 8.jpeg adaptado ao Claquet) */}
             <Card className="space-y-4 p-5 sm:p-6">
               <div className="flex items-center justify-between">
                 <p className="eyebrow">FIQUE POR DENTRO</p>

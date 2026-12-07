@@ -8,7 +8,7 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, MailCheck } from 'luci
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { normalizeCineMatchUsername, translateClerkError } from '@/lib/clerk-errors';
+import { normalizeClaquetUsername, translateClerkError } from '@/lib/clerk-errors';
 
 interface PasswordResetFlowProps {
   title: string;
@@ -42,7 +42,7 @@ export function PasswordResetFlow({ title, subtitle, eyebrow }: PasswordResetFlo
 
     const normalizedIdentifier = trimmed.includes('@') && !trimmed.startsWith('@')
       ? trimmed.toLowerCase()
-      : normalizeCineMatchUsername(trimmed);
+      : normalizeClaquetUsername(trimmed);
 
     setSubmitting(true);
     try {

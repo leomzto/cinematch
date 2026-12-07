@@ -1,4 +1,4 @@
-/* CineMatch service worker.
+/* Claquet service worker.
  * Estratégia pensada para o app se atualizar sozinho a cada deploy:
  * - Navegações (HTML): sempre rede primeiro, nunca guardadas em cache (dependem de login).
  * - /_next/static: arquivos com hash no nome, seguros para cache permanente.

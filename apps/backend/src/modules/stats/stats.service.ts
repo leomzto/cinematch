@@ -861,7 +861,7 @@ export class StatsService {
 
     if (format === 'PDF') {
       return renderPdfDocument(
-        'CineMatch — Minha Lista',
+        'Claquet — Minha Lista',
         `Total de títulos: ${rows.length}`,
         [
           {
@@ -960,7 +960,7 @@ export class StatsService {
 
     if (format === 'PDF') {
       return renderPdfDocument(
-        'CineMatch — Histórico e Diário',
+        'Claquet — Histórico e Diário',
         `Atividades: ${activityRows.length} | Entradas do diário: ${diaryRows.length}`,
         [
           {
@@ -1059,7 +1059,7 @@ export class StatsService {
 
     if (format === 'PDF') {
       return renderPdfDocument(
-        'CineMatch — Exportação Completa da Conta',
+        'Claquet — Exportação Completa da Conta',
         user?.displayName ?? user?.email ?? userId,
         [
           {

@@ -1250,7 +1250,7 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
       where: { id: userId },
       select: { displayName: true, username: true },
     });
-    const inviterName = inviter?.displayName?.trim() || inviter?.username || 'Alguém no CineMatch';
+    const inviterName = inviter?.displayName?.trim() || inviter?.username || 'Alguém no Claquet';
     const dayKey = new Date().toISOString().slice(0, 10);
 
     if (this.mailService) {

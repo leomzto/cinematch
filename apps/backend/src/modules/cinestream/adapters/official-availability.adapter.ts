@@ -12,7 +12,7 @@ import type {
 } from '../contracts/streaming-provider.contract';
 
 /**
- * Adaptador isolado de disponibilidade oficial (Watchmode / TMDB no banco do CineMatch).
+ * Adaptador isolado de disponibilidade oficial (Watchmode / TMDB no banco do Claquet).
  * Retorna exclusivamente `kind: 'OFFICIAL_LINK'` — nunca é tratado como reprodução direta.
  */
 @Injectable()

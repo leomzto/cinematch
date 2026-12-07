@@ -95,7 +95,7 @@ export default function SharedCollectionPage() {
           href="/"
           className="inline-flex rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
         >
-          Ir para o início do CineMatch
+          Ir para o início do Claquet
         </Link>
       </div>
     );

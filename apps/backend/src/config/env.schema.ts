@@ -62,7 +62,7 @@ export const envSchema = z
     RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     EMAIL_FROM: z.preprocess(
       emptyToUndefined,
-      z.string().trim().min(1).default('CineMatch <onboarding@resend.dev>'),
+      z.string().trim().min(1).default('Claquet <onboarding@resend.dev>'),
     ),
     TMDB_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
     TRAKT_CLIENT_ID: z.preprocess(emptyToUndefined, z.string().trim().optional()),

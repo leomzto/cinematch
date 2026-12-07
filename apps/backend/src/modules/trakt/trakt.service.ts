@@ -563,7 +563,7 @@ export class TraktService {
         const contentId = await this.resolveOrSyncContent(type, media);
         if (!contentId) continue;
 
-        // Regra não destrutiva: nunca sobrescreve notas, gostei, favoritos ou histórico existente no CineMatch
+        // Regra não destrutiva: nunca sobrescreve notas, gostei, favoritos ou histórico existente no Claquet
         const existingUc = await this.prisma.userContent.findUnique({
           where: { userId_contentId: { userId, contentId } },
           select: { isWatched: true },

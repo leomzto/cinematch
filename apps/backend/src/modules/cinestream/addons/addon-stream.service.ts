@@ -14,6 +14,21 @@ import { StremioCompatibilityService } from './stremio-compatibility.service';
 
 const STREAM_CACHE_TTL_MS = 3 * 60_000;
 
+const IP_BOUND_ADDON_HOST_PATTERNS: RegExp[] = [
+  /(?:\.|^)elfhosted\.com$/i,
+  /^comet\./i,
+  /^mediafusion\./i,
+  /^stremthru\./i,
+  /^torrentio\./i,
+  /^aiostreams\./i,
+  /^debridio\./i,
+  /^jackettio\./i,
+  /^annatar\./i,
+  /^knightcrawler\./i,
+];
+
+const IP_BOUND_URL_HINT_PATTERN = /(?:realdebrid|alldebrid|torbox|premiumize|easydebrid|debrid)/i;
+
 @Injectable()
 export class AddonStreamService {
   private readonly logger = new Logger(AddonStreamService.name);
@@ -26,6 +41,22 @@ export class AddonStreamService {
     private readonly security: AddonSecurityService,
     private readonly cache: AddonCacheService,
   ) {}
+
+  private isClientSideIpBoundAddon(addon: ResolvedActiveAddon): boolean {
+    if (addon.protocol !== 'STREMIO' || !addon.manifestUrl || addon.isGlobalDefault) {
+      return false;
+    }
+    try {
+      const parsed = new URL(addon.manifestUrl);
+      const hostname = parsed.hostname.toLowerCase();
+      if (IP_BOUND_ADDON_HOST_PATTERNS.some((pattern) => pattern.test(hostname))) {
+        return true;
+      }
+      return IP_BOUND_URL_HINT_PATTERN.test(addon.manifestUrl);
+    } catch {
+      return false;
+    }
+  }
 
   private async fetchStreamsFromAddon(
     addon: ResolvedActiveAddon,
@@ -97,6 +128,12 @@ export class AddonStreamService {
     hasPtBrSubtitles: boolean;
     audioNotice: string;
     errors: Array<{ addonId: string; addonName: string; message: string }>;
+    clientStreamRequests: Array<{
+      addonId: string;
+      addonKey: string;
+      addonName: string;
+      requestUrls: string[];
+    }>;
   }> {
     const content = await this.prisma.content.findUnique({
       where: { id: contentId },
@@ -121,6 +158,7 @@ export class AddonStreamService {
         hasPtBrSubtitles: false,
         audioNotice: 'Selecione temporada e episódio para consultar os add-ons.',
         errors: [],
+        clientStreamRequests: [],
       };
     }
 
@@ -141,6 +179,7 @@ export class AddonStreamService {
         hasPtBrSubtitles: false,
         audioNotice: 'Identificador IMDb/TMDB indisponível para consulta em add-ons.',
         errors: [],
+        clientStreamRequests: [],
       };
     }
 
@@ -148,10 +187,49 @@ export class AddonStreamService {
     const errors: Array<{ addonId: string; addonName: string; message: string }> = [];
     const collectedStreams: NormalizedAddonStream[] = [];
     const collectedSubs: NormalizedAddonSubtitle[] = [];
+    const clientStreamRequests: Array<{
+      addonId: string;
+      addonKey: string;
+      addonName: string;
+      requestUrls: string[];
+    }> = [];
 
     await Promise.allSettled(
       addons.map(async (addon) => {
         try {
+          if (userId && this.isClientSideIpBoundAddon(addon) && addon.manifestUrl) {
+            const requestUrls: string[] = [];
+            for (const candidate of candidateIds) {
+              const baseId = candidate.requestId.split(':')[0] ?? candidate.requestId;
+              if (this.stremio.supportsResource(addon.manifest, 'stream', stremioType, baseId)) {
+                requestUrls.push(
+                  this.stremio.buildResourceUrl(
+                    addon.manifestUrl,
+                    'stream',
+                    stremioType,
+                    candidate.requestId,
+                  ),
+                );
+              }
+              const subs = await this.subtitleService.fetchSubtitlesFromAddon(
+                addon,
+                stremioType,
+                candidate.requestId,
+                userId,
+              );
+              collectedSubs.push(...subs);
+            }
+            if (requestUrls.length > 0) {
+              clientStreamRequests.push({
+                addonId: addon.id,
+                addonKey: addon.addonKey,
+                addonName: addon.name,
+                requestUrls,
+              });
+            }
+            return;
+          }
+
           for (const candidate of candidateIds) {
             const [streams, subs] = await Promise.all([
               this.fetchStreamsFromAddon(addon, stremioType, candidate.requestId, userId),
@@ -284,6 +362,7 @@ export class AddonStreamService {
       hasPtBrSubtitles,
       audioNotice,
       errors,
+      clientStreamRequests,
     };
   }
 }

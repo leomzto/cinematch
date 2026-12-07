@@ -42,7 +42,7 @@ vi.mock('@/lib/cinestream-addons-api', () => ({
   removeCinestreamAddon: (...args: unknown[]) => removeCinestreamAddonMock(...args),
 }));
 
-describe('CineStream Frontend (/stream & Player)', () => {
+describe('Claquet TV+ Frontend (/stream & Player)', () => {
   beforeEach(() => {
     window.localStorage.clear();
     getCinestreamCatalogMock.mockReset();

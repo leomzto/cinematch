@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="apps/frontend/public/icons/cinematch-logo.svg" alt="CineMatch Logo" width="72" />
+<img src="apps/frontend/public/icons/claquet-logo.svg" alt="Claquet Logo" width="72" />
 
-# CineMatch
+# Claquet
 
 **Plataforma completa de descoberta, avaliação, organização e decisão em grupo de filmes e séries.**
 
@@ -21,7 +21,7 @@
 
 ## Visão Geral
 
-O **CineMatch** é um monorepo full-stack pensado para tornar o acompanhamento e a descoberta de filmes e séries rápidos, fluidos e personalizados em **Desktop, Tablet e Mobile** (com temas **Dark**, **Light** e **OLED**).
+O **Claquet** é um monorepo full-stack pensado para tornar o acompanhamento e a descoberta de filmes e séries rápidos, fluidos e personalizados em **Desktop, Tablet e Mobile** (com temas **Dark**, **Light** e **OLED**).
 
 ### Principais Funcionalidades
 
@@ -30,9 +30,9 @@ O **CineMatch** é um monorepo full-stack pensado para tornar o acompanhamento e
 - **Biblioteca, Watchlist & Histórico (`/biblioteca`, `/watchlist`, `/historico`):** gestão completa com filtros por plataforma, gênero e classificação indicativa BR (`L`, `10`, `12`, `14`, `16`, `18`), sorteio na Watchlist (`/sorteio`) e remoção automática da Watchlist ao avaliar ou marcar como assistido.
 - **Rastreador de Séries (`/series` & `/calendario`):** progresso por temporada e episódio, próximo episódio a assistir e calendário de estreias.
 - **Recomendações Smart & Perfil de Gosto (`/recomendacoes`, `/perfil/gosto`):** recomendações sem repetição baseadas em notas, gostos, gêneros e histórico, além de onboarding opcional (`/onboarding`).
-- **Modo Co-op em Tempo Real (`/coop` & `/coop/[code]`):** salas sincronizadas via Socket.IO para decidir o que assistir em grupo com *matches* e histórico de rodadas.
+- **Claquet Match em Tempo Real (`/coop` & `/coop/[code]`):** salas sincronizadas via Socket.IO para decidir o que assistir em grupo com *matches* e histórico de rodadas.
 - **Coleções Compartilháveis (`/colecoes` & `/compartilhar/colecao/[token]`):** listas manuais ou inteligentes com capa customizável e link público de compartilhamento.
-- **CineStream Extensível (`/stream` & `/stream/[id]`):** módulo independente de catálogo e reprodução baseado em contrato `StreamingProvider` e links oficiais de disponibilidade (TMDB/Watchmode), sem dependência inversa do núcleo do CineMatch.
+- **Claquet TV+ Extensível (`/stream` & `/stream/[id]`):** módulo independente de catálogo, add-ons Stremio, transmissão Claquet Cast e reprodução baseado em contrato `StreamingProvider` e links oficiais de disponibilidade (TMDB/Watchmode), sem dependência inversa do núcleo do Claquet.
 - **Avaliações Agregadas & Estatísticas (`/conteudo/[id]`, `/estatisticas`):** notas agregadas (TMDB, IMDb, Rotten Tomatoes, Metacritic, Letterboxd via MDBList/Cinemeta) com cache em banco e painéis de atividade.
 
 ---

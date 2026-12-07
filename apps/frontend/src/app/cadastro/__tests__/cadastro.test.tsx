@@ -111,7 +111,7 @@ describe('CadastroPage (Clerk Custom Flow + Verificação por Código + @Usernam
       target: { value: '@Marina_Cine' },
     });
     fireEvent.change(screen.getByLabelText('E-mail'), {
-      target: { value: 'Marina@CineMatch.dev' },
+      target: { value: 'Marina@Claquet.dev' },
     });
     fireEvent.change(screen.getByLabelText('Senha'), {
       target: { value: 'SenhaSegura123' },
@@ -124,7 +124,7 @@ describe('CadastroPage (Clerk Custom Flow + Verificação por Código + @Usernam
 
     await waitFor(() => {
       expect(signUpPasswordMock).toHaveBeenCalledWith({
-        emailAddress: 'marina@cinematch.dev',
+        emailAddress: 'marina@claquet.dev',
         username: 'marina_cine',
         password: 'SenhaSegura123',
         firstName: 'Marina',

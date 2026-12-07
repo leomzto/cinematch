@@ -13,7 +13,7 @@ async function bootstrap(): Promise<void> {
 
   const port = config.get('PORT', { infer: true });
   await app.listen(port, '0.0.0.0');
-  logger.log(`CineMatch backend ouvindo em 0.0.0.0:${port}`, 'Bootstrap');
+  logger.log(`Claquet backend ouvindo em 0.0.0.0:${port}`, 'Bootstrap');
 }
 
 if (process.env.VERCEL !== '1') {

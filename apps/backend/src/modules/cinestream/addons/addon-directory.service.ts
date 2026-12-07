@@ -246,7 +246,7 @@ export class AddonDirectoryService {
       compatibilityNote = 'O diretório não forneceu uma URL HTTPS de manifesto válida.';
     } else if (isP2pOnly) {
       compatibilityNote =
-        'Add-on exclusivamente P2P/BitTorrent, não reproduzível diretamente no player web/app do CineStream.';
+        'Add-on exclusivamente P2P/BitTorrent, não reproduzível diretamente no player web/app do Claquet TV+.';
     } else if (requiresConfiguration) {
       compatibilityNote =
         'Requer configuração prévia antes da instalação. Configure primeiro e cole a URL gerada.';
@@ -485,7 +485,7 @@ export class AddonDirectoryService {
     if (detail.isP2pOnly) {
       throw new BadRequestException(
         detail.compatibilityNote ??
-          'Add-ons exclusivamente P2P/BitTorrent não são suportados no CineStream.',
+          'Add-ons exclusivamente P2P/BitTorrent não são suportados no Claquet TV+.',
       );
     }
 
@@ -507,7 +507,7 @@ export class AddonDirectoryService {
     if (!customUrl) {
       const existing = await this.addonManager.listUserAddons(userId);
       if (existing.some((item) => item.manifestId === detail.manifestId)) {
-        throw new ConflictException('Este add-on já está instalado no seu CineStream.');
+        throw new ConflictException('Este add-on já está instalado no seu Claquet TV+.');
       }
     }
 

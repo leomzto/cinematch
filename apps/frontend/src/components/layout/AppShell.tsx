@@ -44,7 +44,7 @@ import {
   loadLocalUiPrefs,
   sanitizeMobileDockRoutes,
   UI_PREFS_UPDATED_EVENT,
-  type CineMatchUiPrefs,
+  type ClaquetUiPrefs,
   type MobileDockRoute,
 } from '@/lib/preferences';
 import type { ThemeMode } from '@/lib/types';
@@ -238,7 +238,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     setMobileDockRoutes(prefs.mobileDockRoutes);
 
     const onUiPrefsUpdated = (event: Event) => {
-      const custom = event as CustomEvent<CineMatchUiPrefs | undefined>;
+      const custom = event as CustomEvent<ClaquetUiPrefs | undefined>;
       const nextRoutes = custom.detail?.mobileDockRoutes ?? loadLocalUiPrefs().mobileDockRoutes;
       setMobileDockRoutes(sanitizeMobileDockRoutes(nextRoutes));
     };

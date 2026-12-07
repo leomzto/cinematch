@@ -56,7 +56,7 @@ describe('ClerkTokenVerifierService (RS256 local jwtKey & claims validation)', (
         iss: issuer,
         sid: 'sess_123',
         azp: authorizedParty,
-        email: 'Marina@CineMatch.dev',
+        email: 'Marina@Claquet.dev',
         email_verified: true,
         username: 'marina',
         name: 'Marina Silva',
@@ -69,7 +69,7 @@ describe('ClerkTokenVerifierService (RS256 local jwtKey & claims validation)', (
     expect(claims.sub).toBe('user_clerk_123');
     expect(claims.sid).toBe('sess_123');
     expect(claims.azp).toBe(authorizedParty);
-    expect(claims.email).toBe('marina@cinematch.dev');
+    expect(claims.email).toBe('marina@claquet.dev');
     expect(claims.emailVerified).toBe(true);
     expect(claims.username).toBe('marina');
   });

@@ -381,7 +381,7 @@ export class AddonCatalogService {
       (err) => !succeededAddonIds.has(err.addonId),
     );
 
-    // Correspondência com catálogo oficial do CineMatch (preservando metadados oficiais)
+    // Correspondência com catálogo oficial do Claquet (preservando metadados oficiais)
     const imdbIds = [...new Set(rawItemsAll.map((i) => i.imdbId).filter((v): v is string => Boolean(v)))];
     const tmdbIds = [...new Set(rawItemsAll.map((i) => i.tmdbId).filter((v): v is number => Boolean(v)))];
 

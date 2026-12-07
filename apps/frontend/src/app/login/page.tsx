@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/context/AuthContext';
-import { normalizeCineMatchUsername, translateClerkError } from '@/lib/clerk-errors';
+import { normalizeClaquetUsername, translateClerkError } from '@/lib/clerk-errors';
 
 function resolveSafeRedirectTarget(): string | null {
   if (typeof window === 'undefined') return null;
@@ -131,7 +131,7 @@ export default function LoginPage() {
 
     const normalizedIdentifier =
       loginMode === 'username'
-        ? normalizeCineMatchUsername(raw)
+        ? normalizeClaquetUsername(raw)
         : raw.toLowerCase();
 
     if (loginMode === 'username' && normalizedIdentifier.length < 3) {

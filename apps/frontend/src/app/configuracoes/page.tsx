@@ -74,7 +74,7 @@ import {
   mergeUiPrefsIntoLayout,
   MIN_MOBILE_DOCK_ROUTES,
   MOBILE_DOCK_OPTIONS,
-  type CineMatchUiPrefs,
+  type ClaquetUiPrefs,
   type LibraryLayoutOption,
   type MobileDockRoute,
   type PlaybackIndicatorOption,
@@ -318,7 +318,7 @@ export default function ConfiguracoesPage() {
 
   // Settings & v1.0.2 UI prefs state
   const [form, setForm] = useState<UserSettingsDto | null>(null);
-  const [uiPrefs, setUiPrefs] = useState<CineMatchUiPrefs>(DEFAULT_UI_PREFS);
+  const [uiPrefs, setUiPrefs] = useState<ClaquetUiPrefs>(DEFAULT_UI_PREFS);
 
   // Genres & Providers & Notifications & Blocks
   const [genres, setGenres] = useState<GenreDto[]>([]);
@@ -600,9 +600,9 @@ export default function ConfiguracoesPage() {
     }, 550);
   }
 
-  function updateUiPrefs(patch: Partial<CineMatchUiPrefs>) {
+  function updateUiPrefs(patch: Partial<ClaquetUiPrefs>) {
     const nextLayout = mergeUiPrefsIntoLayout(form?.recommendationSectionLayout, patch);
-    const nextPrefs: CineMatchUiPrefs = {
+    const nextPrefs: ClaquetUiPrefs = {
       ...uiPrefs,
       ...patch,
       socialNotifications: {

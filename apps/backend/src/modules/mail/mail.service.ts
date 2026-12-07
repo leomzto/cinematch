@@ -50,7 +50,7 @@ export interface MailServiceOptions {
 
 export const MAIL_MODULE_OPTIONS = 'MAIL_MODULE_OPTIONS';
 
-const DEFAULT_EMAIL_FROM = 'CineMatch <onboarding@resend.dev>';
+const DEFAULT_EMAIL_FROM = 'Claquet <onboarding@resend.dev>';
 const DEFAULT_APP_URL = 'http://localhost:3000';
 const PLACEHOLDER_RESEND_KEYS = new Set(['re_your_resend_api_key', 'your_resend_api_key']);
 const DEFAULT_MAX_RETRIES = 2;

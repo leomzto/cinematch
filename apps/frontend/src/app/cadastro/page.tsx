@@ -11,9 +11,9 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/context/AuthContext';
 import {
-  normalizeCineMatchUsername,
+  normalizeClaquetUsername,
   translateClerkError,
-  validateCineMatchUsername,
+  validateClaquetUsername,
 } from '@/lib/clerk-errors';
 
 function splitFullName(fullName: string): { firstName?: string; lastName?: string } {
@@ -91,7 +91,7 @@ export default function CadastroPage() {
     event.preventDefault();
     setLocalError(null);
 
-    const { normalized, error: usernameError } = validateCineMatchUsername(usernameInput);
+    const { normalized, error: usernameError } = validateClaquetUsername(usernameInput);
     if (usernameError) {
       setLocalError(usernameError);
       return;
@@ -189,7 +189,7 @@ export default function CadastroPage() {
   async function handleCompleteOAuthUsername(event: FormEvent) {
     event.preventDefault();
     setLocalError(null);
-    const { normalized, error: usernameError } = validateCineMatchUsername(usernameInput);
+    const { normalized, error: usernameError } = validateClaquetUsername(usernameInput);
     if (usernameError) {
       setLocalError(usernameError);
       return;
@@ -245,7 +245,7 @@ export default function CadastroPage() {
     }
   }
 
-  const normalizedPreview = normalizeCineMatchUsername(usernameInput);
+  const normalizedPreview = normalizeClaquetUsername(usernameInput);
   const displayError =
     localError ??
     (errors?.fields?.code

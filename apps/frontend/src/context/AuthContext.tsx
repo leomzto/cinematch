@@ -225,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const message =
         err instanceof Error && err.message.trim().length > 0
           ? err.message
-          : 'Não foi possível validar sua sessão no CineMatch.';
+          : 'Não foi possível validar sua sessão no Claquet.';
       console.error('[AuthContext] Falha ao sincronizar sessão Clerk com o backend:', err);
       clearAccessTokenCache();
       setUser(null);

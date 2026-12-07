@@ -84,7 +84,7 @@ const SECOND_ADDON_SUMMARY = {
   categories: [{ name: 'tv shows', slug: 'tv+shows' }],
 };
 
-describe('Loja de Addons no CineStream (/stream)', () => {
+describe('Loja de Addons no Claquet TV+ (/stream)', () => {
   beforeEach(() => {
     window.localStorage.clear();
     getCinestreamCatalogMock.mockReset();
