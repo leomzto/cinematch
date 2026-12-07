@@ -840,7 +840,8 @@ export function CineStreamPlayer({
               >
                 {sources.map((src, idx) => (
                   <option key={`${src.providerId}-${src.format}-${idx}`} value={idx}>
-                    {src.providerName} · {src.format}
+                    {src.providerName.replace(/\s*\([^)]*\)\s*/g, ' ').trim() || src.providerName}
+                    {src.format !== 'IFRAME' ? ` · ${src.format}` : ''}
                     {src.quality ? ` (${src.quality})` : ''}
                   </option>
                 ))}
@@ -849,6 +850,7 @@ export function CineStreamPlayer({
           ) : null}
 
           {/* Seletor funcional de áudio (faixas internas + fontes alternativas) */}
+          {activeSource.format !== 'IFRAME' || alternativeAudioSources.length > 0 ? (
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-300">
             <Languages className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
             <select
@@ -896,14 +898,15 @@ export function CineStreamPlayer({
               ) : null}
             </select>
           </label>
+          ) : null}
 
           {/* Seletor de legendas WebVTT / SRT convertida */}
+          {activeSource.format !== 'IFRAME' ? (
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-300">
             <Captions className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
             <select
               aria-label="Selecionar legenda"
               value={selectedSubtitleKey}
-              disabled={activeSource.format === 'IFRAME'}
               onChange={(e) => setSelectedSubtitleKey(e.target.value)}
               className="rounded-[8px] border border-white/15 bg-[#121928]/95 px-3 py-1.5 text-xs font-medium text-white focus:border-[var(--primary)] focus:outline-none disabled:opacity-60"
             >
@@ -928,6 +931,7 @@ export function CineStreamPlayer({
               })}
             </select>
           </label>
+          ) : null}
         </div>
       </div>
 

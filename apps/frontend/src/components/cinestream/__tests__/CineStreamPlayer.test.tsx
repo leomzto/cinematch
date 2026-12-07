@@ -403,6 +403,11 @@ describe('CineStreamPlayer', () => {
     expect(screen.getByText(/o progresso e a conclusão não são detectados automaticamente/i)).toBeInTheDocument();
     expect(onComplete).not.toHaveBeenCalled();
 
+    // Em IFRAME sem fontes alternativas, apenas o seletor de fonte é exibido
+    expect(screen.getByLabelText('Selecionar fonte de reprodução')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Selecionar idioma de áudio')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Selecionar legenda')).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Marcar como concluído' }));
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
