@@ -407,7 +407,7 @@ describe('CineStreamPlayer', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  it('valida estritamente event.origin em postMessage de IFRAME e conclui apenas em evento confiável', () => {
+  it('valida origin, contentWindow, estrutura, limites plausíveis e não conclui por autoplay/MEDIA_DATA/progresso em IFRAME', () => {
     const onProgress = vi.fn();
     const onComplete = vi.fn();
     const sources: CinestreamSource[] = [
@@ -420,54 +420,140 @@ describe('CineStreamPlayer', () => {
         audioTracks: [],
         subtitleTracks: [],
       },
+      {
+        providerId: 'other-embed',
+        providerName: 'Outro Embed',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'IFRAME',
+        url: 'https://example.org/embed/1396',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
     ];
 
-    render(
+    const { unmount } = render(
       <CineStreamPlayer
         title="Breaking Bad"
         sources={sources}
+        initialPositionSeconds={42}
+        expectedMedia={{ tmdbId: 1396, type: 'SERIES', seasonNumber: 2, episodeNumber: 5 }}
         onProgress={onProgress}
         onPlaybackComplete={onComplete}
       />,
     );
 
-    // Origem não autorizada deve ser ignorada
+    const iframe = document.querySelector('iframe') as HTMLIFrameElement;
+    expect(iframe.getAttribute('src')).toContain('startAt=42');
+
+    const fakeIframeWindow = {} as Window;
+    Object.defineProperty(iframe, 'contentWindow', {
+      configurable: true,
+      value: fakeIframeWindow,
+    });
+
+    // 1. Origem diferente deve ser rejeitada
     fireEvent(
       window,
       new MessageEvent('message', {
         origin: 'https://malicious.example.com',
-        data: { type: 'PLAYER_EVENT', data: { event: 'ended', currentTime: 2800, duration: 2800 } },
+        source: fakeIframeWindow,
+        data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: 100, duration: 2800 } },
       }),
     );
+
+    // 2. Mesma origem, porém event.source !== iframe.contentWindow deve ser rejeitada
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://vidora.ac',
+        source: window,
+        data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: 100, duration: 2800 } },
+      }),
+    );
+
+    // 3. MEDIA_DATA, valores não-finitos ou fora dos limites, ou tmdbId/episódio divergente devem ser rejeitados
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://vidora.ac',
+        source: fakeIframeWindow,
+        data: { type: 'MEDIA_DATA', data: { progress: { watched: 2790, duration: 2800 } } },
+      }),
+    );
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://vidora.ac',
+        source: fakeIframeWindow,
+        data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: -5, duration: 2800 } },
+      }),
+    );
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://vidora.ac',
+        source: fakeIframeWindow,
+        data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: Number.NaN, duration: 2800 } },
+      }),
+    );
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://vidora.ac',
+        source: fakeIframeWindow,
+        data: {
+          type: 'PLAYER_EVENT',
+          data: { event: 'timeupdate', currentTime: 120, duration: 2800, tmdbId: 9999 },
+        },
+      }),
+    );
+
     expect(onProgress).not.toHaveBeenCalled();
     expect(onComplete).not.toHaveBeenCalled();
 
-    // Progresso legítimo de https://vidora.ac atualiza progresso sem concluir antes de 90%
+    // 4. Progresso legítimo (mesmo >= 90%) atualiza progresso mas NÃO conclui automaticamente
     fireEvent(
       window,
       new MessageEvent('message', {
         origin: 'https://vidora.ac',
+        source: fakeIframeWindow,
         data: {
           type: 'PLAYER_EVENT',
-          data: { event: 'timeupdate', currentTime: 120, duration: 2800 },
+          data: {
+            event: 'timeupdate',
+            currentTime: 2600,
+            duration: 2800,
+            tmdbId: 1396,
+            season: 2,
+            episode: 5,
+          },
         },
       }),
     );
-    expect(onProgress).toHaveBeenCalledWith(120, 2800);
+    expect(onProgress).toHaveBeenCalledWith(2600, 2800);
     expect(onComplete).not.toHaveBeenCalled();
 
-    // Evento 'ended' legítimo dispara conclusão exatamente uma vez
+    // 5. `ended` com allowIframeAutoComplete=false (padrão) mantém conclusão automática desabilitada
     fireEvent(
       window,
       new MessageEvent('message', {
         origin: 'https://vidora.ac',
-        data: {
-          type: 'PLAYER_EVENT',
-          data: { event: 'ended', currentTime: 2800, duration: 2800 },
-        },
+        source: fakeIframeWindow,
+        data: { type: 'PLAYER_EVENT', data: { event: 'ended', currentTime: 2800, duration: 2800 } },
       }),
     );
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onComplete).toHaveBeenCalledWith(2800);
+    expect(onComplete).not.toHaveBeenCalled();
+
+    // 6. Limpeza de listener ao desmontar
+    unmount();
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://vidora.ac',
+        source: fakeIframeWindow,
+        data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: 300, duration: 2800 } },
+      }),
+    );
+    expect(onProgress).toHaveBeenCalledTimes(1);
   });
 });

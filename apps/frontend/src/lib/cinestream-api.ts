@@ -130,6 +130,7 @@ export interface CinestreamTitleDetailResponse {
 }
 
 export interface CinestreamContinueWatchingEntry {
+  userId?: string | null;
   contentId: number;
   type: ContentType;
   title: string;
@@ -174,7 +175,14 @@ export async function getCinestreamTitleDetail(
   );
 }
 
-export function loadContinueWatchingList(): CinestreamContinueWatchingEntry[] {
+function matchesUserScope(entryUserId: string | null | undefined, queryUserId: string | null | undefined): boolean {
+  if (queryUserId === undefined || entryUserId === undefined) return true;
+  return entryUserId === (queryUserId ?? null);
+}
+
+export function loadContinueWatchingList(
+  userId?: string | null,
+): CinestreamContinueWatchingEntry[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
@@ -186,7 +194,8 @@ export function loadContinueWatchingList(): CinestreamContinueWatchingEntry[] {
         (item): item is CinestreamContinueWatchingEntry =>
           Boolean(item) &&
           typeof (item as CinestreamContinueWatchingEntry).contentId === 'number' &&
-          typeof (item as CinestreamContinueWatchingEntry).title === 'string',
+          typeof (item as CinestreamContinueWatchingEntry).title === 'string' &&
+          matchesUserScope((item as CinestreamContinueWatchingEntry).userId, userId),
       )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   } catch {
@@ -198,8 +207,9 @@ export function getSavedPlaybackProgress(
   contentId: number,
   seasonNumber?: number,
   episodeNumber?: number,
+  userId?: string | null,
 ): CinestreamContinueWatchingEntry | null {
-  const list = loadContinueWatchingList();
+  const list = loadContinueWatchingList(userId);
   return (
     list.find(
       (entry) =>
@@ -214,9 +224,11 @@ export function savePlaybackProgress(entry: CinestreamContinueWatchingEntry): vo
   if (typeof window === 'undefined') return;
   try {
     const current = loadContinueWatchingList();
+    const entryUserKey = entry.userId ?? null;
     const filtered = current.filter(
       (item) =>
         !(
+          (item.userId ?? null) === entryUserKey &&
           item.contentId === entry.contentId &&
           item.seasonNumber === entry.seasonNumber &&
           item.episodeNumber === entry.episodeNumber

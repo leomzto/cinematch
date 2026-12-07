@@ -150,7 +150,7 @@ function StreamCarouselRow({
 }
 
 export default function CineStreamHomePage() {
-  const { isLoading: authLoading } = useAuth();
+  const { isLoading: authLoading, user } = useAuth();
 
   const [activeType, setActiveType] = useState<'ALL' | ContentType>('ALL');
   const [searchInput, setSearchInput] = useState('');
@@ -165,8 +165,9 @@ export default function CineStreamHomePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setContinueList(loadContinueWatchingList());
-  }, []);
+    if (authLoading) return;
+    setContinueList(loadContinueWatchingList(user?.id ?? null));
+  }, [authLoading, user?.id]);
 
   const fetchCatalog = useCallback(async () => {
     if (authLoading) return;

@@ -33,6 +33,13 @@ export interface CineStreamPlayerProps {
   sources: CinestreamSource[];
   audioNotice?: string;
   initialPositionSeconds?: number;
+  expectedMedia?: {
+    tmdbId?: number;
+    type?: 'MOVIE' | 'SERIES';
+    seasonNumber?: number;
+    episodeNumber?: number;
+  };
+  allowIframeAutoComplete?: boolean;
   onProgress?: (positionSeconds: number, durationSeconds: number) => void;
   onPlaybackComplete?: (durationSeconds: number) => void;
   onNextEpisode?: () => void;
@@ -74,6 +81,8 @@ export function CineStreamPlayer({
   sources,
   audioNotice,
   initialPositionSeconds = 0,
+  expectedMedia,
+  allowIframeAutoComplete = false,
   onProgress,
   onPlaybackComplete,
   onNextEpisode,
@@ -81,6 +90,7 @@ export function CineStreamPlayer({
 }: CineStreamPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const hlsRef = useRef<HlsType | null>(null);
   const dashRef = useRef<MediaPlayerClass | null>(null);
   const dashTracksRef = useRef<DashMediaInfo[]>([]);
@@ -659,13 +669,33 @@ export function CineStreamPlayer({
     onPlaybackComplete?.(duration || currentTime);
   }, [onPlaybackComplete, duration, currentTime]);
 
-  // Recebe eventos postMessage verificados por origem em players IFRAME compatíveis (ex.: Vidora PLAYER_EVENT)
+  const iframeSrc = useMemo(() => {
+    if (!activeSource || activeSource.format !== 'IFRAME') return '';
+    if (
+      activeSource.providerId === 'vidora' &&
+      Number.isFinite(initialPositionSeconds) &&
+      initialPositionSeconds >= 5
+    ) {
+      try {
+        const parsed = new URL(activeSource.url);
+        if (!parsed.searchParams.has('startAt')) {
+          parsed.searchParams.set('startAt', String(Math.floor(initialPositionSeconds)));
+        }
+        return parsed.toString();
+      } catch {
+        return activeSource.url;
+      }
+    }
+    return activeSource.url;
+  }, [activeSource, initialPositionSeconds]);
+
+  // Recebe eventos postMessage verificados por origem e contentWindow em players IFRAME (ex.: Vidora PLAYER_EVENT)
   useEffect(() => {
-    if (!activeSource || activeSource.format !== 'IFRAME') return;
+    if (!activeSource || activeSource.format !== 'IFRAME' || !iframeSrc) return;
 
     let expectedOrigin = '';
     try {
-      const parsed = new URL(activeSource.url);
+      const parsed = new URL(iframeSrc);
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
         expectedOrigin = parsed.origin;
       }
@@ -674,46 +704,86 @@ export function CineStreamPlayer({
     }
     if (!expectedOrigin || expectedOrigin === 'null') return;
 
+    const ALLOWED_EVENTS = new Set(['play', 'pause', 'seeked', 'timeupdate', 'ended']);
+
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== expectedOrigin) return;
-      const msg = event.data as {
-        type?: unknown;
-        data?: {
-          event?: unknown;
-          currentTime?: unknown;
-          duration?: unknown;
-        };
-      } | null;
-      if (!msg || typeof msg !== 'object') return;
 
-      if (msg.type === 'PLAYER_EVENT' && msg.data && typeof msg.data === 'object') {
-        const evName = typeof msg.data.event === 'string' ? msg.data.event : '';
-        const pos = msg.data.currentTime;
-        const dur = msg.data.duration;
-        const validDur = typeof dur === 'number' && Number.isFinite(dur) && dur > 0 ? dur : 0;
-        const validPos = typeof pos === 'number' && Number.isFinite(pos) && pos >= 0 ? pos : 0;
+      const activeWindow = iframeRef.current?.contentWindow;
+      if (!activeWindow || event.source !== activeWindow) return;
 
-        if (validDur > 0) {
-          setDuration(validDur);
-          setCurrentTime(validPos);
+      const msg = event.data as Record<string, unknown> | null;
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
+      if (msg.type !== 'PLAYER_EVENT') return;
+
+      const payload = msg.data as Record<string, unknown> | null;
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+
+      const evName = typeof payload.event === 'string' ? payload.event : '';
+      if (!ALLOWED_EVENTS.has(evName)) return;
+
+      const pos = payload.currentTime;
+      const dur = payload.duration;
+      if (
+        typeof dur !== 'number' ||
+        !Number.isFinite(dur) ||
+        dur < 1 ||
+        dur > 86400
+      ) {
+        return;
+      }
+      if (
+        typeof pos !== 'number' ||
+        !Number.isFinite(pos) ||
+        pos < 0 ||
+        pos > dur + 5
+      ) {
+        return;
+      }
+
+      if (expectedMedia) {
+        if (
+          typeof expectedMedia.tmdbId === 'number' &&
+          payload.tmdbId !== undefined &&
+          Number(payload.tmdbId) !== expectedMedia.tmdbId
+        ) {
+          return;
+        }
+        if (expectedMedia.type === 'SERIES') {
           if (
-            evName === 'timeupdate' ||
-            evName === 'play' ||
-            evName === 'pause' ||
-            evName === 'seeked'
+            typeof expectedMedia.seasonNumber === 'number' &&
+            payload.season !== undefined &&
+            Number(payload.season) !== expectedMedia.seasonNumber
           ) {
-            onProgress?.(validPos, validDur);
+            return;
           }
           if (
-            evName === 'ended' ||
-            ((evName === 'timeupdate' || evName === 'seeked') && validPos / validDur >= 0.9)
+            typeof expectedMedia.episodeNumber === 'number' &&
+            payload.episode !== undefined &&
+            Number(payload.episode) !== expectedMedia.episodeNumber
           ) {
-            if (!completedEmittedRef.current) {
-              completedEmittedRef.current = true;
-              onPlaybackComplete?.(validDur);
-            }
+            return;
           }
         }
+      }
+
+      const clampedPos = Math.min(pos, dur);
+      setDuration(dur);
+      setCurrentTime(clampedPos);
+
+      if (
+        evName === 'timeupdate' ||
+        evName === 'play' ||
+        evName === 'pause' ||
+        evName === 'seeked'
+      ) {
+        onProgress?.(clampedPos, dur);
+      }
+
+      // Nunca conclui por progresso isolado (>=90%) nem sem confirmação real de suporte a `ended`.
+      if (evName === 'ended' && allowIframeAutoComplete && !completedEmittedRef.current) {
+        completedEmittedRef.current = true;
+        onPlaybackComplete?.(dur);
       }
     };
 
@@ -721,7 +791,7 @@ export function CineStreamPlayer({
     return () => {
       window.removeEventListener('message', handleMessage);
     };
-  }, [activeSource, onProgress, onPlaybackComplete]);
+  }, [activeSource, iframeSrc, expectedMedia, allowIframeAutoComplete, onProgress, onPlaybackComplete]);
 
   if (!activeSource) {
     return (
@@ -911,7 +981,8 @@ export function CineStreamPlayer({
         <div className="space-y-2 bg-black">
           <div className="aspect-video w-full">
             <iframe
-              src={activeSource.url}
+              ref={iframeRef}
+              src={iframeSrc}
               title={`Player de ${title}`}
               className="h-full w-full border-0"
               allowFullScreen

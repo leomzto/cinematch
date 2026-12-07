@@ -46,7 +46,7 @@ export default function CineStreamTitlePage() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
   const contentId = Number(params.id);
   const initialSeasonParam = searchParams.get('season');
@@ -166,9 +166,10 @@ export default function CineStreamTitlePage() {
       content.id,
       content.type === 'SERIES' ? currentSeasonObj?.seasonNumber : undefined,
       content.type === 'SERIES' ? currentEpisodeObj?.episodeNumber : undefined,
+      user?.id ?? null,
     );
     return saved && !saved.completed ? saved.positionSeconds : 0;
-  }, [content, currentSeasonObj?.seasonNumber, currentEpisodeObj?.episodeNumber]);
+  }, [content, currentSeasonObj?.seasonNumber, currentEpisodeObj?.episodeNumber, user?.id]);
 
   const handleProgress = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
@@ -177,6 +178,7 @@ export default function CineStreamTitlePage() {
       if (now - lastSavedTickRef.current < 3000) return;
       lastSavedTickRef.current = now;
       savePlaybackProgress({
+        userId: user?.id ?? null,
         contentId: content.id,
         type: content.type,
         title: content.title,
@@ -186,18 +188,20 @@ export default function CineStreamTitlePage() {
         episodeNumber: content.type === 'SERIES' ? currentEpisodeObj?.episodeNumber : undefined,
         positionSeconds,
         durationSeconds,
-        completed: durationSeconds > 0 && positionSeconds / durationSeconds >= 0.9,
+        // Nunca conclui automaticamente apenas por progresso isolado.
+        completed: false,
         updatedAt: new Date().toISOString(),
       });
     },
-    [content, currentSeasonObj?.seasonNumber, currentEpisodeObj?.episodeNumber],
+    [content, currentSeasonObj?.seasonNumber, currentEpisodeObj?.episodeNumber, user?.id],
   );
 
   const handlePlaybackComplete = useCallback(
     async (durationSeconds: number) => {
       if (!content) return;
-      const key = `${content.id}:${currentSeasonObj?.seasonNumber ?? 0}:${currentEpisodeObj?.episodeNumber ?? 0}`;
+      const key = `${user?.id ?? 'anon'}:${content.id}:${currentSeasonObj?.seasonNumber ?? 0}:${currentEpisodeObj?.episodeNumber ?? 0}`;
       savePlaybackProgress({
+        userId: user?.id ?? null,
         contentId: content.id,
         type: content.type,
         title: content.title,
@@ -245,7 +249,7 @@ export default function CineStreamTitlePage() {
         );
       }
     },
-    [content, currentSeasonObj, currentEpisodeObj, isAuthenticated],
+    [content, currentSeasonObj, currentEpisodeObj, isAuthenticated, user?.id],
   );
 
   async function handleSaveUserRating() {
@@ -473,6 +477,12 @@ export default function CineStreamTitlePage() {
             sources={data.sources.directSources}
             audioNotice={data.sources.audioNotice}
             initialPositionSeconds={initialPositionSeconds}
+            expectedMedia={{
+              tmdbId: content.tmdbId,
+              type: content.type,
+              seasonNumber: currentSeasonObj?.seasonNumber,
+              episodeNumber: currentEpisodeObj?.episodeNumber,
+            }}
             onProgress={handleProgress}
             onPlaybackComplete={(dur) => void handlePlaybackComplete(dur)}
             hasNextEpisode={Boolean(nextEpisodeTarget)}
