@@ -685,10 +685,10 @@ export function CineStreamPlayer({
   return (
     <div
       ref={containerRef}
-      className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[#06090f] text-[#f4f6fc] shadow-2xl"
+      className="overflow-hidden rounded-[18px] border border-white/10 bg-[#050810] text-[#f4f6fc] shadow-[0_24px_64px_-20px_rgba(0,0,0,0.8)]"
     >
       {/* Top title & selector bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0b101b]/95 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0a101e]/95 px-4 py-3.5 backdrop-blur-md sm:px-5">
         <div className="min-w-0">
           <p className="truncate text-sm font-bold text-white">{title}</p>
           {subtitle ? <p className="truncate text-xs text-slate-400">{subtitle}</p> : null}
@@ -703,7 +703,7 @@ export function CineStreamPlayer({
                 aria-label="Selecionar fonte de reprodução"
                 value={activeSourceIndex}
                 onChange={(e) => handleSelectSourceIndex(Number(e.target.value))}
-                className="rounded-[6px] border border-white/15 bg-[#121928] px-2.5 py-1.5 text-xs text-white"
+                className="rounded-[8px] border border-white/15 bg-[#121928]/95 px-3 py-1.5 text-xs font-medium text-white focus:border-[var(--primary)] focus:outline-none"
               >
                 {sources.map((src, idx) => (
                   <option key={`${src.providerId}-${src.format}-${idx}`} value={idx}>
@@ -723,7 +723,7 @@ export function CineStreamPlayer({
               value={audioSelectValue}
               disabled={activeSource.format === 'IFRAME' && alternativeAudioSources.length === 0}
               onChange={(e) => handleAudioSelectionChange(e.target.value)}
-              className="rounded-[6px] border border-white/15 bg-[#121928] px-2.5 py-1.5 text-xs text-white disabled:opacity-60"
+              className="rounded-[8px] border border-white/15 bg-[#121928]/95 px-3 py-1.5 text-xs font-medium text-white focus:border-[var(--primary)] focus:outline-none disabled:opacity-60"
             >
               {internalAudioTracks.length > 0 ? (
                 <optgroup label="Faixas de áudio do player">
@@ -772,7 +772,7 @@ export function CineStreamPlayer({
               value={selectedSubtitleKey}
               disabled={activeSource.format === 'IFRAME'}
               onChange={(e) => setSelectedSubtitleKey(e.target.value)}
-              className="rounded-[6px] border border-white/15 bg-[#121928] px-2.5 py-1.5 text-xs text-white disabled:opacity-60"
+              className="rounded-[8px] border border-white/15 bg-[#121928]/95 px-3 py-1.5 text-xs font-medium text-white focus:border-[var(--primary)] focus:outline-none disabled:opacity-60"
             >
               <option value="off">Legendas: Desativadas</option>
               {activeSource.subtitleTracks.map((sub, idx) => {
@@ -971,7 +971,7 @@ export function CineStreamPlayer({
           </video>
 
           {/* Responsive custom control bar */}
-          <div className="space-y-2 border-t border-white/10 bg-[#0b101b]/95 px-4 py-3">
+          <div className="space-y-2.5 border-t border-white/10 bg-[#0a101e]/95 px-4 py-3.5 backdrop-blur-md sm:px-5">
             <div className="flex items-center gap-3">
               <span className="w-12 text-right font-mono text-[11px] text-slate-300">
                 {formatClock(currentTime)}
@@ -990,7 +990,7 @@ export function CineStreamPlayer({
                   }
                   setCurrentTime(next);
                 }}
-                className="h-1.5 flex-1 cursor-pointer accent-[var(--primary)]"
+                className="h-1.5 flex-1 cursor-pointer rounded-full accent-[var(--primary)]"
               />
               <span className="w-12 font-mono text-[11px] text-slate-400">
                 {formatClock(duration)}
@@ -1003,7 +1003,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={togglePlay}
                   aria-label={playing ? 'Pausar' : 'Reproduzir'}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-[7px] bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_18px_-4px_rgba(104,123,255,0.75)] transition-transform hover:scale-105 hover:bg-[var(--primary-hover)]"
                 >
                   {playing ? (
                     <Pause className="h-4 w-4" aria-hidden="true" />
@@ -1015,7 +1015,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => seekBy(-10)}
                   aria-label="Retroceder 10 segundos"
-                  className="inline-flex h-9 items-center gap-1 rounded-[7px] border border-white/15 bg-white/5 px-2.5 text-xs hover:bg-white/10"
+                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-medium transition-colors hover:bg-white/15"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   -10s
@@ -1024,7 +1024,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => seekBy(10)}
                   aria-label="Avançar 10 segundos"
-                  className="inline-flex h-9 items-center gap-1 rounded-[7px] border border-white/15 bg-white/5 px-2.5 text-xs hover:bg-white/10"
+                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-medium transition-colors hover:bg-white/15"
                 >
                   +10s
                   <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1034,7 +1034,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={toggleMute}
                   aria-label={muted ? 'Ativar som' : 'Silenciar'}
-                  className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-white/15 bg-white/5 hover:bg-white/10"
+                  className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 transition-colors hover:bg-white/15"
                 >
                   {muted || volume === 0 ? (
                     <VolumeX className="h-4 w-4" aria-hidden="true" />

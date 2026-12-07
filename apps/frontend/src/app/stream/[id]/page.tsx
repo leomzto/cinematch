@@ -273,9 +273,13 @@ export default function CineStreamTitlePage() {
 
   if (loading && !data) {
     return (
-      <Card className="p-10 text-center text-sm text-[var(--text-muted)]">
-        Carregando CineStream...
-      </Card>
+      <div className="space-y-6" aria-busy="true" aria-label="Carregando CineStream">
+        <Card className="p-8 text-center text-sm text-[var(--text-muted)]">
+          Carregando CineStream...
+        </Card>
+        <div className="h-[340px] animate-pulse rounded-[22px] border border-[var(--border)] bg-[var(--bg-elevated)]" />
+        <div className="h-[360px] animate-pulse rounded-[18px] border border-[var(--border)] bg-[var(--bg-muted)]" />
+      </div>
     );
   }
 
@@ -300,20 +304,24 @@ export default function CineStreamTitlePage() {
   ];
 
   return (
-    <div className="space-y-7">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3 text-xs text-[var(--text-muted)]">
-          <Link href="/stream" className="inline-flex items-center gap-1 hover:text-[var(--text)]">
+    <div className="space-y-8">
+      {/* Top Cinema Breadcrumb Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 text-xs text-[var(--text-muted)]">
+          <Link
+            href="/stream"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60"
+          >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             CineStream
           </Link>
           <span>/</span>
-          <span className="truncate font-medium text-[var(--text)]">{content.title}</span>
+          <span className="truncate font-semibold text-[var(--text)]">{content.title}</span>
         </div>
 
         <Link
           href={`/conteudo/${content.id}`}
-          className="text-xs font-semibold text-[var(--primary)] hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-1.5 text-xs font-semibold text-[var(--primary)] transition-colors hover:border-[var(--primary)]/60"
         >
           Ver ficha completa no CineMatch →
         </Link>
@@ -322,26 +330,27 @@ export default function CineStreamTitlePage() {
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      {/* Hero Info + Assistir + Trailer */}
-      <section className="relative overflow-hidden rounded-[16px] border border-[var(--border)] bg-[#0b101b] text-white">
+      {/* Max / Paramount+ Showcase Hero */}
+      <section className="relative overflow-hidden rounded-[22px] border border-white/10 bg-[#060911] text-white shadow-[0_28px_64px_-24px_rgba(2,6,23,0.9)]">
         {backdropUrl ? (
           <img
             src={backdropUrl}
             alt=""
             aria-hidden="true"
-            className="absolute inset-0 h-full w-full object-cover opacity-30"
+            className="absolute inset-0 h-full w-full scale-[1.02] object-cover opacity-40"
           />
         ) : null}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#080c14] via-[#080c14]/90 to-[#080c14]/65" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#050811] via-[#050811]/90 to-[#050811]/60" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#050811] via-transparent to-[#050811]/35" />
 
-        <div className="relative z-10 flex flex-col gap-6 p-6 sm:flex-row sm:items-end sm:p-8">
+        <div className="relative z-10 flex flex-col gap-6 p-6 sm:flex-row sm:items-end sm:p-9">
           <img
             src={getTmdbPosterUrl(content.posterPath, 'w342')}
             alt={`Pôster de ${content.title}`}
-            className="h-56 w-36 shrink-0 rounded-[10px] border border-white/15 object-cover shadow-2xl"
+            className="h-60 w-40 shrink-0 rounded-[14px] border border-white/15 object-cover shadow-[0_18px_40px_rgba(0,0,0,0.75)] ring-1 ring-white/10"
           />
 
-          <div className="min-w-0 flex-1 space-y-3">
+          <div className="min-w-0 flex-1 space-y-3.5">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="primary">
                 {content.type === 'MOVIE' ? (
@@ -370,35 +379,37 @@ export default function CineStreamTitlePage() {
                 </Badge>
               ) : null}
               {content.tmdbRating ? (
-                <span className="inline-flex items-center gap-1 rounded-[6px] bg-black/50 px-2 py-0.5 text-xs font-bold">
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-xs font-bold backdrop-blur-md">
                   <Star className="h-3.5 w-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
                   {content.tmdbRating.toFixed(1)}
                 </span>
               ) : null}
             </div>
 
-            <h1 className="font-display text-3xl font-semibold text-white sm:text-4xl">
+            <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-white sm:text-5xl">
               {content.title}
             </h1>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-300">
               {content.releaseYear ? <span>{content.releaseYear}</span> : null}
               {content.runtimeMinutes ? <span>· {content.runtimeMinutes} min</span> : null}
               {content.genres?.length > 0 ? (
-                <span>· {content.genres.map((g) => g.name).join(', ')}</span>
+                <span>· {content.genres.map((g) => g.name).join(' · ')}</span>
               ) : null}
             </div>
 
             {content.overview ? (
-              <p className="max-w-3xl text-sm leading-relaxed text-slate-200">{content.overview}</p>
+              <p className="max-w-3xl text-sm leading-relaxed text-slate-200/95">
+                {content.overview}
+              </p>
             ) : null}
 
             {/* Botão Assistir ao lado do botão de Trailer */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-3 pt-1.5">
               <Button
                 variant="primary"
                 onClick={() => setShowPlayer(true)}
-                className="gap-2"
+                className="gap-2 rounded-full px-6 shadow-[0_12px_28px_-8px_rgba(104,123,255,0.7)]"
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                 Assistir
@@ -411,7 +422,7 @@ export default function CineStreamTitlePage() {
                 <Button
                   variant="secondary"
                   onClick={() => setTrailerOpen(true)}
-                  className="gap-2"
+                  className="gap-2 rounded-full border-white/25 bg-white/10 text-white backdrop-blur-md hover:bg-white/20"
                 >
                   <Film className="h-4 w-4" aria-hidden="true" />
                   Assistir trailer
@@ -423,7 +434,7 @@ export default function CineStreamTitlePage() {
                   aria-label="Escolher provedor preferencial"
                   value={preferredProviderId ?? ''}
                   onChange={(e) => setPreferredProviderId(e.target.value || undefined)}
-                  className="h-10 rounded-[8px] border border-white/20 bg-[#121928] px-3 text-xs text-white"
+                  className="h-10 rounded-full border border-white/20 bg-[#121928]/90 px-4 text-xs font-medium text-white backdrop-blur-md focus:border-[var(--primary)] focus:outline-none"
                 >
                   <option value="">Melhor fonte automática</option>
                   {uniqueDirectProviders.map(([id, name]) => (
@@ -438,46 +449,54 @@ export default function CineStreamTitlePage() {
         </div>
       </section>
 
-      {/* Player Section */}
+      {/* Theater-Mode Player Section */}
       {showPlayer ? (
-        <CineStreamPlayer
-          title={content.title}
-          subtitle={
-            content.type === 'SERIES' && currentSeasonObj && currentEpisodeObj
-              ? `Temporada ${currentSeasonObj.seasonNumber} · Episódio ${currentEpisodeObj.episodeNumber}: ${currentEpisodeObj.name}`
-              : content.releaseYear
-                ? String(content.releaseYear)
+        <div className="rounded-[20px] bg-gradient-to-b from-[#0b101b]/50 to-transparent p-1 sm:p-1.5">
+          <CineStreamPlayer
+            title={content.title}
+            subtitle={
+              content.type === 'SERIES' && currentSeasonObj && currentEpisodeObj
+                ? `Temporada ${currentSeasonObj.seasonNumber} · Episódio ${currentEpisodeObj.episodeNumber}: ${currentEpisodeObj.name}`
+                : content.releaseYear
+                  ? String(content.releaseYear)
+                  : undefined
+            }
+            sources={data.sources.directSources}
+            audioNotice={data.sources.audioNotice}
+            initialPositionSeconds={initialPositionSeconds}
+            onProgress={handleProgress}
+            onPlaybackComplete={(dur) => void handlePlaybackComplete(dur)}
+            hasNextEpisode={Boolean(nextEpisodeTarget)}
+            onNextEpisode={
+              nextEpisodeTarget
+                ? () => {
+                    setSelectedSeason(nextEpisodeTarget.seasonNumber);
+                    setSelectedEpisode(nextEpisodeTarget.episodeNumber);
+                    router.replace(
+                      `/stream/${content.id}?season=${nextEpisodeTarget.seasonNumber}&episode=${nextEpisodeTarget.episodeNumber}`,
+                    );
+                  }
                 : undefined
-          }
-          sources={data.sources.directSources}
-          audioNotice={data.sources.audioNotice}
-          initialPositionSeconds={initialPositionSeconds}
-          onProgress={handleProgress}
-          onPlaybackComplete={(dur) => void handlePlaybackComplete(dur)}
-          hasNextEpisode={Boolean(nextEpisodeTarget)}
-          onNextEpisode={
-            nextEpisodeTarget
-              ? () => {
-                  setSelectedSeason(nextEpisodeTarget.seasonNumber);
-                  setSelectedEpisode(nextEpisodeTarget.episodeNumber);
-                  router.replace(
-                    `/stream/${content.id}?season=${nextEpisodeTarget.seasonNumber}&episode=${nextEpisodeTarget.episodeNumber}`,
-                  );
-                }
-              : undefined
-          }
-        />
+            }
+          />
+        </div>
       ) : null}
 
-      {/* Episódios e Temporadas (Séries) */}
+      {/* Episódios e Temporadas (Séries — estilo Netflix / Max) */}
       {content.type === 'SERIES' && seasons.length > 0 ? (
-        <Card className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-[var(--text)]">Temporadas e episódios</h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Selecione a temporada e o episódio desejado para reprodução.
-              </p>
+        <Card className="space-y-5 rounded-[18px] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+            <div className="flex items-start gap-2.5">
+              <span
+                aria-hidden="true"
+                className="mt-1 h-5 w-1 shrink-0 rounded-full bg-[var(--primary)]"
+              />
+              <div>
+                <h2 className="text-lg font-bold text-[var(--text)]">Temporadas e episódios</h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Selecione a temporada e o episódio desejado para reprodução.
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
@@ -491,7 +510,7 @@ export default function CineStreamTitlePage() {
                     seasons.find((s) => s.seasonNumber === nextS)?.episodes[0]?.episodeNumber ?? 1;
                   setSelectedEpisode(firstEp);
                 }}
-                className="h-9 rounded-[7px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 text-xs font-semibold text-[var(--text)]"
+                className="h-9 rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-xs font-semibold text-[var(--text)]"
               >
                 {seasons.map((s) => (
                   <option key={s.seasonNumber} value={s.seasonNumber}>
@@ -503,7 +522,7 @@ export default function CineStreamTitlePage() {
               {nextEpisodeTarget ? (
                 <Button
                   variant="secondary"
-                  className="px-3 py-1.5 text-xs"
+                  className="rounded-full px-3.5 py-1.5 text-xs"
                   onClick={() => {
                     setSelectedSeason(nextEpisodeTarget.seasonNumber);
                     setSelectedEpisode(nextEpisodeTarget.episodeNumber);
@@ -516,7 +535,7 @@ export default function CineStreamTitlePage() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {(currentSeasonObj?.episodes ?? []).map((ep) => {
               const active = ep.episodeNumber === currentEpisodeObj?.episodeNumber;
               return (
@@ -528,34 +547,48 @@ export default function CineStreamTitlePage() {
                     setSelectedEpisode(ep.episodeNumber);
                     setShowPlayer(true);
                   }}
-                  className={`flex gap-3 rounded-[10px] border p-3 text-left transition-colors ${
+                  className={`group flex flex-col overflow-hidden rounded-[14px] border text-left transition-all duration-200 ${
                     active
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/10'
-                      : 'border-[var(--border)] bg-[var(--bg-muted)]/60 hover:border-[var(--primary)]/50'
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/10 shadow-[0_12px_28px_-14px_rgba(104,123,255,0.5)]'
+                      : 'border-[var(--border)] bg-[var(--bg-muted)]/50 hover:-translate-y-0.5 hover:border-[var(--primary)]/50'
                   }`}
                 >
-                  {ep.stillPath ? (
-                    <img
-                      src={getTmdbStillUrl(ep.stillPath, 'w300') ?? undefined}
-                      alt=""
-                      className="h-16 w-28 shrink-0 rounded-[6px] object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-elevated)] text-xs font-bold text-[var(--text-muted)]">
+                  <div className="relative aspect-video w-full overflow-hidden bg-[var(--bg-elevated)]">
+                    {ep.stillPath ? (
+                      <img
+                        src={getTmdbStillUrl(ep.stillPath, 'w300') ?? undefined}
+                        alt=""
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-sm font-bold text-[var(--text-muted)]">
+                        Episódio {ep.episodeNumber}
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                    <span className="absolute bottom-2 left-2.5 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
                       E{ep.episodeNumber}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold text-[var(--text)]">
+                      {ep.runtimeMinutes ? ` · ${ep.runtimeMinutes} min` : ''}
+                    </span>
+                    {active ? (
+                      <span className="absolute top-2.5 right-2.5 rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary-foreground)] shadow">
+                        Reproduzindo
+                      </span>
+                    ) : (
+                      <span className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
+                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-md">
+                          <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-1 flex-col gap-1 p-3.5">
+                    <p className="line-clamp-1 text-[13px] font-bold text-[var(--text)]">
                       {ep.episodeNumber}. {ep.name}
                     </p>
-                    {ep.runtimeMinutes ? (
-                      <p className="text-[11px] text-[var(--text-muted)]">
-                        {ep.runtimeMinutes} min
-                      </p>
-                    ) : null}
                     {ep.overview ? (
-                      <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                      <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
                         {ep.overview}
                       </p>
                     ) : null}
@@ -568,8 +601,12 @@ export default function CineStreamTitlePage() {
       ) : null}
 
       {/* Onde assistir oficialmente (Watchmode / TMDB - separado de reprodução direta) */}
-      <Card className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <Card className="space-y-4 rounded-[18px] p-5 sm:p-6">
+        <div className="flex items-start gap-2.5">
+          <span
+            aria-hidden="true"
+            className="mt-1 h-5 w-1 shrink-0 rounded-full bg-[var(--primary)]"
+          />
           <div>
             <h2 className="text-base font-bold text-[var(--text)]">
               Onde assistir oficialmente (Brasil)
@@ -593,7 +630,7 @@ export default function CineStreamTitlePage() {
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-muted)]/80 px-4 py-2 text-xs font-semibold text-[var(--text)] transition-all hover:-translate-y-0.5 hover:border-[var(--primary)] hover:bg-[var(--primary-tint)]"
               >
                 <span>{link.label ?? link.providerName}</span>
                 <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
@@ -603,7 +640,7 @@ export default function CineStreamTitlePage() {
         )}
 
         {data.providerErrors.length > 0 ? (
-          <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] p-3 text-[11px] text-[var(--text-muted)]">
+          <div className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/70 p-3.5 text-[11px] text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1 font-semibold text-[var(--text)]">
               <Info className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
               Avisos de provedores:
@@ -621,7 +658,7 @@ export default function CineStreamTitlePage() {
         maxWidthClass="max-w-3xl"
       >
         {primaryTrailer ? (
-          <div className="aspect-video w-full overflow-hidden rounded-[10px] bg-black">
+          <div className="aspect-video w-full overflow-hidden rounded-[12px] bg-black">
             <iframe
               src={`https://www.youtube.com/embed/${primaryTrailer.key}?autoplay=1`}
               title={primaryTrailer.name ?? `Trailer de ${content.title}`}
