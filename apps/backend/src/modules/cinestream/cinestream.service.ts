@@ -766,4 +766,14 @@ export class CinestreamService {
 
     return { item: this.toPlaybackProgressDto(saved) };
   }
+
+  async deletePlaybackProgress(
+    userId: string,
+    contentId: number,
+  ): Promise<{ removed: true; contentId: number }> {
+    await this.prisma.cineStreamPlaybackProgress.deleteMany({
+      where: { userId, contentId },
+    });
+    return { removed: true, contentId };
+  }
 }

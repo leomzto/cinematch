@@ -368,3 +368,32 @@ export function mergeRemotePlaybackProgress(
     pendingSync,
   };
 }
+
+export function removePlaybackProgress(
+  contentId: number,
+  userId?: string | null,
+): CinestreamContinueWatchingEntry[] {
+  if (typeof window === 'undefined') return [];
+  const normalizedUserId = userId ?? null;
+  try {
+    const current = loadRawPlaybackProgressList();
+    const next = current.filter(
+      (item) => !((item.userId ?? null) === normalizedUserId && item.contentId === contentId),
+    );
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return loadContinueWatchingList(userId);
+}
+
+export async function deleteRemotePlaybackProgress(contentId: number): Promise<boolean> {
+  try {
+    await apiRequest<{ removed: boolean }>(`/cinestream/progress/${contentId}`, {
+      method: 'DELETE',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

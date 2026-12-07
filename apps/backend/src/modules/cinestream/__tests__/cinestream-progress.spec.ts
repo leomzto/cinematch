@@ -164,4 +164,21 @@ describe('CinestreamService Playback Progress Sync', () => {
       }),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('remove todos os registros de progresso do usuário para um contentId', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 2 });
+    const prismaMock = {
+      cineStreamPlaybackProgress: {
+        deleteMany,
+      },
+    } as unknown as PrismaService;
+
+    const service = new CinestreamService(prismaMock, new ProviderManagerService());
+    const result = await service.deletePlaybackProgress('user-1', 2522);
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', contentId: 2522 },
+    });
+    expect(result).toEqual({ removed: true, contentId: 2522 });
+  });
 });

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
@@ -74,5 +74,14 @@ export class CinestreamController {
     @Body(new ZodValidationPipe(upsertCinestreamProgressSchema)) body: UpsertCinestreamProgressDto,
   ) {
     return this.cinestreamService.upsertPlaybackProgress(user.id, body);
+  }
+
+  @Delete('progress/:contentId')
+  @UseGuards(JwtAuthGuard)
+  async deletePlaybackProgress(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param(new ZodValidationPipe(cinestreamTitleParamsSchema)) params: { contentId: number },
+  ) {
+    return this.cinestreamService.deletePlaybackProgress(user.id, params.contentId);
   }
 }

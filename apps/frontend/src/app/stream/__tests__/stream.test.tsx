@@ -16,6 +16,9 @@ const getCinestreamAddonCatalogMock = vi.fn();
 const importCinestreamAddonMock = vi.fn();
 const updateCinestreamAddonPreferenceMock = vi.fn();
 const removeCinestreamAddonMock = vi.fn();
+const createSessionMock = vi.fn();
+const updateLibraryItemMock = vi.fn();
+const deleteRemotePlaybackProgressMock = vi.fn();
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
@@ -25,11 +28,22 @@ vi.mock('@/context/AuthContext', () => ({
   }),
 }));
 
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>();
+  return {
+    ...actual,
+    createSession: (...args: unknown[]) => createSessionMock(...args),
+    updateLibraryItem: (...args: unknown[]) => updateLibraryItemMock(...args),
+  };
+});
+
 vi.mock('@/lib/cinestream-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/cinestream-api')>();
   return {
     ...actual,
     getCinestreamCatalog: (...args: unknown[]) => getCinestreamCatalogMock(...args),
+    deleteRemotePlaybackProgress: (...args: unknown[]) =>
+      deleteRemotePlaybackProgressMock(...args),
   };
 });
 
@@ -51,6 +65,13 @@ describe('Claquet TV+ Frontend (/stream & Player)', () => {
     importCinestreamAddonMock.mockReset();
     updateCinestreamAddonPreferenceMock.mockReset();
     removeCinestreamAddonMock.mockReset();
+    createSessionMock.mockReset();
+    updateLibraryItemMock.mockReset();
+    deleteRemotePlaybackProgressMock.mockReset();
+
+    createSessionMock.mockResolvedValue({ id: 'sess-1' });
+    updateLibraryItemMock.mockResolvedValue({ ok: true });
+    deleteRemotePlaybackProgressMock.mockResolvedValue(true);
 
     getCinestreamCatalogMock.mockResolvedValue({
       hero: null,
@@ -448,5 +469,72 @@ describe('Claquet TV+ Frontend (/stream & Player)', () => {
     });
     expect(getSavedPlaybackProgress(2522, 2, 1, 'u1')?.positionSeconds).toBe(1800);
     expect(merged.pendingSync.map((e) => e.contentId)).toEqual([2466]);
+  });
+
+  it('permite abrir ações em Continuar assistindo via botão "..." ou segurar banner, ver ficha, remover e avaliar salvando sessão', async () => {
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 2466,
+      type: 'MOVIE',
+      title: 'Mayday',
+      posterPath: '/mayday.jpg',
+      backdropPath: '/mayday-bg.jpg',
+      positionSeconds: 900,
+      durationSeconds: 6000,
+      updatedAt: '2026-12-07T02:15:00.000Z',
+    });
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 550,
+      type: 'MOVIE',
+      title: 'Clube da Luta',
+      posterPath: '/fight.jpg',
+      backdropPath: '/fight-bg.jpg',
+      positionSeconds: 1200,
+      durationSeconds: 7200,
+      updatedAt: '2026-12-07T02:10:00.000Z',
+    });
+
+    render(<CineStreamHomePage />);
+
+    // 1. Abrir menu pelo botão "..." em Mayday -> conferir link da ficha e remover de Continuar assistindo
+    const maydayMoreBtn = await screen.findByRole('button', { name: 'Mais ações para Mayday' });
+    fireEvent.click(maydayMoreBtn);
+
+    const detailsLink = await screen.findByRole('link', { name: /Ver ficha completa/i });
+    expect(detailsLink).toHaveAttribute('href', '/conteudo/2466');
+
+    fireEvent.click(screen.getByRole('button', { name: /Remover de Continuar assistindo/i }));
+    await waitFor(() => {
+      expect(deleteRemotePlaybackProgressMock).toHaveBeenCalledWith(2466);
+      expect(screen.queryByRole('button', { name: 'Mais ações para Mayday' })).not.toBeInTheDocument();
+    });
+
+    // 2. Abrir menu segurando/menu de contexto no card Clube da Luta -> avaliar nota 5 + salvar sessão e remover de Continuar assistindo
+    fireEvent.contextMenu(screen.getByText('Clube da Luta'));
+    fireEvent.click(await screen.findByRole('button', { name: /Avaliar filme/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: '5 baldes' }));
+    fireEvent.click(screen.getByRole('button', { name: /Salvar avaliação/i }));
+
+    await waitFor(() => {
+      expect(createSessionMock).toHaveBeenCalledWith(
+        550,
+        expect.objectContaining({
+          status: 'FINISHED',
+          rating: 5,
+          note: 'Assistido via Claquet TV+',
+        }),
+      );
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(550, {
+        isWatched: true,
+        liked: true,
+        rating: 5,
+      });
+      expect(deleteRemotePlaybackProgressMock).toHaveBeenCalledWith(550);
+      expect(
+        screen.queryByRole('button', { name: 'Mais ações para Clube da Luta' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

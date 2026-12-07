@@ -1,14 +1,26 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Compass,
+  ExternalLink,
+  MoreHorizontal,
   Play,
+  Plus,
   Power,
   Puzzle,
   RefreshCw,
@@ -16,18 +28,26 @@ import {
   Sparkles,
   Star,
   Store,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
-  Plus,
 } from 'lucide-react';
+import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@cinematch/shared';
 import { AddonStoreSection } from '@/components/cinestream/AddonStoreSection';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
+import { PopcornRating } from '@/components/ui/PopcornRating';
 import { Switch } from '@/components/ui/Switch';
 import { useAuth } from '@/context/AuthContext';
-import { getTmdbBackdropUrl, getTmdbPosterUrl } from '@/lib/api';
+import {
+  createSession,
+  getTmdbBackdropUrl,
+  getTmdbPosterUrl,
+  updateLibraryItem,
+} from '@/lib/api';
 import {
   getCinestreamAddonCatalog,
   importCinestreamAddon,
@@ -39,10 +59,12 @@ import {
   type CinestreamAddonView,
 } from '@/lib/cinestream-addons-api';
 import {
+  deleteRemotePlaybackProgress,
   fetchRemotePlaybackProgress,
   getCinestreamCatalog,
   loadContinueWatchingList,
   mergeRemotePlaybackProgress,
+  removePlaybackProgress,
   syncPlaybackProgressToServer,
   type CinestreamCatalogItem,
   type CinestreamCatalogResponse,
@@ -165,6 +187,153 @@ function AddonPosterCard({
   );
 }
 
+const CONTINUE_LONG_PRESS_MS = 450;
+const CONTINUE_MOVE_THRESHOLD_PX = 10;
+
+function ContinueWatchingCard({
+  entry,
+  onOpenActions,
+}: {
+  entry: CinestreamContinueWatchingEntry;
+  onOpenActions: (entry: CinestreamContinueWatchingEntry) => void;
+}) {
+  const timerRef = useRef<number | null>(null);
+  const startPointRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
+
+  const pct =
+    entry.durationSeconds > 0
+      ? Math.min(100, Math.round((entry.positionSeconds / entry.durationSeconds) * 100))
+      : 0;
+  const qs = new URLSearchParams();
+  if (entry.type === 'SERIES' && entry.seasonNumber && entry.episodeNumber) {
+    qs.set('season', String(entry.seasonNumber));
+    qs.set('episode', String(entry.episodeNumber));
+  }
+  const suffix = qs.toString();
+  const href = `/stream/${entry.contentId}${suffix ? `?${suffix}` : ''}`;
+
+  function clearTimer() {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    startPointRef.current = null;
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    longPressTriggeredRef.current = false;
+    startPointRef.current = { x: event.clientX, y: event.clientY };
+    timerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(12);
+      }
+      onOpenActions(entry);
+      clearTimer();
+    }, CONTINUE_LONG_PRESS_MS);
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (!startPointRef.current) return;
+    const dx = Math.abs(event.clientX - startPointRef.current.x);
+    const dy = Math.abs(event.clientY - startPointRef.current.y);
+    if (dx > CONTINUE_MOVE_THRESHOLD_PX || dy > CONTINUE_MOVE_THRESHOLD_PX) {
+      clearTimer();
+    }
+  }
+
+  function handleContextMenu(event: MouseEvent<HTMLDivElement>) {
+    event.preventDefault();
+    clearTimer();
+    onOpenActions(entry);
+  }
+
+  function handleLinkClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (longPressTriggeredRef.current) {
+      event.preventDefault();
+      longPressTriggeredRef.current = false;
+    }
+  }
+
+  return (
+    <div
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={clearTimer}
+      onPointerCancel={clearTimer}
+      onContextMenu={handleContextMenu}
+      className="group relative w-[240px] shrink-0 snap-start select-none sm:w-[272px]"
+    >
+      <div className="relative aspect-video overflow-hidden rounded-[8px] bg-[#0a1222] transition-all duration-200 group-hover:scale-[1.02] group-hover:ring-2 group-hover:ring-white">
+        <Link
+          href={href}
+          onClick={handleLinkClick}
+          draggable={false}
+          className="block h-full w-full"
+        >
+          <img
+            src={
+              getTmdbBackdropUrl(entry.backdropPath, 'w780') ??
+              getTmdbPosterUrl(entry.posterPath, 'w342')
+            }
+            alt={entry.title}
+            draggable={false}
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/15" />
+          <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+            <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#0064FF] text-white shadow-xl">
+              <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+            </span>
+          </div>
+          {entry.completed ? (
+            <span className="absolute top-0 left-0 inline-flex items-center gap-1 rounded-br-[4px] bg-emerald-600 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              Concluído
+            </span>
+          ) : null}
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
+            <div className="h-full bg-[#0064FF]" style={{ width: `${pct}%` }} />
+          </div>
+        </Link>
+
+        <button
+          type="button"
+          aria-label={`Mais ações para ${entry.title}`}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            clearTimer();
+          }}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            clearTimer();
+            onOpenActions(entry);
+          }}
+          className="absolute top-2 right-2 z-10 inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/75 text-white shadow-md backdrop-blur-sm transition-colors hover:border-[#0064FF] hover:bg-[#0064FF]"
+        >
+          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="mt-1.5 px-0.5">
+        <Link href={href} onClick={handleLinkClick} draggable={false} className="block">
+          <p className="truncate text-[13px] font-medium text-[var(--text)] transition-colors group-hover:text-white">
+            {entry.title}
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {entry.type === 'SERIES' && entry.seasonNumber && entry.episodeNumber
+              ? `T${entry.seasonNumber} · E${entry.episodeNumber} · ${pct}%`
+              : `${pct}% assistido`}
+          </p>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 function StreamCarouselRow({
   ariaLabel,
   title,
@@ -265,6 +434,98 @@ export default function CineStreamHomePage() {
 
   const [continueList, setContinueList] = useState<CinestreamContinueWatchingEntry[]>([]);
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
+
+  // Modal de ações rápidas e avaliação para Continuar assistindo
+  const [continueActionTarget, setContinueActionTarget] =
+    useState<CinestreamContinueWatchingEntry | null>(null);
+  const [continueActionView, setContinueActionView] = useState<'menu' | 'rate'>('menu');
+  const [pendingRating, setPendingRating] = useState<number | null>(null);
+  const [pendingLiked, setPendingLiked] = useState<boolean | null>(null);
+  const [continueActionBusy, setContinueActionBusy] = useState(false);
+  const [continueActionError, setContinueActionError] = useState<string | null>(null);
+
+  const openContinueActions = (entry: CinestreamContinueWatchingEntry) => {
+    setContinueActionTarget(entry);
+    setContinueActionView('menu');
+    setPendingRating(null);
+    setPendingLiked(null);
+    setContinueActionError(null);
+  };
+
+  const handleRemoveFromContinueWatching = async (entry: CinestreamContinueWatchingEntry) => {
+    setContinueActionBusy(true);
+    setContinueActionError(null);
+    try {
+      const nextList = removePlaybackProgress(entry.contentId, user?.id ?? null);
+      setContinueList(nextList);
+      if (isAuthenticated && user?.id) {
+        await deleteRemotePlaybackProgress(entry.contentId);
+      }
+      setContinueActionTarget(null);
+      setActionFeedback(`"${entry.title}" removido de Continuar assistindo.`);
+    } catch (err) {
+      setContinueActionError(
+        err instanceof Error ? err.message : 'Não foi possível remover de Continuar assistindo.',
+      );
+    } finally {
+      setContinueActionBusy(false);
+    }
+  };
+
+  const handleSaveContinueWatchingRating = async () => {
+    if (!continueActionTarget || (pendingRating === null && pendingLiked === null)) return;
+    if (!isAuthenticated) {
+      setContinueActionError('Entre na sua conta para salvar sua avaliação e sessão.');
+      return;
+    }
+
+    const entry = continueActionTarget;
+    setContinueActionBusy(true);
+    setContinueActionError(null);
+    try {
+      const resolvedLiked =
+        pendingLiked !== null
+          ? pendingLiked
+          : pendingRating !== null
+            ? classifyRatingBucket(pendingRating)
+            : undefined;
+
+      await createSession(entry.contentId, {
+        status: 'FINISHED',
+        watchedAt: new Date().toISOString(),
+        ...(pendingRating !== null ? { rating: pendingRating } : {}),
+        note:
+          entry.type === 'SERIES' && entry.seasonNumber && entry.episodeNumber
+            ? `Claquet TV+ · T${entry.seasonNumber}E${entry.episodeNumber}`
+            : 'Assistido via Claquet TV+',
+      });
+
+      await updateLibraryItem(entry.contentId, {
+        isWatched: true,
+        ...(resolvedLiked !== undefined ? { liked: resolvedLiked } : {}),
+        ...(pendingRating !== null ? { rating: pendingRating } : {}),
+      });
+
+      const nextList = removePlaybackProgress(entry.contentId, user?.id ?? null);
+      setContinueList(nextList);
+      if (user?.id) {
+        await deleteRemotePlaybackProgress(entry.contentId);
+      }
+
+      setContinueActionTarget(null);
+      setActionFeedback(
+        pendingRating !== null
+          ? `Avaliação ${pendingRating}/${MAX_RATING_BUCKETS} e sessão salvas para "${entry.title}".`
+          : `Avaliação e sessão salvas para "${entry.title}".`,
+      );
+    } catch (err) {
+      setContinueActionError(
+        err instanceof Error ? err.message : 'Não foi possível salvar sua avaliação agora.',
+      );
+    } finally {
+      setContinueActionBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (authLoading) return;
@@ -1092,63 +1353,13 @@ export default function CineStreamHomePage() {
                 </span>
               }
             >
-              {continueList.map((entry) => {
-                const pct =
-                  entry.durationSeconds > 0
-                    ? Math.min(100, Math.round((entry.positionSeconds / entry.durationSeconds) * 100))
-                    : 0;
-                const qs = new URLSearchParams();
-                if (entry.type === 'SERIES' && entry.seasonNumber && entry.episodeNumber) {
-                  qs.set('season', String(entry.seasonNumber));
-                  qs.set('episode', String(entry.episodeNumber));
-                }
-                const suffix = qs.toString();
-                const href = `/stream/${entry.contentId}${suffix ? `?${suffix}` : ''}`;
-
-                return (
-                  <Link
-                    key={`${entry.contentId}-${entry.seasonNumber ?? 0}-${entry.episodeNumber ?? 0}`}
-                    href={href}
-                    className="group w-[240px] shrink-0 snap-start sm:w-[272px]"
-                  >
-                    <div className="relative aspect-video overflow-hidden rounded-[8px] bg-[#0a1222] transition-all duration-200 group-hover:scale-[1.02] group-hover:ring-2 group-hover:ring-white">
-                      <img
-                        src={
-                          getTmdbBackdropUrl(entry.backdropPath, 'w780') ??
-                          getTmdbPosterUrl(entry.posterPath, 'w342')
-                        }
-                        alt={entry.title}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/15" />
-                      <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                        <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#0064FF] text-white shadow-xl">
-                          <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
-                        </span>
-                      </div>
-                      {entry.completed ? (
-                        <span className="absolute top-0 left-0 inline-flex items-center gap-1 rounded-br-[4px] bg-emerald-600 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
-                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                          Concluído
-                        </span>
-                      ) : null}
-                      <div className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
-                        <div className="h-full bg-[#0064FF]" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                    <div className="mt-1.5 px-0.5">
-                      <p className="truncate text-[13px] font-medium text-[var(--text)] transition-colors group-hover:text-white">
-                        {entry.title}
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)]">
-                        {entry.type === 'SERIES' && entry.seasonNumber && entry.episodeNumber
-                          ? `T${entry.seasonNumber} · E${entry.episodeNumber} · ${pct}%`
-                          : `${pct}% assistido`}
-                      </p>
-                    </div>
-                  </Link>
-                );
-              })}
+              {continueList.map((entry) => (
+                <ContinueWatchingCard
+                  key={`${entry.contentId}-${entry.seasonNumber ?? 0}-${entry.episodeNumber ?? 0}`}
+                  entry={entry}
+                  onOpenActions={openContinueActions}
+                />
+              ))}
             </StreamCarouselRow>
           ) : null}
 
@@ -1306,6 +1517,165 @@ export default function CineStreamHomePage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal de ações rápidas e avaliação para Continuar assistindo */}
+      <Modal
+        open={Boolean(continueActionTarget)}
+        onClose={() => {
+          if (!continueActionBusy) {
+            setContinueActionTarget(null);
+          }
+        }}
+        title={continueActionTarget?.title ?? 'Ações rápidas'}
+        description={
+          continueActionTarget?.type === 'SERIES' &&
+          continueActionTarget.seasonNumber &&
+          continueActionTarget.episodeNumber
+            ? `Série · Temporada ${continueActionTarget.seasonNumber}, Episódio ${continueActionTarget.episodeNumber}`
+            : continueActionTarget?.type === 'SERIES'
+              ? 'Série · Continuar assistindo'
+              : 'Filme · Continuar assistindo'
+        }
+        variant="sheet"
+      >
+        {continueActionTarget ? (
+          <div className="space-y-4">
+            {continueActionError ? (
+              <AlertBanner variant="error" message={continueActionError} />
+            ) : null}
+
+            {continueActionView === 'menu' ? (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isAuthenticated) {
+                      setContinueActionError(
+                        'Entre na sua conta para avaliar e registrar uma sessão.',
+                      );
+                      return;
+                    }
+                    setContinueActionError(null);
+                    setContinueActionView('rate');
+                  }}
+                  className="flex w-full items-center justify-between rounded-[10px] border border-white/10 bg-white/[0.04] px-4 py-3 text-left text-sm font-semibold text-white transition-colors hover:border-[#0064FF] hover:bg-[#0064FF]/15"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Star className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                    <span>
+                      {continueActionTarget.type === 'SERIES'
+                        ? 'Avaliar série (nota e sessão)'
+                        : 'Avaliar filme (nota e sessão)'}
+                    </span>
+                  </span>
+                </button>
+
+                <Link
+                  href={`/conteudo/${continueActionTarget.contentId}`}
+                  onClick={() => setContinueActionTarget(null)}
+                  className="flex w-full items-center justify-between rounded-[10px] border border-white/10 bg-white/[0.04] px-4 py-3 text-left text-sm font-semibold text-white transition-colors hover:border-white/30 hover:bg-white/10"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <ExternalLink className="h-4 w-4 text-slate-300" aria-hidden="true" />
+                    <span>Ver ficha completa</span>
+                  </span>
+                </Link>
+
+                <button
+                  type="button"
+                  disabled={continueActionBusy}
+                  onClick={() => void handleRemoveFromContinueWatching(continueActionTarget)}
+                  className="flex w-full items-center justify-between rounded-[10px] border border-red-500/25 bg-red-500/10 px-4 py-3 text-left text-sm font-semibold text-red-200 transition-colors hover:border-red-400/50 hover:bg-red-500/20 disabled:opacity-50"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Remover de Continuar assistindo</span>
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-xs text-[var(--text-muted)]">
+                  Escolha sua nota (1 a {MAX_RATING_BUCKETS} baldes) e se gostou. Ao salvar, uma
+                  sessão assistida será registrada e o título sairá de Continuar assistindo.
+                </p>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                    Nota (baldes de pipoca)
+                  </p>
+                  <PopcornRating
+                    value={pendingRating}
+                    onChange={(val) => {
+                      setPendingRating(val);
+                      if (val !== null) {
+                        setPendingLiked(classifyRatingBucket(val));
+                      }
+                    }}
+                    size="md"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                    Avaliação rápida
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={pendingLiked === true}
+                      onClick={() => setPendingLiked((prev) => (prev === true ? null : true))}
+                      className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-2 text-xs font-bold transition-colors ${
+                        pendingLiked === true
+                          ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
+                          : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/35'
+                      }`}
+                    >
+                      <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      Gostei
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={pendingLiked === false}
+                      onClick={() => setPendingLiked((prev) => (prev === false ? null : false))}
+                      className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-2 text-xs font-bold transition-colors ${
+                        pendingLiked === false
+                          ? 'border-rose-500 bg-rose-500/20 text-rose-200'
+                          : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/35'
+                      }`}
+                    >
+                      <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      Não gostei
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 border-t border-white/10 pt-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={continueActionBusy}
+                    onClick={() => setContinueActionView('menu')}
+                  >
+                    Voltar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={
+                      continueActionBusy || (pendingRating === null && pendingLiked === null)
+                    }
+                    onClick={() => void handleSaveContinueWatchingRating()}
+                  >
+                    <CheckCircle2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                    {continueActionBusy ? 'Salvando...' : 'Salvar avaliação'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
       </Modal>
     </div>
   );
