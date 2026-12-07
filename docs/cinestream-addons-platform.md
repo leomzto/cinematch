@@ -4,15 +4,16 @@ Documento técnico oficial da plataforma extensível de add-ons do **CineStream*
 
 ---
 
-## 1. Duas Modalidades Independentes
+## 1. Modalidades do CineStream (`/stream`)
 
-O módulo `/stream` e `/stream/[id]` opera com **duas modalidades totalmente independentes**, selecionáveis pelo usuário:
+O módulo `/stream` e `/stream/[id]` opera exclusivamente com a plataforma de **Add-ons**:
 
-1. **Add-ons (Modalidade Principal e Padrão)**
+1. **Add-ons (Modalidade Padrão)**
    - Compatível com o protocolo público de add-ons do Stremio (`STREMIO`) e preparada para extensões nativas futuras do CineStream (`CINESTREAM_NATIVE`).
-   - Inclui sincronização automática dos dois add-ons padrão globais (**FenixFlix** e **BXStreams**), importação por URL de manifesto (`manifest.json`), catálogos agregados, fontes agrupadas com identificação do add-on de origem, formato real (`HLS`, `DASH`, `MP4`, `IFRAME`) e legendas (`WebVTT` e `SRT`).
-2. **Provedores nativos (Modalidade Secundária Preservada)**
-   - Preserva integralmente os adaptadores nativos existentes (**Vidora**, **StreamBetter**, **Pomfy**, **ConfiguredMediaAdapter**, **OfficialAvailabilityAdapter**), o `ProviderManagerService`, o contrato `StreamingProvider` e todo o player atual sem migração para o protocolo Stremio.
+   - Inclui sincronização automática dos dois add-ons padrão globais (**FenixFlix** e **BXStreams**), importação por URL de manifesto (`manifest.json`), catálogos agregados, fontes agrupadas com identificação do add-on de origem, formato real (`HLS`, `DASH`, `MP4`, `IFRAME`) e legendas (`WebVTT` e `SRT` via proxy seguro).
+2. **Loja de Addons**
+   - Integrada ao diretório público `stremio-addons.net/api/v0/*` (filtrada para `Movies`, `Subtitles` e `TV Shows` com fontes de stream/legendas), reutilizando o gerenciador Stremio existente.
+   - Os antigos provedores externos nativos (`Vidora`, `StreamBetter`, `Pomfy`) foram removidos; links oficiais (`OfficialAvailabilityAdapter`) e `WatchSession`/histórico no CineMatch permanecem intactos.
 
 ---
 

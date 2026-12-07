@@ -417,11 +417,11 @@ describe('CineStreamPlayer', () => {
     const onComplete = vi.fn();
     const sources: CinestreamSource[] = [
       {
-        providerId: 'vidora',
-        providerName: 'Vidora (Embed Externo)',
+        providerId: 'embed-player',
+        providerName: 'Embed Externo',
         kind: 'DIRECT_PLAYBACK',
         format: 'IFRAME',
-        url: 'https://vidora.ac/tv/1396/2/5?autoplay=false',
+        url: 'https://embed.example.com/tv/1396/2/5?autoplay=false',
         audioTracks: [],
         subtitleTracks: [],
       },
@@ -448,7 +448,7 @@ describe('CineStreamPlayer', () => {
     );
 
     const iframe = document.querySelector('iframe') as HTMLIFrameElement;
-    expect(iframe.getAttribute('src')).toContain('startAt=42');
+    expect(iframe.getAttribute('src')).toBe('https://embed.example.com/tv/1396/2/5?autoplay=false');
 
     const fakeIframeWindow = {} as Window;
     Object.defineProperty(iframe, 'contentWindow', {
@@ -470,7 +470,7 @@ describe('CineStreamPlayer', () => {
     fireEvent(
       window,
       new MessageEvent('message', {
-        origin: 'https://vidora.ac',
+        origin: 'https://embed.example.com',
         source: window,
         data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: 100, duration: 2800 } },
       }),
@@ -480,7 +480,7 @@ describe('CineStreamPlayer', () => {
     fireEvent(
       window,
       new MessageEvent('message', {
-        origin: 'https://vidora.ac',
+        origin: 'https://embed.example.com',
         source: fakeIframeWindow,
         data: { type: 'MEDIA_DATA', data: { progress: { watched: 2790, duration: 2800 } } },
       }),
@@ -488,7 +488,7 @@ describe('CineStreamPlayer', () => {
     fireEvent(
       window,
       new MessageEvent('message', {
-        origin: 'https://vidora.ac',
+        origin: 'https://embed.example.com',
         source: fakeIframeWindow,
         data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: -5, duration: 2800 } },
       }),
@@ -496,7 +496,7 @@ describe('CineStreamPlayer', () => {
     fireEvent(
       window,
       new MessageEvent('message', {
-        origin: 'https://vidora.ac',
+        origin: 'https://embed.example.com',
         source: fakeIframeWindow,
         data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: Number.NaN, duration: 2800 } },
       }),
@@ -504,7 +504,7 @@ describe('CineStreamPlayer', () => {
     fireEvent(
       window,
       new MessageEvent('message', {
-        origin: 'https://vidora.ac',
+        origin: 'https://embed.example.com',
         source: fakeIframeWindow,
         data: {
           type: 'PLAYER_EVENT',
@@ -520,7 +520,7 @@ describe('CineStreamPlayer', () => {
     fireEvent(
       window,
       new MessageEvent('message', {
-        origin: 'https://vidora.ac',
+        origin: 'https://embed.example.com',
         source: fakeIframeWindow,
         data: {
           type: 'PLAYER_EVENT',
@@ -542,7 +542,7 @@ describe('CineStreamPlayer', () => {
     fireEvent(
       window,
       new MessageEvent('message', {
-        origin: 'https://vidora.ac',
+        origin: 'https://embed.example.com',
         source: fakeIframeWindow,
         data: { type: 'PLAYER_EVENT', data: { event: 'ended', currentTime: 2800, duration: 2800 } },
       }),
@@ -554,7 +554,7 @@ describe('CineStreamPlayer', () => {
     fireEvent(
       window,
       new MessageEvent('message', {
-        origin: 'https://vidora.ac',
+        origin: 'https://embed.example.com',
         source: fakeIframeWindow,
         data: { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: 300, duration: 2800 } },
       }),

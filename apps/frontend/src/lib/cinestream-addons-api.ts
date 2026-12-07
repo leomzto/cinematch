@@ -1,4 +1,4 @@
-import { apiRequest } from './api';
+import { apiRequest, getApiBaseUrl } from './api';
 import type { CinestreamSource } from './cinestream-api';
 import type { ContentType } from './types';
 
@@ -135,9 +135,34 @@ export async function getCinestreamAddonStreams(
   if (typeof params.season === 'number') qs.set('season', String(params.season));
   if (typeof params.episode === 'number') qs.set('episode', String(params.episode));
   const suffix = qs.toString();
-  return apiRequest<CinestreamAddonStreamsResponse>(
+  const data = await apiRequest<CinestreamAddonStreamsResponse>(
     `/cinestream/addons/streams/${contentId}${suffix ? `?${suffix}` : ''}`,
   );
+
+  const proxyBase = `${getApiBaseUrl()}/cinestream/addons/subtitles/proxy`;
+  const toProxyUrl = (rawUrl?: string): string | undefined => {
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl) || rawUrl.includes('/cinestream/addons/subtitles/proxy')) {
+      return rawUrl;
+    }
+    return `${proxyBase}?url=${encodeURIComponent(rawUrl)}`;
+  };
+
+  return {
+    ...data,
+    playableSources: (data.playableSources ?? []).map((src) => ({
+      ...src,
+      subtitleTracks: (src.subtitleTracks ?? []).map((sub) => ({
+        ...sub,
+        format: 'vtt' as const,
+        url: toProxyUrl(sub.url),
+      })),
+    })),
+    subtitles: (data.subtitles ?? []).map((sub) => ({
+      ...sub,
+      format: 'vtt' as const,
+      url: toProxyUrl(sub.url) ?? sub.url,
+    })),
+  };
 }
 
 export interface DirectoryCategory {

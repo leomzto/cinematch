@@ -9,6 +9,18 @@ import { AddonSecurityService } from './addon-security.service';
 import { StremioCompatibilityService } from './stremio-compatibility.service';
 
 const SUBTITLES_CACHE_TTL_MS = 10 * 60_000;
+const SUBTITLE_PROXY_CACHE_TTL_MS = 30 * 60_000;
+
+function normalizeSubtitleTextToVtt(rawText: string): string {
+  const clean = rawText.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  if (/^WEBVTT\b/i.test(clean)) {
+    return `${clean}\n`;
+  }
+  const converted = clean
+    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
+    .replace(/(^|\n)(\d+)\n(\d{2}:\d{2}:\d{2}\.\d{3}\s+-->)/g, '$1$3');
+  return `WEBVTT\n\n${converted}\n`;
+}
 
 @Injectable()
 export class AddonSubtitleService {
@@ -17,6 +29,20 @@ export class AddonSubtitleService {
     private readonly security: AddonSecurityService,
     private readonly cache: AddonCacheService,
   ) {}
+
+  async fetchSubtitleAsVtt(rawUrl: string): Promise<string> {
+    const cacheKey = rawUrl.trim();
+    const cached = this.cache.get<string>('subtitle-proxy', 'vtt', cacheKey);
+    if (cached) return cached;
+
+    const rawText = await this.security.fetchTextSafely(
+      cacheKey,
+      'text/vtt, application/x-subrip, text/plain, */*',
+    );
+    const vtt = normalizeSubtitleTextToVtt(rawText);
+    this.cache.set('subtitle-proxy', 'vtt', cacheKey, vtt, SUBTITLE_PROXY_CACHE_TTL_MS);
+    return vtt;
+  }
 
   async fetchSubtitlesFromAddon(
     addon: ResolvedActiveAddon,

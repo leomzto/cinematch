@@ -309,21 +309,21 @@ describe('CineStream Extensibility & ProviderManager', () => {
 
     // 3. Com provedor TMDB_ON_DEMAND ativo e selecionado, itens aparecem com hasDirectPlayback: true
     const onDemandProvider: StreamingProvider = {
-      id: 'vidora',
-      name: 'Vidora',
+      id: 'custom-on-demand',
+      name: 'On-Demand Custom',
       kind: 'DIRECT_PLAYBACK',
       priority: 50,
       catalogMode: 'TMDB_ON_DEMAND',
       isConfigured: () => true,
       getConfigStatus: () => ({
-        id: 'vidora',
-        name: 'Vidora',
+        id: 'custom-on-demand',
+        name: 'On-Demand Custom',
         kind: 'DIRECT_PLAYBACK',
         priority: 50,
         configured: true,
         formats: ['IFRAME'],
       }),
-      searchCatalog: async () => ({ providerId: 'vidora', items: [] }),
+      searchCatalog: async () => ({ providerId: 'custom-on-demand', items: [] }),
       getPlaybackSources: async () => [],
       getSeasonsAndEpisodes: async () => [],
     };
@@ -333,9 +333,9 @@ describe('CineStream Extensibility & ProviderManager', () => {
       type: 'ALL',
       limit: 14,
       onlyPtBrSubtitles: false,
-      providerId: 'vidora',
+      providerId: 'custom-on-demand',
     });
-    expect(onDemandCatalog.selectedProviderId).toBe('vidora');
+    expect(onDemandCatalog.selectedProviderId).toBe('custom-on-demand');
     expect(onDemandCatalog.hero?.hasDirectPlayback).toBe(true);
     expect(onDemandCatalog.hero?.hasPtBrAudio).toBe(false);
   });

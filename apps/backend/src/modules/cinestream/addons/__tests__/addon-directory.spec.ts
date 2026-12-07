@@ -56,6 +56,9 @@ describe('AddonDirectoryService (Loja de Addons / stremio-addons.net)', () => {
           categories: [
             { name: 'movies', slug: 'movies' },
             { name: 'tv shows', slug: 'tv+shows' },
+            { name: 'subtitles', slug: 'subtitles' },
+            { name: 'music', slug: 'music' },
+            { name: 'metadata', slug: 'metadata' },
           ],
         };
       }
@@ -92,8 +95,8 @@ describe('AddonDirectoryService (Loja de Addons / stremio-addons.net)', () => {
 
     const cat1 = await service.getCategories();
     const cat2 = await service.getCategories();
-    expect(cat1.categories).toHaveLength(2);
-    expect(cat2.categories[1].slug).toBe('tv+shows');
+    expect(cat1.categories).toHaveLength(3);
+    expect(cat2.categories.map((c) => c.slug)).toEqual(['movies', 'tv+shows', 'subtitles']);
 
     const rising1 = await service.getRising();
     const rising2 = await service.getRising();
@@ -125,6 +128,22 @@ describe('AddonDirectoryService (Loja de Addons / stremio-addons.net)', () => {
             catalogs: [{ id: 'top', type: 'movie' }],
           },
         },
+        {
+          uuid: 'uuid-cat-only',
+          slug: 'streaming-catalogs',
+          manifestUrl: 'https://catalogs.example.org/manifest.json',
+          stars: 99,
+          nsfw: false,
+          categories: [{ name: 'movies', slug: 'movies' }],
+          manifest: {
+            id: 'community.catalogs',
+            name: 'Streaming Catalogs',
+            version: '1.0.0',
+            types: ['movie'],
+            resources: ['catalog', 'meta'],
+            catalogs: [{ id: 'netflix', type: 'movie' }],
+          },
+        },
       ],
       pagination: {
         page: 2,
@@ -154,6 +173,7 @@ describe('AddonDirectoryService (Loja de Addons / stremio-addons.net)', () => {
       expect.stringContaining('search=muft'),
     );
     expect(result.pagination.totalPages).toBe(3);
+    expect(result.addons).toHaveLength(1);
     expect(result.addons[0].hasCatalogs).toBe(true);
   });
 

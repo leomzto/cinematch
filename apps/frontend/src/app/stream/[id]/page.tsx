@@ -55,10 +55,7 @@ export default function CineStreamTitlePage() {
   const contentId = Number(params.id);
   const initialSeasonParam = searchParams.get('season');
   const initialEpisodeParam = searchParams.get('episode');
-  const initialProviderParam = searchParams.get('providerId') ?? undefined;
-  const initialModeParam = searchParams.get('mode') === 'providers' ? 'providers' : 'addons';
 
-  const [sourceMode, setSourceMode] = useState<'addons' | 'providers'>(initialModeParam);
   const [addonStreams, setAddonStreams] = useState<CinestreamAddonStreamsResponse | null>(null);
   const [addonStreamsLoading, setAddonStreamsLoading] = useState(false);
 
@@ -67,9 +64,6 @@ export default function CineStreamTitlePage() {
   );
   const [selectedEpisode, setSelectedEpisode] = useState<number | undefined>(() =>
     initialEpisodeParam ? Number(initialEpisodeParam) : undefined,
-  );
-  const [preferredProviderId, setPreferredProviderId] = useState<string | undefined>(
-    initialProviderParam,
   );
 
   const [data, setData] = useState<CinestreamTitleDetailResponse | null>(null);
@@ -100,7 +94,6 @@ export default function CineStreamTitlePage() {
       const res = await getCinestreamTitleDetail(contentId, {
         season: selectedSeason,
         episode: selectedEpisode,
-        providerId: preferredProviderId,
       });
       setData(res);
 
@@ -123,7 +116,7 @@ export default function CineStreamTitlePage() {
     } finally {
       setLoading(false);
     }
-  }, [contentId, selectedSeason, selectedEpisode, preferredProviderId]);
+  }, [contentId, selectedSeason, selectedEpisode]);
 
   useEffect(() => {
     void loadDetail();
@@ -134,11 +127,12 @@ export default function CineStreamTitlePage() {
       ? (selectedSeason ?? data.seasons[0]?.seasonNumber)
       : undefined;
   const effectiveSeriesEpisode =
-    data?.content.type === 'SERIES'
+    data?.content.type === 'SERIES' && typeof effectiveSeriesSeason === 'number'
       ? (selectedEpisode ??
-        (data.seasons.find((s) => s.seasonNumber === effectiveSeriesSeason)?.episodes[0]
+        data.seasons.find((s) => s.seasonNumber === effectiveSeriesSeason)?.episodes[0]
           ?.episodeNumber ??
-          data.seasons[0]?.episodes[0]?.episodeNumber))
+        data.seasons[0]?.episodes[0]?.episodeNumber ??
+        1)
       : undefined;
 
   useEffect(() => {
@@ -172,7 +166,43 @@ export default function CineStreamTitlePage() {
   }, [contentId, data?.content, effectiveSeriesSeason, effectiveSeriesEpisode]);
 
   const content = data?.content ?? null;
-  const seasons = data?.seasons ?? [];
+  const seasons = useMemo(() => {
+    return (data?.seasons ?? []).map((s) => {
+      if (s.episodes.length === 0 && (s.episodeCount ?? 0) > 0) {
+        const count = Math.min(Number(s.episodeCount), 200);
+        return {
+          ...s,
+          episodes: Array.from({ length: count }, (_, idx) => ({
+            id: undefined,
+            episodeNumber: idx + 1,
+            name: `Episódio ${idx + 1}`,
+            overview: null,
+            airDate: null,
+            runtimeMinutes: null,
+            stillPath: null,
+            tmdbRating: null,
+          })),
+        };
+      }
+      return s;
+    });
+  }, [data?.seasons]);
+
+  const navigateToEpisode = useCallback(
+    (seasonNumber: number, episodeNumber: number) => {
+      setSelectedSeason(seasonNumber);
+      setSelectedEpisode(episodeNumber);
+      setShowPlayer(true);
+      if (content) {
+        const qs = new URLSearchParams({
+          season: String(seasonNumber),
+          episode: String(episodeNumber),
+        });
+        router.replace(`/stream/${content.id}?${qs.toString()}`);
+      }
+    },
+    [content, router],
+  );
 
   const currentSeasonObj = useMemo(
     () => seasons.find((s) => s.seasonNumber === selectedSeason) ?? seasons[0] ?? null,
@@ -355,11 +385,6 @@ export default function CineStreamTitlePage() {
   if (!content || !data) return null;
 
   const backdropUrl = getTmdbBackdropUrl(content.backdropPath ?? content.posterPath, 'w1280');
-  const uniqueDirectProviders = [
-    ...new Map(
-      data.sources.directSources.map((s) => [s.providerId, s.providerName]),
-    ).entries(),
-  ];
 
   return (
     <div className="space-y-8">
@@ -496,67 +521,20 @@ export default function CineStreamTitlePage() {
                 </Button>
               ) : null}
 
-              {sourceMode === 'providers' && uniqueDirectProviders.length > 1 ? (
-                <select
-                  aria-label="Escolher provedor preferencial"
-                  value={preferredProviderId ?? ''}
-                  onChange={(e) => setPreferredProviderId(e.target.value || undefined)}
-                  className="h-10 rounded-[4px] border border-white/20 bg-[#081020]/95 px-4 text-xs font-medium text-white backdrop-blur-md focus:border-[#0064FF] focus:outline-none"
-                >
-                  <option value="">Melhor fonte automática</option>
-                  {uniqueDirectProviders.map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Seletor independente de modalidade de reprodução (Add-ons x Provedores nativos) */}
+      {/* Status das fontes via Add-ons */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-[#071126] px-4 py-3">
-        <div
-          role="tablist"
-          aria-label="Modalidade de fontes"
-          className="inline-flex rounded-[6px] border border-white/10 bg-black/35 p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sourceMode === 'addons'}
-            onClick={() => setSourceMode('addons')}
-            className={`rounded-[4px] px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider transition-colors ${
-              sourceMode === 'addons'
-                ? 'bg-[#0064FF] text-white shadow'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            Add-ons ({addonStreams?.playableSources.length ?? 0})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sourceMode === 'providers'}
-            onClick={() => setSourceMode('providers')}
-            className={`rounded-[4px] px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider transition-colors ${
-              sourceMode === 'providers'
-                ? 'bg-[#0064FF] text-white shadow'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            Provedores nativos ({data.sources.directSources.length})
-          </button>
-        </div>
-
+        <span className="text-xs font-extrabold uppercase tracking-wider text-white">
+          Fontes dos Add-ons ({addonStreams?.playableSources.length ?? 0})
+        </span>
         <p className="text-xs text-slate-300">
-          {sourceMode === 'addons'
-            ? addonStreamsLoading
-              ? 'Consultando add-ons ativos...'
-              : 'Fontes fornecidas pelos add-ons ativos no seu CineStream.'
-            : 'Fontes dos provedores nativos configurados.'}
+          {addonStreamsLoading
+            ? 'Consultando add-ons ativos...'
+            : 'Fontes fornecidas pelos add-ons ativos no seu CineStream.'}
         </p>
       </div>
 
@@ -572,16 +550,8 @@ export default function CineStreamTitlePage() {
                   ? String(content.releaseYear)
                   : undefined
             }
-            sources={
-              sourceMode === 'addons'
-                ? (addonStreams?.playableSources ?? [])
-                : data.sources.directSources
-            }
-            audioNotice={
-              sourceMode === 'addons'
-                ? addonStreams?.audioNotice
-                : data.sources.audioNotice
-            }
+            sources={addonStreams?.playableSources ?? []}
+            audioNotice={addonStreams?.audioNotice}
             initialPositionSeconds={initialPositionSeconds}
             expectedMedia={{
               tmdbId: content.tmdbId,
@@ -594,13 +564,11 @@ export default function CineStreamTitlePage() {
             hasNextEpisode={Boolean(nextEpisodeTarget)}
             onNextEpisode={
               nextEpisodeTarget
-                ? () => {
-                    setSelectedSeason(nextEpisodeTarget.seasonNumber);
-                    setSelectedEpisode(nextEpisodeTarget.episodeNumber);
-                    router.replace(
-                      `/stream/${content.id}?season=${nextEpisodeTarget.seasonNumber}&episode=${nextEpisodeTarget.episodeNumber}`,
-                    );
-                  }
+                ? () =>
+                    navigateToEpisode(
+                      nextEpisodeTarget.seasonNumber,
+                      nextEpisodeTarget.episodeNumber,
+                    )
                 : undefined
             }
           />
@@ -624,16 +592,15 @@ export default function CineStreamTitlePage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 aria-label="Selecionar temporada"
                 value={currentSeasonObj?.seasonNumber ?? ''}
                 onChange={(e) => {
                   const nextS = Number(e.target.value);
-                  setSelectedSeason(nextS);
                   const firstEp =
                     seasons.find((s) => s.seasonNumber === nextS)?.episodes[0]?.episodeNumber ?? 1;
-                  setSelectedEpisode(firstEp);
+                  navigateToEpisode(nextS, firstEp);
                 }}
                 className="h-9 rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-xs font-semibold text-[var(--text)]"
               >
@@ -644,14 +611,37 @@ export default function CineStreamTitlePage() {
                 ))}
               </select>
 
+              {(currentSeasonObj?.episodes?.length ?? 0) > 0 ? (
+                <select
+                  aria-label="Selecionar episódio"
+                  value={currentEpisodeObj?.episodeNumber ?? 1}
+                  onChange={(e) => {
+                    const nextEp = Number(e.target.value);
+                    if (currentSeasonObj) {
+                      navigateToEpisode(currentSeasonObj.seasonNumber, nextEp);
+                    }
+                  }}
+                  className="h-9 max-w-[210px] rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-xs font-semibold text-[var(--text)]"
+                >
+                  {currentSeasonObj?.episodes.map((ep) => (
+                    <option key={ep.episodeNumber} value={ep.episodeNumber}>
+                      Ep. {ep.episodeNumber}
+                      {ep.name && ep.name !== `Episódio ${ep.episodeNumber}` ? ` · ${ep.name}` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
               {nextEpisodeTarget ? (
                 <Button
                   variant="secondary"
                   className="rounded-full px-3.5 py-1.5 text-xs"
-                  onClick={() => {
-                    setSelectedSeason(nextEpisodeTarget.seasonNumber);
-                    setSelectedEpisode(nextEpisodeTarget.episodeNumber);
-                  }}
+                  onClick={() =>
+                    navigateToEpisode(
+                      nextEpisodeTarget.seasonNumber,
+                      nextEpisodeTarget.episodeNumber,
+                    )
+                  }
                 >
                   <SkipForward className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                   Próximo ep.
@@ -668,9 +658,9 @@ export default function CineStreamTitlePage() {
                   key={ep.episodeNumber}
                   type="button"
                   onClick={() => {
-                    setSelectedSeason(currentSeasonObj?.seasonNumber);
-                    setSelectedEpisode(ep.episodeNumber);
-                    setShowPlayer(true);
+                    if (currentSeasonObj) {
+                      navigateToEpisode(currentSeasonObj.seasonNumber, ep.episodeNumber);
+                    }
                   }}
                   className={`group flex flex-col overflow-hidden rounded-[8px] border text-left transition-all duration-200 ${
                     active

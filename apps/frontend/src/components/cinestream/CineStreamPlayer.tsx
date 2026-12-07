@@ -89,6 +89,8 @@ export function CineStreamPlayer({
   hasNextEpisode = false,
 }: CineStreamPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const hideControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const hlsRef = useRef<HlsType | null>(null);
@@ -112,6 +114,7 @@ export function CineStreamPlayer({
   const [currentTime, setCurrentTime] = useState(initialPositionSeconds);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
 
   const activeSource = sources[activeSourceIndex] ?? null;
@@ -460,7 +463,7 @@ export function CineStreamPlayer({
     return undefined;
   }, [activeSource, tryFallbackSource]);
 
-  // Fetch & convert external SRT subtitles to WebVTT Blob URLs on demand
+  // Fetch & normalize external SRT/VTT subtitles (direct first, proxy fallback for CORS/extensionless URLs) into same-origin WebVTT Blob URLs
   useEffect(() => {
     setSubtitleWarning(null);
     const createdBlobUrls: string[] = [];
@@ -470,10 +473,10 @@ export function CineStreamPlayer({
       return undefined;
     }
 
-    const srtSubs = activeSource.subtitleTracks.filter(
-      (sub) => sub.format === 'srt' && Boolean(sub.url),
+    const externalSubs = activeSource.subtitleTracks.filter(
+      (sub) => (sub.format === 'srt' || sub.format === 'vtt') && Boolean(sub.url),
     );
-    if (srtSubs.length === 0) {
+    if (externalSubs.length === 0) {
       setConvertedSubtitles({});
       return undefined;
     }
@@ -486,25 +489,30 @@ export function CineStreamPlayer({
       let hadError = false;
 
       await Promise.all(
-        srtSubs.map(async (sub) => {
+        externalSubs.map(async (sub) => {
           if (!sub.url) return;
           const key = getSubtitleKey(sub.code, sub.format);
           try {
             const res = await fetch(sub.url, { signal: controller.signal });
             if (!res.ok) {
-              hadError = true;
+              if (sub.format === 'srt' || sub.url.includes('/subtitles/proxy')) {
+                hadError = true;
+              }
               return;
             }
-            const srtText = await res.text();
+            const rawText = await res.text();
             if (cancelled) return;
-            const vttText = convertSrtToVtt(srtText);
+            const clean = rawText.replace(/^\uFEFF/, '').trim();
+            const vttText = /^WEBVTT\b/i.test(clean) ? `${clean}\n` : convertSrtToVtt(rawText);
             const blob = new Blob([vttText], { type: 'text/vtt;charset=utf-8' });
             const blobUrl = URL.createObjectURL(blob);
             createdBlobUrls.push(blobUrl);
             nextMap[key] = blobUrl;
           } catch (err) {
             if (err instanceof DOMException && err.name === 'AbortError') return;
-            hadError = true;
+            if (sub.format === 'srt' || sub.url.includes('/subtitles/proxy')) {
+              hadError = true;
+            }
           }
         }),
       );
@@ -533,36 +541,45 @@ export function CineStreamPlayer({
     return activeSource.subtitleTracks
       .map((sub) => {
         const key = getSubtitleKey(sub.code, sub.format);
+        if (convertedSubtitles[key]) {
+          return { ...sub, key, resolvedUrl: convertedSubtitles[key] };
+        }
         if (sub.format === 'vtt' && sub.url) {
           return { ...sub, key, resolvedUrl: sub.url };
-        }
-        if (sub.format === 'srt' && convertedSubtitles[key]) {
-          return { ...sub, key, resolvedUrl: convertedSubtitles[key] };
         }
         return null;
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
   }, [activeSource, convertedSubtitles]);
 
-  // Sync WebVTT <track> visibility inside the video element
-  useEffect(() => {
+  const syncTextTracks = useCallback(() => {
     const video = videoRef.current;
     if (!video || !video.textTracks) return;
     const selectedCode =
-      selectedSubtitleKey === 'off' ? null : selectedSubtitleKey.split(':')[0] ?? null;
+      selectedSubtitleKey === 'off' ? null : (selectedSubtitleKey.split(':')[0] ?? null);
+    const selectedIdx = resolvedTracks.findIndex((t) => t.key === selectedSubtitleKey);
 
     for (let i = 0; i < video.textTracks.length; i += 1) {
       const track = video.textTracks[i];
       const trackNorm =
         normalizeStreamingLanguageCode(track.language, track.label) ||
         track.language.toLowerCase();
-      if (selectedCode && trackNorm === selectedCode) {
+      const matchesByIndex = selectedIdx >= 0 && i === selectedIdx;
+      const matchesByCode = Boolean(
+        selectedCode && trackNorm.toLowerCase() === selectedCode.toLowerCase(),
+      );
+      if (selectedSubtitleKey !== 'off' && (matchesByIndex || matchesByCode)) {
         track.mode = 'showing';
       } else {
         track.mode = 'disabled';
       }
     }
-  }, [selectedSubtitleKey, activeSource, resolvedTracks]);
+  }, [selectedSubtitleKey, resolvedTracks]);
+
+  // Sync WebVTT <track> visibility inside the video element
+  useEffect(() => {
+    syncTextTracks();
+  }, [syncTextTracks, activeSource]);
 
   const handleAudioSelectionChange = useCallback(
     (rawValue: string) => {
@@ -620,7 +637,8 @@ export function CineStreamPlayer({
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      void video.play().catch(() => {
+      void video.play().catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         setPlayerError('Não foi possível iniciar a reprodução nesta fonte.');
       });
     } else {
@@ -655,19 +673,102 @@ export function CineStreamPlayer({
     setMuted(clamped === 0);
   }, []);
 
+  const revealControlsTemporarily = useCallback(() => {
+    setControlsVisible(true);
+    if (hideControlsTimerRef.current) {
+      clearTimeout(hideControlsTimerRef.current);
+      hideControlsTimerRef.current = null;
+    }
+    if (isFullscreen && playing) {
+      hideControlsTimerRef.current = setTimeout(() => {
+        setControlsVisible(false);
+      }, 3000);
+    }
+  }, [isFullscreen, playing]);
+
+  useEffect(() => {
+    revealControlsTemporarily();
+    return () => {
+      if (hideControlsTimerRef.current) {
+        clearTimeout(hideControlsTimerRef.current);
+      }
+    };
+  }, [isFullscreen, playing, revealControlsTemporarily]);
+
+  useEffect(() => {
+    const syncFsState = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      const active = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+      setIsFullscreen(active);
+      if (!active) {
+        setControlsVisible(true);
+        try {
+          (screen.orientation as { unlock?: () => void })?.unlock?.();
+        } catch {
+          // Ignore browsers that block orientation unlock
+        }
+      }
+    };
+    document.addEventListener('fullscreenchange', syncFsState);
+    document.addEventListener('webkitfullscreenchange', syncFsState);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFsState);
+      document.removeEventListener('webkitfullscreenchange', syncFsState);
+    };
+  }, []);
+
   const toggleFullscreen = useCallback(async () => {
-    const el = containerRef.current;
-    if (!el) return;
+    const el = viewportRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> })
+      | null;
+    const video = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void>;
+    };
+    const isCurrentlyFs = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+
     try {
-      if (!document.fullscreenElement) {
-        await el.requestFullscreen?.();
-        setIsFullscreen(true);
+      if (!isCurrentlyFs) {
+        if (el?.requestFullscreen) {
+          await el.requestFullscreen();
+          setIsFullscreen(true);
+        } else if (el?.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+          setIsFullscreen(true);
+        } else if (video?.webkitEnterFullscreen) {
+          video.webkitEnterFullscreen();
+          return;
+        }
+        if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+          await (
+            screen.orientation as { lock?: (orientation: string) => Promise<void> }
+          )?.lock?.('landscape')?.catch(() => {});
+        }
       } else {
-        await document.exitFullscreen?.();
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
         setIsFullscreen(false);
+        try {
+          (screen.orientation as { unlock?: () => void })?.unlock?.();
+        } catch {
+          // Ignore unlock errors
+        }
       }
     } catch {
-      // Ignore fullscreen denial in restricted iframes/browsers
+      // Fallback iOS/mobile quando Fullscreen API no container é restrita
+      if (video?.webkitEnterFullscreen) {
+        try {
+          video.webkitEnterFullscreen();
+        } catch {
+          // Ignore
+        }
+      }
     }
   }, []);
 
@@ -679,23 +780,8 @@ export function CineStreamPlayer({
 
   const iframeSrc = useMemo(() => {
     if (!activeSource || activeSource.format !== 'IFRAME') return '';
-    if (
-      activeSource.providerId === 'vidora' &&
-      Number.isFinite(initialPositionSeconds) &&
-      initialPositionSeconds >= 5
-    ) {
-      try {
-        const parsed = new URL(activeSource.url);
-        if (!parsed.searchParams.has('startAt')) {
-          parsed.searchParams.set('startAt', String(Math.floor(initialPositionSeconds)));
-        }
-        return parsed.toString();
-      } catch {
-        return activeSource.url;
-      }
-    }
     return activeSource.url;
-  }, [activeSource, initialPositionSeconds]);
+  }, [activeSource]);
 
   // Recebe eventos postMessage verificados por origem e contentWindow em players IFRAME (ex.: Vidora PLAYER_EVENT)
   useEffect(() => {
@@ -1031,13 +1117,38 @@ export function CineStreamPlayer({
           </div>
         </div>
       ) : (
-        <div className="relative bg-black">
+        <div
+          ref={viewportRef}
+          onMouseMove={revealControlsTemporarily}
+          onTouchStart={revealControlsTemporarily}
+          className={
+            isFullscreen
+              ? 'relative flex h-full w-full items-center justify-center bg-black'
+              : 'relative bg-black'
+          }
+        >
           <video
             ref={videoRef}
             playsInline
             preload="metadata"
-            crossOrigin={activeSource.subtitleTracks.length > 0 ? 'anonymous' : undefined}
-            className="aspect-video w-full bg-black"
+            crossOrigin={
+              resolvedTracks.some(
+                (t) => !t.resolvedUrl.startsWith('blob:') && !t.resolvedUrl.startsWith('data:'),
+              )
+                ? 'anonymous'
+                : undefined
+            }
+            onClick={() => {
+              if (isFullscreen) {
+                revealControlsTemporarily();
+              } else {
+                togglePlay();
+              }
+            }}
+            onDoubleClick={() => void toggleFullscreen()}
+            className={
+              isFullscreen ? 'h-full w-full bg-black object-contain' : 'aspect-video w-full bg-black'
+            }
             onLoadedMetadata={(e) => {
               const video = e.currentTarget as VideoWithAudioTracks;
               const dur = Number.isFinite(video.duration) ? video.duration : 0;
@@ -1082,7 +1193,14 @@ export function CineStreamPlayer({
                 setCurrentTime(initialPositionSeconds);
               }
             }}
-            onPlay={() => setPlaying(true)}
+            onPlay={() => {
+              setPlaying(true);
+              setPlayerError(null);
+            }}
+            onPlaying={() => {
+              setPlaying(true);
+              setPlayerError(null);
+            }}
             onPause={() => setPlaying(false)}
             onTimeUpdate={(e) => {
               const video = e.currentTarget;
@@ -1110,13 +1228,22 @@ export function CineStreamPlayer({
                 srcLang={normalizeStreamingLanguageCode(sub.code, sub.label) || sub.code}
                 label={sub.label}
                 src={sub.resolvedUrl}
+                onLoad={syncTextTracks}
                 default={isPtBrLanguage(sub.code, sub.label)}
               />
             ))}
           </video>
 
           {/* Responsive custom control bar */}
-          <div className="space-y-2.5 border-t border-white/10 bg-[#0a101e]/95 px-4 py-3.5 backdrop-blur-md sm:px-5">
+          <div
+            className={
+              isFullscreen
+                ? `absolute inset-x-0 bottom-0 z-20 space-y-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 py-4 transition-opacity duration-200 sm:px-6 ${
+                    controlsVisible || !playing ? 'opacity-100' : 'pointer-events-none opacity-0'
+                  }`
+                : 'space-y-2.5 border-t border-white/10 bg-[#0a101e]/95 px-4 py-3.5 backdrop-blur-md sm:px-5'
+            }
+          >
             <div className="flex items-center gap-3">
               <span className="w-12 text-right font-mono text-[11px] text-slate-300">
                 {formatClock(currentTime)}

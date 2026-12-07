@@ -473,7 +473,11 @@ export class CinestreamService {
     ]);
 
     let seasons = seasonsResult.seasons;
-    if (detail.type === 'SERIES' && seasons.length === 0 && this.catalogService) {
+    const needsCatalogSeasons =
+      detail.type === 'SERIES' &&
+      (seasons.length === 0 ||
+        seasons.some((s) => (s.episodeCount ?? 0) > 0 && s.episodes.length === 0));
+    if (needsCatalogSeasons && this.catalogService) {
       try {
         const catalogSeasons = (await this.catalogService.getPublicSeasons(
           contentId,
@@ -497,26 +501,49 @@ export class CinestreamService {
             }>;
           }>;
         };
-        seasons = (catalogSeasons.seasons ?? []).map((s) => ({
-          seasonNumber: s.seasonNumber,
-          name: s.name,
-          airDate: s.airDate,
-          episodeCount: s.episodeCount ?? s.episodes.length,
-          posterPath: s.posterPath,
-          episodes: s.episodes.map((ep) => ({
-            id: ep.id,
-            episodeNumber: ep.episodeNumber,
-            name: ep.name ?? `Episódio ${ep.episodeNumber}`,
-            overview: ep.overview,
-            airDate: ep.airDate,
-            runtimeMinutes: ep.runtimeMinutes,
-            stillPath: ep.stillPath,
-            tmdbRating: ep.tmdbRating,
-          })),
-        }));
+        if ((catalogSeasons.seasons?.length ?? 0) > 0) {
+          seasons = (catalogSeasons.seasons ?? []).map((s) => ({
+            seasonNumber: s.seasonNumber,
+            name: s.name,
+            airDate: s.airDate,
+            episodeCount: s.episodeCount ?? s.episodes.length,
+            posterPath: s.posterPath,
+            episodes: s.episodes.map((ep) => ({
+              id: ep.id,
+              episodeNumber: ep.episodeNumber,
+              name: ep.name ?? `Episódio ${ep.episodeNumber}`,
+              overview: ep.overview,
+              airDate: ep.airDate,
+              runtimeMinutes: ep.runtimeMinutes,
+              stillPath: ep.stillPath,
+              tmdbRating: ep.tmdbRating,
+            })),
+          }));
+        }
       } catch {
-        seasons = [];
+        // Mantém seasons atuais e aplica fallback numérico abaixo quando necessário
       }
+    }
+
+    if (detail.type === 'SERIES') {
+      seasons = seasons.map((s) => {
+        if (s.episodes.length === 0 && (s.episodeCount ?? 0) > 0) {
+          const count = Math.min(Number(s.episodeCount), 200);
+          return {
+            ...s,
+            episodes: Array.from({ length: count }, (_, idx) => ({
+              episodeNumber: idx + 1,
+              name: `Episódio ${idx + 1}`,
+              overview: null,
+              airDate: null,
+              runtimeMinutes: null,
+              stillPath: null,
+              tmdbRating: null,
+            })),
+          };
+        }
+        return s;
+      });
     }
 
     return {

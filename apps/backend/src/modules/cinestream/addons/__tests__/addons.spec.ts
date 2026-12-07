@@ -138,7 +138,7 @@ describe('CineStream Add-ons Platform', () => {
       ).toBe('https://flixnest.app/flix-streams/stream/series/tt0944947%3A1%3A2.json');
     });
 
-    it('classifica HLS/MP4/DASH/EXTERNAL_LINK, rejeita torrents e diferencia pt-BR de pt/pt-PT', () => {
+    it('classifica HLS/MP4/DASH/EXTERNAL_LINK, rejeita torrents e diferencia pt-BR de pt/pt-PT', async () => {
       const stremio = new StremioCompatibilityService();
 
       const streams = stremio.normalizeStreams('global:test', 'TestAddon', [
@@ -233,6 +233,21 @@ describe('CineStream Add-ons Platform', () => {
       expect(subs[0]).toMatchObject({ code: 'pt-BR', confirmedPtBr: true, format: 'srt' });
       expect(subs[1]).toMatchObject({ code: 'pt-PT', confirmedPtBr: false, format: 'vtt' });
       expect(subs[2]).toMatchObject({ code: 'pt', confirmedPtBr: false, format: 'vtt' });
+
+      const security = new AddonSecurityService();
+      const cache = new AddonCacheService();
+      const subtitleService = new AddonSubtitleService(stremio, security, cache);
+      jest
+        .spyOn(security, 'fetchTextSafely')
+        .mockResolvedValueOnce('\uFEFF1\r\n00:00:01,500 --> 00:00:04,250\r\nOlá mundo\r\n');
+
+      const vtt = await subtitleService.fetchSubtitleAsVtt('https://subs.example.org/subtitle/123');
+      expect(vtt.startsWith('WEBVTT')).toBe(true);
+      expect(vtt).toContain('00:00:01.500 --> 00:00:04.250');
+      expect(vtt).toContain('Olá mundo');
+      await expect(
+        subtitleService.fetchSubtitleAsVtt('https://127.0.0.1/secret.srt'),
+      ).rejects.toThrow(/SSRF/i);
     });
   });
 

@@ -2,9 +2,6 @@ import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module';
 import { ConfiguredMediaAdapter } from './adapters/configured-media.adapter';
 import { OfficialAvailabilityAdapter } from './adapters/official-availability.adapter';
-import { PomfyAdapter } from './adapters/pomfy.adapter';
-import { StreamBetterAdapter } from './adapters/streambetter.adapter';
-import { VidoraAdapter } from './adapters/vidora.adapter';
 import { AddonCacheService } from './addons/addon-cache.service';
 import { AddonCatalogService } from './addons/addon-catalog.service';
 import { AddonConfigurationService } from './addons/addon-configuration.service';
@@ -29,26 +26,14 @@ import { ProviderManagerService } from './provider-manager.service';
   controllers: [CinestreamController, AddonDirectoryController, CinestreamAddonsController],
   providers: [
     ConfiguredMediaAdapter,
-    VidoraAdapter,
-    PomfyAdapter,
-    StreamBetterAdapter,
     OfficialAvailabilityAdapter,
     {
       provide: CINESTREAM_PROVIDERS,
-      inject: [
-        ConfiguredMediaAdapter,
-        VidoraAdapter,
-        PomfyAdapter,
-        StreamBetterAdapter,
-        OfficialAvailabilityAdapter,
-      ],
+      inject: [ConfiguredMediaAdapter, OfficialAvailabilityAdapter],
       useFactory: (
         configuredMedia: ConfiguredMediaAdapter,
-        vidora: VidoraAdapter,
-        pomfy: PomfyAdapter,
-        streamBetter: StreamBetterAdapter,
         officialAvailability: OfficialAvailabilityAdapter,
-      ) => [configuredMedia, vidora, pomfy, streamBetter, officialAvailability],
+      ) => [configuredMedia, officialAvailability],
     },
     ProviderManagerService,
     CinestreamService,

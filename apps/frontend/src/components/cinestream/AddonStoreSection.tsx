@@ -458,7 +458,7 @@ export function AddonStoreSection({
               Todas
             </button>
             {categories
-              .filter((c) => c.slug !== 'nsfw')
+              .filter((c) => c.slug === 'movies' || c.slug === 'subtitles' || c.slug === 'tv+shows')
               .map((cat) => {
                 const active = selectedCategory === cat.slug;
                 return (

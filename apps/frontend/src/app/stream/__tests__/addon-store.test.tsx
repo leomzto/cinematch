@@ -228,29 +228,12 @@ describe('Loja de Addons no CineStream (/stream)', () => {
     });
   });
 
-  it('mantém Adicionar addon por URL funcional mesmo quando a API do diretório falha e preserva Provedores nativos', async () => {
+  it('mantém Adicionar addon por URL funcional mesmo quando a API do diretório falha e preserva aba Add-ons', async () => {
     listAddonStoreAddonsMock.mockRejectedValue(
       new Error('O diretório externo de add-ons está temporariamente indisponível.'),
     );
     importCinestreamAddonMock.mockResolvedValue({
       addon: { id: 'custom-1', name: 'Custom Stremio' },
-    });
-    getCinestreamCatalogMock.mockResolvedValue({
-      hero: null,
-      shelves: [],
-      genres: [],
-      selectedProviderId: 'vidora',
-      providers: [
-        {
-          id: 'vidora',
-          name: 'Vidora (Embed Externo)',
-          kind: 'DIRECT_PLAYBACK',
-          priority: 50,
-          configured: true,
-          formats: ['IFRAME'],
-        },
-      ],
-      providerErrors: [],
     });
 
     render(<CineStreamHomePage />);
@@ -273,8 +256,8 @@ describe('Loja de Addons no CineStream (/stream)', () => {
       );
     });
 
-    // Provedores nativos permanecem independentes
-    fireEvent.click(screen.getByRole('tab', { name: 'Provedores nativos' }));
-    expect(await screen.findByRole('button', { name: /Vidora/i })).toBeInTheDocument();
+    // Retorna para a aba principal de Add-ons normalmente
+    fireEvent.click(screen.getByRole('tab', { name: 'Add-ons' }));
+    expect(await screen.findByRole('heading', { name: 'BXStreams' })).toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -20,6 +21,7 @@ import { AddonCatalogService } from './addon-catalog.service';
 import { AddonManagerService } from './addon-manager.service';
 import { AddonMetadataService } from './addon-metadata.service';
 import { AddonStreamService } from './addon-stream.service';
+import { AddonSubtitleService } from './addon-subtitle.service';
 import {
   addonAdminBlockSchema,
   addonCatalogQuerySchema,
@@ -40,6 +42,7 @@ export class CinestreamAddonsController {
     private readonly addonCatalog: AddonCatalogService,
     private readonly addonMetadata: AddonMetadataService,
     private readonly addonStreams: AddonStreamService,
+    private readonly addonSubtitles: AddonSubtitleService,
   ) {}
 
   @Get()
@@ -98,6 +101,22 @@ export class CinestreamAddonsController {
       user?.id ? 'private, no-store' : 'public, s-maxage=60, stale-while-revalidate=120',
     );
     return this.addonCatalog.getAggregatedCatalogs(user?.id ?? null, query);
+  }
+
+  @Get('subtitles/proxy')
+  @UseGuards(OptionalJwtAuthGuard)
+  async proxySubtitle(
+    @Query('url') url: string | undefined,
+    @Res() res: Response,
+  ) {
+    if (!url || !url.trim()) {
+      throw new BadRequestException('Informe o parâmetro url da legenda.');
+    }
+    const vtt = await this.addonSubtitles.fetchSubtitleAsVtt(url.trim());
+    res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return res.send(vtt);
   }
 
   @Get('meta/:type/:externalId')

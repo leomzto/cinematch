@@ -188,7 +188,7 @@ export class AddonSecurityService {
     return parsed;
   }
 
-  async fetchJsonSafely<T>(rawUrl: string): Promise<T> {
+  async fetchTextSafely(rawUrl: string, accept = '*/*'): Promise<string> {
     let currentUrl = await this.validateExternalUrl(rawUrl);
 
     for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
@@ -196,7 +196,7 @@ export class AddonSecurityService {
         method: 'GET',
         redirect: 'manual',
         headers: {
-          Accept: 'application/json',
+          Accept: accept,
           'User-Agent': 'CineMatch-CineStream/1.1',
         },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -226,14 +226,19 @@ export class AddonSecurityService {
         throw new BadRequestException('Resposta do add-on excede o limite de 2 MB.');
       }
 
-      try {
-        return JSON.parse(rawText) as T;
-      } catch {
-        this.logger.warn(`JSON inválido recebido de ${this.maskUrl(currentUrl.toString())}`);
-        throw new BadRequestException('O add-on não retornou um JSON válido.');
-      }
+      return rawText;
     }
 
     throw new BadRequestException('Falha ao consultar add-on externo.');
+  }
+
+  async fetchJsonSafely<T>(rawUrl: string): Promise<T> {
+    const rawText = await this.fetchTextSafely(rawUrl, 'application/json');
+    try {
+      return JSON.parse(rawText) as T;
+    } catch {
+      this.logger.warn(`JSON inválido recebido de ${this.maskUrl(rawUrl)}`);
+      throw new BadRequestException('O add-on não retornou um JSON válido.');
+    }
   }
 }
