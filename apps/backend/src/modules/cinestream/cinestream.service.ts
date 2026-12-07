@@ -16,7 +16,23 @@ import type {
 import type {
   CinestreamCatalogQueryDto,
   CinestreamTitleQueryDto,
+  UpsertCinestreamProgressDto,
 } from './cinestream.dto';
+
+export interface CinestreamPlaybackProgressItemDto {
+  userId: string;
+  contentId: number;
+  type: ContentType;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  positionSeconds: number;
+  durationSeconds: number;
+  completed: boolean;
+  updatedAt: string;
+}
 
 export interface CinestreamCatalogItemDto {
   id: number;
@@ -556,5 +572,110 @@ export class CinestreamService {
         ...seasonsResult.providerErrors,
       ],
     };
+  }
+
+  private toPlaybackProgressDto(row: {
+    userId: string;
+    contentId: number;
+    mediaType: ContentType;
+    title: string;
+    posterPath: string | null;
+    backdropPath: string | null;
+    seasonNumber: number;
+    episodeNumber: number;
+    positionSeconds: number;
+    durationSeconds: number;
+    completed: boolean;
+    updatedAt: Date;
+  }): CinestreamPlaybackProgressItemDto {
+    return {
+      userId: row.userId,
+      contentId: row.contentId,
+      type: row.mediaType,
+      title: row.title,
+      posterPath: row.posterPath ?? null,
+      backdropPath: row.backdropPath ?? null,
+      seasonNumber: row.seasonNumber > 0 ? row.seasonNumber : undefined,
+      episodeNumber: row.episodeNumber > 0 ? row.episodeNumber : undefined,
+      positionSeconds: row.positionSeconds,
+      durationSeconds: row.durationSeconds,
+      completed: row.completed,
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async listPlaybackProgress(userId: string): Promise<{
+    items: CinestreamPlaybackProgressItemDto[];
+    continueWatching: CinestreamPlaybackProgressItemDto[];
+  }> {
+    const rows = await this.prisma.cineStreamPlaybackProgress.findMany({
+      where: { userId },
+      orderBy: { updatedAt: 'desc' },
+      take: 50,
+    });
+
+    const items = rows.map((row) => this.toPlaybackProgressDto(row));
+    const seenContentIds = new Set<number>();
+    const continueWatching: CinestreamPlaybackProgressItemDto[] = [];
+
+    for (const item of items) {
+      if (seenContentIds.has(item.contentId)) continue;
+      seenContentIds.add(item.contentId);
+      continueWatching.push(item);
+      if (continueWatching.length >= 24) break;
+    }
+
+    return { items, continueWatching };
+  }
+
+  async upsertPlaybackProgress(
+    userId: string,
+    dto: UpsertCinestreamProgressDto,
+  ): Promise<{ item: CinestreamPlaybackProgressItemDto }> {
+    const exists = await this.prisma.content.findUnique({
+      where: { id: dto.contentId },
+      select: { id: true },
+    });
+    if (!exists) {
+      throw new NotFoundException('Conteúdo não encontrado.');
+    }
+
+    const seasonNumber = dto.type === 'SERIES' ? dto.seasonNumber : 0;
+    const episodeNumber = dto.type === 'SERIES' ? dto.episodeNumber : 0;
+
+    const saved = await this.prisma.cineStreamPlaybackProgress.upsert({
+      where: {
+        userId_contentId_seasonNumber_episodeNumber: {
+          userId,
+          contentId: dto.contentId,
+          seasonNumber,
+          episodeNumber,
+        },
+      },
+      create: {
+        userId,
+        contentId: dto.contentId,
+        mediaType: dto.type,
+        title: dto.title,
+        posterPath: dto.posterPath ?? null,
+        backdropPath: dto.backdropPath ?? null,
+        seasonNumber,
+        episodeNumber,
+        positionSeconds: dto.positionSeconds,
+        durationSeconds: dto.durationSeconds,
+        completed: Boolean(dto.completed),
+      },
+      update: {
+        mediaType: dto.type,
+        title: dto.title,
+        posterPath: dto.posterPath ?? null,
+        backdropPath: dto.backdropPath ?? null,
+        positionSeconds: dto.positionSeconds,
+        durationSeconds: dto.durationSeconds,
+        completed: Boolean(dto.completed),
+      },
+    });
+
+    return { item: this.toPlaybackProgressDto(saved) };
   }
 }

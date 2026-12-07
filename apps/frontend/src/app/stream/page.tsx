@@ -38,7 +38,10 @@ import {
   type CinestreamAddonView,
 } from '@/lib/cinestream-addons-api';
 import {
+  fetchRemotePlaybackProgress,
   loadContinueWatchingList,
+  mergeRemotePlaybackProgress,
+  syncPlaybackProgressToServer,
   type CinestreamContinueWatchingEntry,
 } from '@/lib/cinestream-api';
 import type { ContentType } from '@/lib/types';
@@ -191,7 +194,7 @@ function StreamCarouselRow({
 }
 
 export default function CineStreamHomePage() {
-  const { isLoading: authLoading, user } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
 
   const [streamMode, setStreamMode] = useState<StreamModality>('addons');
   const [activeType, setActiveType] = useState<'ALL' | ContentType>('ALL');
@@ -219,7 +222,28 @@ export default function CineStreamHomePage() {
   useEffect(() => {
     if (authLoading) return;
     setContinueList(loadContinueWatchingList(user?.id ?? null));
-  }, [authLoading, user?.id]);
+    if (!isAuthenticated || !user?.id) return;
+
+    let cancelled = false;
+    const activeUserId = user.id;
+
+    fetchRemotePlaybackProgress()
+      .then((res) => {
+        if (cancelled) return;
+        const merged = mergeRemotePlaybackProgress(activeUserId, res.items ?? []);
+        setContinueList(merged.continueWatching);
+        for (const pending of merged.pendingSync) {
+          void syncPlaybackProgressToServer(pending);
+        }
+      })
+      .catch(() => {
+        // Fallback silencioso para o cache local em localStorage
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, isAuthenticated, user?.id]);
 
   const refreshInstalledAddons = useCallback(async () => {
     if (authLoading) return;

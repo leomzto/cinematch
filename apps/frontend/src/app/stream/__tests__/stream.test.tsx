@@ -6,6 +6,7 @@ import { CineStreamPlayer } from '@/components/cinestream/CineStreamPlayer';
 import {
   getSavedPlaybackProgress,
   loadContinueWatchingList,
+  mergeRemotePlaybackProgress,
   savePlaybackProgress,
 } from '@/lib/cinestream-api';
 
@@ -295,5 +296,78 @@ describe('CineStream Frontend (/stream & Player)', () => {
     expect(screen.getByText('T2 · E2 · 0%')).toBeInTheDocument();
     expect(screen.queryByText('T2 · E1 · 60%')).not.toBeInTheDocument();
     expect(screen.queryByText('T1 · E1 · 0%')).not.toBeInTheDocument();
+  });
+
+  it('mescla progresso remoto de outro dispositivo mantendo o registro mais recente por episódio e deduplicando Continuar assistindo', () => {
+    // Registro local antigo do T2E1
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 2522,
+      type: 'SERIES',
+      title: 'The Pitt',
+      posterPath: null,
+      backdropPath: '/the-pitt.jpg',
+      seasonNumber: 2,
+      episodeNumber: 1,
+      positionSeconds: 300,
+      durationSeconds: 3000,
+      updatedAt: '2026-12-07T01:00:00.000Z',
+    });
+
+    // Progresso feito no outro dispositivo (mobile) é mais recente: T2E1 avançado + novo T2E2 + filme exclusivo local mais novo
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 2466,
+      type: 'MOVIE',
+      title: 'Mayday',
+      posterPath: null,
+      backdropPath: '/mayday.jpg',
+      positionSeconds: 900,
+      durationSeconds: 6000,
+      updatedAt: '2026-12-07T02:15:00.000Z',
+    });
+
+    const merged = mergeRemotePlaybackProgress('u1', [
+      {
+        userId: 'u1',
+        contentId: 2522,
+        type: 'SERIES',
+        title: 'The Pitt',
+        posterPath: null,
+        backdropPath: '/the-pitt.jpg',
+        seasonNumber: 2,
+        episodeNumber: 1,
+        positionSeconds: 1800,
+        durationSeconds: 3000,
+        updatedAt: '2026-12-07T02:10:00.000Z',
+      },
+      {
+        userId: 'u1',
+        contentId: 2522,
+        type: 'SERIES',
+        title: 'The Pitt',
+        posterPath: null,
+        backdropPath: '/the-pitt.jpg',
+        seasonNumber: 2,
+        episodeNumber: 2,
+        positionSeconds: 620,
+        durationSeconds: 3100,
+        updatedAt: '2026-12-07T02:40:00.000Z',
+      },
+    ]);
+
+    expect(merged.continueWatching).toHaveLength(2);
+    expect(merged.continueWatching[0]).toMatchObject({
+      contentId: 2522,
+      seasonNumber: 2,
+      episodeNumber: 2,
+      positionSeconds: 620,
+    });
+    expect(merged.continueWatching[1]).toMatchObject({
+      contentId: 2466,
+      positionSeconds: 900,
+    });
+    expect(getSavedPlaybackProgress(2522, 2, 1, 'u1')?.positionSeconds).toBe(1800);
+    expect(merged.pendingSync.map((e) => e.contentId)).toEqual([2466]);
   });
 });

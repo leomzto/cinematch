@@ -40,9 +40,12 @@ import {
   type CinestreamAddonStreamsResponse,
 } from '@/lib/cinestream-addons-api';
 import {
+  fetchRemotePlaybackProgress,
   getCinestreamTitleDetail,
   getSavedPlaybackProgress,
+  mergeRemotePlaybackProgress,
   savePlaybackProgress,
+  syncPlaybackProgressToServer,
   type CinestreamTitleDetailResponse,
 } from '@/lib/cinestream-api';
 
@@ -81,6 +84,32 @@ export default function CineStreamTitlePage() {
 
   const sessionRecordedKeysRef = useRef<Set<string>>(new Set());
   const lastSavedTickRef = useRef(0);
+  const lastRemoteSyncRef = useRef(0);
+  const [remoteProgressVersion, setRemoteProgressVersion] = useState(0);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    let cancelled = false;
+    const activeUserId = user.id;
+
+    fetchRemotePlaybackProgress()
+      .then((res) => {
+        if (cancelled) return;
+        mergeRemotePlaybackProgress(activeUserId, res.items ?? []);
+        setRemoteProgressVersion((v) => v + 1);
+      })
+      .catch(() => {
+        // Mantém fallback local sem interromper reprodução
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, user?.id, contentId]);
+
+  useEffect(() => {
+    lastRemoteSyncRef.current = 0;
+  }, [contentId, selectedSeason, selectedEpisode]);
 
   const loadDetail = useCallback(async () => {
     if (!Number.isFinite(contentId) || contentId <= 0) {
@@ -253,7 +282,13 @@ export default function CineStreamTitlePage() {
       user?.id ?? null,
     );
     return saved && !saved.completed ? saved.positionSeconds : 0;
-  }, [content, currentSeasonObj?.seasonNumber, currentEpisodeObj?.episodeNumber, user?.id]);
+  }, [
+    content,
+    currentSeasonObj?.seasonNumber,
+    currentEpisodeObj?.episodeNumber,
+    user?.id,
+    remoteProgressVersion,
+  ]);
 
   const handleProgress = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
@@ -261,7 +296,7 @@ export default function CineStreamTitlePage() {
       const now = Date.now();
       if (now - lastSavedTickRef.current < 3000) return;
       lastSavedTickRef.current = now;
-      savePlaybackProgress({
+      const entry = {
         userId: user?.id ?? null,
         contentId: content.id,
         type: content.type,
@@ -275,16 +310,22 @@ export default function CineStreamTitlePage() {
         // Nunca conclui automaticamente apenas por progresso isolado.
         completed: false,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      savePlaybackProgress(entry);
+
+      if (isAuthenticated && user?.id && now - lastRemoteSyncRef.current >= 10000) {
+        lastRemoteSyncRef.current = now;
+        void syncPlaybackProgressToServer(entry);
+      }
     },
-    [content, currentSeasonObj?.seasonNumber, currentEpisodeObj?.episodeNumber, user?.id],
+    [content, currentSeasonObj?.seasonNumber, currentEpisodeObj?.episodeNumber, isAuthenticated, user?.id],
   );
 
   const handlePlaybackComplete = useCallback(
     async (durationSeconds: number) => {
       if (!content) return;
       const key = `${user?.id ?? 'anon'}:${content.id}:${currentSeasonObj?.seasonNumber ?? 0}:${currentEpisodeObj?.episodeNumber ?? 0}`;
-      savePlaybackProgress({
+      const completedEntry = {
         userId: user?.id ?? null,
         contentId: content.id,
         type: content.type,
@@ -297,7 +338,11 @@ export default function CineStreamTitlePage() {
         durationSeconds,
         completed: true,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      savePlaybackProgress(completedEntry);
+      if (isAuthenticated && user?.id) {
+        void syncPlaybackProgressToServer(completedEntry);
+      }
 
       if (sessionRecordedKeysRef.current.has(key)) return;
       sessionRecordedKeysRef.current.add(key);

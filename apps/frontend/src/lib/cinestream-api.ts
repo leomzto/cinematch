@@ -253,9 +253,116 @@ export function savePlaybackProgress(entry: CinestreamContinueWatchingEntry): vo
           item.episodeNumber === entry.episodeNumber
         ),
     );
-    const next = [entry, ...filtered].slice(0, 24);
+    const next = [entry, ...filtered].slice(0, 50);
     window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export async function fetchRemotePlaybackProgress(): Promise<{
+  items: CinestreamContinueWatchingEntry[];
+  continueWatching: CinestreamContinueWatchingEntry[];
+}> {
+  return apiRequest<{
+    items: CinestreamContinueWatchingEntry[];
+    continueWatching: CinestreamContinueWatchingEntry[];
+  }>('/cinestream/progress');
+}
+
+export async function syncPlaybackProgressToServer(
+  entry: CinestreamContinueWatchingEntry,
+): Promise<{ item: CinestreamContinueWatchingEntry } | null> {
+  try {
+    return await apiRequest<{ item: CinestreamContinueWatchingEntry }>('/cinestream/progress', {
+      method: 'PUT',
+      body: {
+        contentId: entry.contentId,
+        type: entry.type,
+        title: entry.title,
+        posterPath: entry.posterPath ?? null,
+        backdropPath: entry.backdropPath ?? null,
+        seasonNumber: entry.type === 'SERIES' ? (entry.seasonNumber ?? 0) : 0,
+        episodeNumber: entry.type === 'SERIES' ? (entry.episodeNumber ?? 0) : 0,
+        positionSeconds: Math.max(0, Math.round(entry.positionSeconds)),
+        durationSeconds: Math.max(0, Math.round(entry.durationSeconds)),
+        completed: Boolean(entry.completed),
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+function progressEntryKey(entry: CinestreamContinueWatchingEntry): string {
+  const s = entry.type === 'SERIES' ? (entry.seasonNumber ?? 0) : 0;
+  const e = entry.type === 'SERIES' ? (entry.episodeNumber ?? 0) : 0;
+  return `${entry.contentId}:${s}:${e}`;
+}
+
+export function mergeRemotePlaybackProgress(
+  userId: string,
+  remoteItems: CinestreamContinueWatchingEntry[],
+): {
+  continueWatching: CinestreamContinueWatchingEntry[];
+  pendingSync: CinestreamContinueWatchingEntry[];
+} {
+  if (typeof window === 'undefined') {
+    const seen = new Set<number>();
+    const continueWatching = remoteItems.filter((item) => {
+      if (seen.has(item.contentId)) return false;
+      seen.add(item.contentId);
+      return true;
+    });
+    return { continueWatching, pendingSync: [] };
+  }
+
+  const allLocal = loadRawPlaybackProgressList();
+  const otherUsersEntries = allLocal.filter((item) => (item.userId ?? null) !== userId);
+  const localUserEntries = allLocal.filter((item) => (item.userId ?? null) === userId);
+
+  const remoteMap = new Map<string, CinestreamContinueWatchingEntry>();
+  for (const item of remoteItems) {
+    remoteMap.set(progressEntryKey(item), { ...item, userId });
+  }
+
+  const mergedMap = new Map<string, CinestreamContinueWatchingEntry>(remoteMap);
+  const pendingSync: CinestreamContinueWatchingEntry[] = [];
+
+  for (const localItem of localUserEntries) {
+    const key = progressEntryKey(localItem);
+    const remoteItem = remoteMap.get(key);
+    if (!remoteItem) {
+      mergedMap.set(key, localItem);
+      if (pendingSync.length < 10) {
+        pendingSync.push(localItem);
+      }
+      continue;
+    }
+
+    if (localItem.updatedAt.localeCompare(remoteItem.updatedAt) > 0) {
+      mergedMap.set(key, localItem);
+      if (pendingSync.length < 10) {
+        pendingSync.push(localItem);
+      }
+    }
+  }
+
+  const nextUserEntries = Array.from(mergedMap.values()).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
+  const nextAll = [...nextUserEntries, ...otherUsersEntries]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 50);
+
+  try {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(nextAll));
+  } catch {
+    // Ignore storage quota errors
+  }
+
+  return {
+    continueWatching: loadContinueWatchingList(userId),
+    pendingSync,
+  };
 }

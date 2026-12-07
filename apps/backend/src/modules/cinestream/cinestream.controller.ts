@@ -1,14 +1,17 @@
-import { Controller, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
+import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/optional-jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
   cinestreamCatalogQuerySchema,
   cinestreamTitleParamsSchema,
   cinestreamTitleQuerySchema,
+  upsertCinestreamProgressSchema,
   type CinestreamCatalogQueryDto,
   type CinestreamTitleQueryDto,
+  type UpsertCinestreamProgressDto,
 } from './cinestream.dto';
 import { CinestreamService } from './cinestream.service';
 import { ProviderManagerService } from './provider-manager.service';
@@ -52,5 +55,24 @@ export class CinestreamController {
       user?.id ? 'private, no-store' : 'public, s-maxage=120, stale-while-revalidate=300',
     );
     return this.cinestreamService.getTitleDetails(params.contentId, user?.id ?? null, query);
+  }
+
+  @Get('progress')
+  @UseGuards(JwtAuthGuard)
+  async listPlaybackProgress(
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    return this.cinestreamService.listPlaybackProgress(user.id);
+  }
+
+  @Put('progress')
+  @UseGuards(JwtAuthGuard)
+  async upsertPlaybackProgress(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(upsertCinestreamProgressSchema)) body: UpsertCinestreamProgressDto,
+  ) {
+    return this.cinestreamService.upsertPlaybackProgress(user.id, body);
   }
 }

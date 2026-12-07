@@ -29,3 +29,26 @@ export const cinestreamTitleQuerySchema = z.object({
 });
 
 export type CinestreamTitleQueryDto = z.infer<typeof cinestreamTitleQuerySchema>;
+
+export const upsertCinestreamProgressSchema = z.object({
+  contentId: z.coerce.number().int().positive(),
+  type: z.enum(['MOVIE', 'SERIES']),
+  title: z.string().trim().min(1).max(300),
+  posterPath: z.string().trim().max(500).nullable().optional(),
+  backdropPath: z.string().trim().max(500).nullable().optional(),
+  seasonNumber: z.coerce.number().int().min(0).max(500).optional().default(0),
+  episodeNumber: z.coerce.number().int().min(0).max(5000).optional().default(0),
+  positionSeconds: z.coerce
+    .number()
+    .min(0)
+    .max(86400)
+    .transform((v) => Math.round(v)),
+  durationSeconds: z.coerce
+    .number()
+    .min(0)
+    .max(86400)
+    .transform((v) => Math.round(v)),
+  completed: z.boolean().optional().default(false),
+});
+
+export type UpsertCinestreamProgressDto = z.infer<typeof upsertCinestreamProgressSchema>;
