@@ -406,4 +406,68 @@ describe('CineStreamPlayer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Marcar como concluído' }));
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
+
+  it('valida estritamente event.origin em postMessage de IFRAME e conclui apenas em evento confiável', () => {
+    const onProgress = vi.fn();
+    const onComplete = vi.fn();
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'vidora',
+        providerName: 'Vidora (Embed Externo)',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'IFRAME',
+        url: 'https://vidora.ac/tv/1396/2/5?autoplay=false',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    render(
+      <CineStreamPlayer
+        title="Breaking Bad"
+        sources={sources}
+        onProgress={onProgress}
+        onPlaybackComplete={onComplete}
+      />,
+    );
+
+    // Origem não autorizada deve ser ignorada
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://malicious.example.com',
+        data: { type: 'PLAYER_EVENT', data: { event: 'ended', currentTime: 2800, duration: 2800 } },
+      }),
+    );
+    expect(onProgress).not.toHaveBeenCalled();
+    expect(onComplete).not.toHaveBeenCalled();
+
+    // Progresso legítimo de https://vidora.ac atualiza progresso sem concluir antes de 90%
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://vidora.ac',
+        data: {
+          type: 'PLAYER_EVENT',
+          data: { event: 'timeupdate', currentTime: 120, duration: 2800 },
+        },
+      }),
+    );
+    expect(onProgress).toHaveBeenCalledWith(120, 2800);
+    expect(onComplete).not.toHaveBeenCalled();
+
+    // Evento 'ended' legítimo dispara conclusão exatamente uma vez
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        origin: 'https://vidora.ac',
+        data: {
+          type: 'PLAYER_EVENT',
+          data: { event: 'ended', currentTime: 2800, duration: 2800 },
+        },
+      }),
+    );
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith(2800);
+  });
 });

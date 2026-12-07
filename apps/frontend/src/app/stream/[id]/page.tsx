@@ -330,24 +330,28 @@ export default function CineStreamTitlePage() {
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      {/* Max / Paramount+ Showcase Hero */}
-      <section className="relative overflow-hidden rounded-[22px] border border-white/10 bg-[#060911] text-white shadow-[0_28px_64px_-24px_rgba(2,6,23,0.9)]">
+      {/* Paramount+ / HBO Max Showcase Hero */}
+      <section className="relative overflow-hidden rounded-[12px] border border-white/10 bg-[#02060d] text-white shadow-[0_32px_80px_-24px_rgba(0,0,0,0.95)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-1/3 w-2/3 bg-[radial-gradient(circle_at_60%_35%,rgba(0,115,230,0.22),transparent_65%)]"
+        />
         {backdropUrl ? (
           <img
             src={backdropUrl}
             alt=""
             aria-hidden="true"
-            className="absolute inset-0 h-full w-full scale-[1.02] object-cover opacity-40"
+            className="absolute inset-0 h-full w-full scale-[1.02] object-cover opacity-45"
           />
         ) : null}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#050811] via-[#050811]/90 to-[#050811]/60" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#050811] via-transparent to-[#050811]/35" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#02060d] via-[#02060d]/90 to-[#02060d]/55" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#02060d] via-transparent to-[#02060d]/35" />
 
         <div className="relative z-10 flex flex-col gap-6 p-6 sm:flex-row sm:items-end sm:p-9">
           <img
             src={getTmdbPosterUrl(content.posterPath, 'w342')}
             alt={`Pôster de ${content.title}`}
-            className="h-60 w-40 shrink-0 rounded-[14px] border border-white/15 object-cover shadow-[0_18px_40px_rgba(0,0,0,0.75)] ring-1 ring-white/10"
+            className="h-60 w-40 shrink-0 rounded-[8px] border border-white/15 object-cover shadow-[0_18px_40px_rgba(0,0,0,0.85)] ring-1 ring-white/15"
           />
 
           <div className="min-w-0 flex-1 space-y-3.5">
@@ -366,29 +370,34 @@ export default function CineStreamTitlePage() {
                 )}
               </Badge>
               <BrAgeBadge age={content.effectiveBrAge} />
-              {data.sources.hasPtBrSubtitles ? (
-                <Badge variant="success">
-                  <Captions className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                  Legenda PT-BR
-                </Badge>
-              ) : null}
-              {data.sources.hasPtBrAudio ? (
-                <Badge variant="primary">
-                  <Volume2 className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                  Dublado PT-BR
-                </Badge>
-              ) : null}
               {content.tmdbRating ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-xs font-bold backdrop-blur-md">
+                <span className="inline-flex items-center gap-1 rounded-[4px] border border-white/15 bg-black/55 px-2 py-0.5 text-xs font-bold backdrop-blur-md">
                   <Star className="h-3.5 w-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
                   {content.tmdbRating.toFixed(1)}
                 </span>
               ) : null}
             </div>
 
-            <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-white sm:text-5xl">
+            <h1 className="font-display text-3xl font-extrabold uppercase leading-[1.04] tracking-tight text-white sm:text-5xl">
               {content.title}
             </h1>
+
+            {(data.sources.hasPtBrSubtitles || data.sources.hasPtBrAudio) ? (
+              <div className="flex flex-wrap items-center gap-3">
+                {data.sources.hasPtBrSubtitles ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.12em] text-emerald-400">
+                    <Captions className="h-3.5 w-3.5" aria-hidden="true" />
+                    Legenda PT-BR
+                  </span>
+                ) : null}
+                {data.sources.hasPtBrAudio ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.12em] text-sky-400">
+                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Dublado PT-BR
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-300">
               {content.releaseYear ? <span>{content.releaseYear}</span> : null}
@@ -404,12 +413,12 @@ export default function CineStreamTitlePage() {
               </p>
             ) : null}
 
-            {/* Botão Assistir ao lado do botão de Trailer */}
+            {/* Botão Assistir Paramount+ ao lado do botão de Trailer */}
             <div className="flex flex-wrap items-center gap-3 pt-1.5">
               <Button
                 variant="primary"
                 onClick={() => setShowPlayer(true)}
-                className="gap-2 rounded-full px-6 shadow-[0_12px_28px_-8px_rgba(104,123,255,0.7)]"
+                className="gap-2 rounded-[4px] border-0 bg-[#0064FF] px-7 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_12px_28px_-8px_rgba(0,100,255,0.7)] hover:bg-[#0052d4]"
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                 Assistir
@@ -422,7 +431,7 @@ export default function CineStreamTitlePage() {
                 <Button
                   variant="secondary"
                   onClick={() => setTrailerOpen(true)}
-                  className="gap-2 rounded-full border-white/25 bg-white/10 text-white backdrop-blur-md hover:bg-white/20"
+                  className="gap-2 rounded-[4px] border-white/25 bg-white/10 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md hover:bg-white/20"
                 >
                   <Film className="h-4 w-4" aria-hidden="true" />
                   Assistir trailer
@@ -434,7 +443,7 @@ export default function CineStreamTitlePage() {
                   aria-label="Escolher provedor preferencial"
                   value={preferredProviderId ?? ''}
                   onChange={(e) => setPreferredProviderId(e.target.value || undefined)}
-                  className="h-10 rounded-full border border-white/20 bg-[#121928]/90 px-4 text-xs font-medium text-white backdrop-blur-md focus:border-[var(--primary)] focus:outline-none"
+                  className="h-10 rounded-[4px] border border-white/20 bg-[#081020]/95 px-4 text-xs font-medium text-white backdrop-blur-md focus:border-[#0064FF] focus:outline-none"
                 >
                   <option value="">Melhor fonte automática</option>
                   {uniqueDirectProviders.map(([id, name]) => (
@@ -547,10 +556,10 @@ export default function CineStreamTitlePage() {
                     setSelectedEpisode(ep.episodeNumber);
                     setShowPlayer(true);
                   }}
-                  className={`group flex flex-col overflow-hidden rounded-[14px] border text-left transition-all duration-200 ${
+                  className={`group flex flex-col overflow-hidden rounded-[8px] border text-left transition-all duration-200 ${
                     active
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/10 shadow-[0_12px_28px_-14px_rgba(104,123,255,0.5)]'
-                      : 'border-[var(--border)] bg-[var(--bg-muted)]/50 hover:-translate-y-0.5 hover:border-[var(--primary)]/50'
+                      ? 'border-white bg-[#0064FF]/15 ring-1 ring-white shadow-[0_12px_28px_-14px_rgba(0,100,255,0.6)]'
+                      : 'border-[var(--border)] bg-[var(--bg-muted)]/50 hover:-translate-y-0.5 hover:border-white/75'
                   }`}
                 >
                   <div className="relative aspect-video w-full overflow-hidden bg-[var(--bg-elevated)]">
@@ -566,17 +575,17 @@ export default function CineStreamTitlePage() {
                       </div>
                     )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                    <span className="absolute bottom-2 left-2.5 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+                    <span className="absolute bottom-2 left-2.5 rounded-[4px] bg-black/75 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
                       E{ep.episodeNumber}
                       {ep.runtimeMinutes ? ` · ${ep.runtimeMinutes} min` : ''}
                     </span>
                     {active ? (
-                      <span className="absolute top-2.5 right-2.5 rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary-foreground)] shadow">
+                      <span className="absolute top-0 left-0 rounded-br-[4px] bg-[#0064FF] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow">
                         Reproduzindo
                       </span>
                     ) : (
                       <span className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
-                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-md">
+                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#0064FF] text-white shadow-lg">
                           <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
                         </span>
                       </span>

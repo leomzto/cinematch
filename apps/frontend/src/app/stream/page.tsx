@@ -1,23 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Captions,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Film,
   Info,
   Play,
+  Plus,
   Search,
-  Sparkles,
   Star,
-  Tv,
   Volume2,
 } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
-import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/context/AuthContext';
@@ -32,63 +29,56 @@ import {
 import type { ContentType } from '@/lib/types';
 
 function StreamPosterCard({ item }: { item: CinestreamCatalogItem }) {
+  const ribbonText = item.hasPtBrAudio
+    ? 'DUBLADO PT-BR'
+    : item.hasDirectPlayback && item.hasPtBrSubtitles
+      ? 'PT-BR'
+      : item.hasDirectPlayback
+        ? 'DISPONÍVEL'
+        : item.officialLinksCount > 0
+          ? 'OFICIAL'
+          : null;
+
   return (
     <Link
       href={`/stream/${item.id}`}
-      className="group relative flex w-[156px] shrink-0 snap-start flex-col overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-md transition-all duration-300 hover:-translate-y-1.5 hover:border-[var(--primary)]/70 hover:shadow-[0_18px_36px_-14px_rgba(104,123,255,0.42)] sm:w-[192px]"
+      className="group relative flex w-[148px] shrink-0 snap-start flex-col sm:w-[184px]"
     >
-      <div className="relative aspect-[2/3] w-full overflow-hidden bg-[var(--bg-muted)]">
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[6px] bg-[#0a1222] transition-all duration-250 group-hover:scale-[1.03] group-hover:ring-2 group-hover:ring-white">
         <img
           src={getTmdbPosterUrl(item.posterPath, 'w342')}
           alt={`Pôster de ${item.title}`}
           loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060912] via-[#060912]/20 to-black/35 opacity-85 transition-opacity group-hover:opacity-95" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15 opacity-60 transition-opacity group-hover:opacity-85" />
 
-        <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1">
-          <BrAgeBadge age={item.effectiveBrAge} />
-          {item.hasDirectPlayback && item.hasPtBrSubtitles ? (
-            <span className="inline-flex items-center gap-1 rounded-[6px] bg-emerald-500/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
-              <Captions className="h-3 w-3" aria-hidden="true" />
-              PT-BR
-            </span>
-          ) : null}
-          {item.hasPtBrAudio ? (
-            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--primary)]/95 px-1.5 py-0.5 text-[10px] font-bold text-[var(--primary-foreground)] shadow-sm backdrop-blur-sm">
-              <Volume2 className="h-3 w-3" aria-hidden="true" />
-              Dub
-            </span>
-          ) : null}
-        </div>
-
-        {item.tmdbRating ? (
-          <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-[7px] border border-white/15 bg-black/65 px-1.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-md">
-            <Star className="h-3 w-3 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
-            {item.tmdbRating.toFixed(1)}
+        {ribbonText ? (
+          <span
+            className={`absolute top-0 left-0 rounded-br-[4px] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm ${
+              item.hasDirectPlayback ? 'bg-[#0064FF]' : 'bg-[#0e2a5c]/95'
+            }`}
+          >
+            {ribbonText}
           </span>
         ) : null}
 
-        <span className="absolute bottom-3 right-3 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-[var(--primary)]/95 text-[var(--primary-foreground)] opacity-0 shadow-[0_8px_24px_rgba(104,123,255,0.6)] backdrop-blur-md transition-all duration-300 group-hover:scale-105 group-hover:opacity-100">
-          <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
-        </span>
+        {item.tmdbRating ? (
+          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm opacity-0 transition-opacity group-hover:opacity-100">
+            <Star className="h-2.5 w-2.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
+            {item.tmdbRating.toFixed(1)}
+          </span>
+        ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col justify-between gap-1.5 p-3">
-        <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-[var(--text)] transition-colors group-hover:text-[var(--primary)]">
+      <div className="mt-2 space-y-0.5 px-0.5">
+        <p className="line-clamp-1 text-[13px] font-medium text-[var(--text)] transition-colors group-hover:text-white">
           {item.title}
         </p>
-        <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-          <span>
-            {item.type === 'MOVIE' ? 'Filme' : 'Série'}
-            {item.releaseYear ? ` · ${item.releaseYear}` : ''}
-          </span>
-          {!item.hasDirectPlayback && item.officialLinksCount > 0 ? (
-            <span className="rounded bg-[var(--primary-tint)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--primary)]">
-              Oficial
-            </span>
-          ) : null}
-        </div>
+        <p className="text-[11px] text-[var(--text-muted)]">
+          {item.type === 'MOVIE' ? 'Filme' : 'Série'}
+          {item.releaseYear ? ` · ${item.releaseYear}` : ''}
+        </p>
       </div>
     </Link>
   );
@@ -117,21 +107,13 @@ function StreamCarouselRow({
   };
 
   return (
-    <section className="group/row space-y-3.5" aria-label={ariaLabel}>
+    <section className="group/row relative space-y-3" aria-label={ariaLabel}>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-start gap-2.5">
-          <span
-            aria-hidden="true"
-            className="mt-1 h-5 w-1 shrink-0 rounded-full bg-[var(--primary)] shadow-[0_0_12px_rgba(104,123,255,0.65)]"
-          />
-          <div>
-            <h2 className="text-lg font-bold tracking-tight text-[var(--text)] sm:text-xl">
-              {title}
-            </h2>
-            {subtitle ? (
-              <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>
-            ) : null}
-          </div>
+        <div>
+          <h2 className="text-base font-bold tracking-tight text-[var(--text)] sm:text-lg">
+            {title}
+          </h2>
+          {subtitle ? <p className="text-xs text-[var(--text-muted)]">{subtitle}</p> : null}
         </div>
 
         <div className="flex items-center gap-2">
@@ -141,7 +123,7 @@ function StreamCarouselRow({
               type="button"
               onClick={() => scrollRow(-1)}
               aria-label={`Rolar ${title} para a esquerda`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--text)]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white/80 transition-colors hover:border-white hover:text-white"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -149,7 +131,7 @@ function StreamCarouselRow({
               type="button"
               onClick={() => scrollRow(1)}
               aria-label={`Rolar ${title} para a direita`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--text)]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white/80 transition-colors hover:border-white hover:text-white"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -159,7 +141,7 @@ function StreamCarouselRow({
 
       <div
         ref={scrollerRef}
-        className="scrollbar-none flex gap-4 overflow-x-auto pb-2 snap-x scroll-smooth"
+        className="scrollbar-none flex gap-3.5 overflow-x-auto pb-2 pt-1 snap-x scroll-smooth"
       >
         {children}
       </div>
@@ -178,6 +160,7 @@ export default function CineStreamHomePage() {
 
   const [catalog, setCatalog] = useState<CinestreamCatalogResponse | null>(null);
   const [continueList, setContinueList] = useState<CinestreamContinueWatchingEntry[]>([]);
+  const [activeHeroIndex, setActiveHeroIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -197,6 +180,7 @@ export default function CineStreamHomePage() {
         onlyPtBrSubtitles,
       });
       setCatalog(res);
+      setActiveHeroIndex(0);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Não foi possível carregar o catálogo do CineStream.',
@@ -214,73 +198,58 @@ export default function CineStreamHomePage() {
     (p) => p.kind === 'DIRECT_PLAYBACK' && p.configured,
   ).length;
 
-  const hero = catalog?.hero ?? null;
-  const heroBackdrop = getTmdbBackdropUrl(hero?.backdropPath ?? hero?.posterPath, 'w1280');
+  const featuredHeroes = useMemo(() => {
+    const map = new Map<number, CinestreamCatalogItem>();
+    if (catalog?.hero) {
+      map.set(catalog.hero.id, catalog.hero);
+    }
+    for (const shelf of catalog?.shelves ?? []) {
+      for (const item of shelf.items) {
+        if (!map.has(item.id)) {
+          map.set(item.id, item);
+        }
+        if (map.size >= 6) break;
+      }
+      if (map.size >= 6) break;
+    }
+    return [...map.values()];
+  }, [catalog]);
+
+  const activeHero = featuredHeroes[activeHeroIndex] ?? featuredHeroes[0] ?? null;
+  const heroBackdrop = getTmdbBackdropUrl(
+    activeHero?.backdropPath ?? activeHero?.posterPath,
+    'w1280',
+  );
 
   return (
     <div className="space-y-8">
-      {/* Top Cinema Header & Frosted Glass Search */}
-      <div className="relative overflow-hidden rounded-[20px] border border-[var(--border)] bg-[var(--bg-elevated)]/85 p-5 shadow-lg backdrop-blur-md sm:p-6">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 h-56 w-56 rounded-full bg-[var(--primary)]/15 blur-3xl"
-        />
-        <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="eyebrow">CINESTREAM · STREAMING &amp; ONDE ASSISTIR</p>
-            <h1 className="mt-0.5 font-display text-3xl font-semibold tracking-tight text-[var(--text)] sm:text-4xl">
+      {/* Top Navigation Bar enxuta (Paramount+ / HBO Max) */}
+      <nav
+        aria-label="Navegação do CineStream"
+        className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3.5"
+      >
+        <div className="flex flex-wrap items-center gap-6">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#0064FF] text-white shadow-[0_0_16px_rgba(0,100,255,0.55)]">
+              <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            </span>
+            <h1 className="font-display text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl">
               CineStream
             </h1>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--text-muted)]">
-              Experiência de catálogo com destaque cinematográfico, trilhos horizontais e prioridade
-              para fontes com legenda em português (PT-BR) e áudio dublado confirmado.
-            </p>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setAppliedQuery(searchInput);
-            }}
-            className="flex flex-wrap items-center gap-2"
-          >
-            <div className="relative min-w-[220px] flex-1 sm:w-72">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Buscar no CineStream..."
-                aria-label="Buscar filmes ou séries no CineStream"
-                className="h-10 w-full rounded-full border border-[var(--border)] bg-[var(--bg-muted)]/90 pr-4 pl-10 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]/80 transition-colors focus:border-[var(--primary)] focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              className="h-10 rounded-full bg-[var(--primary)] px-5 text-xs font-bold text-[var(--primary-foreground)] shadow-[0_6px_20px_-6px_rgba(104,123,255,0.65)] transition-all hover:bg-[var(--primary-hover)]"
-            >
-              Buscar
-            </button>
-          </form>
-        </div>
-
-        {/* Category Segmented Pills & PT-BR Dock */}
-        <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
           <div
             role="tablist"
             aria-label="Tipo no CineStream"
-            className="inline-flex flex-wrap gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-muted)]/80 p-1"
+            className="flex items-center gap-5"
           >
             {(
               [
-                { value: 'ALL', label: 'Tudo', icon: Sparkles },
-                { value: 'MOVIE', label: 'Filmes', icon: Film },
-                { value: 'SERIES', label: 'Séries', icon: Tv },
+                { value: 'ALL', label: 'Tudo' },
+                { value: 'SERIES', label: 'Séries' },
+                { value: 'MOVIE', label: 'Filmes' },
               ] as const
-            ).map(({ value, label, icon: Icon }) => {
+            ).map(({ value, label }) => {
               const active = activeType === value;
               return (
                 <button
@@ -289,62 +258,280 @@ export default function CineStreamHomePage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveType(value)}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-bold transition-all ${
+                  className={`relative py-1.5 text-xs font-bold uppercase tracking-[0.1em] transition-colors ${
                     active
-                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                      ? 'text-[var(--text)] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#0064FF]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   {label}
                 </button>
               );
             })}
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {(catalog?.genres?.length ?? 0) > 0 ? (
-              <select
-                aria-label="Filtrar por gênero"
-                value={selectedGenreId ?? ''}
-                onChange={(e) =>
-                  setSelectedGenreId(e.target.value ? Number(e.target.value) : undefined)
-                }
-                className="h-9 rounded-full border border-[var(--border)] bg-[var(--bg-muted)]/90 px-3.5 text-xs font-medium text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
-              >
-                <option value="">Todos os gêneros</option>
-                {catalog?.genres.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-
-            <button
-              type="button"
-              aria-pressed={onlyPtBrSubtitles}
-              onClick={() => setOnlyPtBrSubtitles((prev) => !prev)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-all ${
-                onlyPtBrSubtitles
-                  ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)] shadow-sm'
-                  : 'border-[var(--border)] bg-[var(--bg-muted)]/80 text-[var(--text-muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <Captions className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-              Somente prontos com legenda PT-BR
-            </button>
-          </div>
         </div>
-      </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {(catalog?.genres?.length ?? 0) > 0 ? (
+            <select
+              aria-label="Filtrar por gênero"
+              value={selectedGenreId ?? ''}
+              onChange={(e) =>
+                setSelectedGenreId(e.target.value ? Number(e.target.value) : undefined)
+              }
+              className="h-9 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-medium text-[var(--text)] focus:border-[#0064FF] focus:outline-none"
+            >
+              <option value="">Todos os gêneros</option>
+              {catalog?.genres.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          <button
+            type="button"
+            aria-pressed={onlyPtBrSubtitles}
+            onClick={() => setOnlyPtBrSubtitles((prev) => !prev)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] border px-3 text-xs font-bold transition-colors ${
+              onlyPtBrSubtitles
+                ? 'border-[#0064FF] bg-[#0064FF]/20 text-[var(--text)]'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Captions className="h-3.5 w-3.5 text-[#0064FF]" aria-hidden="true" />
+            Somente prontos com legenda PT-BR
+          </button>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setAppliedQuery(searchInput);
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Buscar no CineStream..."
+                aria-label="Buscar filmes ou séries no CineStream"
+                className="h-9 w-44 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:w-56 focus:border-[#0064FF] focus:outline-none transition-all sm:w-52"
+              />
+            </div>
+            <button
+              type="submit"
+              className="h-9 rounded-[4px] bg-[#0064FF] px-3.5 text-xs font-extrabold uppercase tracking-wider text-white transition-colors hover:bg-[#0052d4]"
+            >
+              Buscar
+            </button>
+          </form>
+        </div>
+      </nav>
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
 
-      {/* Info banner when no direct playback manifest/adapter is configured yet */}
+      {/* Hero Billboard Interativo estilo Paramount+ */}
+      {activeHero ? (
+        <section
+          aria-label={`Destaque: ${activeHero.title}`}
+          className="relative overflow-hidden rounded-[12px] border border-white/10 bg-[#02060d] text-white shadow-[0_32px_80px_-24px_rgba(0,0,0,0.95)]"
+        >
+          {/* Glow teal/blue cinematográfico de fundo (Paramount+) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-1/3 w-2/3 bg-[radial-gradient(circle_at_60%_35%,rgba(0,115,230,0.22),transparent_65%)]"
+          />
+
+          {heroBackdrop ? (
+            <img
+              src={heroBackdrop}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full object-cover object-center opacity-70 transition-all duration-500"
+            />
+          ) : null}
+
+          <div className="absolute inset-0 bg-gradient-to-r from-[#02060d] via-[#02060d]/80 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#02060d] via-[#02060d]/25 to-black/35" />
+
+          <div className="relative z-10 flex min-h-[430px] flex-col justify-end gap-6 p-6 sm:min-h-[500px] sm:p-10 lg:min-h-[540px] lg:flex-row lg:items-end lg:justify-between">
+            {/* Bloco editorial esquerdo */}
+            <div className="max-w-xl space-y-3.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                <BrAgeBadge age={activeHero.effectiveBrAge} />
+                <span className="font-semibold uppercase tracking-wider text-slate-200">
+                  {activeHero.type === 'MOVIE' ? 'Filme' : 'Série'}
+                </span>
+                {activeHero.releaseYear ? <span>· {activeHero.releaseYear}</span> : null}
+                {activeHero.runtimeMinutes ? <span>· {activeHero.runtimeMinutes} min</span> : null}
+                {activeHero.tmdbRating ? (
+                  <span className="inline-flex items-center gap-1 font-bold text-white">
+                    ·
+                    <Star className="h-3.5 w-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
+                    {activeHero.tmdbRating.toFixed(1)}
+                  </span>
+                ) : null}
+              </div>
+
+              <h2 className="font-display text-3xl font-extrabold uppercase leading-[1.02] tracking-tight text-white sm:text-5xl lg:text-6xl">
+                {activeHero.title}
+              </h2>
+
+              {/* Kicker verde esmeralda assinatura Paramount+ */}
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-emerald-400">
+                  {activeHero.hasPtBrSubtitles
+                    ? 'Legenda PT-BR confirmada'
+                    : activeHero.hasPtBrAudio
+                      ? 'Dublado em PT-BR disponível'
+                      : 'Destaque no CineStream'}
+                </p>
+                {activeHero.hasPtBrAudio && activeHero.hasPtBrSubtitles ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Dublado PT-BR
+                  </span>
+                ) : null}
+              </div>
+
+              {activeHero.overview ? (
+                <p className="line-clamp-3 text-sm leading-relaxed text-slate-200/90">
+                  {activeHero.overview}
+                </p>
+              ) : null}
+
+              {/* CTAs Paramount+: botão retangular #0064FF + botão circular translúcido */}
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Link
+                  href={`/stream/${activeHero.id}`}
+                  className="inline-flex h-11 items-center gap-2 rounded-[4px] bg-[#0064FF] px-7 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_10px_28px_-6px_rgba(0,100,255,0.65)] transition-all hover:bg-[#0052d4] hover:scale-[1.02]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  Assistir agora
+                </Link>
+                <Link
+                  href={`/conteudo/${activeHero.id}`}
+                  aria-label={`Ficha de ${activeHero.title} no CineMatch`}
+                  title="Ver ficha completa no CineMatch"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-black/45 text-white backdrop-blur-sm transition-colors hover:border-white hover:bg-white/15"
+                >
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            {/* Trilho de mini-pôsteres no canto inferior direito (assinatura Paramount+) */}
+            {featuredHeroes.length > 1 ? (
+              <div
+                aria-label="Destaques em cartaz"
+                className="flex items-end gap-2.5 overflow-x-auto pt-2 pb-1 scrollbar-none lg:max-w-[52%] lg:justify-end"
+              >
+                {featuredHeroes.map((item, idx) => {
+                  const selected = item.id === activeHero.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveHeroIndex(idx)}
+                      aria-label={`Selecionar destaque ${item.title}`}
+                      aria-pressed={selected}
+                      className={`group relative aspect-[2/3] w-[66px] shrink-0 overflow-hidden rounded-[6px] bg-[#0a1222] transition-all duration-200 sm:w-[82px] ${
+                        selected
+                          ? 'scale-[1.06] opacity-100 ring-2 ring-white shadow-[0_12px_28px_rgba(0,0,0,0.85)]'
+                          : 'opacity-65 hover:opacity-100 hover:ring-1 hover:ring-white/70'
+                      }`}
+                    >
+                      <img
+                        src={getTmdbPosterUrl(item.posterPath, 'w342')}
+                        alt={item.title}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Faixa de Hubs estilo Disney+ */}
+      <section aria-label="Atalhos rápidos do catálogo" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {(
+          [
+            {
+              label: 'CineStream',
+              sub: 'Tudo em cartaz',
+              active: activeType === 'ALL' && !onlyPtBrSubtitles && !selectedGenreId && !appliedQuery,
+              onClick: () => {
+                setActiveType('ALL');
+                setOnlyPtBrSubtitles(false);
+                setSelectedGenreId(undefined);
+                setSearchInput('');
+                setAppliedQuery('');
+              },
+            },
+            {
+              label: 'Filmes',
+              sub: 'Longas e clássicos',
+              active: activeType === 'MOVIE',
+              onClick: () => setActiveType('MOVIE'),
+            },
+            {
+              label: 'Séries',
+              sub: 'Temporadas completas',
+              active: activeType === 'SERIES',
+              onClick: () => setActiveType('SERIES'),
+            },
+            {
+              label: 'PT-BR',
+              sub: 'Legendas confirmadas',
+              active: onlyPtBrSubtitles,
+              onClick: () => setOnlyPtBrSubtitles((prev) => !prev),
+            },
+            {
+              label: 'Catálogo',
+              sub: 'Limpar filtros',
+              active: false,
+              onClick: () => {
+                setSelectedGenreId(undefined);
+                setSearchInput('');
+                setAppliedQuery('');
+                setOnlyPtBrSubtitles(false);
+              },
+            },
+          ] as const
+        ).map((hub) => (
+          <button
+            key={hub.label}
+            type="button"
+            onClick={hub.onClick}
+            className={`group relative overflow-hidden rounded-[10px] border bg-gradient-to-b from-[#13295e] via-[#0c1c42] to-[#060f24] px-4 py-4 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:border-white/70 hover:shadow-[0_12px_30px_-10px_rgba(0,100,255,0.55)] ${
+              hub.active ? 'border-white ring-1 ring-white/70' : 'border-white/15'
+            }`}
+          >
+            <span className="block font-display text-base font-extrabold tracking-wide text-white sm:text-lg">
+              {hub.label}
+            </span>
+            <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-wider text-slate-300/80">
+              {hub.sub}
+            </span>
+          </button>
+        ))}
+      </section>
+
+      {/* Aviso discreto quando não há provedor direto ativo */}
       {!loading && directProvidersCount === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]/90 px-4 py-3 text-xs text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-white/10 bg-[#081020] px-4 py-2.5 text-xs text-slate-300">
           <div className="flex items-center gap-2.5">
-            <Info className="h-4 w-4 shrink-0 text-[var(--gold)]" aria-hidden="true" />
+            <Info className="h-4 w-4 shrink-0 text-[#0064FF]" aria-hidden="true" />
             <span>
               Nenhum provedor de reprodução direta está configurado neste ambiente no momento. O
               CineStream exibe o catálogo completo e os links oficiais (Watchmode/TMDB) separados
@@ -354,84 +541,15 @@ export default function CineStreamHomePage() {
         </div>
       ) : null}
 
-      {/* Cinematic Billboard Hero (Netflix / Max / Disney+ style) */}
-      {hero ? (
-        <section
-          aria-label={`Destaque: ${hero.title}`}
-          className="relative overflow-hidden rounded-[22px] border border-white/10 bg-[#060911] text-white shadow-[0_28px_64px_-24px_rgba(2,6,23,0.9)]"
-        >
-          {heroBackdrop ? (
-            <img
-              src={heroBackdrop}
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 h-full w-full scale-[1.02] object-cover opacity-55"
-            />
-          ) : null}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#050811] via-[#050811]/82 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#050811] via-transparent to-[#050811]/35" />
-
-          <div className="relative z-10 flex min-h-[340px] flex-col justify-end gap-4 p-6 sm:min-h-[430px] sm:p-10 lg:min-h-[470px] lg:max-w-3xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="primary">Destaque CineStream</Badge>
-              <BrAgeBadge age={hero.effectiveBrAge} />
-              {hero.hasPtBrSubtitles ? (
-                <Badge variant="success">Legenda PT-BR confirmada</Badge>
-              ) : null}
-              {hero.hasPtBrAudio ? <Badge variant="primary">Dublado PT-BR</Badge> : null}
-              {hero.tmdbRating ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-xs font-bold backdrop-blur-md">
-                  <Star className="h-3.5 w-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
-                  {hero.tmdbRating.toFixed(1)}
-                </span>
-              ) : null}
-            </div>
-
-            <h2 className="font-display text-3xl font-semibold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-6xl">
-              {hero.title}
-            </h2>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-300">
-              <span>{hero.type === 'MOVIE' ? 'Filme' : 'Série'}</span>
-              {hero.releaseYear ? <span>· {hero.releaseYear}</span> : null}
-              {hero.runtimeMinutes ? <span>· {hero.runtimeMinutes} min</span> : null}
-              {hero.genres?.length > 0 ? (
-                <span>· {hero.genres.slice(0, 3).map((g) => g.name).join(' · ')}</span>
-              ) : null}
-            </div>
-
-            {hero.overview ? (
-              <p className="line-clamp-3 max-w-2xl text-sm leading-relaxed text-slate-200/95">
-                {hero.overview}
-              </p>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Link
-                href={`/stream/${hero.id}`}
-                className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[var(--primary)] px-7 text-sm font-bold text-[var(--primary-foreground)] shadow-[0_12px_30px_-8px_rgba(104,123,255,0.75)] transition-all hover:scale-[1.02] hover:bg-[var(--primary-hover)]"
-              >
-                <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                Assistir
-              </Link>
-              <Link
-                href={`/conteudo/${hero.id}`}
-                className="inline-flex h-12 items-center gap-2 rounded-full border border-white/25 bg-white/10 px-6 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
-              >
-                Ficha no CineMatch
-              </Link>
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Continue Watching shelf (Widescreen Netflix / Disney+ cards) */}
+      {/* Continuar assistindo (Widescreen 16:9 estilo Disney+ / Paramount+) */}
       {continueList.length > 0 ? (
         <StreamCarouselRow
           ariaLabel="Continuar assistindo"
           title="Continuar assistindo"
           rightSlot={
-            <span className="text-xs text-[var(--text-muted)]">Progresso salvo localmente</span>
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              Retome de onde parou
+            </span>
           }
         >
           {continueList.map((entry) => {
@@ -447,41 +565,41 @@ export default function CineStreamHomePage() {
               <Link
                 key={`${entry.contentId}-${entry.seasonNumber ?? 0}-${entry.episodeNumber ?? 0}`}
                 href={href}
-                className="group w-[250px] shrink-0 snap-start overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-md transition-all duration-300 hover:-translate-y-1 hover:border-[var(--primary)]/75 hover:shadow-[0_16px_32px_-16px_rgba(104,123,255,0.45)] sm:w-[276px]"
+                className="group w-[240px] shrink-0 snap-start sm:w-[272px]"
               >
-                <div className="relative aspect-video overflow-hidden bg-[var(--bg-muted)]">
+                <div className="relative aspect-video overflow-hidden rounded-[8px] bg-[#0a1222] transition-all duration-200 group-hover:scale-[1.02] group-hover:ring-2 group-hover:ring-white">
                   <img
                     src={
                       getTmdbBackdropUrl(entry.backdropPath, 'w780') ??
                       getTmdbPosterUrl(entry.posterPath, 'w342')
                     }
                     alt={entry.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                    <span className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/30 bg-black/60 text-white shadow-xl backdrop-blur-md">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/15" />
+                  <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#0064FF] text-white shadow-xl">
                       <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
                     </span>
                   </div>
                   {entry.completed ? (
-                    <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-600/95 px-2 py-0.5 text-[10px] font-bold text-white shadow">
+                    <span className="absolute top-0 left-0 inline-flex items-center gap-1 rounded-br-[4px] bg-emerald-600 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
                       <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                       Concluído
                     </span>
                   ) : null}
-                  <div className="absolute inset-x-0 bottom-0 h-1.5 bg-white/20">
+                  <div className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
                     <div
-                      className="h-full bg-[var(--primary)] shadow-[0_0_10px_rgba(104,123,255,0.8)]"
+                      className="h-full bg-[#0064FF]"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
                 </div>
-                <div className="p-3">
-                  <p className="truncate text-[13px] font-semibold text-[var(--text)] transition-colors group-hover:text-[var(--primary)]">
+                <div className="mt-1.5 px-0.5">
+                  <p className="truncate text-[13px] font-medium text-[var(--text)] transition-colors group-hover:text-white">
                     {entry.title}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                  <p className="text-[11px] text-[var(--text-muted)]">
                     {entry.type === 'SERIES' && entry.seasonNumber && entry.episodeNumber
                       ? `T${entry.seasonNumber} · E${entry.episodeNumber} · ${pct}%`
                       : `${pct}% assistido`}
@@ -493,26 +611,20 @@ export default function CineStreamHomePage() {
         </StreamCarouselRow>
       ) : null}
 
-      {/* Search Results */}
+      {/* Resultados da busca */}
       {appliedQuery.trim() ? (
         <section className="space-y-4" aria-label="Resultados da busca">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="h-5 w-1 rounded-full bg-[var(--primary)]"
-              />
-              <h2 className="text-lg font-bold text-[var(--text)]">
-                Resultados para &ldquo;{appliedQuery}&rdquo;
-              </h2>
-            </div>
+            <h2 className="text-base font-bold text-[var(--text)] sm:text-lg">
+              Resultados para &ldquo;{appliedQuery}&rdquo;
+            </h2>
             <button
               type="button"
               onClick={() => {
                 setSearchInput('');
                 setAppliedQuery('');
               }}
-              className="rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--primary)] hover:border-[var(--primary)]"
+              className="rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-semibold text-[#0064FF] hover:border-[#0064FF]"
             >
               Limpar busca
             </button>
@@ -522,7 +634,7 @@ export default function CineStreamHomePage() {
               Nenhum título encontrado para os filtros atuais no CineStream.
             </Card>
           ) : (
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap gap-3.5">
               {catalog?.searchResults?.map((item) => (
                 <StreamPosterCard key={item.id} item={item} />
               ))}
@@ -531,25 +643,30 @@ export default function CineStreamHomePage() {
         </section>
       ) : null}
 
-      {/* Cinema Loading Skeleton */}
+      {/* Skeleton de carregamento */}
       {loading && !catalog ? (
         <div className="space-y-6" aria-busy="true" aria-label="Carregando catálogo do CineStream">
-          <Card className="p-8 text-center text-sm text-[var(--text-muted)]">
-            Carregando catálogo do CineStream...
-          </Card>
-          <div className="h-[260px] animate-pulse rounded-[22px] border border-[var(--border)] bg-[var(--bg-elevated)]" />
-          <div className="flex gap-4 overflow-hidden">
-            {Array.from({ length: 6 }).map((_, idx) => (
+          <div className="h-[420px] animate-pulse rounded-[12px] border border-white/10 bg-[#081020]" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, idx) => (
               <div
                 key={idx}
-                className="aspect-[2/3] w-[156px] shrink-0 animate-pulse rounded-[14px] bg-[var(--bg-muted)] sm:w-[192px]"
+                className="h-16 animate-pulse rounded-[10px] border border-white/10 bg-[#0c1c42]/60"
+              />
+            ))}
+          </div>
+          <div className="flex gap-3.5 overflow-hidden">
+            {Array.from({ length: 7 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="aspect-[2/3] w-[148px] shrink-0 animate-pulse rounded-[6px] bg-[var(--bg-muted)] sm:w-[184px]"
               />
             ))}
           </div>
         </div>
       ) : null}
 
-      {/* Horizontal Carousels */}
+      {/* Trilhos horizontais (HBO Max / Paramount+) */}
       {(catalog?.shelves ?? []).map((shelf) => (
         <StreamCarouselRow
           key={shelf.id}

@@ -659,6 +659,70 @@ export function CineStreamPlayer({
     onPlaybackComplete?.(duration || currentTime);
   }, [onPlaybackComplete, duration, currentTime]);
 
+  // Recebe eventos postMessage verificados por origem em players IFRAME compatíveis (ex.: Vidora PLAYER_EVENT)
+  useEffect(() => {
+    if (!activeSource || activeSource.format !== 'IFRAME') return;
+
+    let expectedOrigin = '';
+    try {
+      const parsed = new URL(activeSource.url);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        expectedOrigin = parsed.origin;
+      }
+    } catch {
+      return;
+    }
+    if (!expectedOrigin || expectedOrigin === 'null') return;
+
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== expectedOrigin) return;
+      const msg = event.data as {
+        type?: unknown;
+        data?: {
+          event?: unknown;
+          currentTime?: unknown;
+          duration?: unknown;
+        };
+      } | null;
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'PLAYER_EVENT' && msg.data && typeof msg.data === 'object') {
+        const evName = typeof msg.data.event === 'string' ? msg.data.event : '';
+        const pos = msg.data.currentTime;
+        const dur = msg.data.duration;
+        const validDur = typeof dur === 'number' && Number.isFinite(dur) && dur > 0 ? dur : 0;
+        const validPos = typeof pos === 'number' && Number.isFinite(pos) && pos >= 0 ? pos : 0;
+
+        if (validDur > 0) {
+          setDuration(validDur);
+          setCurrentTime(validPos);
+          if (
+            evName === 'timeupdate' ||
+            evName === 'play' ||
+            evName === 'pause' ||
+            evName === 'seeked'
+          ) {
+            onProgress?.(validPos, validDur);
+          }
+          if (
+            evName === 'ended' ||
+            ((evName === 'timeupdate' || evName === 'seeked') && validPos / validDur >= 0.9)
+          ) {
+            if (!completedEmittedRef.current) {
+              completedEmittedRef.current = true;
+              onPlaybackComplete?.(validDur);
+            }
+          }
+        }
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+    };
+  }, [activeSource, onProgress, onPlaybackComplete]);
+
   if (!activeSource) {
     return (
       <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-center space-y-3">
