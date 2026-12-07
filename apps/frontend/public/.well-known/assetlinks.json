@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "br.com.cinematch.app",
+      "sha256_cert_fingerprints": [
+        "8F:6D:9D:3C:EA:26:08:E7:82:11:1A:47:C4:F2:AA:41:E4:94:D8:67:54:F9:A7:0E:A9:D0:7E:45:40:9E:9A:F8"
+      ]
+    }
+  }
+]

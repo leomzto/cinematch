@@ -44,3 +44,6 @@ Thumbs.db
 notas/
 *.bak
 *.tmp
+
+# Android TWA local build artifacts & signing keystore
+android-twa/
