@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CineStreamPlayer } from '../CineStreamPlayer';
 import { convertSrtToVtt } from '@/lib/cinestream-player-utils';
 import type { CinestreamSource } from '@/lib/cinestream-api';
+import { buildAndroidDlnaIntentUrl, buildM3uPlaylist } from '@/lib/dlna-cast';
 
 const hlsMockState = vi.hoisted(() => ({
   isSupported: true,
@@ -560,5 +561,70 @@ describe('CineStreamPlayer', () => {
       }),
     );
     expect(onProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it('exibe botão DLNA no player, abre modal com opções para PC e Mobile e gera links/playlist válidos', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          mode: 'cloud',
+          lanDiscoveryAvailable: false,
+          devices: [],
+          message: 'Servidor em nuvem: use DLNA Mobile ou PC.',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'fenixflix',
+        providerName: 'FenixFlix',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/movie-1080p.mp4',
+        quality: '1080p',
+        audioTracks: [{ code: 'pt-BR', label: 'Português (Brasil)', isDubbed: true }],
+        subtitleTracks: [
+          {
+            code: 'pt-BR',
+            label: 'Português (Brasil)',
+            format: 'vtt',
+            url: 'https://cdn.example.com/sub-pt.vtt',
+            isDefault: true,
+          },
+        ],
+      },
+    ];
+
+    render(<CineStreamPlayer title="Interestelar" sources={sources} />);
+
+    const dlnaBtn = screen.getByRole('button', { name: /Transmitir via DLNA ou TV/i });
+    expect(dlnaBtn).toBeInTheDocument();
+    fireEvent.click(dlnaBtn);
+
+    expect(await screen.findByText(/Transmitir para TV \(DLNA\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Abrir em app DLNA \(Android\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Web Video Caster \(DLNA\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/BubbleUPnP \(DLNA\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Baixar playlist \.m3u/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copiar link da legenda/i })).toBeInTheDocument();
+
+    const intent = buildAndroidDlnaIntentUrl({
+      streamUrl: 'https://cdn.example.com/movie-1080p.mp4',
+      title: 'Interestelar',
+      mimeType: 'video/mp4',
+      packageName: 'com.instantbits.cast.webvideo',
+      subtitleUrl: 'https://cdn.example.com/sub-pt.vtt',
+    });
+    expect(intent).toContain('intent://cdn.example.com/movie-1080p.mp4#Intent');
+    expect(intent).toContain('package=com.instantbits.cast.webvideo');
+    expect(intent).toContain('S.subtitles_location=');
+
+    const m3u = buildM3uPlaylist({
+      title: 'Interestelar',
+      streamUrl: 'https://cdn.example.com/movie-1080p.mp4',
+    });
+    expect(m3u).toBe('#EXTM3U\n#EXTINF:-1,Interestelar\nhttps://cdn.example.com/movie-1080p.mp4\n');
   });
 });

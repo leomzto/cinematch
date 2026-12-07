@@ -19,11 +19,18 @@ import { StremioCompatibilityService } from './addons/stremio-compatibility.serv
 import { CinestreamController } from './cinestream.controller';
 import { CinestreamService } from './cinestream.service';
 import { CINESTREAM_PROVIDERS } from './contracts/streaming-provider.contract';
+import { DlnaController } from './dlna/dlna.controller';
+import { DlnaService } from './dlna/dlna.service';
 import { ProviderManagerService } from './provider-manager.service';
 
 @Module({
   imports: [CatalogModule],
-  controllers: [CinestreamController, AddonDirectoryController, CinestreamAddonsController],
+  controllers: [
+    CinestreamController,
+    AddonDirectoryController,
+    CinestreamAddonsController,
+    DlnaController,
+  ],
   providers: [
     ConfiguredMediaAdapter,
     OfficialAvailabilityAdapter,
@@ -49,6 +56,7 @@ import { ProviderManagerService } from './provider-manager.service';
     AddonSubtitleService,
     AddonStreamService,
     AddonDirectoryService,
+    DlnaService,
   ],
   exports: [
     ProviderManagerService,
@@ -57,6 +65,7 @@ import { ProviderManagerService } from './provider-manager.service';
     AddonCatalogService,
     AddonStreamService,
     AddonDirectoryService,
+    DlnaService,
   ],
 })
 export class CinestreamModule {}

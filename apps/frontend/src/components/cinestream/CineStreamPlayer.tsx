@@ -6,6 +6,7 @@ import type { MediaInfo as DashMediaInfo, MediaPlayerClass } from 'dashjs';
 import {
   AlertTriangle,
   Captions,
+  Cast,
   Info,
   Languages,
   Maximize,
@@ -18,6 +19,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@cinematch/shared';
+import { CineStreamDlnaModal } from '@/components/cinestream/CineStreamDlnaModal';
 import { Button } from '@/components/ui/Button';
 import type { CinestreamSource } from '@/lib/cinestream-api';
 import {
@@ -126,6 +128,7 @@ export function CineStreamPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const [dlnaModalOpen, setDlnaModalOpen] = useState(false);
 
   const activeSource = sources[activeSourceIndex] ?? null;
 
@@ -581,6 +584,28 @@ export function CineStreamPlayer({
       }
     }
   }, [selectedSubtitleKey, resolvedTracks]);
+
+  const activeSubtitleHttpUrl = useMemo(() => {
+    if (!activeSource) return undefined;
+    const keys = buildSubtitleTrackKeys(activeSource.subtitleTracks);
+    const chosenIdx =
+      selectedSubtitleKey !== 'off'
+        ? keys.findIndex((k) => k === selectedSubtitleKey)
+        : activeSource.subtitleTracks.findIndex((s) => s.isDefault && Boolean(s.url));
+    const candidate =
+      (chosenIdx >= 0 ? activeSource.subtitleTracks[chosenIdx]?.url : undefined) ??
+      activeSource.subtitleTracks.find((s) => Boolean(s.url))?.url;
+    if (!candidate || candidate.startsWith('blob:')) return undefined;
+    if (/^https?:\/\//i.test(candidate)) return candidate;
+    if (typeof window !== 'undefined' && candidate.startsWith('/')) {
+      try {
+        return new URL(candidate, window.location.origin).toString();
+      } catch {
+        return undefined;
+      }
+    }
+    return undefined;
+  }, [activeSource, selectedSubtitleKey]);
 
   // Sync WebVTT <track> visibility inside the video element
   useEffect(() => {
@@ -1343,6 +1368,16 @@ export function CineStreamPlayer({
                 ) : null}
                 <button
                   type="button"
+                  onClick={() => setDlnaModalOpen(true)}
+                  aria-label="Transmitir via DLNA ou TV"
+                  title="Transmitir via DLNA / TV (PC e Mobile)"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border border-white/15 bg-white/5 px-2.5 text-xs font-medium text-slate-100 hover:bg-white/10"
+                >
+                  <Cast className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">DLNA</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => void toggleFullscreen()}
                   aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-white/15 bg-white/5 hover:bg-white/10"
@@ -1356,6 +1391,21 @@ export function CineStreamPlayer({
               </div>
             </div>
           </div>
+
+          <CineStreamDlnaModal
+            open={dlnaModalOpen}
+            onClose={() => setDlnaModalOpen(false)}
+            title={subtitle ? `${title} · ${subtitle}` : title}
+            streamUrl={activeSource.url}
+            format={activeSource.format}
+            subtitleUrl={activeSubtitleHttpUrl}
+            currentTimeSeconds={currentTime}
+            videoElement={videoRef.current}
+            onCastStarted={() => {
+              videoRef.current?.pause();
+              setPlaying(false);
+            }}
+          />
         </div>
       )}
     </div>
