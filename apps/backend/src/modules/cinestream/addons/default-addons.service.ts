@@ -33,6 +33,17 @@ const GLOBAL_DEFAULT_ADDONS: GlobalAddonSeedSpec[] = [
     defaultManifestUrl:
       'https://fenixflix.fenixhub.online/qualities=4k,1080p,720p,sd%7Caudio=dublado%7Ccatalogs=populares_movie,populares_series,recentes_movie,sazonal_movie,recentes_series,episodios_novos%7Cfallback=1/manifest.json',
   },
+  {
+    addonKey: 'global:tmdb-addon',
+    manifestId: 'tmdb-addon',
+    defaultName: 'The Movie Database Addon',
+    defaultDescription:
+      'Add-on padrão global de catálogo TMDB com lançamentos, tendências e catálogos por serviço de streaming (Netflix, Prime Video, Disney+, HBO Max, Apple TV+, Paramount+, Globoplay e Crunchyroll).',
+    envVar: 'CINESTREAM_TMDB_ADDON_MANIFEST_URL',
+    fallbackLogoUrl: 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/logo.png',
+    defaultManifestUrl:
+      'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/N4IgTgDgJgRgsgUygSwIYBUCeEEGcQBcoEA9rgC4JiHlgCuCANCADYkDmJhAZqi7kxAxUAYwDWUMCQg8+AgL7Ny00hSq4xCTIRAglKspTC4AwiQB23ZO0LFDVLDh2qjAWigJedFuT0gKmCwIOgC2JB5g5n7kABZ0ITDmqMgsAEKoUOwIAApkyOTIFjrKEK5g1jG+SnEJSSnpmQgAysgAXsEE-iF8LNE1iclpLHTUBLz8CIog5CGwAIIQyADSWjrcAAwwACwAzLAIABxQIjAAbCKnp7uHZ7tbAKz3AIz36wCcW34QUgBuyB4ASVmMABUGK9GCzBi-wQAFFFrhwgh0P06vxwQw-CxUOZ2HRUFlnORXKkAEp+ChgBCoELIXGEADaIEsAA8-DEYCE-FBzDJmKhyHyQBAQkKRPQ-JwhTSZABdZgiAV8Dj4AgM0D-YrAgB02MoFGi2A6IDCf0hzJpxoAMgK8OQAASkhBBVACfDMXAxEgAdwB5gAEiQQh1aAxFBqwZ0ZrBdbaDUojToBOU8H4ksGdDb9Q6nS63RSvb6A0GQxDwyBNVGdbQEOYUPSE05OqbkOb08b0FS63SbB7C37AxmCKHJowI1qYzXuw3ponOsnW+6LUOQJ3a-Xe-5+8WhyPy5XptXpIamyaSGa05adLkIN5UNQ+z6ByWaGWxxXI4fJ8fG8aF6nmHba9pDvB8tyfHdSzDd8D2jGBtUwakwPIOczwvQCr06ABNJCCwgwcoNHccqxjRD7xPP8qEXS8Vxw8jHyLAjX2g4iv3g7FcXxQlf1Cc9Wxo60cTxAlzU9fCX2HN9WLg2NOJEiikyogDl0EuTuPAxiJL3GDP0palaVxbVWQU5s+LbTCQAAOQQchuBYZA2QY59dykj8kxrGkeyM7hHNnU9-yXIDOms2z7N8sTNJcli3PnDyDPYbUZRMtD+IwldsnKYN7QANRhLgnMg5iiJi-w4q8kUhRQ08W3M9L7xpEg6HMcgAGo8Miwj910srDI5LkeNM9CVJ0f1UgAeXtOBUHC7cmMk6KDz0zzDKSgb-CUwKLIy5Astyjx8o05zOp09yqWWhKKuSgKBOveqwia1r2qOoqutO-SvL6q6NpuzpRomqaZvEqLisWnqEp5SrUJqn6QAAEWQXBzC0NqCrm7TWKW+LtQhr6U02ld4cR5GnsK+aQe6s6sYFSHqrMmGFggIJ7XQbKUcO0n0ZKzGvOp3HqLS40GaZlm2Yi56yde2LKa8qVkuhgWdAAcTYGBpGxbRUa01zQelwzZbW66Fc6ZWSFVxnUA19m0e1in3sM8U6DlumjZAEx6HMEQYkwKQWF6TXgcl0rdYSh2+eUoLXfdz3vZIX2SetsN5RARUKDMB7CBeBi5iyUkBR7P1FdrKlVWmCE-FrVAYCCbOEFzgp6U6cYBHamu657AB1fIYiBWA24bkAm9E2hkBEcgnXYQpzAAMRSIw1jkc0UAn8g+FzakBBnnwqFkCZ5CAA/manifest.json',
+  },
 ];
 
 @Injectable()

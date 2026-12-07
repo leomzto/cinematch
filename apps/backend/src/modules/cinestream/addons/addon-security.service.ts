@@ -188,7 +188,11 @@ export class AddonSecurityService {
     return parsed;
   }
 
-  async fetchTextSafely(rawUrl: string, accept = '*/*'): Promise<string> {
+  async fetchTextSafely(
+    rawUrl: string,
+    accept = '*/*',
+    timeoutMs = FETCH_TIMEOUT_MS,
+  ): Promise<string> {
     let currentUrl = await this.validateExternalUrl(rawUrl);
 
     for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
@@ -199,7 +203,7 @@ export class AddonSecurityService {
           Accept: accept,
           'User-Agent': 'CineMatch-CineStream/1.1',
         },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
 
       if (response.status >= 300 && response.status < 400) {
@@ -236,8 +240,8 @@ export class AddonSecurityService {
     throw new BadRequestException('Falha ao consultar add-on externo.');
   }
 
-  async fetchJsonSafely<T>(rawUrl: string): Promise<T> {
-    const rawText = await this.fetchTextSafely(rawUrl, 'application/json');
+  async fetchJsonSafely<T>(rawUrl: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<T> {
+    const rawText = await this.fetchTextSafely(rawUrl, 'application/json', timeoutMs);
     try {
       return JSON.parse(rawText) as T;
     } catch {

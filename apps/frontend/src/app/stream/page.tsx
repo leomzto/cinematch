@@ -235,6 +235,9 @@ export default function CineStreamHomePage() {
   // Estado dos Add-ons e Catálogo (TMDB ou Add-ons)
   const [addonsList, setAddonsList] = useState<CinestreamAddonView[]>([]);
   const [selectedAddonId, setSelectedAddonId] = useState<string | undefined>(undefined);
+  const [selectedStreamingCatalogId, setSelectedStreamingCatalogId] = useState<string | undefined>(
+    undefined,
+  );
   const [addonCatalog, setAddonCatalog] = useState<CinestreamAddonCatalogResponse | null>(null);
   const [tmdbCatalog, setTmdbCatalog] = useState<CinestreamCatalogResponse | null>(null);
   const [addonsLoading, setAddonsLoading] = useState(true);
@@ -292,6 +295,7 @@ export default function CineStreamHomePage() {
     setCatalogSource(next);
     if (next === 'tmdb') {
       setSelectedAddonId(undefined);
+      setSelectedStreamingCatalogId(undefined);
     }
     if (typeof window !== 'undefined') {
       try {
@@ -334,6 +338,7 @@ export default function CineStreamHomePage() {
             type: activeType,
             q: appliedQuery || undefined,
             addonId: selectedAddonId,
+            catalogId: selectedStreamingCatalogId,
           }),
         ]);
         setAddonsList(listRes.items ?? []);
@@ -350,7 +355,15 @@ export default function CineStreamHomePage() {
     } finally {
       setAddonsLoading(false);
     }
-  }, [authLoading, streamMode, catalogSource, activeType, appliedQuery, selectedAddonId]);
+  }, [
+    authLoading,
+    streamMode,
+    catalogSource,
+    activeType,
+    appliedQuery,
+    selectedAddonId,
+    selectedStreamingCatalogId,
+  ]);
 
   useEffect(() => {
     void fetchAddonsData();
@@ -678,8 +691,8 @@ export default function CineStreamHomePage() {
                   Seus Add-ons do Claquet TV+
                 </h2>
                 <p className="text-xs text-slate-300">
-                  FenixFlix vem sincronizado como add-on padrão. Ative, desative ou importe outros
-                  manifestos Stremio compatíveis.
+                  FenixFlix e The Movie Database Addon vêm sincronizados como add-ons padrão. Ative,
+                  desative ou importe outros manifestos Stremio compatíveis.
                 </p>
               </div>
 
@@ -884,14 +897,81 @@ export default function CineStreamHomePage() {
               <div className="space-y-1">
                 <p className="font-bold">Alguns add-ons não responderam nesta consulta:</p>
                 <ul className="list-disc space-y-0.5 pl-4">
-                  {addonCatalog?.errors.map((err) => (
-                    <li key={err.addonId}>
+                  {addonCatalog?.errors.map((err, idx) => (
+                    <li key={`${err.addonId}-${idx}`}>
                       <span className="font-semibold">{err.addonName}:</span> {err.message}
                     </li>
                   ))}
                 </ul>
               </div>
             </div>
+          ) : null}
+
+          {catalogSource === 'addons' && (addonCatalog?.streamingServices?.length ?? 0) > 0 ? (
+            <section
+              aria-label="Serviços de streaming"
+              className="space-y-2.5 rounded-[12px] border border-white/10 bg-[#050c1b]/80 p-3.5 sm:p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                  Serviços de Streaming
+                </p>
+                {selectedStreamingCatalogId ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedStreamingCatalogId(undefined)}
+                    className="text-xs font-semibold text-[#60a5fa] transition-colors hover:text-white"
+                  >
+                    Ver catálogo geral
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="scrollbar-none flex items-center gap-2.5 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  aria-pressed={!selectedStreamingCatalogId}
+                  onClick={() => setSelectedStreamingCatalogId(undefined)}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-[8px] border px-3 py-2 text-xs font-bold transition-all ${
+                    !selectedStreamingCatalogId
+                      ? 'border-[#0064FF] bg-[#0064FF] text-white shadow-[0_6px_18px_-4px_rgba(0,100,255,0.65)]'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/30 hover:text-white'
+                  }`}
+                >
+                  Todos
+                </button>
+
+                {addonCatalog?.streamingServices?.map((service) => {
+                  const isSelected = selectedStreamingCatalogId === service.catalogId;
+                  return (
+                    <button
+                      key={service.catalogId}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        setSelectedStreamingCatalogId((prev) =>
+                          prev === service.catalogId ? undefined : service.catalogId,
+                        )
+                      }
+                      className={`inline-flex shrink-0 items-center gap-2.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-all ${
+                        isSelected
+                          ? 'border-[#0064FF] bg-[#0064FF]/20 text-white ring-1 ring-[#0064FF] shadow-[0_6px_18px_-4px_rgba(0,100,255,0.45)]'
+                          : 'border-white/10 bg-white/5 text-slate-200 hover:border-white/30 hover:bg-white/10'
+                      }`}
+                    >
+                      {service.logoUrl ? (
+                        <img
+                          src={service.logoUrl}
+                          alt={service.name}
+                          className="h-7 w-7 shrink-0 rounded-[6px] object-cover"
+                        />
+                      ) : null}
+                      <span className="whitespace-nowrap">{service.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           ) : null}
 
           {activeAddonHero ? (

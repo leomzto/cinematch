@@ -267,8 +267,9 @@ describe('CineStream Add-ons Platform', () => {
   });
 
   describe('DefaultAddonsService & Isolamento de Falhas', () => {
-    it('sincroniza apenas FenixFlix como add-on padrão idempotente sem duplicação e sem apagar preferências', async () => {
+    it('sincroniza FenixFlix e The Movie Database Addon como add-ons padrão idempotentes sem duplicação e sem apagar preferências', async () => {
       delete process.env.CINESTREAM_FENIXFLIX_MANIFEST_URL;
+      delete process.env.CINESTREAM_TMDB_ADDON_MANIFEST_URL;
       delete process.env.CINESTREAM_BXSTREAMS_MANIFEST_URL;
 
       const store = new Map<string, Record<string, unknown>>();
@@ -323,13 +324,13 @@ describe('CineStream Add-ons Platform', () => {
           };
         }
         return {
-          id: 'com.bxstreams',
-          version: '1.0.3',
-          name: 'BXStreams',
+          id: 'tmdb-addon',
+          version: '3.1.7',
+          name: 'The Movie Database Addon',
           types: ['movie', 'series'],
-          resources: ['stream'],
-          catalogs: [],
-          idPrefixes: ['tt', 'tmdb:'],
+          resources: ['catalog', 'meta'],
+          catalogs: [{ type: 'movie', id: 'streaming.nfx', name: 'Netflix' }],
+          idPrefixes: ['tmdb', 'tt'],
         };
       });
 
@@ -338,10 +339,11 @@ describe('CineStream Add-ons Platform', () => {
       const firstRun = await defaultAddons.syncDefaults();
       const secondRun = await defaultAddons.syncDefaults();
 
-      expect(firstRun).toHaveLength(1);
-      expect(secondRun).toHaveLength(1);
-      expect(store.size).toBe(1);
+      expect(firstRun).toHaveLength(2);
+      expect(secondRun).toHaveLength(2);
+      expect(store.size).toBe(2);
       expect(store.get('global:com.fenixflix')?.status).toBe('ACTIVE');
+      expect(store.get('global:tmdb-addon')?.status).toBe('ACTIVE');
       expect(store.get('global:com.bxstreams')).toBeUndefined();
       expect((prismaMock.cineStreamAddon.deleteMany as jest.Mock).mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
@@ -540,6 +542,136 @@ describe('CineStream Add-ons Platform', () => {
         'FenixFlix',
         'FenixFlix (Padrão)',
       ]);
+    });
+
+    it('extrai serviços de streaming com logos, filtra catálogo por catalogId/tipo e deduplica erros de timeout', async () => {
+      const security = new AddonSecurityService();
+      const stremio = new StremioCompatibilityService();
+      const cache = new AddonCacheService();
+
+      const fakeManager = {
+        getActiveAddonsForExecution: jest.fn().mockResolvedValue([
+          {
+            id: 'addon-tmdb',
+            addonKey: 'global:tmdb-addon',
+            name: 'The Movie Database Addon',
+            isGlobalDefault: true,
+            protocol: 'STREMIO',
+            manifestUrl: 'https://tmdb.example.org/manifest.json',
+            manifest: {
+              id: 'tmdb-addon',
+              version: '3.1.7',
+              name: 'The Movie Database Addon',
+              types: ['movie', 'series'],
+              resources: ['catalog', 'meta'],
+              catalogs: [
+                { type: 'movie', id: 'tmdb.latest', name: 'Últimos Lançamentos' },
+                { type: 'series', id: 'tmdb.latest', name: 'Últimos Lançamentos' },
+                { type: 'movie', id: 'streaming.nfx', name: 'Netflix' },
+                { type: 'series', id: 'streaming.nfx', name: 'Netflix' },
+                { type: 'movie', id: 'streaming.amp', name: 'Prime Video' },
+              ],
+              idPrefixes: ['tmdb'],
+            },
+          },
+          {
+            id: 'addon-timeout',
+            addonKey: 'user:u1:slow',
+            name: 'Addon Lento',
+            isGlobalDefault: false,
+            protocol: 'STREMIO',
+            manifestUrl: 'https://slow.example.org/manifest.json',
+            manifest: {
+              id: 'org.slow',
+              version: '1.0.0',
+              name: 'Addon Lento',
+              types: ['movie', 'series'],
+              resources: ['catalog'],
+              catalogs: [
+                { type: 'movie', id: 'cat1', name: 'Cat 1' },
+                { type: 'series', id: 'cat2', name: 'Cat 2' },
+              ],
+              idPrefixes: ['tt'],
+            },
+          },
+        ]),
+      } as unknown as AddonManagerService;
+
+      const prismaMock = {
+        content: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+      } as unknown as PrismaService;
+
+      const fetchedUrls: string[] = [];
+      jest.spyOn(security, 'fetchJsonSafely').mockImplementation(async (url: string) => {
+        fetchedUrls.push(url);
+        if (url.includes('slow.example.org')) {
+          throw new Error('The operation was aborted due to timeout');
+        }
+        if (url.includes('/catalog/movie/streaming.nfx.json')) {
+          return {
+            metas: [
+              { id: 'tmdb:550', type: 'movie', name: 'Clube da Luta' },
+              { id: 'tmdb:1396', type: 'series', name: 'Série Infiltrada' },
+            ],
+          };
+        }
+        if (url.includes('/catalog/series/streaming.nfx.json')) {
+          return {
+            metas: [{ id: 'tmdb:1396', type: 'series', name: 'Breaking Bad' }],
+          };
+        }
+        if (url.includes('/catalog/movie/tmdb.latest.json')) {
+          return {
+            metas: [{ id: 'tmdb:600', type: 'movie', name: 'Filme Recente' }],
+          };
+        }
+        return {
+          metas: [{ id: 'tmdb:700', type: 'series', name: 'Série Recente' }],
+        };
+      });
+
+      const catalogService = new AddonCatalogService(
+        prismaMock,
+        fakeManager,
+        stremio,
+        security,
+        cache,
+      );
+
+      // Na aba MOVIE: só retorna serviços com filmes, estritamente filmes no catálogo e 1 erro deduplicado
+      const movieNfx = await catalogService.getAggregatedCatalogs('user-1', {
+        type: 'MOVIE',
+        catalogId: 'streaming.nfx',
+      });
+      expect(movieNfx.streamingServices.map((s) => s.catalogId)).toEqual([
+        'streaming.nfx',
+        'streaming.amp',
+      ]);
+      expect(movieNfx.streamingServices[0].logoUrl).toContain('image.tmdb.org');
+      expect(movieNfx.shelves).toHaveLength(1);
+      expect(movieNfx.shelves[0].items.map((i) => i.title)).toEqual(['Clube da Luta']);
+      expect(movieNfx.errors).toEqual([]);
+
+      // Na aba SERIES: Prime Video só tinha movie neste mock, logo não aparece; apenas séries retornam
+      const seriesNfx = await catalogService.getAggregatedCatalogs('user-1', {
+        type: 'SERIES',
+        catalogId: 'streaming.nfx',
+      });
+      expect(seriesNfx.streamingServices.map((s) => s.catalogId)).toEqual(['streaming.nfx']);
+      expect(seriesNfx.shelves).toHaveLength(1);
+      expect(seriesNfx.shelves[0].items.map((i) => i.title)).toEqual(['Breaking Bad']);
+
+      // Na consulta padrão: Addon Lento falha nos 2 catálogos mas gera apenas 1 erro amigável
+      const homeRes = await catalogService.getAggregatedCatalogs('user-1', { type: 'ALL' });
+      expect(homeRes.shelves.map((s) => s.title)).toEqual([
+        'Últimos Lançamentos (Filmes) · The Movie Database Addon',
+        'Últimos Lançamentos (Séries) · The Movie Database Addon',
+      ]);
+      expect(homeRes.errors).toHaveLength(1);
+      expect(homeRes.errors[0].message).toContain('Tempo limite esgotado');
+      expect(fetchedUrls.some((u) => u.includes('streaming.amp'))).toBe(false);
     });
   });
 });

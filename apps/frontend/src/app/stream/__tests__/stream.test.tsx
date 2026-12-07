@@ -127,6 +127,22 @@ describe('CineStream Frontend (/stream & Player)', () => {
       providerErrors: [],
     });
     getCinestreamAddonCatalogMock.mockResolvedValue({
+      streamingServices: [
+        {
+          catalogId: 'streaming.nfx',
+          name: 'Netflix',
+          addonId: 'addon-tmdb',
+          logoUrl: 'https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg',
+          types: ['MOVIE', 'SERIES'],
+        },
+        {
+          catalogId: 'streaming.amp',
+          name: 'Prime Video',
+          addonId: 'addon-tmdb',
+          logoUrl: 'https://image.tmdb.org/t/p/w92/pvske1MyAoymrs5bguRfVqYiM9a.jpg',
+          types: ['MOVIE', 'SERIES'],
+        },
+      ],
       shelves: [
         {
           id: 'addon-fenix:movie:populares_fenix',
@@ -185,11 +201,26 @@ describe('CineStream Frontend (/stream & Player)', () => {
     expect(screen.getByText(/Usando catálogo TMDB do Claquet/i)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'FenixFlix' })).not.toBeInTheDocument();
 
-    // Switch alterna para Catálogo próprio dos add-ons
+    // Switch alterna para Catálogo próprio dos add-ons e exibe serviços de streaming lado a lado com logos
     fireEvent.click(screen.getByRole('switch', { name: /Usar catálogo próprio dos add-ons/i }));
     expect(await screen.findByText('Filmes Populares · FenixFlix')).toBeInTheDocument();
     expect(screen.getByText(/Timeout 8s/i)).toBeInTheDocument();
     expect(screen.getAllByText('8.4').length).toBeGreaterThan(0);
+
+    const netflixBtn = screen.getByRole('button', { name: /Netflix/i });
+    const primeBtn = screen.getByRole('button', { name: /Prime Video/i });
+    expect(netflixBtn).toBeInTheDocument();
+    expect(primeBtn).toBeInTheDocument();
+    expect(screen.getByAltText('Netflix')).toHaveAttribute(
+      'src',
+      'https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg',
+    );
+    fireEvent.click(netflixBtn);
+    await waitFor(() => {
+      expect(getCinestreamAddonCatalogMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ catalogId: 'streaming.nfx' }),
+      );
+    });
 
     // Clicando em Meus Add-ons exibe FenixFlix com tag Padrão, toggle e importação manual
     fireEvent.click(myAddonsTab);

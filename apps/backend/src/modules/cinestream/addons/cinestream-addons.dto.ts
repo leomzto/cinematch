@@ -22,6 +22,7 @@ export const addonCatalogQuerySchema = z.object({
   type: z.enum(['ALL', 'MOVIE', 'SERIES']).optional().default('ALL'),
   q: z.string().trim().max(120).optional(),
   addonId: z.string().uuid().optional(),
+  catalogId: z.string().trim().max(128).optional(),
 });
 
 export type AddonCatalogQueryDto = z.infer<typeof addonCatalogQuerySchema>;

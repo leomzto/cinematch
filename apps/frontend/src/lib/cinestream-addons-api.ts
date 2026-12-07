@@ -52,8 +52,17 @@ export interface CinestreamAddonCatalogShelf {
   items: CinestreamAddonCatalogItem[];
 }
 
+export interface CinestreamAddonStreamingService {
+  catalogId: string;
+  name: string;
+  addonId: string;
+  logoUrl: string | null;
+  types: ContentType[];
+}
+
 export interface CinestreamAddonCatalogResponse {
   shelves: CinestreamAddonCatalogShelf[];
+  streamingServices?: CinestreamAddonStreamingService[];
   searchResults?: CinestreamAddonCatalogItem[];
   errors: Array<{ addonId: string; addonName: string; message: string }>;
 }
@@ -116,11 +125,13 @@ export async function getCinestreamAddonCatalog(params: {
   type?: 'ALL' | ContentType;
   q?: string;
   addonId?: string;
+  catalogId?: string;
 } = {}): Promise<CinestreamAddonCatalogResponse> {
   const qs = new URLSearchParams();
   if (params.type) qs.set('type', params.type);
   if (params.q?.trim()) qs.set('q', params.q.trim());
   if (params.addonId) qs.set('addonId', params.addonId);
+  if (params.catalogId) qs.set('catalogId', params.catalogId);
   const suffix = qs.toString();
   return apiRequest<CinestreamAddonCatalogResponse>(
     `/cinestream/addons/catalog${suffix ? `?${suffix}` : ''}`,
