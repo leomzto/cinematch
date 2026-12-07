@@ -124,10 +124,75 @@ export class CinestreamService {
 
   async getCatalog(userId: string | null, query: CinestreamCatalogQueryDto) {
     const typeFilter = query.type && query.type !== 'ALL' ? query.type : undefined;
+    const allProviders = this.providerManager.listProviders();
+    const activeDirectProviders = allProviders.filter(
+      (p) => p.kind === 'DIRECT_PLAYBACK' && p.configured,
+    );
+    const searchQ = query.q?.trim();
+
+    if (activeDirectProviders.length === 0) {
+      const genresRaw = await this.prisma.genre.findMany({ orderBy: { name: 'asc' } });
+      return {
+        hero: null,
+        shelves: [],
+        searchResults: searchQ ? [] : undefined,
+        genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
+        providers: allProviders,
+        selectedProviderId: null,
+        providerErrors: [],
+      };
+    }
+
+    const selectedProviderHealth =
+      (query.providerId
+        ? activeDirectProviders.find((p) => p.id === query.providerId)
+        : undefined) ?? activeDirectProviders[0];
+    const selectedProvider = this.providerManager.getProvider(selectedProviderHealth.id);
+    const catalogMode = selectedProvider?.catalogMode ?? 'LISTED';
+
+    let availableTmdbIds: number[] = [];
+    let providerSearch: {
+      items: StreamingProviderCatalogMatch[];
+      providerErrors: Array<{ providerId: string; providerName: string; message: string }>;
+    } = { items: [], providerErrors: [] };
+
+    if (catalogMode === 'LISTED') {
+      providerSearch = await this.providerManager.searchAcrossProviders({
+        query: searchQ,
+        type: typeFilter,
+        limit: 200,
+        providerId: selectedProviderHealth.id,
+      });
+
+      availableTmdbIds = [
+        ...new Set(
+          providerSearch.items
+            .filter((m) => m.hasDirectPlayback && Number.isInteger(m.tmdbId) && m.tmdbId > 0)
+            .map((m) => m.tmdbId),
+        ),
+      ];
+
+      if (availableTmdbIds.length === 0) {
+        const genresRaw = await this.prisma.genre.findMany({ orderBy: { name: 'asc' } });
+        return {
+          hero: null,
+          shelves: [],
+          searchResults: searchQ ? [] : undefined,
+          genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
+          providers: allProviders,
+          selectedProviderId: selectedProviderHealth.id,
+          providerErrors: providerSearch.providerErrors,
+        };
+      }
+    }
+
     const baseWhere = {
       ...EXCLUDED_REALITY_VARIETY_WHERE,
       ...(typeFilter ? { type: typeFilter } : {}),
       ...(query.genreId ? { genres: { some: { genreId: query.genreId } } } : {}),
+      ...(catalogMode === 'LISTED'
+        ? { tmdbId: { in: availableTmdbIds } }
+        : { tmdbId: { gt: 0 } }),
     };
 
     const includeSpec = {
@@ -142,10 +207,7 @@ export class CinestreamService {
       },
     } as const;
 
-    const searchQ = query.q?.trim();
-
     const [
-      providerSearch,
       trendingRows,
       popularMoviesRows,
       popularSeriesRows,
@@ -154,11 +216,6 @@ export class CinestreamService {
       genresRaw,
       userWatchedGenreWeights,
     ] = await Promise.all([
-      this.providerManager.searchAcrossProviders({
-        query: searchQ,
-        type: typeFilter,
-        limit: 50,
-      }),
       this.prisma.content.findMany({
         where: baseWhere,
         include: includeSpec,
@@ -172,6 +229,9 @@ export class CinestreamService {
               ...EXCLUDED_REALITY_VARIETY_WHERE,
               type: 'MOVIE',
               ...(query.genreId ? { genres: { some: { genreId: query.genreId } } } : {}),
+              ...(catalogMode === 'LISTED'
+                ? { tmdbId: { in: availableTmdbIds } }
+                : { tmdbId: { gt: 0 } }),
             },
             include: includeSpec,
             take: query.limit,
@@ -184,6 +244,9 @@ export class CinestreamService {
               ...EXCLUDED_REALITY_VARIETY_WHERE,
               type: 'SERIES',
               ...(query.genreId ? { genres: { some: { genreId: query.genreId } } } : {}),
+              ...(catalogMode === 'LISTED'
+                ? { tmdbId: { in: availableTmdbIds } }
+                : { tmdbId: { gt: 0 } }),
             },
             include: includeSpec,
             take: query.limit,
@@ -262,10 +325,23 @@ export class CinestreamService {
     }
 
     const mapAndFilter = (rows: typeof trendingRows) => {
-      const mapped = this.prioritizeDirectPtBr(rows.map((r) => this.toCatalogItem(r, directMap)));
+      const mapped = rows
+        .map((r) => {
+          const item = this.toCatalogItem(r, directMap);
+          if (catalogMode === 'TMDB_ON_DEMAND' && !item.hasDirectPlayback) {
+            return { ...item, hasDirectPlayback: true };
+          }
+          return item;
+        })
+        .filter((item) =>
+          catalogMode === 'LISTED'
+            ? directMap.has(`${item.type}:${item.tmdbId}`) && item.hasDirectPlayback
+            : item.hasDirectPlayback,
+        );
+      const sorted = this.prioritizeDirectPtBr(mapped);
       return query.onlyPtBrSubtitles
-        ? mapped.filter((item) => item.hasDirectPlayback && item.hasPtBrSubtitles)
-        : mapped;
+        ? sorted.filter((item) => item.hasDirectPlayback && item.hasPtBrSubtitles)
+        : sorted;
     };
 
     const directPtBrItems = mapAndFilter(directCatalogRows);
@@ -288,7 +364,7 @@ export class CinestreamService {
       shelves.push({
         id: 'direct-ptbr',
         title: 'Pronto para assistir em PT-BR',
-        subtitle: 'Fontes diretas configuradas com legenda em português brasileiro confirmada',
+        subtitle: 'Títulos disponíveis neste provedor com legenda em português brasileiro confirmada',
         items: directPtBrItems,
       });
     }
@@ -303,7 +379,7 @@ export class CinestreamService {
     if (trendingItems.length > 0) {
       shelves.push({
         id: 'trending',
-        title: 'Em alta no CineMatch',
+        title: 'Em alta neste provedor',
         items: trendingItems,
       });
     }
@@ -334,7 +410,8 @@ export class CinestreamService {
       shelves,
       searchResults: searchQ ? searchItems : undefined,
       genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
-      providers: this.providerManager.listProviders(),
+      providers: allProviders,
+      selectedProviderId: selectedProviderHealth.id,
       providerErrors: providerSearch.providerErrors,
     };
   }

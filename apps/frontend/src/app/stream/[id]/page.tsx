@@ -51,6 +51,7 @@ export default function CineStreamTitlePage() {
   const contentId = Number(params.id);
   const initialSeasonParam = searchParams.get('season');
   const initialEpisodeParam = searchParams.get('episode');
+  const initialProviderParam = searchParams.get('providerId') ?? undefined;
 
   const [selectedSeason, setSelectedSeason] = useState<number | undefined>(() =>
     initialSeasonParam ? Number(initialSeasonParam) : undefined,
@@ -58,7 +59,9 @@ export default function CineStreamTitlePage() {
   const [selectedEpisode, setSelectedEpisode] = useState<number | undefined>(() =>
     initialEpisodeParam ? Number(initialEpisodeParam) : undefined,
   );
-  const [preferredProviderId, setPreferredProviderId] = useState<string | undefined>(undefined);
+  const [preferredProviderId, setPreferredProviderId] = useState<string | undefined>(
+    initialProviderParam,
+  );
 
   const [data, setData] = useState<CinestreamTitleDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);

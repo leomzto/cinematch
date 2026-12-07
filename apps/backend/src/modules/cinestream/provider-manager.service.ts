@@ -86,6 +86,9 @@ export class ProviderManagerService {
     providerErrors: StreamingProviderError[];
   }> {
     const activeProviders = this.getOrderedProviders().filter((p) => {
+      if (query.providerId && p.id !== query.providerId) {
+        return false;
+      }
       try {
         return p.isConfigured();
       } catch {

@@ -173,4 +173,87 @@ describe('CineStream Frontend (/stream & Player)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Concluir e registrar sessão/i }));
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
+
+  it('permite selecionar provedor ativo na tela inicial e exibe estado público sem provedores habilitados', async () => {
+    getCinestreamCatalogMock.mockResolvedValueOnce({
+      hero: {
+        id: 202,
+        tmdbId: 27205,
+        type: 'MOVIE',
+        title: 'A Origem',
+        originalTitle: 'Inception',
+        overview: 'Um ladrão invade sonhos.',
+        releaseYear: 2010,
+        releaseDate: '2010-07-16',
+        runtimeMinutes: 148,
+        posterPath: '/p2.jpg',
+        backdropPath: '/b2.jpg',
+        tmdbRating: 8.8,
+        imdbRating: 8.8,
+        effectiveBrAge: 14,
+        genres: [{ id: 28, name: 'Ação' }],
+        hasDirectPlayback: true,
+        hasPtBrSubtitles: false,
+        hasPtBrAudio: false,
+        officialLinksCount: 0,
+      },
+      shelves: [],
+      genres: [],
+      selectedProviderId: 'vidora',
+      providers: [
+        {
+          id: 'vidora',
+          name: 'Vidora (Embed Externo)',
+          kind: 'DIRECT_PLAYBACK',
+          priority: 50,
+          configured: true,
+          formats: ['IFRAME'],
+        },
+        {
+          id: 'configured-media',
+          name: 'Acervo Configurado (Autorizado)',
+          kind: 'DIRECT_PLAYBACK',
+          priority: 100,
+          configured: true,
+          formats: ['MP4'],
+        },
+        {
+          id: 'pomfy',
+          name: 'Pomfy',
+          kind: 'DIRECT_PLAYBACK',
+          priority: 45,
+          configured: false,
+          formats: ['IFRAME'],
+        },
+      ],
+      providerErrors: [],
+    });
+
+    render(<CineStreamHomePage />);
+
+    expect(await screen.findByRole('button', { name: /Vidora/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Acervo Configurado/i })).toBeInTheDocument();
+    // Provedor desabilitado (Pomfy configured:false) não deve ser listado para seleção
+    expect(screen.queryByRole('button', { name: /Pomfy/i })).not.toBeInTheDocument();
+
+    getCinestreamCatalogMock.mockResolvedValueOnce({
+      hero: null,
+      shelves: [],
+      genres: [],
+      selectedProviderId: null,
+      providers: [],
+      providerErrors: [],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Acervo Configurado/i }));
+    await waitFor(() => {
+      expect(getCinestreamCatalogMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ providerId: 'configured-media' }),
+      );
+    });
+
+    expect(
+      await screen.findByText(/Nenhum provedor de streaming ativo no momento/i),
+    ).toBeInTheDocument();
+  });
 });

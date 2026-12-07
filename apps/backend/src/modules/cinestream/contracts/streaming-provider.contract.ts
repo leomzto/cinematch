@@ -61,6 +61,7 @@ export interface StreamingProviderSearchQuery {
   query?: string;
   type?: StreamingMediaType;
   limit?: number;
+  providerId?: string;
 }
 
 export interface StreamingProviderCatalogMatch {
@@ -141,6 +142,7 @@ export interface StreamingProvider {
   readonly name: string;
   readonly kind: StreamingSourceKind;
   readonly priority: number;
+  readonly catalogMode?: 'LISTED' | 'TMDB_ON_DEMAND';
 
   isConfigured(): boolean;
   getConfigStatus(): StreamingProviderHealth;

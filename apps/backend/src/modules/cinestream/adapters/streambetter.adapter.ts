@@ -60,6 +60,7 @@ export class StreamBetterAdapter implements StreamingProvider {
   readonly name = 'StreamBetter';
   readonly kind = 'DIRECT_PLAYBACK' as const;
   readonly priority = 40;
+  readonly catalogMode = 'LISTED' as const;
 
   private readonly logger = new Logger(StreamBetterAdapter.name);
 

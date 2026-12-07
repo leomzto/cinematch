@@ -85,6 +85,7 @@ export interface CinestreamCatalogResponse {
   searchResults?: CinestreamCatalogItem[];
   genres: Array<{ id: number; name: string }>;
   providers: CinestreamProviderHealth[];
+  selectedProviderId?: string | null;
   providerErrors: CinestreamProviderError[];
 }
 
@@ -150,12 +151,14 @@ export async function getCinestreamCatalog(params: {
   type?: 'ALL' | ContentType;
   q?: string;
   genreId?: number;
+  providerId?: string;
   onlyPtBrSubtitles?: boolean;
 } = {}): Promise<CinestreamCatalogResponse> {
   const qs = new URLSearchParams();
   if (params.type) qs.set('type', params.type);
   if (params.q?.trim()) qs.set('q', params.q.trim());
   if (params.genreId) qs.set('genreId', String(params.genreId));
+  if (params.providerId) qs.set('providerId', params.providerId);
   if (params.onlyPtBrSubtitles) qs.set('onlyPtBrSubtitles', 'true');
   const suffix = qs.toString();
   return apiRequest<CinestreamCatalogResponse>(`/cinestream/catalog${suffix ? `?${suffix}` : ''}`);

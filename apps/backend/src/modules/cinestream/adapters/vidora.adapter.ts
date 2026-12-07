@@ -24,6 +24,7 @@ export class VidoraAdapter implements StreamingProvider {
   readonly name = 'Vidora (Embed Externo)';
   readonly kind = 'DIRECT_PLAYBACK' as const;
   readonly priority = 50;
+  readonly catalogMode = 'TMDB_ON_DEMAND' as const;
 
   isConfigured(): boolean {
     return process.env.CINESTREAM_VIDORA_ENABLED?.trim().toLowerCase() === 'true';

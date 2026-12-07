@@ -7,11 +7,13 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Info,
+  Compass,
   Play,
   Plus,
   Search,
+  Sparkles,
   Star,
+  Tv,
   Volume2,
 } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
@@ -28,20 +30,34 @@ import {
 } from '@/lib/cinestream-api';
 import type { ContentType } from '@/lib/types';
 
-function StreamPosterCard({ item }: { item: CinestreamCatalogItem }) {
+function formatPublicProviderName(name: string): string {
+  const cleaned = name.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned || name;
+}
+
+function buildTitleStreamHref(id: number, providerId?: string): string {
+  if (!providerId) return `/stream/${id}`;
+  return `/stream/${id}?providerId=${encodeURIComponent(providerId)}`;
+}
+
+function StreamPosterCard({
+  item,
+  providerId,
+}: {
+  item: CinestreamCatalogItem;
+  providerId?: string;
+}) {
   const ribbonText = item.hasPtBrAudio
     ? 'DUBLADO PT-BR'
     : item.hasDirectPlayback && item.hasPtBrSubtitles
       ? 'PT-BR'
       : item.hasDirectPlayback
         ? 'DISPONÍVEL'
-        : item.officialLinksCount > 0
-          ? 'OFICIAL'
-          : null;
+        : null;
 
   return (
     <Link
-      href={`/stream/${item.id}`}
+      href={buildTitleStreamHref(item.id, providerId)}
       className="group relative flex w-[148px] shrink-0 snap-start flex-col sm:w-[184px]"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[6px] bg-[#0a1222] transition-all duration-250 group-hover:scale-[1.03] group-hover:ring-2 group-hover:ring-white">
@@ -54,17 +70,13 @@ function StreamPosterCard({ item }: { item: CinestreamCatalogItem }) {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15 opacity-60 transition-opacity group-hover:opacity-85" />
 
         {ribbonText ? (
-          <span
-            className={`absolute top-0 left-0 rounded-br-[4px] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm ${
-              item.hasDirectPlayback ? 'bg-[#0064FF]' : 'bg-[#0e2a5c]/95'
-            }`}
-          >
+          <span className="absolute top-0 left-0 rounded-br-[4px] bg-[#0064FF] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm">
             {ribbonText}
           </span>
         ) : null}
 
         {item.tmdbRating ? (
-          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm opacity-0 transition-opacity group-hover:opacity-100">
+          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
             <Star className="h-2.5 w-2.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
             {item.tmdbRating.toFixed(1)}
           </span>
@@ -156,6 +168,7 @@ export default function CineStreamHomePage() {
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [selectedGenreId, setSelectedGenreId] = useState<number | undefined>(undefined);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | undefined>(undefined);
   const [onlyPtBrSubtitles, setOnlyPtBrSubtitles] = useState(false);
 
   const [catalog, setCatalog] = useState<CinestreamCatalogResponse | null>(null);
@@ -178,6 +191,7 @@ export default function CineStreamHomePage() {
         type: activeType,
         q: appliedQuery || undefined,
         genreId: selectedGenreId,
+        providerId: selectedProviderId,
         onlyPtBrSubtitles,
       });
       setCatalog(res);
@@ -189,15 +203,20 @@ export default function CineStreamHomePage() {
     } finally {
       setLoading(false);
     }
-  }, [authLoading, activeType, appliedQuery, selectedGenreId, onlyPtBrSubtitles]);
+  }, [authLoading, activeType, appliedQuery, selectedGenreId, selectedProviderId, onlyPtBrSubtitles]);
 
   useEffect(() => {
     void fetchCatalog();
   }, [fetchCatalog]);
 
-  const directProvidersCount = (catalog?.providers ?? []).filter(
-    (p) => p.kind === 'DIRECT_PLAYBACK' && p.configured,
-  ).length;
+  const activeDirectProviders = useMemo(
+    () => (catalog?.providers ?? []).filter((p) => p.kind === 'DIRECT_PLAYBACK' && p.configured),
+    [catalog?.providers],
+  );
+
+  const effectiveProviderId =
+    catalog?.selectedProviderId ?? selectedProviderId ?? activeDirectProviders[0]?.id;
+  const linkProviderId = selectedProviderId ?? catalog?.selectedProviderId ?? undefined;
 
   const featuredHeroes = useMemo(() => {
     const map = new Map<number, CinestreamCatalogItem>();
@@ -222,16 +241,18 @@ export default function CineStreamHomePage() {
     'w1280',
   );
 
+  const hasAvailableTitles = Boolean(activeHero) || (catalog?.shelves?.length ?? 0) > 0;
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {/* Top Navigation Bar enxuta (Paramount+ / HBO Max) */}
       <nav
         aria-label="Navegação do CineStream"
         className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3.5"
       >
         <div className="flex flex-wrap items-center gap-6">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#0064FF] text-white shadow-[0_0_16px_rgba(0,100,255,0.55)]">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0064FF] text-white shadow-[0_0_18px_rgba(0,100,255,0.6)]">
               <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
             </span>
             <h1 className="font-display text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl">
@@ -323,7 +344,7 @@ export default function CineStreamHomePage() {
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Buscar no CineStream..."
                 aria-label="Buscar filmes ou séries no CineStream"
-                className="h-9 w-44 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:w-56 focus:border-[#0064FF] focus:outline-none transition-all sm:w-52"
+                className="h-9 w-44 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] pr-3 pl-8 text-xs text-[var(--text)] transition-all placeholder:text-[var(--text-muted)] focus:w-56 focus:border-[#0064FF] focus:outline-none sm:w-52"
               />
             </div>
             <button
@@ -336,7 +357,85 @@ export default function CineStreamHomePage() {
         </div>
       </nav>
 
+      {/* Seletor de Provedor Habilitado (mostra apenas provedores com configured=true) */}
+      {activeDirectProviders.length > 0 ? (
+        <section
+          aria-label="Provedores disponíveis no CineStream"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-gradient-to-r from-[#071126] via-[#050c1b] to-[#071126] px-4 py-3"
+        >
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-slate-300">
+            <Tv className="h-3.5 w-3.5 text-[#0064FF]" aria-hidden="true" />
+            <span>Provedor</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {activeDirectProviders.map((provider) => {
+              const selected = effectiveProviderId === provider.id;
+              return (
+                <button
+                  key={provider.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setSelectedProviderId(provider.id)}
+                  className={`inline-flex items-center gap-2 rounded-[4px] border px-3.5 py-1.5 text-xs font-extrabold tracking-wide transition-all ${
+                    selected
+                      ? 'border-[#0064FF] bg-[#0064FF] text-white shadow-[0_6px_18px_-4px_rgba(0,100,255,0.7)]'
+                      : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/50 hover:text-white'
+                  }`}
+                >
+                  <span>{formatPublicProviderName(provider.name)}</span>
+                  {provider.formats.length > 0 ? (
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                        selected ? 'bg-black/25 text-white' : 'bg-white/10 text-slate-400'
+                      }`}
+                    >
+                      {provider.formats.join('·')}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       {error ? <AlertBanner variant="error" message={error} /> : null}
+
+      {/* Estado público elegante quando nenhum provedor está habilitado */}
+      {!loading && activeDirectProviders.length === 0 ? (
+        <section
+          aria-label="CineStream em preparação"
+          className="relative overflow-hidden rounded-[12px] border border-white/10 bg-[#02060d] p-8 text-white shadow-[0_32px_80px_-24px_rgba(0,0,0,0.95)] sm:p-12"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 right-0 h-72 w-72 rounded-full bg-[#0064FF]/20 blur-3xl"
+          />
+          <div className="relative z-10 max-w-2xl space-y-4">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.14em] text-[#3b82f6]">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              CineStream
+            </span>
+            <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-white sm:text-4xl">
+              Nenhum provedor de streaming ativo no momento
+            </h2>
+            <p className="text-sm leading-relaxed text-slate-300">
+              Para exibir apenas fontes reais e disponíveis, o catálogo do CineStream é atualizado
+              automaticamente conforme os provedores licenciados estiverem habilitados.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/descoberta"
+                className="inline-flex h-11 items-center gap-2 rounded-[4px] bg-[#0064FF] px-6 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_10px_28px_-6px_rgba(0,100,255,0.65)] transition-colors hover:bg-[#0052d4]"
+              >
+                <Compass className="h-4 w-4" aria-hidden="true" />
+                Explorar catálogo CineMatch
+              </Link>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {/* Hero Billboard Interativo estilo Paramount+ */}
       {activeHero ? (
@@ -344,7 +443,6 @@ export default function CineStreamHomePage() {
           aria-label={`Destaque: ${activeHero.title}`}
           className="relative overflow-hidden rounded-[12px] border border-white/10 bg-[#02060d] text-white shadow-[0_32px_80px_-24px_rgba(0,0,0,0.95)]"
         >
-          {/* Glow teal/blue cinematográfico de fundo (Paramount+) */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-1/3 w-2/3 bg-[radial-gradient(circle_at_60%_35%,rgba(0,115,230,0.22),transparent_65%)]"
@@ -363,7 +461,6 @@ export default function CineStreamHomePage() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#02060d] via-[#02060d]/25 to-black/35" />
 
           <div className="relative z-10 flex min-h-[430px] flex-col justify-end gap-6 p-6 sm:min-h-[500px] sm:p-10 lg:min-h-[540px] lg:flex-row lg:items-end lg:justify-between">
-            {/* Bloco editorial esquerdo */}
             <div className="max-w-xl space-y-3.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
                 <BrAgeBadge age={activeHero.effectiveBrAge} />
@@ -385,14 +482,13 @@ export default function CineStreamHomePage() {
                 {activeHero.title}
               </h2>
 
-              {/* Kicker verde esmeralda assinatura Paramount+ */}
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-emerald-400">
                   {activeHero.hasPtBrSubtitles
                     ? 'Legenda PT-BR confirmada'
                     : activeHero.hasPtBrAudio
                       ? 'Dublado em PT-BR disponível'
-                      : 'Destaque no CineStream'}
+                      : 'Disponível para reprodução'}
                 </p>
                 {activeHero.hasPtBrAudio && activeHero.hasPtBrSubtitles ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-sky-300">
@@ -408,11 +504,10 @@ export default function CineStreamHomePage() {
                 </p>
               ) : null}
 
-              {/* CTAs Paramount+: botão retangular #0064FF + botão circular translúcido */}
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link
-                  href={`/stream/${activeHero.id}`}
-                  className="inline-flex h-11 items-center gap-2 rounded-[4px] bg-[#0064FF] px-7 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_10px_28px_-6px_rgba(0,100,255,0.65)] transition-all hover:bg-[#0052d4] hover:scale-[1.02]"
+                  href={buildTitleStreamHref(activeHero.id, linkProviderId)}
+                  className="inline-flex h-11 items-center gap-2 rounded-[4px] bg-[#0064FF] px-7 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_10px_28px_-6px_rgba(0,100,255,0.65)] transition-all hover:scale-[1.02] hover:bg-[#0052d4]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   Assistir agora
@@ -428,11 +523,10 @@ export default function CineStreamHomePage() {
               </div>
             </div>
 
-            {/* Trilho de mini-pôsteres no canto inferior direito (assinatura Paramount+) */}
             {featuredHeroes.length > 1 ? (
               <div
                 aria-label="Destaques em cartaz"
-                className="flex items-end gap-2.5 overflow-x-auto pt-2 pb-1 scrollbar-none lg:max-w-[52%] lg:justify-end"
+                className="scrollbar-none flex items-end gap-2.5 overflow-x-auto pt-2 pb-1 lg:max-w-[52%] lg:justify-end"
               >
                 {featuredHeroes.map((item, idx) => {
                   const selected = item.id === activeHero.id;
@@ -463,87 +557,76 @@ export default function CineStreamHomePage() {
         </section>
       ) : null}
 
-      {/* Faixa de Hubs estilo Disney+ */}
-      <section aria-label="Atalhos rápidos do catálogo" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {(
-          [
-            {
-              label: 'CineStream',
-              sub: 'Tudo em cartaz',
-              active: activeType === 'ALL' && !onlyPtBrSubtitles && !selectedGenreId && !appliedQuery,
-              onClick: () => {
-                setActiveType('ALL');
-                setOnlyPtBrSubtitles(false);
-                setSelectedGenreId(undefined);
-                setSearchInput('');
-                setAppliedQuery('');
+      {/* Faixa de Hubs estilo Disney+ (exibida quando há provedor ativo) */}
+      {activeDirectProviders.length > 0 ? (
+        <section aria-label="Atalhos rápidos do catálogo" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {(
+            [
+              {
+                label: 'CineStream',
+                sub: 'Tudo disponível',
+                active:
+                  activeType === 'ALL' && !onlyPtBrSubtitles && !selectedGenreId && !appliedQuery,
+                onClick: () => {
+                  setActiveType('ALL');
+                  setOnlyPtBrSubtitles(false);
+                  setSelectedGenreId(undefined);
+                  setSearchInput('');
+                  setAppliedQuery('');
+                },
               },
-            },
-            {
-              label: 'Filmes',
-              sub: 'Longas e clássicos',
-              active: activeType === 'MOVIE',
-              onClick: () => setActiveType('MOVIE'),
-            },
-            {
-              label: 'Séries',
-              sub: 'Temporadas completas',
-              active: activeType === 'SERIES',
-              onClick: () => setActiveType('SERIES'),
-            },
-            {
-              label: 'PT-BR',
-              sub: 'Legendas confirmadas',
-              active: onlyPtBrSubtitles,
-              onClick: () => setOnlyPtBrSubtitles((prev) => !prev),
-            },
-            {
-              label: 'Catálogo',
-              sub: 'Limpar filtros',
-              active: false,
-              onClick: () => {
-                setSelectedGenreId(undefined);
-                setSearchInput('');
-                setAppliedQuery('');
-                setOnlyPtBrSubtitles(false);
+              {
+                label: 'Filmes',
+                sub: 'Longas em cartaz',
+                active: activeType === 'MOVIE',
+                onClick: () => setActiveType('MOVIE'),
               },
-            },
-          ] as const
-        ).map((hub) => (
-          <button
-            key={hub.label}
-            type="button"
-            onClick={hub.onClick}
-            className={`group relative overflow-hidden rounded-[10px] border bg-gradient-to-b from-[#13295e] via-[#0c1c42] to-[#060f24] px-4 py-4 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:border-white/70 hover:shadow-[0_12px_30px_-10px_rgba(0,100,255,0.55)] ${
-              hub.active ? 'border-white ring-1 ring-white/70' : 'border-white/15'
-            }`}
-          >
-            <span className="block font-display text-base font-extrabold tracking-wide text-white sm:text-lg">
-              {hub.label}
-            </span>
-            <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-wider text-slate-300/80">
-              {hub.sub}
-            </span>
-          </button>
-        ))}
-      </section>
-
-      {/* Aviso discreto quando não há provedor direto ativo */}
-      {!loading && directProvidersCount === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-white/10 bg-[#081020] px-4 py-2.5 text-xs text-slate-300">
-          <div className="flex items-center gap-2.5">
-            <Info className="h-4 w-4 shrink-0 text-[#0064FF]" aria-hidden="true" />
-            <span>
-              Nenhum provedor de reprodução direta está configurado neste ambiente no momento. O
-              CineStream exibe o catálogo completo e os links oficiais (Watchmode/TMDB) separados
-              da reprodução direta.
-            </span>
-          </div>
-        </div>
+              {
+                label: 'Séries',
+                sub: 'Temporadas disponíveis',
+                active: activeType === 'SERIES',
+                onClick: () => setActiveType('SERIES'),
+              },
+              {
+                label: 'PT-BR',
+                sub: 'Legendas confirmadas',
+                active: onlyPtBrSubtitles,
+                onClick: () => setOnlyPtBrSubtitles((prev) => !prev),
+              },
+              {
+                label: 'Catálogo',
+                sub: 'Limpar filtros',
+                active: false,
+                onClick: () => {
+                  setSelectedGenreId(undefined);
+                  setSearchInput('');
+                  setAppliedQuery('');
+                  setOnlyPtBrSubtitles(false);
+                },
+              },
+            ] as const
+          ).map((hub) => (
+            <button
+              key={hub.label}
+              type="button"
+              onClick={hub.onClick}
+              className={`group relative overflow-hidden rounded-[10px] border bg-gradient-to-b from-[#13295e] via-[#0c1c42] to-[#060f24] px-4 py-4 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:border-white/70 hover:shadow-[0_12px_30px_-10px_rgba(0,100,255,0.55)] ${
+                hub.active ? 'border-white ring-1 ring-white/70' : 'border-white/15'
+              }`}
+            >
+              <span className="block font-display text-base font-extrabold tracking-wide text-white sm:text-lg">
+                {hub.label}
+              </span>
+              <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-wider text-slate-300/80">
+                {hub.sub}
+              </span>
+            </button>
+          ))}
+        </section>
       ) : null}
 
       {/* Continuar assistindo (Widescreen 16:9 estilo Disney+ / Paramount+) */}
-      {continueList.length > 0 ? (
+      {continueList.length > 0 && activeDirectProviders.length > 0 ? (
         <StreamCarouselRow
           ariaLabel="Continuar assistindo"
           title="Continuar assistindo"
@@ -558,10 +641,17 @@ export default function CineStreamHomePage() {
               entry.durationSeconds > 0
                 ? Math.min(100, Math.round((entry.positionSeconds / entry.durationSeconds) * 100))
                 : 0;
-            const href =
-              entry.type === 'SERIES' && entry.seasonNumber && entry.episodeNumber
-                ? `/stream/${entry.contentId}?season=${entry.seasonNumber}&episode=${entry.episodeNumber}`
-                : `/stream/${entry.contentId}`;
+            const qs = new URLSearchParams();
+            if (entry.type === 'SERIES' && entry.seasonNumber && entry.episodeNumber) {
+              qs.set('season', String(entry.seasonNumber));
+              qs.set('episode', String(entry.episodeNumber));
+            }
+            if (linkProviderId) {
+              qs.set('providerId', linkProviderId);
+            }
+            const suffix = qs.toString();
+            const href = `/stream/${entry.contentId}${suffix ? `?${suffix}` : ''}`;
+
             return (
               <Link
                 key={`${entry.contentId}-${entry.seasonNumber ?? 0}-${entry.episodeNumber ?? 0}`}
@@ -590,10 +680,7 @@ export default function CineStreamHomePage() {
                     </span>
                   ) : null}
                   <div className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
-                    <div
-                      className="h-full bg-[#0064FF]"
-                      style={{ width: `${pct}%` }}
-                    />
+                    <div className="h-full bg-[#0064FF]" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
                 <div className="mt-1.5 px-0.5">
@@ -613,7 +700,7 @@ export default function CineStreamHomePage() {
       ) : null}
 
       {/* Resultados da busca */}
-      {appliedQuery.trim() ? (
+      {appliedQuery.trim() && activeDirectProviders.length > 0 ? (
         <section className="space-y-4" aria-label="Resultados da busca">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[var(--text)] sm:text-lg">
@@ -632,16 +719,46 @@ export default function CineStreamHomePage() {
           </div>
           {(catalog?.searchResults?.length ?? 0) === 0 ? (
             <Card className="p-8 text-center text-sm text-[var(--text-muted)]">
-              Nenhum título encontrado para os filtros atuais no CineStream.
+              Nenhum título disponível neste provedor para os filtros atuais.
             </Card>
           ) : (
             <div className="flex flex-wrap gap-3.5">
               {catalog?.searchResults?.map((item) => (
-                <StreamPosterCard key={item.id} item={item} />
+                <StreamPosterCard key={item.id} item={item} providerId={linkProviderId} />
               ))}
             </div>
           )}
         </section>
+      ) : null}
+
+      {/* Estado vazio quando provedor ativo não possui títulos para os filtros selecionados */}
+      {!loading &&
+      activeDirectProviders.length > 0 &&
+      !hasAvailableTitles &&
+      !appliedQuery.trim() ? (
+        <Card className="space-y-3 p-8 text-center">
+          <p className="text-sm font-semibold text-[var(--text)]">
+            Nenhum título disponível neste provedor para os filtros selecionados.
+          </p>
+          <p className="text-xs text-[var(--text-muted)]">
+            Tente limpar os filtros ou selecionar outro provedor habilitado acima.
+          </p>
+          {(onlyPtBrSubtitles || selectedGenreId !== undefined || activeType !== 'ALL') ? (
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveType('ALL');
+                  setSelectedGenreId(undefined);
+                  setOnlyPtBrSubtitles(false);
+                }}
+                className="rounded-[4px] bg-[#0064FF] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-[#0052d4]"
+              >
+                Limpar filtros
+              </button>
+            </div>
+          ) : null}
+        </Card>
       ) : null}
 
       {/* Skeleton de carregamento */}
@@ -676,7 +793,11 @@ export default function CineStreamHomePage() {
           subtitle={shelf.subtitle}
         >
           {shelf.items.map((item) => (
-            <StreamPosterCard key={`${shelf.id}-${item.id}`} item={item} />
+            <StreamPosterCard
+              key={`${shelf.id}-${item.id}`}
+              item={item}
+              providerId={linkProviderId}
+            />
           ))}
         </StreamCarouselRow>
       ))}

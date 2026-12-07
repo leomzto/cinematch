@@ -1,6 +1,7 @@
 import type { PrismaService } from '../../prisma/prisma.service';
 import { ConfiguredMediaAdapter } from './adapters/configured-media.adapter';
 import { OfficialAvailabilityAdapter } from './adapters/official-availability.adapter';
+import { CinestreamService } from './cinestream.service';
 import type {
   StreamingMediaQuery,
   StreamingProvider,
@@ -235,5 +236,107 @@ describe('CineStream Extensibility & ProviderManager', () => {
     expect(sources.directSources).toHaveLength(0);
     expect(sources.officialLinks).toHaveLength(1);
     expect(sources.officialLinks[0].kind).toBe('OFFICIAL_LINK');
+  });
+
+  it('filtra catálogo do CineStream apenas para títulos disponíveis no provedor selecionado e oculta indisponíveis', async () => {
+    const sampleRow = {
+      id: 101,
+      tmdbId: 550,
+      type: 'MOVIE',
+      originalTitle: 'Fight Club',
+      releaseDate: new Date('1999-10-15T00:00:00.000Z'),
+      runtimeMinutes: 139,
+      posterPath: '/p1.jpg',
+      backdropPath: '/b1.jpg',
+      tmdbRating: 8.4,
+      imdbRating: 8.8,
+      brAgeRating: 18,
+      brAgeOverride: null,
+      tmdbPopularity: 95,
+      translations: [{ language: 'pt-BR', title: 'Clube da Luta', overview: 'Sinopse.' }],
+      genres: [{ genreId: 18, genre: { id: 18, name: 'Drama' } }],
+      _count: { availability: 1 },
+    };
+
+    const findManyMock = jest.fn().mockResolvedValue([sampleRow]);
+    const prismaMock = {
+      content: { findMany: findManyMock },
+      genre: { findMany: jest.fn().mockResolvedValue([{ id: 18, name: 'Drama' }]) },
+      tasteWeight: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const configuredAdapter = new ConfiguredMediaAdapter();
+    const officialAdapter = new OfficialAvailabilityAdapter(prismaMock);
+    const manager = new ProviderManagerService([configuredAdapter, officialAdapter]);
+    const service = new CinestreamService(prismaMock, manager);
+
+    // 1. Sem provedor direto habilitado, não exibe títulos indisponíveis
+    delete process.env.CINESTREAM_MEDIA_MANIFEST_JSON;
+    const emptyCatalog = await service.getCatalog(null, { type: 'ALL', limit: 14, onlyPtBrSubtitles: false });
+    expect(emptyCatalog.hero).toBeNull();
+    expect(emptyCatalog.shelves).toEqual([]);
+    expect(emptyCatalog.selectedProviderId).toBeNull();
+    expect(findManyMock).not.toHaveBeenCalled();
+
+    // 2. Com provedor LISTED configurado, consulta apenas os tmdbIds desse provedor
+    process.env.CINESTREAM_MEDIA_MANIFEST_JSON = JSON.stringify([
+      {
+        tmdbId: 550,
+        type: 'MOVIE',
+        title: 'Clube da Luta',
+        sources: [
+          {
+            format: 'MP4',
+            url: 'https://cdn.example.com/550.mp4',
+            audioTracks: [{ code: 'pt-BR', label: 'Português (Brasil)', isDubbed: true }],
+            subtitleTracks: [
+              { code: 'pt-BR', label: 'Português (Brasil)', format: 'vtt', url: 'https://cdn.example.com/550.vtt' },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    const listedCatalog = await service.getCatalog(null, {
+      type: 'ALL',
+      limit: 14,
+      onlyPtBrSubtitles: false,
+      providerId: 'configured-media',
+    });
+    expect(listedCatalog.selectedProviderId).toBe('configured-media');
+    expect(listedCatalog.hero?.tmdbId).toBe(550);
+    expect(listedCatalog.shelves.length).toBeGreaterThan(0);
+
+    // 3. Com provedor TMDB_ON_DEMAND ativo e selecionado, itens aparecem com hasDirectPlayback: true
+    const onDemandProvider: StreamingProvider = {
+      id: 'vidora',
+      name: 'Vidora',
+      kind: 'DIRECT_PLAYBACK',
+      priority: 50,
+      catalogMode: 'TMDB_ON_DEMAND',
+      isConfigured: () => true,
+      getConfigStatus: () => ({
+        id: 'vidora',
+        name: 'Vidora',
+        kind: 'DIRECT_PLAYBACK',
+        priority: 50,
+        configured: true,
+        formats: ['IFRAME'],
+      }),
+      searchCatalog: async () => ({ providerId: 'vidora', items: [] }),
+      getPlaybackSources: async () => [],
+      getSeasonsAndEpisodes: async () => [],
+    };
+    manager.registerProvider(onDemandProvider);
+
+    const onDemandCatalog = await service.getCatalog(null, {
+      type: 'ALL',
+      limit: 14,
+      onlyPtBrSubtitles: false,
+      providerId: 'vidora',
+    });
+    expect(onDemandCatalog.selectedProviderId).toBe('vidora');
+    expect(onDemandCatalog.hero?.hasDirectPlayback).toBe(true);
+    expect(onDemandCatalog.hero?.hasPtBrAudio).toBe(false);
   });
 });

@@ -25,6 +25,7 @@ export class PomfyAdapter implements StreamingProvider {
   readonly name = 'Pomfy (Reprovado na Homologação)';
   readonly kind = 'DIRECT_PLAYBACK' as const;
   readonly priority = 45;
+  readonly catalogMode = 'LISTED' as const;
 
   isConfigured(): boolean {
     const enabled = process.env.CINESTREAM_POMFY_ENABLED?.trim().toLowerCase() === 'true';

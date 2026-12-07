@@ -64,6 +64,7 @@ export class ConfiguredMediaAdapter implements StreamingProvider {
   readonly name = 'Acervo Configurado (Autorizado)';
   readonly kind = 'DIRECT_PLAYBACK' as const;
   readonly priority = 100;
+  readonly catalogMode = 'LISTED' as const;
 
   private readonly logger = new Logger(ConfiguredMediaAdapter.name);
   private cachedRawKey: string | null = null;
