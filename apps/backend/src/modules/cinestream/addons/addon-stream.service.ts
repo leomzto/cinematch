@@ -181,7 +181,25 @@ export class AddonStreamService {
       url: string;
     }> = [];
 
-    const playableSources = collectedStreams
+    const rankQuality = (q?: string | null): number => {
+      if (!q) return 0;
+      const upper = q.toUpperCase();
+      if (upper === '4K' || upper === '2160P') return 4;
+      if (upper === '1080P') return 3;
+      if (upper === '720P') return 2;
+      if (upper === '480P') return 1;
+      return 0;
+    };
+
+    const sortedStreams = [...collectedStreams].sort((a, b) => {
+      if (a.notWebReady !== b.notWebReady) return a.notWebReady ? 1 : -1;
+      const aPt = a.audioTracks.some((t) => t.confirmedPtBr) ? 1 : 0;
+      const bPt = b.audioTracks.some((t) => t.confirmedPtBr) ? 1 : 0;
+      if (aPt !== bPt) return bPt - aPt;
+      return rankQuality(b.quality) - rankQuality(a.quality);
+    });
+
+    const playableSources = sortedStreams
       .filter((stream) => {
         if (stream.format === 'EXTERNAL_LINK') {
           externalLinks.push({
@@ -200,16 +218,23 @@ export class AddonStreamService {
           string,
           { code: string; label: string; format: 'vtt' | 'srt'; url: string }
         >();
+        const countByCode = new Map<string, number>();
+
         for (const sub of mergedSubs) {
-          const key = `${sub.code}:${sub.url}`;
-          if (!uniqueSubs.has(key)) {
-            uniqueSubs.set(key, {
-              code: sub.code,
-              label: sub.label,
-              format: sub.format,
-              url: sub.url,
-            });
-          }
+          const dedupKey = `${sub.code}:${sub.url}`;
+          if (uniqueSubs.has(dedupKey)) continue;
+          const prevCount = countByCode.get(sub.code) ?? 0;
+          if (prevCount >= 3) continue;
+          const nextCount = prevCount + 1;
+          countByCode.set(sub.code, nextCount);
+          const cleanLabel =
+            nextCount > 1 ? `${sub.label} #${nextCount}` : sub.label;
+          uniqueSubs.set(dedupKey, {
+            code: sub.code,
+            label: cleanLabel,
+            format: sub.format,
+            url: sub.url,
+          });
         }
 
         return {

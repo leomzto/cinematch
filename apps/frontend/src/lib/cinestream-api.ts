@@ -183,7 +183,7 @@ function matchesUserScope(entryUserId: string | null | undefined, queryUserId: s
   return entryUserId === (queryUserId ?? null);
 }
 
-export function loadContinueWatchingList(
+function loadRawPlaybackProgressList(
   userId?: string | null,
 ): CinestreamContinueWatchingEntry[] {
   if (typeof window === 'undefined') return [];
@@ -206,13 +206,29 @@ export function loadContinueWatchingList(
   }
 }
 
+export function loadContinueWatchingList(
+  userId?: string | null,
+): CinestreamContinueWatchingEntry[] {
+  const sorted = loadRawPlaybackProgressList(userId);
+  const seenContentIds = new Set<number>();
+  const deduplicated: CinestreamContinueWatchingEntry[] = [];
+
+  for (const entry of sorted) {
+    if (seenContentIds.has(entry.contentId)) continue;
+    seenContentIds.add(entry.contentId);
+    deduplicated.push(entry);
+  }
+
+  return deduplicated;
+}
+
 export function getSavedPlaybackProgress(
   contentId: number,
   seasonNumber?: number,
   episodeNumber?: number,
   userId?: string | null,
 ): CinestreamContinueWatchingEntry | null {
-  const list = loadContinueWatchingList(userId);
+  const list = loadRawPlaybackProgressList(userId);
   return (
     list.find(
       (entry) =>
@@ -226,7 +242,7 @@ export function getSavedPlaybackProgress(
 export function savePlaybackProgress(entry: CinestreamContinueWatchingEntry): void {
   if (typeof window === 'undefined') return;
   try {
-    const current = loadContinueWatchingList();
+    const current = loadRawPlaybackProgressList();
     const entryUserKey = entry.userId ?? null;
     const filtered = current.filter(
       (item) =>

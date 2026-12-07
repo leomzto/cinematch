@@ -239,15 +239,29 @@ describe('CineStream Add-ons Platform', () => {
       const subtitleService = new AddonSubtitleService(stremio, security, cache);
       jest
         .spyOn(security, 'fetchTextSafely')
-        .mockResolvedValueOnce('\uFEFF1\r\n00:00:01,500 --> 00:00:04,250\r\nOlá mundo\r\n');
+        .mockResolvedValueOnce(
+          '\uFEFF1\r\n0:00:01,500 --> 0:00:04,250\r\n{\\an8}<font color="#fff">Olá mundo &amp; amigos</font>\r\n',
+        );
 
       const vtt = await subtitleService.fetchSubtitleAsVtt('https://subs.example.org/subtitle/123');
       expect(vtt.startsWith('WEBVTT')).toBe(true);
       expect(vtt).toContain('00:00:01.500 --> 00:00:04.250');
-      expect(vtt).toContain('Olá mundo');
+      expect(vtt).toContain('Olá mundo & amigos');
+      expect(vtt).not.toContain('{\\an8}');
+      expect(vtt).not.toContain('<font');
       await expect(
         subtitleService.fetchSubtitleAsVtt('https://127.0.0.1/secret.srt'),
       ).rejects.toThrow(/SSRF/i);
+
+      const streamsLongTitle = stremio.normalizeStreams('global:bx', 'BXStreams', [
+        {
+          name: 'BXStreams | 1080p',
+          title: 'The Pitt S01E01 us Legendado Senju Kawaragi',
+          url: 'https://bxteam.cloud/play/ep1',
+          behaviorHints: { notWebReady: true },
+        },
+      ]);
+      expect(streamsLongTitle[0].audioTracks).toEqual([]);
     });
   });
 

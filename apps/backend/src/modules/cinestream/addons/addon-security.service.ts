@@ -221,12 +221,16 @@ export class AddonSecurityService {
         throw new BadRequestException('Resposta do add-on excede o limite máximo permitido.');
       }
 
-      const rawText = await response.text();
-      if (Buffer.byteLength(rawText, 'utf8') > MAX_RESPONSE_BYTES) {
+      const buf = Buffer.from(await response.arrayBuffer());
+      if (buf.byteLength > MAX_RESPONSE_BYTES) {
         throw new BadRequestException('Resposta do add-on excede o limite de 2 MB.');
       }
 
-      return rawText;
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+      } catch {
+        return new TextDecoder('windows-1252').decode(buf);
+      }
     }
 
     throw new BadRequestException('Falha ao consultar add-on externo.');

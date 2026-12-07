@@ -3,6 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CineStreamHomePage from '../page';
 import { CineStreamPlayer } from '@/components/cinestream/CineStreamPlayer';
+import {
+  getSavedPlaybackProgress,
+  loadContinueWatchingList,
+  savePlaybackProgress,
+} from '@/lib/cinestream-api';
 
 const listCinestreamAddonsMock = vi.fn();
 const getCinestreamAddonCatalogMock = vi.fn();
@@ -208,5 +213,87 @@ describe('CineStream Frontend (/stream & Player)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Concluir e registrar sessão/i }));
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('deduplica Continuar assistindo mantendo apenas o último episódio assistido por série e preservando progresso por episódio', async () => {
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 2522,
+      type: 'SERIES',
+      title: 'The Pitt',
+      posterPath: null,
+      backdropPath: '/the-pitt.jpg',
+      positionSeconds: 120,
+      durationSeconds: 3600,
+      updatedAt: '2026-12-07T02:00:00.000Z',
+    });
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 2522,
+      type: 'SERIES',
+      title: 'The Pitt',
+      posterPath: null,
+      backdropPath: '/the-pitt.jpg',
+      seasonNumber: 1,
+      episodeNumber: 1,
+      positionSeconds: 0,
+      durationSeconds: 3000,
+      updatedAt: '2026-12-07T02:10:00.000Z',
+    });
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 2522,
+      type: 'SERIES',
+      title: 'The Pitt',
+      posterPath: null,
+      backdropPath: '/the-pitt.jpg',
+      seasonNumber: 2,
+      episodeNumber: 1,
+      positionSeconds: 1800,
+      durationSeconds: 3000,
+      updatedAt: '2026-12-07T02:20:00.000Z',
+    });
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 2522,
+      type: 'SERIES',
+      title: 'The Pitt',
+      posterPath: null,
+      backdropPath: '/the-pitt.jpg',
+      seasonNumber: 2,
+      episodeNumber: 2,
+      positionSeconds: 0,
+      durationSeconds: 3100,
+      updatedAt: '2026-12-07T02:35:00.000Z',
+    });
+    savePlaybackProgress({
+      userId: 'u1',
+      contentId: 2466,
+      type: 'MOVIE',
+      title: 'Mayday',
+      posterPath: null,
+      backdropPath: '/mayday.jpg',
+      positionSeconds: 480,
+      durationSeconds: 6000,
+      updatedAt: '2026-12-07T02:30:00.000Z',
+    });
+
+    const deduplicated = loadContinueWatchingList('u1');
+    expect(deduplicated).toHaveLength(2);
+    expect(deduplicated[0]?.contentId).toBe(2522);
+    expect(deduplicated[0]?.seasonNumber).toBe(2);
+    expect(deduplicated[0]?.episodeNumber).toBe(2);
+    expect(deduplicated[1]?.contentId).toBe(2466);
+
+    // Progresso individual dos episódios anteriores continua preservado ao retomar um episódio específico
+    expect(getSavedPlaybackProgress(2522, 2, 1, 'u1')?.positionSeconds).toBe(1800);
+
+    render(<CineStreamHomePage />);
+
+    expect(await screen.findByText('Continuar assistindo')).toBeInTheDocument();
+    expect(screen.getAllByText('The Pitt')).toHaveLength(1);
+    expect(screen.getByText('T2 · E2 · 0%')).toBeInTheDocument();
+    expect(screen.queryByText('T2 · E1 · 60%')).not.toBeInTheDocument();
+    expect(screen.queryByText('T1 · E1 · 0%')).not.toBeInTheDocument();
   });
 });

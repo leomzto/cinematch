@@ -75,6 +75,16 @@ function getSubtitleKey(code: string, format: string): string {
   return `${normalizeStreamingLanguageCode(code) || code.toLowerCase()}:${format}`;
 }
 
+function buildSubtitleTrackKeys(tracks: CinestreamSource['subtitleTracks']): string[] {
+  const seen = new Map<string, number>();
+  return tracks.map((sub) => {
+    const base = getSubtitleKey(sub.code, sub.format);
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return count === 0 ? base : `${base}:${count}`;
+  });
+}
+
 export function CineStreamPlayer({
   title,
   subtitle,
@@ -463,6 +473,11 @@ export function CineStreamPlayer({
     return undefined;
   }, [activeSource, tryFallbackSource]);
 
+  const subtitleTrackKeys = useMemo(
+    () => (activeSource ? buildSubtitleTrackKeys(activeSource.subtitleTracks) : []),
+    [activeSource],
+  );
+
   // Fetch & normalize external SRT/VTT subtitles (direct first, proxy fallback for CORS/extensionless URLs) into same-origin WebVTT Blob URLs
   useEffect(() => {
     setSubtitleWarning(null);
@@ -473,9 +488,10 @@ export function CineStreamPlayer({
       return undefined;
     }
 
-    const externalSubs = activeSource.subtitleTracks.filter(
-      (sub) => (sub.format === 'srt' || sub.format === 'vtt') && Boolean(sub.url),
-    );
+    const keys = buildSubtitleTrackKeys(activeSource.subtitleTracks);
+    const externalSubs = activeSource.subtitleTracks
+      .map((sub, idx) => ({ sub, key: keys[idx] }))
+      .filter(({ sub }) => (sub.format === 'srt' || sub.format === 'vtt') && Boolean(sub.url));
     if (externalSubs.length === 0) {
       setConvertedSubtitles({});
       return undefined;
@@ -489,9 +505,8 @@ export function CineStreamPlayer({
       let hadError = false;
 
       await Promise.all(
-        externalSubs.map(async (sub) => {
+        externalSubs.map(async ({ sub, key }) => {
           if (!sub.url) return;
-          const key = getSubtitleKey(sub.code, sub.format);
           try {
             const res = await fetch(sub.url, { signal: controller.signal });
             if (!res.ok) {
@@ -539,8 +554,8 @@ export function CineStreamPlayer({
   const resolvedTracks = useMemo(() => {
     if (!activeSource) return [];
     return activeSource.subtitleTracks
-      .map((sub) => {
-        const key = getSubtitleKey(sub.code, sub.format);
+      .map((sub, idx) => {
+        const key = subtitleTrackKeys[idx] ?? getSubtitleKey(sub.code, sub.format);
         if (convertedSubtitles[key]) {
           return { ...sub, key, resolvedUrl: convertedSubtitles[key] };
         }
@@ -550,25 +565,16 @@ export function CineStreamPlayer({
         return null;
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
-  }, [activeSource, convertedSubtitles]);
+  }, [activeSource, subtitleTrackKeys, convertedSubtitles]);
 
   const syncTextTracks = useCallback(() => {
     const video = videoRef.current;
     if (!video || !video.textTracks) return;
-    const selectedCode =
-      selectedSubtitleKey === 'off' ? null : (selectedSubtitleKey.split(':')[0] ?? null);
     const selectedIdx = resolvedTracks.findIndex((t) => t.key === selectedSubtitleKey);
 
     for (let i = 0; i < video.textTracks.length; i += 1) {
       const track = video.textTracks[i];
-      const trackNorm =
-        normalizeStreamingLanguageCode(track.language, track.label) ||
-        track.language.toLowerCase();
-      const matchesByIndex = selectedIdx >= 0 && i === selectedIdx;
-      const matchesByCode = Boolean(
-        selectedCode && trackNorm.toLowerCase() === selectedCode.toLowerCase(),
-      );
-      if (selectedSubtitleKey !== 'off' && (matchesByIndex || matchesByCode)) {
+      if (selectedSubtitleKey !== 'off' && selectedIdx >= 0 && i === selectedIdx) {
         track.mode = 'showing';
       } else {
         track.mode = 'disabled';
@@ -1006,7 +1012,7 @@ export function CineStreamPlayer({
             >
               <option value="off">Legendas: Desativadas</option>
               {activeSource.subtitleTracks.map((sub, idx) => {
-                const key = getSubtitleKey(sub.code, sub.format);
+                const key = subtitleTrackKeys[idx] ?? getSubtitleKey(sub.code, sub.format);
                 const unavailableReason =
                   sub.format === 'embedded' && !sub.url
                     ? ' (no player)'
@@ -1229,7 +1235,7 @@ export function CineStreamPlayer({
                 label={sub.label}
                 src={sub.resolvedUrl}
                 onLoad={syncTextTracks}
-                default={isPtBrLanguage(sub.code, sub.label)}
+                default={sub.key === selectedSubtitleKey}
               />
             ))}
           </video>

@@ -55,8 +55,12 @@ export function parseStrictAddonLanguage(rawCode?: string | null, rawText?: stri
     return { code: 'fr', label: 'Francês', confirmedPtBr: false };
   }
 
-  const normalized = (rawCode ?? combined).trim().toLowerCase().slice(0, 12) || 'und';
-  return { code: normalized, label: (rawCode ?? combined).trim(), confirmedPtBr: false };
+  if (!rawCode?.trim()) {
+    return { code: 'und', label: 'Idioma original', confirmedPtBr: false };
+  }
+
+  const normalized = rawCode.trim().toLowerCase().slice(0, 12) || 'und';
+  return { code: normalized, label: rawCode.trim(), confirmedPtBr: false };
 }
 
 export function extractQualityBadge(text?: string | null): string | null {

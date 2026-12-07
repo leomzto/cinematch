@@ -11,15 +11,51 @@ import { StremioCompatibilityService } from './stremio-compatibility.service';
 const SUBTITLES_CACHE_TTL_MS = 10 * 60_000;
 const SUBTITLE_PROXY_CACHE_TTL_MS = 30 * 60_000;
 
+function cleanSubtitleCuePayload(text: string): string {
+  return text
+    .replace(/\{\\[^}]*\}/g, '')
+    .replace(/<\/?font[^>]*>/gi, '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&nbsp;/gi, ' ');
+}
+
 function normalizeSubtitleTextToVtt(rawText: string): string {
-  const clean = rawText.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  const clean = cleanSubtitleCuePayload(rawText.replace(/^\uFEFF/, ''))
+    .replace(/\r\n?/g, '\n')
+    .trim();
   if (/^WEBVTT\b/i.test(clean)) {
     return `${clean}\n`;
   }
-  const converted = clean
-    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
-    .replace(/(^|\n)(\d+)\n(\d{2}:\d{2}:\d{2}\.\d{3}\s+-->)/g, '$1$3');
-  return `WEBVTT\n\n${converted}\n`;
+
+  const lines = clean.split('\n');
+  const outLines: string[] = [];
+  const timeRegex =
+    /^(\d{1,2}:\d{2}:\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2})[,.](\d{1,3})(.*)$/;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trimEnd();
+    const match = line.match(timeRegex);
+    if (match) {
+      // Remove índice numérico isolado imediatamente anterior ao timecode SRT
+      if (outLines.length > 0 && /^\d+$/.test(outLines[outLines.length - 1].trim())) {
+        outLines.pop();
+      }
+      const startHms = match[1].padStart(8, '0');
+      const startMs = match[2].padEnd(3, '0').slice(0, 3);
+      const endHms = match[3].padStart(8, '0');
+      const endMs = match[4].padEnd(3, '0').slice(0, 3);
+      const settings = match[5] ?? '';
+      outLines.push(`${startHms}.${startMs} --> ${endHms}.${endMs}${settings}`);
+    } else {
+      outLines.push(line);
+    }
+  }
+
+  return `WEBVTT\n\n${outLines.join('\n')}\n`;
 }
 
 @Injectable()
