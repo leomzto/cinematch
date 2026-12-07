@@ -631,18 +631,17 @@ export default function CineStreamTitlePage() {
           />
           <div>
             <h2 className="text-base font-bold text-[var(--text)]">
-              Onde assistir oficialmente (Brasil)
+              Onde assistir (Brasil)
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Links oficiais verificados via Watchmode / TMDB (abrem em nova aba na plataforma
-              oficial).
+              Links oficiais para assistir nas plataformas disponíveis no Brasil (abrem em nova aba).
             </p>
           </div>
         </div>
 
         {data.sources.officialLinks.length === 0 ? (
           <p className="text-xs text-[var(--text-muted)]">
-            Nenhum link oficial mapeado no momento para este título no Brasil.
+            Nenhum link disponível no momento para este título no Brasil.
           </p>
         ) : (
           <div className="flex flex-wrap gap-2.5">
@@ -660,16 +659,6 @@ export default function CineStreamTitlePage() {
             ))}
           </div>
         )}
-
-        {data.providerErrors.length > 0 ? (
-          <div className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/70 p-3.5 text-[11px] text-[var(--text-muted)]">
-            <span className="inline-flex items-center gap-1 font-semibold text-[var(--text)]">
-              <Info className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
-              Avisos de provedores:
-            </span>{' '}
-            {data.providerErrors.map((pe) => `${pe.providerName}: ${pe.message}`).join(' · ')}
-          </div>
-        ) : null}
       </Card>
 
       {/* Trailer Modal */}

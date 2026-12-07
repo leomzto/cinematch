@@ -723,7 +723,7 @@ export default function OnboardingPage() {
               Fique por dentro de cada lançamento
             </h1>
             <p className="text-sm text-[var(--text-muted)]">
-              Veja onde assistir no Brasil com a Watchmode e receba avisos quando sair episódio
+              Veja onde assistir no Brasil e receba avisos quando sair episódio
               novo ou lançamento da sua Watchlist.
             </p>
           </div>
@@ -733,7 +733,7 @@ export default function OnboardingPage() {
             <Card className="space-y-4 p-5 sm:p-6">
               <div className="flex items-center justify-between">
                 <p className="eyebrow">FIQUE POR DENTRO</p>
-                <Badge variant="primary">TMDB + Watchmode</Badge>
+                <Badge variant="primary">Catálogo &amp; Streaming BR</Badge>
               </div>
 
               {featuredShowcase ? (
@@ -816,7 +816,7 @@ export default function OnboardingPage() {
                       Título da Watchlist chegou ao streaming
                     </p>
                     <p className="truncate text-[11px] text-[var(--text-muted)]">
-                      Calendário conectado à Watchmode e ao Trakt
+                      Calendário de estreias e episódios atualizado
                     </p>
                   </div>
                 </div>

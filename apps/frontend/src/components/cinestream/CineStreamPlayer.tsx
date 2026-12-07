@@ -337,10 +337,10 @@ export function CineStreamPlayer({
             return;
           }
 
-          tryFallbackSource('Navegador sem suporte a HLS (nem MSE nem HLS nativo).');
+          tryFallbackSource('Seu navegador não oferece suporte para reproduzir este formato de vídeo.');
         } catch {
           if (!cancelled) {
-            tryFallbackSource('Não foi possível inicializar o motor HLS.');
+            tryFallbackSource('Não foi possível iniciar o reprodutor para esta fonte.');
           }
         }
       })();
@@ -358,7 +358,7 @@ export function CineStreamPlayer({
           'undefined';
 
       if (!hasMse) {
-        tryFallbackSource('Navegador sem suporte a DASH (Media Source Extensions indisponível).');
+        tryFallbackSource('Seu navegador não oferece suporte para reproduzir este formato de vídeo.');
         return () => {
           cleanupEngines();
         };
@@ -375,7 +375,7 @@ export function CineStreamPlayer({
           const mediaPlayerFactory =
             dashModule.MediaPlayer ?? dashModule.default?.MediaPlayer;
           if (!mediaPlayerFactory) {
-            tryFallbackSource('Motor DASH indisponível.');
+            tryFallbackSource('Reprodutor indisponível para esta fonte.');
             return;
           }
 
@@ -438,7 +438,7 @@ export function CineStreamPlayer({
           player.initialize(video, activeSource.url, false);
         } catch {
           if (!cancelled) {
-            tryFallbackSource('Não foi possível inicializar o motor DASH.');
+            tryFallbackSource('Não foi possível iniciar o reprodutor para esta fonte.');
           }
         }
       })();
@@ -505,7 +505,7 @@ export function CineStreamPlayer({
         setConvertedSubtitles(nextMap);
         if (hadError) {
           setSubtitleWarning(
-            'Não foi possível converter uma ou mais legendas SRT externas (verifique CORS ou disponibilidade da URL).',
+            'Não foi possível converter uma ou mais legendas SRT externas no momento.',
           );
         }
       }
@@ -798,11 +798,10 @@ export function CineStreamPlayer({
       <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-center space-y-3">
         <AlertTriangle className="mx-auto h-8 w-8 text-[var(--gold)]" aria-hidden="true" />
         <p className="text-sm font-semibold text-[var(--text)]">
-          Nenhuma fonte de reprodução direta configurada para este título
+          Nenhuma fonte disponível para reprodução direta neste título
         </p>
         <p className="mx-auto max-w-xl text-xs text-[var(--text-muted)]">
-          {audioNotice ??
-            'Utilize os links oficiais abaixo para assistir nas plataformas licenciadas ou configure um adaptador de mídia autorizada.'}
+          {audioNotice ?? 'Utilize os links oficiais abaixo para assistir nas plataformas disponíveis.'}
         </p>
       </div>
     );
@@ -913,9 +912,9 @@ export function CineStreamPlayer({
                 const key = getSubtitleKey(sub.code, sub.format);
                 const unavailableReason =
                   sub.format === 'embedded' && !sub.url
-                    ? ' [Embutida — controle no player]'
+                    ? ' (no player)'
                     : sub.format === 'srt' && sub.url && !convertedSubtitles[key]
-                      ? ' [Convertendo SRT...]'
+                      ? ' (carregando...)'
                       : '';
                 return (
                   <option
@@ -923,7 +922,7 @@ export function CineStreamPlayer({
                     value={key}
                     disabled={sub.format !== 'vtt' && sub.format !== 'srt'}
                   >
-                    Legenda: {sub.label} ({sub.format.toUpperCase()}){unavailableReason}
+                    Legenda: {sub.label}{unavailableReason}
                   </option>
                 );
               })}
@@ -987,16 +986,15 @@ export function CineStreamPlayer({
               className="h-full w-full border-0"
               allowFullScreen
               allow="autoplay; encrypted-media; picture-in-picture"
-              onError={() => tryFallbackSource('Falha ao carregar embed do provedor.')}
+              onError={() => tryFallbackSource('Não foi possível carregar este player.')}
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0b101b]/95 px-4 py-3 text-xs text-slate-300">
             <div className="flex items-start gap-2 max-w-2xl">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" aria-hidden="true" />
               <span>
-                Embed externo ({activeSource.providerName}): áudio, legendas e bloqueios por
-                X-Frame-Options/CSP dependem do player incorporado; o progresso e a conclusão não
-                são detectados automaticamente.
+                Player externo: áudio e legendas são controlados dentro do próprio player; o
+                progresso e a conclusão não são detectados automaticamente.
               </span>
             </div>
             <div className="flex items-center gap-2">

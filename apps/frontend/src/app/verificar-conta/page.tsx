@@ -37,7 +37,7 @@ export default function VerificarContaPage() {
           <div className="flex items-start gap-3 rounded-[8px] border border-[var(--gold)]/35 bg-[var(--primary-tint)] p-4">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[var(--gold)]" aria-hidden="true" />
             <p className="text-xs leading-relaxed text-[var(--text)]">
-              Todos os recursos de perfil, vinculação multi-provedor e alertas transacionais estão
+              Todos os recursos de perfil, vinculação de contas e alertas por e-mail estão
               liberados para você.
             </p>
           </div>

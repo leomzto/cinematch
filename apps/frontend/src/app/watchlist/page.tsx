@@ -1047,7 +1047,7 @@ export default function WatchlistPage() {
           </h2>
           <p className="mt-1 max-w-md text-[13px] text-[var(--text-muted)]">
             {selectedProviderIds.length > 0
-              ? 'Nenhum título da sua Watchlist tem disponibilidade confirmada na Watchmode para os streamings selecionados.'
+              ? 'Nenhum título da sua Watchlist está disponível nos streamings selecionados no momento.'
               : 'Guarde filmes e séries interessantes pela Descoberta ou pela Busca para encontrá-los rapidamente aqui.'}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">

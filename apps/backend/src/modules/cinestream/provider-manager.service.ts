@@ -263,7 +263,7 @@ export class ProviderManagerService {
     let audioNotice: string;
     if (!hasDirectPlayback) {
       audioNotice =
-        'Nenhuma fonte de reprodução direta autorizada está configurada para este título no momento.';
+        'Nenhuma fonte de reprodução direta está disponível para este título no momento.';
     } else if (!hasPtBrAudio) {
       audioNotice = hasPtBrSubtitles
         ? 'Áudio dublado em português (PT-BR) não confirmado para estas fontes; reproduzindo com legendas em PT-BR.'

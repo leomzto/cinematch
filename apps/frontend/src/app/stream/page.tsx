@@ -384,15 +384,6 @@ export default function CineStreamHomePage() {
                   }`}
                 >
                   <span>{formatPublicProviderName(provider.name)}</span>
-                  {provider.formats.length > 0 ? (
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
-                        selected ? 'bg-black/25 text-white' : 'bg-white/10 text-slate-400'
-                      }`}
-                    >
-                      {provider.formats.join('·')}
-                    </span>
-                  ) : null}
                 </button>
               );
             })}

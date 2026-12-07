@@ -2825,27 +2825,27 @@ export default function ConfiguracoesPage() {
                 <p className="eyebrow">NOVIDADES & CHANGELOG</p>
                 <div className="grid gap-2.5 sm:grid-cols-3">
                   <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
-                    <Badge variant="primary">v1.0.2</Badge>
+                    <Badge variant="primary">v1.1.0</Badge>
                     <p className="mt-2 text-xs font-semibold text-[var(--text)]">
-                      Filtros contextuais & OLED
+                      Lançamento Público &amp; CineStream
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      Experiência completa pronta para o público, catálogo de streaming com seleção de provedores e melhorias visuais.
+                    </p>
+                  </div>
+                  <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
+                    <Badge>v1.0.2</Badge>
+                    <p className="mt-2 text-xs font-semibold text-[var(--text)]">
+                      Filtros contextuais &amp; OLED
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                       Barra de filtros na busca, modo Preto Puro OLED, importação de histórico e novas configurações completas.
                     </p>
                   </div>
                   <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
-                    <Badge>v1.0.1</Badge>
-                    <p className="mt-2 text-xs font-semibold text-[var(--text)]">
-                      Cartão compartilhável & Coop
-                    </p>
-                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                      Avatares nativos, capa personalizável pelos favoritos e melhorias de tempo real no Modo Coop.
-                    </p>
-                  </div>
-                  <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
                     <Badge>v1.0.0</Badge>
                     <p className="mt-2 text-xs font-semibold text-[var(--text)]">
-                      Lançamento CineMatch
+                      Base CineMatch
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                       Descoberta inteligente, avaliação em 6 baldes de pipoca, séries, coleções e classificação BR.

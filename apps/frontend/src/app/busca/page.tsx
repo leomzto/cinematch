@@ -1643,7 +1643,7 @@ function BuscaPageContent() {
                             : activePill === 'movieStatus'
                               ? 'Status do filme'
                               : activePill === 'providers'
-                                ? 'Plataformas de streaming (Watchmode BR)'
+                                ? 'Plataformas de streaming (Brasil)'
                                 : activePill === 'availability'
                                   ? 'Tipo de disponibilidade'
                                   : activePill === 'rating'
