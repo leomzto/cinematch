@@ -8,6 +8,81 @@ export type LibraryLayoutOption = 'MODERN' | 'COMPACT';
 export type PlaybackIndicatorOption = 'COMPACT' | 'DETAILED';
 export type ReminderLeadTimeOption = 'AT_RELEASE' | '1H_BEFORE' | '1D_BEFORE' | '3D_BEFORE';
 
+export type MobileDockRoute =
+  | '/'
+  | '/descoberta'
+  | '/biblioteca'
+  | '/watchlist'
+  | '/recomendacoes'
+  | '/coop'
+  | '/stream'
+  | '/series'
+  | '/busca'
+  | '/tendencias'
+  | '/calendario'
+  | '/colecoes'
+  | '/historico'
+  | '/sorteio'
+  | '/perfil';
+
+export const MIN_MOBILE_DOCK_ROUTES = 3;
+export const MAX_MOBILE_DOCK_ROUTES = 5;
+
+export const MOBILE_DOCK_OPTIONS: ReadonlyArray<{
+  href: MobileDockRoute;
+  label: string;
+  shortLabel: string;
+}> = [
+  { href: '/', label: 'Início', shortLabel: 'Início' },
+  { href: '/descoberta', label: 'Descoberta', shortLabel: 'Descobrir' },
+  { href: '/biblioteca', label: 'Minha coleção', shortLabel: 'Coleção' },
+  { href: '/watchlist', label: 'Watchlist', shortLabel: 'Watchlist' },
+  { href: '/recomendacoes', label: 'Recomendações', shortLabel: 'Para você' },
+  { href: '/coop', label: 'Coop', shortLabel: 'Coop' },
+  { href: '/stream', label: 'CineStream', shortLabel: 'Stream' },
+  { href: '/series', label: 'Séries', shortLabel: 'Séries' },
+  { href: '/busca', label: 'Busca', shortLabel: 'Busca' },
+  { href: '/tendencias', label: 'Tendências', shortLabel: 'Em alta' },
+  { href: '/calendario', label: 'Calendário', shortLabel: 'Estreias' },
+  { href: '/colecoes', label: 'Coleções', shortLabel: 'Listas' },
+  { href: '/historico', label: 'Histórico', shortLabel: 'Histórico' },
+  { href: '/sorteio', label: 'Sorteio', shortLabel: 'Sorteio' },
+  { href: '/perfil', label: 'Perfil', shortLabel: 'Perfil' },
+];
+
+export const DEFAULT_MOBILE_DOCK_ROUTES: MobileDockRoute[] = [
+  '/',
+  '/descoberta',
+  '/biblioteca',
+  '/recomendacoes',
+  '/coop',
+];
+
+const VALID_MOBILE_DOCK_ROUTE_SET = new Set<string>(MOBILE_DOCK_OPTIONS.map((opt) => opt.href));
+
+export function sanitizeMobileDockRoutes(input: unknown): MobileDockRoute[] {
+  if (!Array.isArray(input)) {
+    return [...DEFAULT_MOBILE_DOCK_ROUTES];
+  }
+  const unique: MobileDockRoute[] = [];
+  for (const item of input) {
+    if (
+      typeof item === 'string' &&
+      VALID_MOBILE_DOCK_ROUTE_SET.has(item) &&
+      !unique.includes(item as MobileDockRoute)
+    ) {
+      unique.push(item as MobileDockRoute);
+      if (unique.length >= MAX_MOBILE_DOCK_ROUTES) {
+        break;
+      }
+    }
+  }
+  if (unique.length < MIN_MOBILE_DOCK_ROUTES) {
+    return [...DEFAULT_MOBILE_DOCK_ROUTES];
+  }
+  return unique;
+}
+
 export interface CineMatchUiPrefs {
   pureBlack: boolean;
   episodeNumberFormat: EpisodeNumberFormat;
@@ -35,6 +110,7 @@ export interface CineMatchUiPrefs {
     newFollowers: boolean;
   };
   homeSectionsOrder: string[];
+  mobileDockRoutes: MobileDockRoute[];
 }
 
 export const DEFAULT_HOME_SECTIONS_ORDER = [
@@ -72,13 +148,19 @@ export const DEFAULT_UI_PREFS: CineMatchUiPrefs = {
     newFollowers: false,
   },
   homeSectionsOrder: DEFAULT_HOME_SECTIONS_ORDER,
+  mobileDockRoutes: DEFAULT_MOBILE_DOCK_ROUTES,
 };
 
 const UI_PREFS_STORAGE_KEY = 'cinematch:ui-prefs';
+export const UI_PREFS_UPDATED_EVENT = 'cinematch:ui-prefs-updated';
 
 export function mergeWithDefaultUiPrefs(partial?: Partial<CineMatchUiPrefs> | null): CineMatchUiPrefs {
   if (!partial || typeof partial !== 'object') {
-    return { ...DEFAULT_UI_PREFS, socialNotifications: { ...DEFAULT_UI_PREFS.socialNotifications } };
+    return {
+      ...DEFAULT_UI_PREFS,
+      socialNotifications: { ...DEFAULT_UI_PREFS.socialNotifications },
+      mobileDockRoutes: [...DEFAULT_MOBILE_DOCK_ROUTES],
+    };
   }
   return {
     ...DEFAULT_UI_PREFS,
@@ -93,6 +175,7 @@ export function mergeWithDefaultUiPrefs(partial?: Partial<CineMatchUiPrefs> | nu
       Array.isArray(partial.homeSectionsOrder) && partial.homeSectionsOrder.length > 0
         ? partial.homeSectionsOrder.filter((s): s is string => typeof s === 'string')
         : DEFAULT_HOME_SECTIONS_ORDER,
+    mobileDockRoutes: sanitizeMobileDockRoutes(partial.mobileDockRoutes),
   };
 }
 
@@ -151,6 +234,7 @@ export function saveLocalUiPrefs(prefs: CineMatchUiPrefs): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    window.dispatchEvent(new CustomEvent(UI_PREFS_UPDATED_EVENT, { detail: prefs }));
   } catch {
     // Ignore storage quota errors
   }

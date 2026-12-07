@@ -67,11 +67,16 @@ import { resolveAvatarUrl } from '@/lib/native-avatars';
 import {
   applyPureBlackToDom,
   DEFAULT_HOME_SECTIONS_ORDER,
+  DEFAULT_MOBILE_DOCK_ROUTES,
   DEFAULT_UI_PREFS,
   extractUiPrefsFromSettings,
+  MAX_MOBILE_DOCK_ROUTES,
   mergeUiPrefsIntoLayout,
+  MIN_MOBILE_DOCK_ROUTES,
+  MOBILE_DOCK_OPTIONS,
   type CineMatchUiPrefs,
   type LibraryLayoutOption,
+  type MobileDockRoute,
   type PlaybackIndicatorOption,
   type ReminderLeadTimeOption,
   type StartRouteOption,
@@ -621,6 +626,26 @@ export default function ConfiguracoesPage() {
     const [item] = order.splice(index, 1);
     order.splice(target, 0, item);
     updateUiPrefs({ homeSectionsOrder: order });
+  }
+
+  function toggleMobileDockRoute(route: MobileDockRoute) {
+    const current = uiPrefs.mobileDockRoutes;
+    if (current.includes(route)) {
+      if (current.length <= MIN_MOBILE_DOCK_ROUTES) return;
+      updateUiPrefs({ mobileDockRoutes: current.filter((item) => item !== route) });
+      return;
+    }
+    if (current.length >= MAX_MOBILE_DOCK_ROUTES) return;
+    updateUiPrefs({ mobileDockRoutes: [...current, route] });
+  }
+
+  function moveMobileDockRoute(index: number, direction: -1 | 1) {
+    const order = [...uiPrefs.mobileDockRoutes];
+    const target = index + direction;
+    if (target < 0 || target >= order.length) return;
+    const [item] = order.splice(index, 1);
+    order.splice(target, 0, item);
+    updateUiPrefs({ mobileDockRoutes: order });
   }
 
   async function commitGenres(nextModes: Record<number, GenrePreferenceMode | 'NEUTRAL'>) {
@@ -1589,6 +1614,123 @@ export default function ConfiguracoesPage() {
                       </li>
                     ))}
                   </ol>
+                </div>
+
+                {/* Menu inferior mobile */}
+                <div className="space-y-3 border-t border-[var(--border)] pt-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="eyebrow">MENU INFERIOR MOBILE</p>
+                        <span className="rounded-full bg-[var(--primary-tint)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary)]">
+                          {uiPrefs.mobileDockRoutes.length}/{MAX_MOBILE_DOCK_ROUTES}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                        Escolha e ordene de {MIN_MOBILE_DOCK_ROUTES} a {MAX_MOBILE_DOCK_ROUTES} acessos rápidos exibidos no menu flutuante inferior no celular.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateUiPrefs({ mobileDockRoutes: [...DEFAULT_MOBILE_DOCK_ROUTES] })
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      Restaurar padrão
+                    </button>
+                  </div>
+
+                  <ol className="space-y-2" aria-label="Ordem dos acessos rápidos mobile">
+                    {uiPrefs.mobileDockRoutes.map((route, idx) => {
+                      const option = MOBILE_DOCK_OPTIONS.find((item) => item.href === route);
+                      const label = option?.label ?? route;
+                      const canRemove = uiPrefs.mobileDockRoutes.length > MIN_MOBILE_DOCK_ROUTES;
+                      return (
+                        <li
+                          key={route}
+                          className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)]/50 px-3.5 py-2.5"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--primary)]">
+                              {idx + 1}
+                            </span>
+                            <span className="truncate text-[13px] font-medium text-[var(--text)]">
+                              {label}
+                            </span>
+                            {option && option.shortLabel !== option.label ? (
+                              <span className="hidden text-[11px] text-[var(--text-muted)] sm:inline">
+                                ({option.shortLabel})
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              aria-label={`Mover atalho ${label} para cima`}
+                              onClick={() => moveMobileDockRoute(idx, -1)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-35"
+                            >
+                              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === uiPrefs.mobileDockRoutes.length - 1}
+                              aria-label={`Mover atalho ${label} para baixo`}
+                              onClick={() => moveMobileDockRoute(idx, 1)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-35"
+                            >
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canRemove}
+                              aria-label={`Remover atalho ${label} do menu mobile`}
+                              onClick={() => toggleMobileDockRoute(route)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--danger-text)] disabled:opacity-35"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+
+                  <div className="space-y-1.5 pt-1">
+                    <p className="text-[11px] font-medium text-[var(--text-muted)]">
+                      Atalhos disponíveis
+                    </p>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Atalhos disponíveis para menu mobile">
+                      {MOBILE_DOCK_OPTIONS.map((option) => {
+                        const selected = uiPrefs.mobileDockRoutes.includes(option.href);
+                        const atMax = uiPrefs.mobileDockRoutes.length >= MAX_MOBILE_DOCK_ROUTES;
+                        const atMin = uiPrefs.mobileDockRoutes.length <= MIN_MOBILE_DOCK_ROUTES;
+                        const disabled = (!selected && atMax) || (selected && atMin);
+                        return (
+                          <button
+                            key={option.href}
+                            type="button"
+                            aria-pressed={selected}
+                            disabled={disabled}
+                            onClick={() => toggleMobileDockRoute(option.href)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors disabled:opacity-45 ${
+                              selected
+                                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--text)]'
+                                : 'border-[var(--border)] bg-[var(--bg-muted)]/40 text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {selected ? (
+                              <Check className="h-3 w-3 text-[var(--primary)]" aria-hidden="true" />
+                            ) : null}
+                            <span>{option.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </Card>
             </section>

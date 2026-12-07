@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StatusIndicator } from '@/components/ui/StatusIndicator';
@@ -395,5 +395,88 @@ describe('Configurações modernizadas, AuthContext (Clerk) sem loop, Account Li
         value: originalLocation,
       });
     }
+  });
+
+  it('permite editar, reordenar e restaurar os acessos rápidos do menu inferior mobile em Aparência', async () => {
+    window.localStorage.removeItem('cinematch:ui-prefs');
+    vi.spyOn(api, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'user@cinematch.dev',
+      username: 'user_dock',
+      displayName: 'Usuário',
+      timeZone: 'America/Sao_Paulo',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
+    vi.spyOn(api, 'getGenres').mockResolvedValue([]);
+    vi.spyOn(api, 'getProviders').mockResolvedValue([]);
+    const updateSettingsSpy = vi.spyOn(api, 'updateSettings').mockImplementation(async (patch) => ({
+      ...BASE_SETTINGS,
+      ...patch,
+    }));
+
+    render(
+      <AuthProvider>
+        <ConfiguracoesPage />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByText('MENU INFERIOR MOBILE')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remover atalho Coop do menu mobile' }));
+    await waitFor(() => {
+      expect(updateSettingsSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          recommendationSectionLayout: expect.objectContaining({
+            v102Prefs: expect.objectContaining({
+              mobileDockRoutes: ['/', '/descoberta', '/biblioteca', '/recomendacoes'],
+            }),
+          }),
+        }),
+      );
+    });
+
+    const availableGroup = screen.getByRole('group', {
+      name: 'Atalhos disponíveis para menu mobile',
+    });
+    fireEvent.click(within(availableGroup).getByRole('button', { name: /Watchlist/i }));
+    await waitFor(() => {
+      expect(updateSettingsSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          recommendationSectionLayout: expect.objectContaining({
+            v102Prefs: expect.objectContaining({
+              mobileDockRoutes: ['/', '/descoberta', '/biblioteca', '/recomendacoes', '/watchlist'],
+            }),
+          }),
+        }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mover atalho Watchlist para cima' }));
+    await waitFor(() => {
+      expect(updateSettingsSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          recommendationSectionLayout: expect.objectContaining({
+            v102Prefs: expect.objectContaining({
+              mobileDockRoutes: ['/', '/descoberta', '/biblioteca', '/watchlist', '/recomendacoes'],
+            }),
+          }),
+        }),
+      );
+    });
+
+    const restoreButtons = screen.getAllByRole('button', { name: /Restaurar padrão/i });
+    fireEvent.click(restoreButtons[restoreButtons.length - 1]);
+    await waitFor(() => {
+      expect(updateSettingsSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          recommendationSectionLayout: expect.objectContaining({
+            v102Prefs: expect.objectContaining({
+              mobileDockRoutes: ['/', '/descoberta', '/biblioteca', '/recomendacoes', '/coop'],
+            }),
+          }),
+        }),
+      );
+    });
   });
 });

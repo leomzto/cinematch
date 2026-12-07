@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -35,7 +35,16 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { getLibrary, getUnreadNotificationsCount } from '@/lib/api';
 import { resolveAvatarUrl } from '@/lib/native-avatars';
-import { applyPureBlackToDom, loadLocalUiPrefs } from '@/lib/preferences';
+import {
+  applyPureBlackToDom,
+  DEFAULT_MOBILE_DOCK_ROUTES,
+  extractUiPrefsFromSettings,
+  loadLocalUiPrefs,
+  sanitizeMobileDockRoutes,
+  UI_PREFS_UPDATED_EVENT,
+  type CineMatchUiPrefs,
+  type MobileDockRoute,
+} from '@/lib/preferences';
 import type { ThemeMode } from '@/lib/types';
 
 function resolveLocalEffectiveTheme(theme?: ThemeMode): 'dark' | 'light' {
@@ -79,13 +88,26 @@ const MORE_NAV_ITEMS = [
   { label: 'Coleções', href: '/colecoes', icon: FolderHeart },
 ] as const;
 
-const BOTTOM_MOBILE_TABS = [
-  { label: 'Início', href: '/', icon: Home },
-  { label: 'Descobrir', href: '/descoberta', icon: Compass },
-  { label: 'Coleção', href: '/biblioteca', icon: Library },
-  { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
-  { label: 'Coop', href: '/coop', icon: Users },
-] as const;
+const MOBILE_DOCK_ITEM_MAP: Record<
+  MobileDockRoute,
+  { label: string; href: MobileDockRoute; icon: ComponentType<{ className?: string }> }
+> = {
+  '/': { label: 'Início', href: '/', icon: Home },
+  '/descoberta': { label: 'Descobrir', href: '/descoberta', icon: Compass },
+  '/biblioteca': { label: 'Coleção', href: '/biblioteca', icon: Library },
+  '/watchlist': { label: 'Watchlist', href: '/watchlist', icon: Bookmark },
+  '/recomendacoes': { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
+  '/coop': { label: 'Coop', href: '/coop', icon: Users },
+  '/stream': { label: 'Stream', href: '/stream', icon: Tv },
+  '/series': { label: 'Séries', href: '/series', icon: Tv },
+  '/busca': { label: 'Busca', href: '/busca', icon: Search },
+  '/tendencias': { label: 'Em alta', href: '/tendencias', icon: Flame },
+  '/calendario': { label: 'Estreias', href: '/calendario', icon: CalendarDays },
+  '/colecoes': { label: 'Listas', href: '/colecoes', icon: FolderHeart },
+  '/historico': { label: 'Histórico', href: '/historico', icon: Clock },
+  '/sorteio': { label: 'Sorteio', href: '/sorteio', icon: Dices },
+  '/perfil': { label: 'Perfil', href: '/perfil', icon: User },
+};
 
 const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; label: string }> = [
   { match: (p) => p === '/', group: 'Seu espaço', label: 'Meu cinema' },
@@ -132,6 +154,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const {
     user,
+    settings,
     isAuthenticated,
     isLoading,
     authError,
@@ -151,6 +174,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [watchlistCount, setWatchlistCount] = useState<number | null>(null);
   const [quickSearch, setQuickSearch] = useState('');
+  const [mobileDockRoutes, setMobileDockRoutes] = useState<MobileDockRoute[]>(
+    DEFAULT_MOBILE_DOCK_ROUTES,
+  );
 
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const sidebarAccountRef = useRef<HTMLDivElement | null>(null);
@@ -207,7 +233,31 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const prefs = loadLocalUiPrefs();
     applyPureBlackToDom(Boolean(prefs.pureBlack));
+    setMobileDockRoutes(prefs.mobileDockRoutes);
+
+    const onUiPrefsUpdated = (event: Event) => {
+      const custom = event as CustomEvent<CineMatchUiPrefs | undefined>;
+      const nextRoutes = custom.detail?.mobileDockRoutes ?? loadLocalUiPrefs().mobileDockRoutes;
+      setMobileDockRoutes(sanitizeMobileDockRoutes(nextRoutes));
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === 'cinematch:ui-prefs') {
+        setMobileDockRoutes(loadLocalUiPrefs().mobileDockRoutes);
+      }
+    };
+    window.addEventListener(UI_PREFS_UPDATED_EVENT, onUiPrefsUpdated);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(UI_PREFS_UPDATED_EVENT, onUiPrefsUpdated);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!settings) return;
+    const extracted = extractUiPrefsFromSettings(settings);
+    setMobileDockRoutes(extracted.mobileDockRoutes);
+  }, [settings]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -1121,27 +1171,30 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           aria-label="Navegação rápida móvel"
           className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 mx-auto flex h-[64px] max-w-md items-center justify-around gap-1 rounded-[22px] border border-[var(--border)]/80 bg-[var(--bg-elevated)]/90 px-2 shadow-[0_12px_36px_rgba(0,0,0,0.42)] backdrop-blur-xl md:hidden"
         >
-          {BOTTOM_MOBILE_TABS.map(({ label, href, icon: Icon }) => {
-            const active = isRouteActive(pathname, href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-1 flex-col items-center justify-center gap-1 rounded-[16px] py-1.5 text-[10px] transition-colors ${
-                  active
-                    ? 'bg-[var(--primary)]/15 font-semibold text-[var(--primary)]'
-                    : 'font-normal text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <Icon
-                  className={`h-5 w-5 ${active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'}`}
-                  aria-hidden="true"
-                />
-                <span>{label}</span>
-              </Link>
-            );
-          })}
+          {mobileDockRoutes
+            .map((href) => MOBILE_DOCK_ITEM_MAP[href])
+            .filter(Boolean)
+            .map(({ label, href, icon: Icon }) => {
+              const active = isRouteActive(pathname, href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[16px] px-1 py-1.5 text-[10px] transition-colors ${
+                    active
+                      ? 'bg-[var(--primary)]/15 font-semibold text-[var(--primary)]'
+                      : 'font-normal text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <Icon
+                    className={`h-5 w-5 ${active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'}`}
+                    aria-hidden="true"
+                  />
+                  <span className="max-w-full truncate">{label}</span>
+                </Link>
+              );
+            })}
         </nav>
       </div>
     </div>
