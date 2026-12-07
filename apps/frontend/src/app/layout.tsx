@@ -1,7 +1,8 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Cormorant_Garamond, Manrope } from 'next/font/google';
 import { ClerkProvider } from '@clerk/nextjs';
 import { AppShell } from '@/components/layout/AppShell';
+import { PwaRegister } from '@/components/layout/PwaRegister';
 import './globals.css';
 
 const manrope = Manrope({
@@ -19,7 +20,23 @@ const cormorant = Cormorant_Garamond({
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#0a0f1e',
+  width: 'device-width',
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
+  manifest: '/manifest.webmanifest',
+  applicationName: 'CineMatch',
+  appleWebApp: { capable: true, title: 'CineMatch', statusBarStyle: 'black-translucent' },
+  icons: {
+    icon: [
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
+  },
   title: 'CineMatch — Boas histórias merecem ficar com você',
   description:
     'Descubra, avalie em seis baldes, acompanhe séries, organize sua coleção e decida filmes e séries em grupo com o CineMatch.',
@@ -40,6 +57,7 @@ export default function RootLayout({
           signUpFallbackRedirectUrl="/cadastro?complete=1"
         >
           <AppShell>{children}</AppShell>
+          <PwaRegister />
         </ClerkProvider>
       </body>
     </html>
