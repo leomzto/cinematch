@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   CINESTREAM_PROVIDERS,
+  normalizeStreamingLanguageCode,
   sourceHasPtBrAudio,
   sourceHasPtBrSubtitles,
   type AggregatedSourcesResult,
@@ -187,6 +188,14 @@ export class ProviderManagerService {
           providerId: source.providerId || provider.id,
           providerName: source.providerName || provider.name,
           kind: 'DIRECT_PLAYBACK',
+          audioTracks: source.audioTracks.map((track) => ({
+            ...track,
+            code: normalizeStreamingLanguageCode(track.code, track.label) || track.code,
+          })),
+          subtitleTracks: source.subtitleTracks.map((sub) => ({
+            ...sub,
+            code: normalizeStreamingLanguageCode(sub.code, sub.label) || sub.code,
+          })),
         });
       }
     });

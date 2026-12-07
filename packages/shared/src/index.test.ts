@@ -5,7 +5,9 @@ import {
   classifyRatingBucket,
   computeEffectiveRating,
   escapeCsvField,
+  isPtBrLanguage,
   normalizeCertificationToBrAge,
+  normalizeStreamingLanguageCode,
 } from './index';
 
 test('MAX_RATING_BUCKETS deve ser 6', () => {
@@ -46,4 +48,25 @@ test('computeEffectiveRating deve aceitar escala 1..6 e ignorar valores fora da 
 test('normalizeCertificationToBrAge e escapeCsvField preservam comportamento esperado', () => {
   assert.equal(normalizeCertificationToBrAge('US', 'PG-13'), 14);
   assert.equal(escapeCsvField('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+});
+
+test('normalizeStreamingLanguageCode e isPtBrLanguage normalizam pt-BR sem aceitar pt genérico ou pt-PT', () => {
+  assert.equal(normalizeStreamingLanguageCode('pt-br'), 'pt-BR');
+  assert.equal(normalizeStreamingLanguageCode('pt_br'), 'pt-BR');
+  assert.equal(normalizeStreamingLanguageCode('por-BR'), 'pt-BR');
+  assert.equal(normalizeStreamingLanguageCode('por_br'), 'pt-BR');
+  assert.equal(normalizeStreamingLanguageCode('pt-pt'), 'pt-PT');
+  assert.equal(normalizeStreamingLanguageCode('eng'), 'en');
+  assert.equal(normalizeStreamingLanguageCode('por'), 'pt');
+  assert.equal(normalizeStreamingLanguageCode('es-419'), 'es-419');
+  assert.equal(normalizeStreamingLanguageCode('', 'Português (Brasil) · Dublado'), 'pt-BR');
+
+  assert.equal(isPtBrLanguage('pt-BR'), true);
+  assert.equal(isPtBrLanguage('pt_br'), true);
+  assert.equal(isPtBrLanguage('por-BR'), true);
+  assert.equal(isPtBrLanguage('por_br'), true);
+  assert.equal(isPtBrLanguage('pt'), false);
+  assert.equal(isPtBrLanguage('pt-PT'), false);
+  assert.equal(isPtBrLanguage('pt-PT', 'Português (Portugal)'), false);
+  assert.equal(isPtBrLanguage('und', 'Dublado PT-BR'), true);
 });

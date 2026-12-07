@@ -1,9 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type HlsType from 'hls.js';
+import type { MediaInfo as DashMediaInfo, MediaPlayerClass } from 'dashjs';
 import {
   AlertTriangle,
   Captions,
+  Info,
   Languages,
   Maximize,
   Minimize,
@@ -14,8 +17,15 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@cinematch/shared';
 import { Button } from '@/components/ui/Button';
 import type { CinestreamSource } from '@/lib/cinestream-api';
+import {
+  convertSrtToVtt,
+  findNextAvailableSourceIndex,
+  getAlternativeAudioSources,
+  type InternalAudioTrackOption,
+} from '@/lib/cinestream-player-utils';
 
 export interface CineStreamPlayerProps {
   title: string;
@@ -29,6 +39,19 @@ export interface CineStreamPlayerProps {
   hasNextEpisode?: boolean;
 }
 
+interface NativeAudioTrackItem {
+  language?: string;
+  label?: string;
+  enabled: boolean;
+}
+
+type VideoWithAudioTracks = HTMLVideoElement & {
+  audioTracks?: {
+    length: number;
+    [index: number]: NativeAudioTrackItem;
+  };
+};
+
 function formatClock(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '0:00';
   const rounded = Math.floor(totalSeconds);
@@ -41,10 +64,8 @@ function formatClock(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-function isPtBr(code: string, label: string): boolean {
-  const c = code.toLowerCase();
-  const l = label.toLowerCase();
-  return c === 'pt-br' || c === 'pt_br' || l.includes('brasil') || l.includes('pt-br');
+function getSubtitleKey(code: string, format: string): string {
+  return `${normalizeStreamingLanguageCode(code) || code.toLowerCase()}:${format}`;
 }
 
 export function CineStreamPlayer({
@@ -60,12 +81,21 @@ export function CineStreamPlayer({
 }: CineStreamPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsRef = useRef<HlsType | null>(null);
+  const dashRef = useRef<MediaPlayerClass | null>(null);
+  const dashTracksRef = useRef<DashMediaInfo[]>([]);
+  const failedSourcesRef = useRef<Set<number>>(new Set());
   const completedEmittedRef = useRef(false);
   const resumedOnceRef = useRef(false);
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(0);
-  const [selectedAudioKey, setSelectedAudioKey] = useState<string>('');
+  const [failedSourceCount, setFailedSourceCount] = useState(0);
+  const [internalAudioTracks, setInternalAudioTracks] = useState<InternalAudioTrackOption[]>([]);
+  const [selectedInternalAudioIndex, setSelectedInternalAudioIndex] = useState<number>(0);
+  const [selectedDeclaredAudioKey, setSelectedDeclaredAudioKey] = useState<string>('');
   const [selectedSubtitleKey, setSelectedSubtitleKey] = useState<string>('off');
+  const [convertedSubtitles, setConvertedSubtitles] = useState<Record<string, string>>({});
+  const [subtitleWarning, setSubtitleWarning] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
@@ -76,44 +106,497 @@ export function CineStreamPlayer({
 
   const activeSource = sources[activeSourceIndex] ?? null;
 
-  // Reset source index when source list changes (e.g. episode change)
+  // Reset source & failure registry when source list changes (e.g. episode change)
   useEffect(() => {
+    failedSourcesRef.current = new Set();
+    setFailedSourceCount(0);
     setActiveSourceIndex(0);
     setPlayerError(null);
+    setSubtitleWarning(null);
+    setInternalAudioTracks([]);
+    setSelectedInternalAudioIndex(0);
     completedEmittedRef.current = false;
     resumedOnceRef.current = false;
   }, [sources]);
 
-  // Default audio & subtitle selection (prefer PT-BR dubbed audio if confirmed, and PT-BR subtitles)
+  // Default declared audio & subtitle metadata per active source
   useEffect(() => {
+    setInternalAudioTracks([]);
+    setSelectedInternalAudioIndex(0);
+    setPlaying(false);
+
     if (!activeSource) {
-      setSelectedAudioKey('');
+      setSelectedDeclaredAudioKey('');
       setSelectedSubtitleKey('off');
       return;
     }
 
     const ptAudio =
-      activeSource.audioTracks.find((a) => isPtBr(a.code, a.label) && a.isDubbed) ??
-      activeSource.audioTracks.find((a) => isPtBr(a.code, a.label)) ??
+      activeSource.audioTracks.find((a) => isPtBrLanguage(a.code, a.label) && a.isDubbed) ??
+      activeSource.audioTracks.find((a) => isPtBrLanguage(a.code, a.label)) ??
       activeSource.audioTracks.find((a) => a.isDefault) ??
       activeSource.audioTracks[0];
-    setSelectedAudioKey(ptAudio ? `${ptAudio.code}:${ptAudio.isDubbed ? 'dub' : 'orig'}` : '');
+    setSelectedDeclaredAudioKey(
+      ptAudio
+        ? `${normalizeStreamingLanguageCode(ptAudio.code, ptAudio.label) || ptAudio.code}:${ptAudio.isDubbed ? 'dub' : 'orig'}`
+        : '',
+    );
 
     const ptSub =
-      activeSource.subtitleTracks.find((s) => isPtBr(s.code, s.label)) ??
+      activeSource.subtitleTracks.find((s) => isPtBrLanguage(s.code, s.label)) ??
       activeSource.subtitleTracks.find((s) => s.isDefault) ??
       activeSource.subtitleTracks[0];
-    setSelectedSubtitleKey(ptSub ? `${ptSub.code}:${ptSub.format}` : 'off');
+    setSelectedSubtitleKey(ptSub ? getSubtitleKey(ptSub.code, ptSub.format) : 'off');
   }, [activeSource]);
 
-  const activeAudio = useMemo(() => {
+  const alternativeAudioSources = useMemo(
+    () => getAlternativeAudioSources(sources, activeSourceIndex),
+    [sources, activeSourceIndex],
+  );
+
+  const activeDeclaredAudio = useMemo(() => {
     if (!activeSource) return null;
     return (
       activeSource.audioTracks.find(
-        (a) => `${a.code}:${a.isDubbed ? 'dub' : 'orig'}` === selectedAudioKey,
+        (a) =>
+          `${normalizeStreamingLanguageCode(a.code, a.label) || a.code}:${a.isDubbed ? 'dub' : 'orig'}` ===
+          selectedDeclaredAudioKey,
       ) ?? null
     );
-  }, [activeSource, selectedAudioKey]);
+  }, [activeSource, selectedDeclaredAudioKey]);
+
+  const activeInternalAudio = useMemo(
+    () => internalAudioTracks.find((t) => t.index === selectedInternalAudioIndex) ?? null,
+    [internalAudioTracks, selectedInternalAudioIndex],
+  );
+
+  const tryFallbackSource = useCallback(
+    (reason: string) => {
+      failedSourcesRef.current.add(activeSourceIndex);
+      setFailedSourceCount(failedSourcesRef.current.size);
+
+      const nextIdx = findNextAvailableSourceIndex(
+        sources.length,
+        activeSourceIndex,
+        failedSourcesRef.current,
+      );
+      if (nextIdx !== null) {
+        const nextSrc = sources[nextIdx];
+        setPlayerError(
+          `${reason} Alternando automaticamente para ${nextSrc.providerName} (${nextSrc.format})...`,
+        );
+        setActiveSourceIndex(nextIdx);
+      } else {
+        setPlayerError(`${reason} Nenhuma outra fonte direta compatível disponível.`);
+      }
+    },
+    [activeSourceIndex, sources],
+  );
+
+  const handleSelectSourceIndex = useCallback((nextIdx: number) => {
+    failedSourcesRef.current.delete(nextIdx);
+    setFailedSourceCount(failedSourcesRef.current.size);
+    setPlayerError(null);
+    setActiveSourceIndex(nextIdx);
+  }, []);
+
+  // Configure playback engine per active source format (MP4, HLS via hls.js + native fallback, DASH via dash.js)
+  useEffect(() => {
+    const video = videoRef.current;
+
+    const cleanupEngines = () => {
+      if (hlsRef.current) {
+        try {
+          hlsRef.current.destroy();
+        } catch {
+          // Ignore teardown errors
+        }
+        hlsRef.current = null;
+      }
+      if (dashRef.current) {
+        try {
+          if (typeof dashRef.current.destroy === 'function') {
+            dashRef.current.destroy();
+          } else {
+            dashRef.current.reset?.();
+          }
+        } catch {
+          // Ignore teardown errors
+        }
+        dashRef.current = null;
+      }
+      dashTracksRef.current = [];
+      if (video) {
+        video.removeAttribute('src');
+        if (typeof video.load === 'function') {
+          video.load();
+        }
+      }
+    };
+
+    if (!activeSource || activeSource.format === 'IFRAME' || !video) {
+      cleanupEngines();
+      return undefined;
+    }
+
+    let cancelled = false;
+    cleanupEngines();
+
+    if (activeSource.format === 'MP4') {
+      video.src = activeSource.url;
+      return () => {
+        cleanupEngines();
+      };
+    }
+
+    if (activeSource.format === 'HLS') {
+      void (async () => {
+        try {
+          const hlsModule = await import('hls.js');
+          if (cancelled) return;
+          const Hls = hlsModule.default;
+
+          if (Hls && typeof Hls.isSupported === 'function' && Hls.isSupported()) {
+            const hls = new Hls({ enableWorker: true });
+            hlsRef.current = hls;
+            let recoveredMediaOnce = false;
+            let preferredApplied = false;
+
+            const syncHlsAudioTracks = () => {
+              if (cancelled) return;
+              const rawTracks = Array.isArray(hls.audioTracks) ? hls.audioTracks : [];
+              const mapped: InternalAudioTrackOption[] = rawTracks.map((track, idx) => {
+                const code =
+                  normalizeStreamingLanguageCode(track.lang, track.name) || track.lang || 'und';
+                const label = track.name || code.toUpperCase();
+                const ptBr = isPtBrLanguage(code, label);
+                return {
+                  id: `hls-${track.id ?? idx}`,
+                  index: idx,
+                  engine: 'hls',
+                  code,
+                  label,
+                  isDubbed: ptBr,
+                };
+              });
+              setInternalAudioTracks(mapped);
+
+              if (!preferredApplied && mapped.length > 0) {
+                preferredApplied = true;
+                const ptTrack = mapped.find((t) => isPtBrLanguage(t.code, t.label));
+                if (ptTrack && hls.audioTrack !== ptTrack.index) {
+                  hls.audioTrack = ptTrack.index;
+                  setSelectedInternalAudioIndex(ptTrack.index);
+                } else {
+                  setSelectedInternalAudioIndex(hls.audioTrack >= 0 ? hls.audioTrack : 0);
+                }
+              }
+            };
+
+            hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, syncHlsAudioTracks);
+            hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_evt, data) => {
+              if (!cancelled && typeof data?.id === 'number') {
+                setSelectedInternalAudioIndex(data.id);
+              }
+            });
+            hls.on(Hls.Events.ERROR, (_evt, data) => {
+              if (cancelled || !data?.fatal) return;
+              if (
+                data.type === Hls.ErrorTypes.MEDIA_ERROR &&
+                !recoveredMediaOnce &&
+                typeof hls.recoverMediaError === 'function'
+              ) {
+                recoveredMediaOnce = true;
+                hls.recoverMediaError();
+                return;
+              }
+              cleanupEngines();
+              tryFallbackSource('Falha na reprodução HLS.');
+            });
+
+            hls.loadSource(activeSource.url);
+            hls.attachMedia(video);
+            return;
+          }
+
+          if (
+            typeof video.canPlayType === 'function' &&
+            video.canPlayType('application/vnd.apple.mpegurl')
+          ) {
+            video.src = activeSource.url;
+            return;
+          }
+
+          tryFallbackSource('Navegador sem suporte a HLS (nem MSE nem HLS nativo).');
+        } catch {
+          if (!cancelled) {
+            tryFallbackSource('Não foi possível inicializar o motor HLS.');
+          }
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+        cleanupEngines();
+      };
+    }
+
+    if (activeSource.format === 'DASH') {
+      const hasMse =
+        typeof MediaSource !== 'undefined' ||
+        typeof (window as unknown as { ManagedMediaSource?: unknown }).ManagedMediaSource !==
+          'undefined';
+
+      if (!hasMse) {
+        tryFallbackSource('Navegador sem suporte a DASH (Media Source Extensions indisponível).');
+        return () => {
+          cleanupEngines();
+        };
+      }
+
+      void (async () => {
+        try {
+          const dashModule = (await import('dashjs')) as {
+            MediaPlayer?: () => { create: () => MediaPlayerClass };
+            default?: { MediaPlayer?: () => { create: () => MediaPlayerClass } };
+          };
+          if (cancelled) return;
+
+          const mediaPlayerFactory =
+            dashModule.MediaPlayer ?? dashModule.default?.MediaPlayer;
+          if (!mediaPlayerFactory) {
+            tryFallbackSource('Motor DASH indisponível.');
+            return;
+          }
+
+          const player = mediaPlayerFactory().create();
+          dashRef.current = player;
+          let preferredApplied = false;
+
+          const syncDashAudioTracks = () => {
+            if (cancelled) return;
+            const tracks = player.getTracksFor?.('audio') ?? [];
+            dashTracksRef.current = tracks;
+            const mapped: InternalAudioTrackOption[] = tracks.map((track, idx) => {
+              const rawLabel = track.labels?.[0]?.text ?? '';
+              const code =
+                normalizeStreamingLanguageCode(track.lang, rawLabel) || track.lang || 'und';
+              const label = rawLabel || code.toUpperCase();
+              return {
+                id: `dash-${track.id ?? idx}`,
+                index: idx,
+                engine: 'dash',
+                code,
+                label,
+                isDubbed: isPtBrLanguage(code, label),
+              };
+            });
+            setInternalAudioTracks(mapped);
+
+            if (!preferredApplied && tracks.length > 0) {
+              preferredApplied = true;
+              const ptIndex = mapped.findIndex((t) => isPtBrLanguage(t.code, t.label));
+              const currentTrack = player.getCurrentTrackFor?.('audio') ?? null;
+              if (ptIndex >= 0) {
+                if (tracks[ptIndex] !== currentTrack) {
+                  player.setCurrentTrack?.(tracks[ptIndex]);
+                }
+                setSelectedInternalAudioIndex(ptIndex);
+              } else {
+                const activeIdx = currentTrack ? tracks.indexOf(currentTrack) : 0;
+                setSelectedInternalAudioIndex(activeIdx >= 0 ? activeIdx : 0);
+              }
+            }
+          };
+
+          player.on('streamInitialized', syncDashAudioTracks);
+          player.on('trackChangeRendered', (evt: { mediaType?: string }) => {
+            if (cancelled || evt?.mediaType !== 'audio') return;
+            const tracks = dashTracksRef.current;
+            const cur = player.getCurrentTrackFor?.('audio');
+            const idx = cur ? tracks.indexOf(cur) : -1;
+            if (idx >= 0) {
+              setSelectedInternalAudioIndex(idx);
+            }
+          });
+          player.on('error', () => {
+            if (cancelled) return;
+            cleanupEngines();
+            tryFallbackSource('Falha na reprodução DASH.');
+          });
+
+          player.initialize(video, activeSource.url, false);
+        } catch {
+          if (!cancelled) {
+            tryFallbackSource('Não foi possível inicializar o motor DASH.');
+          }
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+        cleanupEngines();
+      };
+    }
+
+    return undefined;
+  }, [activeSource, tryFallbackSource]);
+
+  // Fetch & convert external SRT subtitles to WebVTT Blob URLs on demand
+  useEffect(() => {
+    setSubtitleWarning(null);
+    const createdBlobUrls: string[] = [];
+
+    if (!activeSource) {
+      setConvertedSubtitles({});
+      return undefined;
+    }
+
+    const srtSubs = activeSource.subtitleTracks.filter(
+      (sub) => sub.format === 'srt' && Boolean(sub.url),
+    );
+    if (srtSubs.length === 0) {
+      setConvertedSubtitles({});
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    void (async () => {
+      const nextMap: Record<string, string> = {};
+      let hadError = false;
+
+      await Promise.all(
+        srtSubs.map(async (sub) => {
+          if (!sub.url) return;
+          const key = getSubtitleKey(sub.code, sub.format);
+          try {
+            const res = await fetch(sub.url, { signal: controller.signal });
+            if (!res.ok) {
+              hadError = true;
+              return;
+            }
+            const srtText = await res.text();
+            if (cancelled) return;
+            const vttText = convertSrtToVtt(srtText);
+            const blob = new Blob([vttText], { type: 'text/vtt;charset=utf-8' });
+            const blobUrl = URL.createObjectURL(blob);
+            createdBlobUrls.push(blobUrl);
+            nextMap[key] = blobUrl;
+          } catch (err) {
+            if (err instanceof DOMException && err.name === 'AbortError') return;
+            hadError = true;
+          }
+        }),
+      );
+
+      if (!cancelled) {
+        setConvertedSubtitles(nextMap);
+        if (hadError) {
+          setSubtitleWarning(
+            'Não foi possível converter uma ou mais legendas SRT externas (verifique CORS ou disponibilidade da URL).',
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      for (const blobUrl of createdBlobUrls) {
+        URL.revokeObjectURL(blobUrl);
+      }
+    };
+  }, [activeSource]);
+
+  const resolvedTracks = useMemo(() => {
+    if (!activeSource) return [];
+    return activeSource.subtitleTracks
+      .map((sub) => {
+        const key = getSubtitleKey(sub.code, sub.format);
+        if (sub.format === 'vtt' && sub.url) {
+          return { ...sub, key, resolvedUrl: sub.url };
+        }
+        if (sub.format === 'srt' && convertedSubtitles[key]) {
+          return { ...sub, key, resolvedUrl: convertedSubtitles[key] };
+        }
+        return null;
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+  }, [activeSource, convertedSubtitles]);
+
+  // Sync WebVTT <track> visibility inside the video element
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !video.textTracks) return;
+    const selectedCode =
+      selectedSubtitleKey === 'off' ? null : selectedSubtitleKey.split(':')[0] ?? null;
+
+    for (let i = 0; i < video.textTracks.length; i += 1) {
+      const track = video.textTracks[i];
+      const trackNorm =
+        normalizeStreamingLanguageCode(track.language, track.label) ||
+        track.language.toLowerCase();
+      if (selectedCode && trackNorm === selectedCode) {
+        track.mode = 'showing';
+      } else {
+        track.mode = 'disabled';
+      }
+    }
+  }, [selectedSubtitleKey, activeSource, resolvedTracks]);
+
+  const handleAudioSelectionChange = useCallback(
+    (rawValue: string) => {
+      if (rawValue.startsWith('internal:')) {
+        const idx = Number(rawValue.slice('internal:'.length));
+        if (!Number.isFinite(idx)) return;
+        const target = internalAudioTracks.find((t) => t.index === idx);
+        if (!target) return;
+
+        if (target.engine === 'hls' && hlsRef.current) {
+          hlsRef.current.audioTrack = idx;
+          setSelectedInternalAudioIndex(idx);
+        } else if (target.engine === 'dash' && dashRef.current) {
+          const dashTrack = dashTracksRef.current[idx];
+          if (dashTrack) {
+            dashRef.current.setCurrentTrack?.(dashTrack);
+            setSelectedInternalAudioIndex(idx);
+          }
+        } else if (target.engine === 'native' && videoRef.current) {
+          const nativeTracks = (videoRef.current as VideoWithAudioTracks).audioTracks;
+          if (nativeTracks) {
+            for (let i = 0; i < nativeTracks.length; i += 1) {
+              nativeTracks[i].enabled = i === idx;
+            }
+            setSelectedInternalAudioIndex(idx);
+          }
+        }
+        return;
+      }
+
+      if (rawValue.startsWith('source:')) {
+        const nextSourceIdx = Number(rawValue.slice('source:'.length));
+        if (Number.isFinite(nextSourceIdx) && sources[nextSourceIdx]) {
+          handleSelectSourceIndex(nextSourceIdx);
+        }
+        return;
+      }
+
+      setSelectedDeclaredAudioKey(rawValue);
+    },
+    [internalAudioTracks, sources, handleSelectSourceIndex],
+  );
+
+  const audioSelectValue = useMemo(() => {
+    if (internalAudioTracks.length > 0) {
+      return `internal:${selectedInternalAudioIndex}`;
+    }
+    if (selectedDeclaredAudioKey) {
+      return selectedDeclaredAudioKey;
+    }
+    return '';
+  }, [internalAudioTracks.length, selectedInternalAudioIndex, selectedDeclaredAudioKey]);
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
@@ -170,39 +653,6 @@ export function CineStreamPlayer({
     }
   }, []);
 
-  const tryFallbackSource = useCallback(
-    (reason: string) => {
-      if (activeSourceIndex + 1 < sources.length) {
-        setPlayerError(`${reason} Tentando fonte alternativa...`);
-        setActiveSourceIndex((prev) => prev + 1);
-      } else {
-        setPlayerError(`${reason} Nenhuma outra fonte direta compatível disponível.`);
-      }
-    },
-    [activeSourceIndex, sources.length],
-  );
-
-  // Sync WebVTT <track> visibility inside the video element
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !video.textTracks) return;
-    for (let i = 0; i < video.textTracks.length; i += 1) {
-      const track = video.textTracks[i];
-      const trackKey = `${track.language}:vtt`;
-      const altKey = `${track.language}:srt`;
-      if (
-        selectedSubtitleKey !== 'off' &&
-        (selectedSubtitleKey === trackKey ||
-          selectedSubtitleKey === altKey ||
-          selectedSubtitleKey.startsWith(`${track.language}:`))
-      ) {
-        track.mode = 'showing';
-      } else {
-        track.mode = 'disabled';
-      }
-    }
-  }, [selectedSubtitleKey, activeSource]);
-
   const handleMarkComplete = useCallback(() => {
     if (completedEmittedRef.current) return;
     completedEmittedRef.current = true;
@@ -224,6 +674,14 @@ export function CineStreamPlayer({
     );
   }
 
+  const nextManualFallbackIndex = findNextAvailableSourceIndex(
+    sources.length,
+    activeSourceIndex,
+    failedSourcesRef.current,
+  );
+  const canSwitchAudio =
+    internalAudioTracks.length > 1 || alternativeAudioSources.length > 0;
+
   return (
     <div
       ref={containerRef}
@@ -244,10 +702,7 @@ export function CineStreamPlayer({
               <select
                 aria-label="Selecionar fonte de reprodução"
                 value={activeSourceIndex}
-                onChange={(e) => {
-                  setPlayerError(null);
-                  setActiveSourceIndex(Number(e.target.value));
-                }}
+                onChange={(e) => handleSelectSourceIndex(Number(e.target.value))}
                 className="rounded-[6px] border border-white/15 bg-[#121928] px-2.5 py-1.5 text-xs text-white"
               >
                 {sources.map((src, idx) => (
@@ -260,65 +715,112 @@ export function CineStreamPlayer({
             </label>
           ) : null}
 
-          {/* Seletor de áudio (separado da legenda) */}
+          {/* Seletor funcional de áudio (faixas internas + fontes alternativas) */}
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-300">
             <Languages className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
             <select
               aria-label="Selecionar idioma de áudio"
-              value={selectedAudioKey}
-              onChange={(e) => setSelectedAudioKey(e.target.value)}
-              className="rounded-[6px] border border-white/15 bg-[#121928] px-2.5 py-1.5 text-xs text-white"
+              value={audioSelectValue}
+              disabled={activeSource.format === 'IFRAME' && alternativeAudioSources.length === 0}
+              onChange={(e) => handleAudioSelectionChange(e.target.value)}
+              className="rounded-[6px] border border-white/15 bg-[#121928] px-2.5 py-1.5 text-xs text-white disabled:opacity-60"
             >
-              {activeSource.audioTracks.length === 0 ? (
-                <option value="">Áudio original (padrão)</option>
+              {internalAudioTracks.length > 0 ? (
+                <optgroup label="Faixas de áudio do player">
+                  {internalAudioTracks.map((track) => (
+                    <option key={track.id} value={`internal:${track.index}`}>
+                      {track.label} ({track.code})
+                    </option>
+                  ))}
+                </optgroup>
+              ) : activeSource.audioTracks.length === 0 ? (
+                <option value="">Áudio padrão (faixa única)</option>
               ) : (
-                activeSource.audioTracks.map((audio, idx) => (
-                  <option
-                    key={`${audio.code}-${audio.isDubbed ? 'dub' : 'orig'}-${idx}`}
-                    value={`${audio.code}:${audio.isDubbed ? 'dub' : 'orig'}`}
-                  >
-                    {audio.label} {audio.isDubbed ? '(Dublado)' : '(Original)'}
-                  </option>
-                ))
+                <optgroup label="Áudio desta fonte (faixa fixa)">
+                  {activeSource.audioTracks.map((audio, idx) => {
+                    const normCode =
+                      normalizeStreamingLanguageCode(audio.code, audio.label) || audio.code;
+                    return (
+                      <option
+                        key={`${normCode}-${audio.isDubbed ? 'dub' : 'orig'}-${idx}`}
+                        value={`${normCode}:${audio.isDubbed ? 'dub' : 'orig'}`}
+                      >
+                        {audio.label} {audio.isDubbed ? '(Dublado)' : '(Original)'}
+                      </option>
+                    );
+                  })}
+                </optgroup>
               )}
+
+              {alternativeAudioSources.length > 0 ? (
+                <optgroup label="Trocar para fonte alternativa">
+                  {alternativeAudioSources.map((alt) => (
+                    <option key={`source-${alt.sourceIndex}`} value={`source:${alt.sourceIndex}`}>
+                      {alt.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
             </select>
           </label>
 
-          {/* Seletor de legendas WebVTT */}
+          {/* Seletor de legendas WebVTT / SRT convertida */}
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-300">
             <Captions className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
             <select
               aria-label="Selecionar legenda"
               value={selectedSubtitleKey}
+              disabled={activeSource.format === 'IFRAME'}
               onChange={(e) => setSelectedSubtitleKey(e.target.value)}
-              className="rounded-[6px] border border-white/15 bg-[#121928] px-2.5 py-1.5 text-xs text-white"
+              className="rounded-[6px] border border-white/15 bg-[#121928] px-2.5 py-1.5 text-xs text-white disabled:opacity-60"
             >
               <option value="off">Legendas: Desativadas</option>
-              {activeSource.subtitleTracks.map((sub, idx) => (
-                <option
-                  key={`${sub.code}-${sub.format}-${idx}`}
-                  value={`${sub.code}:${sub.format}`}
-                >
-                  Legenda: {sub.label} ({sub.format.toUpperCase()})
-                </option>
-              ))}
+              {activeSource.subtitleTracks.map((sub, idx) => {
+                const key = getSubtitleKey(sub.code, sub.format);
+                const unavailableReason =
+                  sub.format === 'embedded' && !sub.url
+                    ? ' [Embutida — controle no player]'
+                    : sub.format === 'srt' && sub.url && !convertedSubtitles[key]
+                      ? ' [Convertendo SRT...]'
+                      : '';
+                return (
+                  <option
+                    key={`${key}-${idx}`}
+                    value={key}
+                    disabled={sub.format !== 'vtt' && sub.format !== 'srt'}
+                  >
+                    Legenda: {sub.label} ({sub.format.toUpperCase()}){unavailableReason}
+                  </option>
+                );
+              })}
             </select>
           </label>
         </div>
       </div>
 
       {/* Audio confirmation notice (PT-BR) */}
-      {audioNotice ? (
+      {audioNotice || activeInternalAudio || activeDeclaredAudio ? (
         <div
           role="status"
           className="border-b border-white/10 bg-[#101726] px-4 py-1.5 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2"
         >
           <span>{audioNotice}</span>
-          {activeAudio ? (
-            <span className="font-semibold text-[var(--gold)]">
-              Faixa selecionada: {activeAudio.label}
-            </span>
-          ) : null}
+          <span className="font-semibold text-[var(--gold)]">
+            {activeInternalAudio
+              ? `Áudio ativo no player: ${activeInternalAudio.label} (${activeInternalAudio.code})`
+              : activeDeclaredAudio
+                ? `Faixa da fonte: ${activeDeclaredAudio.label}${!canSwitchAudio ? ' (faixa única)' : ''}`
+                : null}
+          </span>
+        </div>
+      ) : null}
+
+      {subtitleWarning ? (
+        <div
+          role="status"
+          className="border-b border-amber-500/30 bg-amber-950/60 px-4 py-1.5 text-[11px] text-amber-200"
+        >
+          {subtitleWarning}
         </div>
       ) : null}
 
@@ -328,16 +830,13 @@ export function CineStreamPlayer({
           className="bg-red-950/70 border-b border-red-500/30 px-4 py-2 text-xs text-red-200 flex items-center justify-between gap-2"
         >
           <span>{playerError}</span>
-          {activeSourceIndex + 1 < sources.length ? (
+          {nextManualFallbackIndex !== null ? (
             <Button
               variant="secondary"
               className="px-3 py-1.5 text-xs"
-              onClick={() => {
-                setPlayerError(null);
-                setActiveSourceIndex((prev) => prev + 1);
-              }}
+              onClick={() => handleSelectSourceIndex(nextManualFallbackIndex)}
             >
-              Próxima fonte
+              Próxima fonte ({failedSourceCount}/{sources.length} falhou)
             </Button>
           ) : null}
         </div>
@@ -356,11 +855,27 @@ export function CineStreamPlayer({
               onError={() => tryFallbackSource('Falha ao carregar embed do provedor.')}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 text-xs text-slate-300">
-            <span>Reproduzindo via embed autorizado ({activeSource.providerName}).</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0b101b]/95 px-4 py-3 text-xs text-slate-300">
+            <div className="flex items-start gap-2 max-w-2xl">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+              <span>
+                Embed externo ({activeSource.providerName}): áudio, legendas e bloqueios por
+                X-Frame-Options/CSP dependem do player incorporado; o progresso e a conclusão não
+                são detectados automaticamente.
+              </span>
+            </div>
             <div className="flex items-center gap-2">
+              {nextManualFallbackIndex !== null ? (
+                <Button
+                  variant="secondary"
+                  className="px-3 py-1.5 text-xs"
+                  onClick={() => handleSelectSourceIndex(nextManualFallbackIndex)}
+                >
+                  Trocar fonte
+                </Button>
+              ) : null}
               <Button variant="primary" className="px-3 py-1.5 text-xs" onClick={handleMarkComplete}>
-                Concluir reprodução
+                Marcar como concluído
               </Button>
               {hasNextEpisode && onNextEpisode ? (
                 <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={onNextEpisode}>
@@ -374,15 +889,44 @@ export function CineStreamPlayer({
         <div className="relative bg-black">
           <video
             ref={videoRef}
-            src={activeSource.url}
             playsInline
             preload="metadata"
             crossOrigin="anonymous"
             className="aspect-video w-full bg-black"
             onLoadedMetadata={(e) => {
-              const video = e.currentTarget;
+              const video = e.currentTarget as VideoWithAudioTracks;
               const dur = Number.isFinite(video.duration) ? video.duration : 0;
               setDuration(dur);
+
+              // Inspect native audioTracks when available on MP4 / native HLS
+              if (
+                activeSource.format !== 'HLS' &&
+                activeSource.format !== 'DASH' &&
+                video.audioTracks &&
+                video.audioTracks.length > 0
+              ) {
+                const mapped: InternalAudioTrackOption[] = [];
+                for (let i = 0; i < video.audioTracks.length; i += 1) {
+                  const t = video.audioTracks[i];
+                  const code =
+                    normalizeStreamingLanguageCode(t.language, t.label) || t.language || 'und';
+                  const label = t.label || code.toUpperCase();
+                  mapped.push({
+                    id: `native-${i}`,
+                    index: i,
+                    engine: 'native',
+                    code,
+                    label,
+                    isDubbed: isPtBrLanguage(code, label),
+                  });
+                }
+                setInternalAudioTracks(mapped);
+                const enabledIdx = Array.from({ length: video.audioTracks.length }).findIndex(
+                  (_, idx) => video.audioTracks?.[idx]?.enabled,
+                );
+                setSelectedInternalAudioIndex(enabledIdx >= 0 ? enabledIdx : 0);
+              }
+
               if (
                 !resumedOnceRef.current &&
                 initialPositionSeconds > 0 &&
@@ -414,18 +958,16 @@ export function CineStreamPlayer({
               tryFallbackSource(`Não foi possível reproduzir ${activeSource.format} nesta fonte.`)
             }
           >
-            {activeSource.subtitleTracks
-              .filter((sub) => Boolean(sub.url))
-              .map((sub, idx) => (
-                <track
-                  key={`${sub.code}-${idx}`}
-                  kind="subtitles"
-                  srcLang={sub.code}
-                  label={sub.label}
-                  src={sub.url}
-                  default={isPtBr(sub.code, sub.label)}
-                />
-              ))}
+            {resolvedTracks.map((sub, idx) => (
+              <track
+                key={`${sub.key}-${idx}`}
+                kind="subtitles"
+                srcLang={normalizeStreamingLanguageCode(sub.code, sub.label) || sub.code}
+                label={sub.label}
+                src={sub.resolvedUrl}
+                default={isPtBrLanguage(sub.code, sub.label)}
+              />
+            ))}
           </video>
 
           {/* Responsive custom control bar */}

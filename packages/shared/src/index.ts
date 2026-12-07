@@ -347,3 +347,89 @@ export function escapeCsvField(value: unknown): string {
   }
   return str;
 }
+
+const PT_BR_CODE_PATTERN = /^(pt[-_]br|por[-_]br)$/i;
+const PT_PT_CODE_PATTERN = /^(pt[-_]pt|por[-_]pt)$/i;
+const PT_BR_LABEL_PATTERN = /(portugu[eê]s.*brasil|pt[-_\s]?br|dublado.*br|brasileir)/i;
+
+const ISO_639_2_TO_1: Record<string, string> = {
+  por: 'pt',
+  eng: 'en',
+  spa: 'es',
+  fra: 'fr',
+  fre: 'fr',
+  jpn: 'ja',
+  kor: 'ko',
+};
+
+/**
+ * Normaliza códigos de idioma (ISO-639-1/2 e BCP-47) para comparação consistente
+ * entre backend e frontend (ex.: `pt_br`, `por-BR` -> `pt-BR`; `eng` -> `en`).
+ * Não promove código genérico `pt` ou `pt-PT` para `pt-BR` sem evidência explícita no rótulo.
+ */
+export function normalizeStreamingLanguageCode(
+  code?: string | null,
+  label?: string | null,
+): string {
+  const rawCode = (code ?? '').trim();
+  const rawLabel = (label ?? '').trim();
+
+  if (rawCode) {
+    if (PT_BR_CODE_PATTERN.test(rawCode)) {
+      return 'pt-BR';
+    }
+    if (PT_PT_CODE_PATTERN.test(rawCode)) {
+      return 'pt-PT';
+    }
+
+    const parts = rawCode.split(/[-_]/).filter(Boolean);
+    if (parts.length > 0) {
+      const baseLower = parts[0].toLowerCase();
+      const base = ISO_639_2_TO_1[baseLower] ?? baseLower;
+      if (parts.length === 1) {
+        if (base === 'pt' && rawLabel && PT_BR_LABEL_PATTERN.test(rawLabel)) {
+          return 'pt-BR';
+        }
+        return base;
+      }
+      const rest = parts.slice(1).map((segment, index) => {
+        if (index === 0 && /^[a-zA-Z]{2}$/.test(segment)) {
+          return segment.toUpperCase();
+        }
+        if (/^[a-zA-Z]{4}$/.test(segment)) {
+          return `${segment[0].toUpperCase()}${segment.slice(1).toLowerCase()}`;
+        }
+        return segment;
+      });
+      const joined = `${base}-${rest.join('-')}`;
+      if (PT_BR_CODE_PATTERN.test(joined)) {
+        return 'pt-BR';
+      }
+      if (PT_PT_CODE_PATTERN.test(joined)) {
+        return 'pt-PT';
+      }
+      return joined;
+    }
+  }
+
+  if (rawLabel && PT_BR_LABEL_PATTERN.test(rawLabel)) {
+    return 'pt-BR';
+  }
+  return '';
+}
+
+/**
+ * Confirma rigorosamente se a faixa pertence ao Português Brasileiro (`pt-BR`).
+ * Não assume que código genérico `pt` ou `pt-PT` seja `pt-BR`.
+ */
+export function isPtBrLanguage(code?: string | null, label?: string | null): boolean {
+  const normalizedCode = normalizeStreamingLanguageCode(code, label);
+  if (normalizedCode === 'pt-BR') {
+    return true;
+  }
+  if (normalizedCode === 'pt-PT') {
+    return false;
+  }
+  const normalizedLabel = (label ?? '').trim();
+  return Boolean(normalizedLabel && PT_BR_LABEL_PATTERN.test(normalizedLabel));
+}

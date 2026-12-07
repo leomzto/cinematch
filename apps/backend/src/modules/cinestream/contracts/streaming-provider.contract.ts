@@ -1,3 +1,5 @@
+import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@cinematch/shared';
+
 export type StreamingFormat = 'HLS' | 'DASH' | 'MP4' | 'IFRAME';
 
 export type StreamingSourceKind = 'DIRECT_PLAYBACK' | 'OFFICIAL_LINK';
@@ -150,24 +152,7 @@ export interface StreamingProvider {
 
 export const CINESTREAM_PROVIDERS = Symbol('CINESTREAM_PROVIDERS');
 
-const PT_BR_CODE_PATTERN = /^(pt[-_]br|por[-_]br)$/i;
-const PT_BR_LABEL_PATTERN = /(portugu[eê]s.*brasil|pt[-_\s]?br|dublado.*br|brasileir)/i;
-
-/**
- * Confirma rigorosamente se a faixa pertence ao Português Brasileiro (`pt-BR`).
- * Não assume que código genérico `pt` ou `pt-PT` seja `pt-BR`.
- */
-export function isPtBrLanguage(code?: string | null, label?: string | null): boolean {
-  const normalizedCode = (code ?? '').trim();
-  if (normalizedCode && PT_BR_CODE_PATTERN.test(normalizedCode)) {
-    return true;
-  }
-  const normalizedLabel = (label ?? '').trim();
-  if (normalizedLabel && PT_BR_LABEL_PATTERN.test(normalizedLabel)) {
-    return true;
-  }
-  return false;
-}
+export { isPtBrLanguage, normalizeStreamingLanguageCode };
 
 export function sourceHasPtBrAudio(source: Pick<StreamingSource, 'audioTracks'>): boolean {
   return source.audioTracks.some((track) => isPtBrLanguage(track.code, track.label));
