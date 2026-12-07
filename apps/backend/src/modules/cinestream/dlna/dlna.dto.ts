@@ -30,3 +30,15 @@ export const dlnaControlSchema = z.object({
 });
 
 export type DlnaControlDto = z.infer<typeof dlnaControlSchema>;
+
+export const prepareCastMediaSchema = z.object({
+  streamUrl: httpUrlSchema,
+  format: z.enum(['HLS', 'DASH', 'MP4', 'IFRAME']).optional(),
+  title: z.string().trim().min(1).max(300),
+  subtitleUrl: httpUrlSchema.optional(),
+  targetProtocol: z.enum(['google_cast', 'dlna']).optional(),
+  deviceId: z.string().trim().min(1).max(160).optional(),
+  requestHeaders: z.record(z.string(), z.string()).optional(),
+});
+
+export type PrepareCastMediaDto = z.infer<typeof prepareCastMediaSchema>;

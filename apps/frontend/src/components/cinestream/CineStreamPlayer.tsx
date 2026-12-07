@@ -21,6 +21,7 @@ import {
 import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@cinematch/shared';
 import { CineStreamDlnaModal } from '@/components/cinestream/CineStreamDlnaModal';
 import { Button } from '@/components/ui/Button';
+import { useClaquetCast } from '@/context/ClaquetCastContext';
 import type { CinestreamSource } from '@/lib/cinestream-api';
 import {
   convertSrtToVtt,
@@ -129,6 +130,7 @@ export function CineStreamPlayer({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [dlnaModalOpen, setDlnaModalOpen] = useState(false);
+  const { session: castSession } = useClaquetCast();
 
   const activeSource = sources[activeSourceIndex] ?? null;
 
@@ -1370,11 +1372,19 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => setDlnaModalOpen(true)}
                   aria-label="Transmitir via DLNA ou TV"
-                  title="Transmitir via DLNA / TV (PC e Mobile)"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border border-white/15 bg-white/5 px-2.5 text-xs font-medium text-slate-100 hover:bg-white/10"
+                  title="Transmitir via Claquet Cast (Google Cast e DLNA)"
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-[7px] border px-2.5 text-xs font-medium transition-colors ${
+                    castSession.status === 'connected'
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                      : 'border-white/15 bg-white/5 text-slate-100 hover:bg-white/10'
+                  }`}
                 >
                   <Cast className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">DLNA</span>
+                  <span className="hidden sm:inline">
+                    {castSession.status === 'connected' && castSession.device
+                      ? castSession.device.friendlyName
+                      : 'Cast / DLNA'}
+                  </span>
                 </button>
                 <button
                   type="button"

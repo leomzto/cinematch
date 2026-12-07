@@ -20,6 +20,7 @@ import { CinestreamController } from './cinestream.controller';
 import { CinestreamService } from './cinestream.service';
 import { CINESTREAM_PROVIDERS } from './contracts/streaming-provider.contract';
 import { DlnaController } from './dlna/dlna.controller';
+import { CastMediaService } from './dlna/cast-media.service';
 import { DlnaService } from './dlna/dlna.service';
 import { ProviderManagerService } from './provider-manager.service';
 
@@ -56,6 +57,7 @@ import { ProviderManagerService } from './provider-manager.service';
     AddonSubtitleService,
     AddonStreamService,
     AddonDirectoryService,
+    CastMediaService,
     DlnaService,
   ],
   exports: [
@@ -65,6 +67,7 @@ import { ProviderManagerService } from './provider-manager.service';
     AddonCatalogService,
     AddonStreamService,
     AddonDirectoryService,
+    CastMediaService,
     DlnaService,
   ],
 })

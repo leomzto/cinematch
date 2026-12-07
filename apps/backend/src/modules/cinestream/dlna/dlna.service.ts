@@ -7,6 +7,7 @@ import type { DlnaCastDto, DlnaControlDto } from './dlna.dto';
 const SSDP_MULTICAST_ADDR = '239.255.255.250';
 const SSDP_PORT = 1900;
 const AV_TRANSPORT_SERVICE_TYPE = 'urn:schemas-upnp-org:service:AVTransport:1';
+const CONNECTION_MANAGER_SERVICE_TYPE = 'urn:schemas-upnp-org:service:ConnectionManager:1';
 const MEDIA_RENDERER_DEVICE_TYPE = 'urn:schemas-upnp-org:device:MediaRenderer:1';
 const DEVICE_REGISTRY_TTL_MS = 15 * 60 * 1000;
 
@@ -16,6 +17,10 @@ export interface DlnaDeviceDto {
   manufacturer: string | null;
   modelName: string | null;
   host: string;
+  supportedProtocols: string[];
+  supportsHls: boolean;
+  supportsMp4: boolean;
+  supportsMkv: boolean;
 }
 
 export interface DlnaDiscoveryResultDto {
@@ -25,9 +30,20 @@ export interface DlnaDiscoveryResultDto {
   message?: string;
 }
 
+export interface DlnaDeviceStatusDto {
+  deviceId: string;
+  deviceName: string;
+  transportState: string;
+  playbackState: 'PLAYING' | 'PAUSED' | 'BUFFERING' | 'STOPPED' | 'IDLE';
+  positionSeconds: number;
+  durationSeconds: number;
+  trackUri: string | null;
+}
+
 interface DiscoveredDlnaDevice extends DlnaDeviceDto {
   locationUrl: string;
   avTransportControlUrl: string;
+  connectionManagerControlUrl: string | null;
   discoveredAt: number;
 }
 
@@ -46,6 +62,15 @@ export function formatDlnaTime(totalSeconds: number): string {
   const minutes = Math.floor((safe % 3600) / 60);
   const seconds = safe % 60;
   return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+export function parseDlnaTimeToSeconds(rawTime?: string | null): number {
+  if (!rawTime) return 0;
+  const trimmed = rawTime.trim().split('.')[0] ?? '';
+  if (!trimmed || /NOT_IMPLEMENTED/i.test(trimmed)) return 0;
+  const parts = trimmed.split(':').map((p) => Number(p));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+  return parts[0] * 3600 + parts[1] * 60 + parts[2];
 }
 
 export function parseSsdpResponse(
@@ -78,7 +103,10 @@ export function parseSsdpResponse(
 }
 
 function extractXmlTag(xml: string, tagName: string): string | null {
-  const regex = new RegExp(`<(?:[a-zA-Z0-9_-]+:)?${tagName}[^>]*>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${tagName}>`, 'i');
+  const regex = new RegExp(
+    `<(?:[a-zA-Z0-9_-]+:)?${tagName}[^>]*>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${tagName}>`,
+    'i',
+  );
   const match = xml.match(regex);
   if (!match?.[1]) return null;
   return match[1].trim();
@@ -92,6 +120,7 @@ export function parseDeviceDescriptionXml(
   manufacturer: string | null;
   modelName: string | null;
   avTransportControlUrl: string | null;
+  connectionManagerControlUrl: string | null;
 } | null {
   if (!xml || !xml.includes('<')) return null;
 
@@ -101,21 +130,27 @@ export function parseDeviceDescriptionXml(
 
   const serviceMatches = xml.matchAll(/<service\b[^>]*>([\s\S]*?)<\/service>/gi);
   let avTransportControlUrl: string | null = null;
+  let connectionManagerControlUrl: string | null = null;
 
   for (const match of serviceMatches) {
     const block = match[1] ?? '';
-    const serviceType = extractXmlTag(block, 'serviceType') ?? '';
-    if (!serviceType.toLowerCase().includes('avtransport')) continue;
+    const serviceType = (extractXmlTag(block, 'serviceType') ?? '').toLowerCase();
     const rawControlUrl = extractXmlTag(block, 'controlURL');
     if (!rawControlUrl) continue;
+
+    let resolvedUrl: string;
     try {
       const resolved = new URL(rawControlUrl, locationUrl);
-      if (resolved.protocol === 'http:') {
-        avTransportControlUrl = resolved.toString();
-        break;
-      }
+      if (resolved.protocol !== 'http:') continue;
+      resolvedUrl = resolved.toString();
     } catch {
       continue;
+    }
+
+    if (serviceType.includes('avtransport') && !avTransportControlUrl) {
+      avTransportControlUrl = resolvedUrl;
+    } else if (serviceType.includes('connectionmanager') && !connectionManagerControlUrl) {
+      connectionManagerControlUrl = resolvedUrl;
     }
   }
 
@@ -124,6 +159,50 @@ export function parseDeviceDescriptionXml(
     manufacturer,
     modelName,
     avTransportControlUrl,
+    connectionManagerControlUrl,
+  };
+}
+
+export function parseProtocolInfoSink(xml: string): string[] {
+  const sink = extractXmlTag(xml, 'Sink');
+  if (!sink) return [];
+  const entries = sink
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  const mimes = new Set<string>();
+  for (const entry of entries) {
+    const parts = entry.split(':');
+    const mime = parts[2]?.trim().toLowerCase();
+    if (mime && (mime.startsWith('video/') || mime.includes('mpegurl') || mime === '*')) {
+      mimes.add(mime);
+    }
+  }
+  return Array.from(mimes);
+}
+
+export function parseTransportInfoXml(xml: string): {
+  transportState: string;
+  transportStatus: string;
+} {
+  const transportState = (extractXmlTag(xml, 'CurrentTransportState') ?? 'STOPPED').toUpperCase();
+  const transportStatus = (extractXmlTag(xml, 'CurrentTransportStatus') ?? 'OK').toUpperCase();
+  return { transportState, transportStatus };
+}
+
+export function parsePositionInfoXml(xml: string): {
+  positionSeconds: number;
+  durationSeconds: number;
+  trackUri: string | null;
+} {
+  const relTime = extractXmlTag(xml, 'RelTime');
+  const duration = extractXmlTag(xml, 'TrackDuration');
+  const trackUri = extractXmlTag(xml, 'TrackURI');
+  return {
+    positionSeconds: parseDlnaTimeToSeconds(relTime),
+    durationSeconds: parseDlnaTimeToSeconds(duration),
+    trackUri,
   };
 }
 
@@ -142,14 +221,18 @@ export function buildDidlLiteMetadata(params: {
     ? `<sec:CaptionInfoEx sec:type="srt">${safeSubUrl}</sec:CaptionInfoEx><res protocolInfo="http-get:*:text/vtt:*">${safeSubUrl}</res>`
     : '';
 
-  return `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:sec="http://www.sec.co.kr/"><item id="0" parentID="-1" restricted="1"><dc:title>${safeTitle}</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:${safeMime}:*">${safeUrl}</res>${captionTag}</item></DIDL-Lite>`;
+  return `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:sec="http://www.sec.co.kr/"><item id="0" parentID="-1" restricted="1"><dc:title>${safeTitle}</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:${safeMime}:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000">${safeUrl}</res>${captionTag}</item></DIDL-Lite>`;
 }
 
-export function buildSoapEnvelope(action: string, innerXml: string): string {
+export function buildSoapEnvelope(
+  action: string,
+  innerXml: string,
+  serviceType: string = AV_TRANSPORT_SERVICE_TYPE,
+): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
   <s:Body>
-    <u:${action} xmlns:u="${AV_TRANSPORT_SERVICE_TYPE}">
+    <u:${action} xmlns:u="${serviceType}">
       ${innerXml}
     </u:${action}>
   </s:Body>
@@ -170,16 +253,22 @@ function isLanHttpUrl(rawUrl: string): boolean {
       const octets = host.split('.').map(Number);
       if (octets.length !== 4 || octets.some((n) => !Number.isFinite(n))) return false;
       const [a, b] = octets;
-      return (
-        a === 10 ||
-        (a === 172 && b >= 16 && b <= 31) ||
-        (a === 192 && b === 168)
-      );
+      return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
     }
     return host.endsWith('.local');
   } catch {
     return false;
   }
+}
+
+function mapTransportState(
+  state: string,
+): 'PLAYING' | 'PAUSED' | 'BUFFERING' | 'STOPPED' | 'IDLE' {
+  if (state === 'PLAYING') return 'PLAYING';
+  if (state === 'PAUSED_PLAYBACK' || state === 'PAUSED') return 'PAUSED';
+  if (state === 'TRANSITIONING') return 'BUFFERING';
+  if (state === 'STOPPED') return 'STOPPED';
+  return 'IDLE';
 }
 
 @Injectable()
@@ -198,6 +287,12 @@ export class DlnaService {
         this.registry.delete(id);
       }
     }
+  }
+
+  getDeviceSupportedProtocols(deviceId?: string): string[] | undefined {
+    if (!deviceId) return undefined;
+    this.pruneExpiredDevices();
+    return this.registry.get(deviceId)?.supportedProtocols;
   }
 
   private getValidatedDevice(deviceId: string): DiscoveredDlnaDevice {
@@ -256,7 +351,10 @@ export class DlnaService {
         const parsed = parseSsdpResponse(buf.toString('utf8'));
         if (!parsed || !isLanHttpUrl(parsed.location)) return;
         if (!hits.has(parsed.location)) {
-          hits.set(parsed.location, { location: parsed.location, usn: parsed.usn || parsed.location });
+          hits.set(parsed.location, {
+            location: parsed.location,
+            usn: parsed.usn || parsed.location,
+          });
         }
       });
 
@@ -274,6 +372,22 @@ export class DlnaService {
     });
   }
 
+  private async fetchDeviceProtocols(connectionManagerUrl: string | null): Promise<string[]> {
+    if (!connectionManagerUrl || !isLanHttpUrl(connectionManagerUrl)) return [];
+    try {
+      const xml = await this.sendSoapAction(
+        connectionManagerUrl,
+        'GetProtocolInfo',
+        '',
+        CONNECTION_MANAGER_SERVICE_TYPE,
+        2000,
+      );
+      return parseProtocolInfoSink(xml);
+    } catch {
+      return [];
+    }
+  }
+
   async discoverDevices(timeoutMs = 2200): Promise<DlnaDiscoveryResultDto> {
     if (this.isCloudRuntime()) {
       return {
@@ -281,7 +395,7 @@ export class DlnaService {
         lanDiscoveryAvailable: false,
         devices: [],
         message:
-          'O servidor está rodando em nuvem (Vercel) e não enxerga sua rede Wi-Fi local. Use Transmissão do Navegador, Apps DLNA no celular ou Playlist .m3u / VLC no PC.',
+          'Este backend está em nuvem (Vercel) sem acesso multicast à sua Wi-Fi local. Use Google Cast pelo navegador/Android ou os apps DLNA diretos abaixo.',
       };
     }
 
@@ -305,6 +419,20 @@ export class DlnaService {
             return;
           }
 
+          const supportedProtocols = await this.fetchDeviceProtocols(
+            parsed.connectionManagerControlUrl,
+          );
+          const lowerProtocols = supportedProtocols.map((p) => p.toLowerCase());
+          const supportsMp4 =
+            lowerProtocols.length === 0 ||
+            lowerProtocols.some((p) => p.includes('mp4') || p === '*');
+          const supportsHls = lowerProtocols.some(
+            (p) => p.includes('mpegurl') || p.includes('hls') || p === '*',
+          );
+          const supportsMkv = lowerProtocols.some(
+            (p) => p.includes('matroska') || p.includes('mkv') || p === '*',
+          );
+
           const locUrl = new URL(hit.location);
           const id = createHash('sha256')
             .update(`${hit.usn}|${parsed.avTransportControlUrl}`)
@@ -317,27 +445,48 @@ export class DlnaService {
             manufacturer: parsed.manufacturer,
             modelName: parsed.modelName,
             host: locUrl.hostname,
+            supportedProtocols,
+            supportsHls,
+            supportsMp4,
+            supportsMkv,
             locationUrl: hit.location,
             avTransportControlUrl: parsed.avTransportControlUrl,
+            connectionManagerControlUrl: parsed.connectionManagerControlUrl,
             discoveredAt: Date.now(),
           };
           this.registry.set(id, dev);
           discovered.push(dev);
         } catch {
-          // Ignora dispositivo que não respondeu ao XML dentro do timeout
+          // Ignora dispositivo que não respondeu dentro do timeout
         }
       }),
     );
 
     const unique = Array.from(
       new Map(discovered.map((d) => [d.id, d])).values(),
-    ).map<DlnaDeviceDto>(({ id, friendlyName, manufacturer, modelName, host }) => ({
-      id,
-      friendlyName,
-      manufacturer,
-      modelName,
-      host,
-    }));
+    ).map<DlnaDeviceDto>(
+      ({
+        id,
+        friendlyName,
+        manufacturer,
+        modelName,
+        host,
+        supportedProtocols,
+        supportsHls,
+        supportsMp4,
+        supportsMkv,
+      }) => ({
+        id,
+        friendlyName,
+        manufacturer,
+        modelName,
+        host,
+        supportedProtocols,
+        supportsHls,
+        supportsMp4,
+        supportsMkv,
+      }),
+    );
 
     return {
       mode: 'lan',
@@ -350,25 +499,29 @@ export class DlnaService {
     controlUrl: string,
     action: string,
     innerXml: string,
-  ): Promise<void> {
-    const envelope = buildSoapEnvelope(action, innerXml);
+    serviceType: string = AV_TRANSPORT_SERVICE_TYPE,
+    timeoutMs = 4500,
+  ): Promise<string> {
+    const envelope = buildSoapEnvelope(action, innerXml, serviceType);
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4500);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const response = await fetch(controlUrl, {
       method: 'POST',
       signal: controller.signal,
       headers: {
         'Content-Type': 'text/xml; charset="utf-8"',
-        SOAPACTION: `"${AV_TRANSPORT_SERVICE_TYPE}#${action}"`,
+        SOAPACTION: `"${serviceType}#${action}"`,
       },
       body: envelope,
     }).finally(() => clearTimeout(timeout));
 
+    const bodyText = await response.text();
     if (!response.ok) {
       throw new BadRequestException(
         `A TV DLNA recusou o comando ${action} (HTTP ${response.status}).`,
       );
     }
+    return bodyText;
   }
 
   async castToDevice(dto: DlnaCastDto): Promise<{
@@ -391,11 +544,33 @@ export class DlnaService {
       subtitleUrl: dto.subtitleUrl,
     });
 
-    await this.sendSoapAction(
-      device.avTransportControlUrl,
-      'SetAVTransportURI',
-      `<InstanceID>0</InstanceID><CurrentURI>${xmlEscape(dto.streamUrl)}</CurrentURI><CurrentURIMetaData>${xmlEscape(metadata)}</CurrentURIMetaData>`,
-    );
+    // Algumas TVs (Samsung/Sony) exigem Stop prévio antes de trocar URI
+    try {
+      await this.sendSoapAction(
+        device.avTransportControlUrl,
+        'Stop',
+        '<InstanceID>0</InstanceID>',
+        AV_TRANSPORT_SERVICE_TYPE,
+        2000,
+      );
+    } catch {
+      // Ignora caso não haja sessão prévia ativa
+    }
+
+    try {
+      await this.sendSoapAction(
+        device.avTransportControlUrl,
+        'SetAVTransportURI',
+        `<InstanceID>0</InstanceID><CurrentURI>${xmlEscape(dto.streamUrl)}</CurrentURI><CurrentURIMetaData>${xmlEscape(metadata)}</CurrentURIMetaData>`,
+      );
+    } catch {
+      // Fallback para renderers estritos (LG/Philips/Roku) que rejeitam tags DIDL-Lite extensas
+      await this.sendSoapAction(
+        device.avTransportControlUrl,
+        'SetAVTransportURI',
+        `<InstanceID>0</InstanceID><CurrentURI>${xmlEscape(dto.streamUrl)}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>`,
+      );
+    }
 
     await this.sendSoapAction(
       device.avTransportControlUrl,
@@ -459,6 +634,41 @@ export class DlnaService {
       ok: true,
       deviceId: device.id,
       action: dto.action,
+    };
+  }
+
+  async getDeviceStatus(deviceId: string): Promise<DlnaDeviceStatusDto> {
+    if (this.isCloudRuntime()) {
+      throw new BadRequestException(
+        'Consulta de status LAN indisponível em ambiente nuvem.',
+      );
+    }
+
+    const device = this.getValidatedDevice(deviceId);
+    const [transportXml, positionXml] = await Promise.all([
+      this.sendSoapAction(
+        device.avTransportControlUrl,
+        'GetTransportInfo',
+        '<InstanceID>0</InstanceID>',
+      ),
+      this.sendSoapAction(
+        device.avTransportControlUrl,
+        'GetPositionInfo',
+        '<InstanceID>0</InstanceID>',
+      ).catch(() => ''),
+    ]);
+
+    const transport = parseTransportInfoXml(transportXml);
+    const position = parsePositionInfoXml(positionXml);
+
+    return {
+      deviceId: device.id,
+      deviceName: device.friendlyName,
+      transportState: transport.transportState,
+      playbackState: mapTransportState(transport.transportState),
+      positionSeconds: position.positionSeconds,
+      durationSeconds: position.durationSeconds,
+      trackUri: position.trackUri,
     };
   }
 }

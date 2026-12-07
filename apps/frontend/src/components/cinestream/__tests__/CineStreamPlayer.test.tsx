@@ -603,7 +603,8 @@ describe('CineStreamPlayer', () => {
     expect(dlnaBtn).toBeInTheDocument();
     fireEvent.click(dlnaBtn);
 
-    expect(await screen.findByText(/Transmitir para TV \(DLNA\)/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Transmitir para TV \(Claquet Cast\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Selecionar TV \(Google Cast\)/i })).toBeInTheDocument();
     expect(screen.getByText(/Abrir em app DLNA \(Android\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Web Video Caster \(DLNA\)/i)).toBeInTheDocument();
     expect(screen.getByText(/BubbleUPnP \(DLNA\)/i)).toBeInTheDocument();

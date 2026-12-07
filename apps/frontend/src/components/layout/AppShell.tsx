@@ -31,8 +31,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ClaquetCastMiniController } from '@/components/cinestream/ClaquetCastMiniController';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { ClaquetCastProvider } from '@/context/ClaquetCastContext';
 import { getLibrary, getUnreadNotificationsCount } from '@/lib/api';
 import { resolveAvatarUrl } from '@/lib/native-avatars';
 import {
@@ -1204,7 +1206,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <AppShellInner>{children}</AppShellInner>
+      <ClaquetCastProvider>
+        <AppShellInner>{children}</AppShellInner>
+        <ClaquetCastMiniController />
+      </ClaquetCastProvider>
     </AuthProvider>
   );
 }
