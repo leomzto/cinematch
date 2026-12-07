@@ -107,7 +107,13 @@ function getAddonStatusBadge(addon: CinestreamAddonView): {
   };
 }
 
-function AddonPosterCard({ item }: { item: CinestreamAddonCatalogItem }) {
+function AddonPosterCard({
+  item,
+  showTypeBadge = false,
+}: {
+  item: CinestreamAddonCatalogItem;
+  showTypeBadge?: boolean;
+}) {
   const href = item.contentId
     ? `/stream/${item.contentId}`
     : `/descoberta?q=${encodeURIComponent(item.title)}`;
@@ -131,6 +137,12 @@ function AddonPosterCard({ item }: { item: CinestreamAddonCatalogItem }) {
           </div>
         )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15 opacity-60 transition-opacity group-hover:opacity-85" />
+
+        {showTypeBadge ? (
+          <span className="absolute top-2 left-2 rounded-[4px] bg-[#0064FF]/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+            {item.type === 'MOVIE' ? 'Filme' : 'Série'}
+          </span>
+        ) : null}
 
         {item.tmdbRating ? (
           <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-[4px] bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
@@ -1199,6 +1211,7 @@ export default function CineStreamHomePage() {
                 <AddonPosterCard
                   key={`${shelf.id}-${item.externalId}`}
                   item={item}
+                  showTypeBadge={activeType === 'ALL' && shelf.id === 'watchlist'}
                 />
               ))}
             </StreamCarouselRow>

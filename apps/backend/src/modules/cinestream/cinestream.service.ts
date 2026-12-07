@@ -236,6 +236,7 @@ export class CinestreamService {
       searchRows,
       genresRaw,
       userWatchedGenreWeights,
+      watchlistRows,
     ] = await Promise.all([
       this.prisma.content.findMany({
         where: baseWhere,
@@ -305,6 +306,23 @@ export class CinestreamService {
             select: { refKey: true },
           })
         : Promise.resolve([]),
+      userId && forceTmdbCatalog
+        ? this.prisma.content.findMany({
+            where: {
+              ...baseWhere,
+              userContents: {
+                some: {
+                  userId,
+                  inWishlist: true,
+                  isWatched: false,
+                },
+              },
+            },
+            include: includeSpec,
+            take: query.limit,
+            orderBy: [{ updatedAt: 'desc' }, { tmdbPopularity: 'desc' }],
+          })
+        : Promise.resolve([]),
     ]);
 
     const directMap = this.buildDirectMatchMap(providerSearch.items);
@@ -372,6 +390,7 @@ export class CinestreamService {
     const recommendedItems = mapAndFilter(recommendedRows);
     const recentItems = mapAndFilter(recentRows);
     const searchItems = mapAndFilter(searchRows);
+    const watchlistItems = mapAndFilter(watchlistRows);
 
     const heroPool = [
       ...directPtBrItems,
@@ -381,49 +400,113 @@ export class CinestreamService {
     const hero = heroPool[0] ?? null;
 
     const shelves: CinestreamCatalogShelfDto[] = [];
-    if (directPtBrItems.length > 0) {
-      shelves.push({
-        id: 'direct-ptbr',
-        title: 'Pronto para assistir em PT-BR',
-        subtitle: 'Títulos disponíveis neste provedor com legenda em português brasileiro confirmada',
-        items: directPtBrItems,
-      });
-    }
-    if (recommendedItems.length > 0) {
-      shelves.push({
-        id: 'recommended',
-        title: 'Recomendados para você',
-        subtitle: 'Seleção personalizada com base no seu perfil de gosto no Claquet',
-        items: recommendedItems,
-      });
-    }
-    if (trendingItems.length > 0) {
-      shelves.push({
-        id: 'trending',
-        title: forceTmdbCatalog ? 'Em alta no catálogo TMDB' : 'Em alta neste provedor',
-        items: trendingItems,
-      });
-    }
-    if (popularMovies.length > 0) {
-      shelves.push({
-        id: 'popular-movies',
-        title: 'Filmes populares',
-        items: popularMovies,
-      });
-    }
-    if (popularSeries.length > 0) {
-      shelves.push({
-        id: 'popular-series',
-        title: 'Séries populares',
-        items: popularSeries,
-      });
-    }
-    if (recentItems.length > 0) {
-      shelves.push({
-        id: 'recent',
-        title: 'Adicionados recentemente',
-        items: recentItems,
-      });
+    if (forceTmdbCatalog) {
+      if (watchlistItems.length > 0) {
+        const watchlistSubtitle =
+          typeFilter === 'MOVIE'
+            ? 'Filmes salvos para assistir'
+            : typeFilter === 'SERIES'
+              ? 'Séries salvas para assistir'
+              : 'Filmes e séries salvos para assistir';
+        shelves.push({
+          id: 'watchlist',
+          title: 'Watchlist',
+          subtitle: watchlistSubtitle,
+          items: watchlistItems,
+        });
+      }
+      if (trendingItems.length > 0) {
+        shelves.push({
+          id: 'trending',
+          title: 'Tendências',
+          items: trendingItems,
+        });
+      }
+      if (!typeFilter) {
+        if (popularMovies.length > 0) {
+          shelves.push({
+            id: 'popular-movies',
+            title: 'Filmes Populares',
+            items: popularMovies,
+          });
+        }
+        if (popularSeries.length > 0) {
+          shelves.push({
+            id: 'popular-series',
+            title: 'Séries Populares',
+            items: popularSeries,
+          });
+        }
+      } else if (typeFilter === 'MOVIE') {
+        if (popularMovies.length > 0) {
+          shelves.push({
+            id: 'popular-movies',
+            title: 'Populares',
+            items: popularMovies,
+          });
+        }
+      } else {
+        if (popularSeries.length > 0) {
+          shelves.push({
+            id: 'popular-series',
+            title: 'Populares',
+            items: popularSeries,
+          });
+        }
+      }
+      if (recommendedItems.length > 0) {
+        shelves.push({
+          id: 'recommended',
+          title: 'Recomendações',
+          subtitle: 'Seleção personalizada com base no seu perfil de gosto no Claquet',
+          items: recommendedItems,
+        });
+      }
+    } else {
+      if (directPtBrItems.length > 0) {
+        shelves.push({
+          id: 'direct-ptbr',
+          title: 'Pronto para assistir em PT-BR',
+          subtitle: 'Títulos disponíveis neste provedor com legenda em português brasileiro confirmada',
+          items: directPtBrItems,
+        });
+      }
+      if (recommendedItems.length > 0) {
+        shelves.push({
+          id: 'recommended',
+          title: 'Recomendados para você',
+          subtitle: 'Seleção personalizada com base no seu perfil de gosto no Claquet',
+          items: recommendedItems,
+        });
+      }
+      if (trendingItems.length > 0) {
+        shelves.push({
+          id: 'trending',
+          title: 'Em alta neste provedor',
+          items: trendingItems,
+        });
+      }
+      if (popularMovies.length > 0) {
+        shelves.push({
+          id: 'popular-movies',
+          title: 'Filmes populares',
+          items: popularMovies,
+        });
+      }
+      if (popularSeries.length > 0) {
+        shelves.push({
+          id: 'popular-series',
+          title: 'Séries populares',
+          items: popularSeries,
+        });
+      }
+      if (recentItems.length > 0) {
+        shelves.push({
+          id: 'recent',
+          title: 'Adicionados recentemente',
+          items: recentItems,
+        });
+      }
     }
 
     return {

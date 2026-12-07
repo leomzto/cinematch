@@ -339,4 +339,93 @@ describe('CineStream Extensibility & ProviderManager', () => {
     expect(onDemandCatalog.hero?.hasDirectPlayback).toBe(true);
     expect(onDemandCatalog.hero?.hasPtBrAudio).toBe(false);
   });
+
+  it('ordena prateleiras do catálogo TMDB em Tudo, Filmes e Séries com Watchlist, Tendências, Populares e Recomendações', async () => {
+    delete process.env.CINESTREAM_MEDIA_MANIFEST_JSON;
+
+    const makeRow = (id: number, type: 'MOVIE' | 'SERIES', title: string) => ({
+      id,
+      tmdbId: 1000 + id,
+      type,
+      originalTitle: title,
+      releaseDate: new Date('2024-01-01T00:00:00.000Z'),
+      runtimeMinutes: 120,
+      posterPath: `/p${id}.jpg`,
+      backdropPath: `/b${id}.jpg`,
+      tmdbRating: 8.2,
+      imdbRating: 8.0,
+      brAgeRating: 14,
+      brAgeOverride: null,
+      tmdbPopularity: 90,
+      translations: [{ language: 'pt-BR', title, overview: 'Sinopse.' }],
+      genres: [],
+      _count: { availability: 1 },
+    });
+
+    const movieRow = makeRow(1, 'MOVIE', 'Filme Teste');
+    const seriesRow = makeRow(2, 'SERIES', 'Série Teste');
+
+    const prismaMock = {
+      content: {
+        findMany: jest.fn(async (args?: { where?: { type?: string } }) => {
+          const t = args?.where?.type;
+          if (t === 'MOVIE') return [movieRow];
+          if (t === 'SERIES') return [seriesRow];
+          return [movieRow, seriesRow];
+        }),
+      },
+      genre: { findMany: jest.fn().mockResolvedValue([]) },
+      tasteWeight: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const manager = new ProviderManagerService([
+      new ConfiguredMediaAdapter(),
+      new OfficialAvailabilityAdapter(prismaMock),
+    ]);
+    const service = new CinestreamService(prismaMock, manager);
+
+    const allRes = await service.getCatalog('user-1', {
+      type: 'ALL',
+      source: 'tmdb',
+      limit: 14,
+      onlyPtBrSubtitles: false,
+    });
+    expect(allRes.selectedProviderId).toBe('tmdb');
+    expect(allRes.shelves.map((s) => `${s.id}:${s.title}`)).toEqual([
+      'watchlist:Watchlist',
+      'trending:Tendências',
+      'popular-movies:Filmes Populares',
+      'popular-series:Séries Populares',
+      'recommended:Recomendações',
+    ]);
+    expect(allRes.shelves[0].subtitle).toBe('Filmes e séries salvos para assistir');
+
+    const movieRes = await service.getCatalog('user-1', {
+      type: 'MOVIE',
+      source: 'tmdb',
+      limit: 14,
+      onlyPtBrSubtitles: false,
+    });
+    expect(movieRes.shelves.map((s) => `${s.id}:${s.title}`)).toEqual([
+      'watchlist:Watchlist',
+      'trending:Tendências',
+      'popular-movies:Populares',
+      'recommended:Recomendações',
+    ]);
+    expect(movieRes.shelves[0].subtitle).toBe('Filmes salvos para assistir');
+
+    const seriesRes = await service.getCatalog('user-1', {
+      type: 'SERIES',
+      source: 'tmdb',
+      limit: 14,
+      onlyPtBrSubtitles: false,
+    });
+    expect(seriesRes.shelves.map((s) => `${s.id}:${s.title}`)).toEqual([
+      'watchlist:Watchlist',
+      'trending:Tendências',
+      'popular-series:Populares',
+      'recommended:Recomendações',
+    ]);
+    expect(seriesRes.shelves[0].subtitle).toBe('Séries salvas para assistir');
+  });
 });
