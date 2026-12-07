@@ -46,7 +46,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   NEW_SEASON: 'Nova temporada',
   RECOMMENDATION: 'Recomendação',
   UPCOMING_RELEASE: 'Lançamento futuro',
-  COOP: 'Modo Coop',
+  COOP: 'Claquet Match',
   SYSTEM: 'Sistema',
 };
 

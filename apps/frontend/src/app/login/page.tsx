@@ -31,7 +31,7 @@ function resolveQueryAuthError(): { title: string; message: string; showVerifyLi
     return {
       title: 'Confirmação de e-mail necessária',
       message:
-        'Para proteger sua conta no CineMatch, confirme seu e-mail com o código de verificação de 6 dígitos.',
+        'Para proteger sua conta no Claquet, confirme seu e-mail com o código de verificação de 6 dígitos.',
       showVerifyLink: true,
     };
   }
@@ -267,7 +267,7 @@ export default function LoginPage() {
               href={destination}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
             >
-              <span>Continuar para o CineMatch</span>
+              <span>Continuar para o Claquet</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <button
@@ -290,10 +290,10 @@ export default function LoginPage() {
         <div className="space-y-2">
           <p className="eyebrow">Acesso à conta</p>
           <h1 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[var(--text)] sm:text-4xl">
-            Entrar no CineMatch
+            Entrar no Claquet
           </h1>
           <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-            Acesse suas listas, avaliações em 6 baldes, séries acompanhadas e salas Coop.
+            Acesse suas listas, avaliações em 6 baldes, séries acompanhadas e salas do Claquet Match.
           </p>
         </div>
 
@@ -461,7 +461,7 @@ export default function LoginPage() {
                     ? 'Validando sessão...'
                     : submitting
                       ? 'Entrando...'
-                      : 'Entrar no CineMatch'}
+                      : 'Entrar no Claquet'}
                 </span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>

@@ -291,7 +291,7 @@ export function AddonStoreSection({
       });
       setFeedback({
         type: 'success',
-        message: `Add-on "${res.addon.name}" instalado e ativado no CineStream.`,
+        message: `Add-on "${res.addon.name}" instalado e ativado no Claquet TV+.`,
       });
       await onRefreshInstalled();
       if (detailTarget?.slug === addon.slug) {
@@ -316,7 +316,7 @@ export function AddonStoreSection({
       await removeCinestreamAddon(installed.id);
       setFeedback({
         type: 'success',
-        message: `Add-on "${installed.name}" removido do seu CineStream.`,
+        message: `Add-on "${installed.name}" removido do seu Claquet TV+.`,
       });
       await onRefreshInstalled();
     } catch (err) {
@@ -364,7 +364,7 @@ export function AddonStoreSection({
           </div>
           <p className="max-w-2xl text-xs leading-relaxed text-slate-300">
             Descubra, pesquise e instale add-ons compatíveis com o protocolo Stremio diretamente no
-            gerenciador do CineStream.
+            gerenciador do Claquet TV+.
           </p>
         </div>
 
@@ -866,7 +866,7 @@ export function AddonStoreSection({
                       ? 'Instalando...'
                       : activeDetail.requiresConfiguration
                         ? 'Instalar manifesto configurado'
-                        : 'Instalar no CineStream'}
+                        : 'Instalar no Claquet TV+'}
                   </Button>
                 ) : null}
               </div>

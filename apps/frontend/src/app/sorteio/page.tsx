@@ -111,7 +111,7 @@ export default function SorteioPage() {
       <Card className="mx-auto max-w-lg space-y-4 text-center">
         <h1 className="text-2xl font-bold text-[var(--text)]">Entre para sortear da sua Watchlist</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Deixe o CineMatch escolher seu próximo filme ou série com base em tempo disponível, gêneros e classificação BR.
+          Deixe o Claquet escolher seu próximo filme ou série com base em tempo disponível, gêneros e classificação BR.
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link

@@ -100,7 +100,7 @@ describe('CadastroPage (Clerk Custom Flow + Verificação por Código + @Usernam
 
     render(<CadastroPage />);
 
-    expect(screen.getByRole('heading', { name: 'Criar conta no CineMatch' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Criar conta no Claquet' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cadastrar com Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cadastrar com Apple/i })).toBeInTheDocument();
 

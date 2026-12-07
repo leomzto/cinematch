@@ -140,7 +140,7 @@ export default function CineStreamTitlePage() {
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Não foi possível carregar este título no CineStream.',
+          : 'Não foi possível carregar este título no Claquet TV+.',
       );
     } finally {
       setLoading(false);
@@ -364,10 +364,10 @@ export default function CineStreamTitlePage() {
           watchedAt: new Date().toISOString(),
           note:
             content.type === 'SERIES' && currentSeasonObj && currentEpisodeObj
-              ? `CineStream · T${currentSeasonObj.seasonNumber}E${currentEpisodeObj.episodeNumber}`
-              : 'Assistido via CineStream',
+              ? `Claquet TV+ · T${currentSeasonObj.seasonNumber}E${currentEpisodeObj.episodeNumber}`
+              : 'Assistido via Claquet TV+',
         });
-        setFeedback('Sessão registrada no CineMatch com sucesso!');
+        setFeedback('Sessão registrada no Claquet com sucesso!');
         setPendingRating(content.userState?.rating ?? null);
         setRatingModalOpen(true);
       } catch (err) {
@@ -406,9 +406,9 @@ export default function CineStreamTitlePage() {
 
   if (loading && !data) {
     return (
-      <div className="space-y-6" aria-busy="true" aria-label="Carregando CineStream">
+      <div className="space-y-6" aria-busy="true" aria-label="Carregando Claquet TV+">
         <Card className="p-8 text-center text-sm text-[var(--text-muted)]">
-          Carregando CineStream...
+          Carregando Claquet TV+...
         </Card>
         <div className="h-[340px] animate-pulse rounded-[22px] border border-[var(--border)] bg-[var(--bg-elevated)]" />
         <div className="h-[360px] animate-pulse rounded-[18px] border border-[var(--border)] bg-[var(--bg-muted)]" />
@@ -421,7 +421,7 @@ export default function CineStreamTitlePage() {
       <div className="space-y-4">
         <AlertBanner variant="error" message={error} />
         <Link href="/stream" className="text-sm text-[var(--primary)] hover:underline">
-          ← Voltar ao catálogo CineStream
+          ← Voltar ao catálogo Claquet TV+
         </Link>
       </div>
     );
@@ -441,7 +441,7 @@ export default function CineStreamTitlePage() {
             className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/60"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            CineStream
+            Claquet TV+
           </Link>
           <span>/</span>
           <span className="truncate font-semibold text-[var(--text)]">{content.title}</span>
@@ -451,7 +451,7 @@ export default function CineStreamTitlePage() {
           href={`/conteudo/${content.id}`}
           className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-1.5 text-xs font-semibold text-[var(--primary)] transition-colors hover:border-[var(--primary)]/60"
         >
-          Ver ficha completa no CineMatch →
+          Ver ficha completa no Claquet →
         </Link>
       </div>
 
@@ -579,7 +579,7 @@ export default function CineStreamTitlePage() {
         <p className="text-xs text-slate-300">
           {addonStreamsLoading
             ? 'Consultando add-ons ativos...'
-            : 'Fontes fornecidas pelos add-ons ativos no seu CineStream.'}
+            : 'Fontes fornecidas pelos add-ons ativos no seu Claquet TV+.'}
         </p>
       </div>
 

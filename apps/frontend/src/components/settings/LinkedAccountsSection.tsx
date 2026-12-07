@@ -246,7 +246,7 @@ export function LinkedAccountsSection() {
         <ProviderRow
           id="google"
           title="Google"
-          description="Entre com sua conta Google na mesma conta CineMatch."
+          description="Entre com sua conta Google na mesma conta Claquet."
           connected={Boolean(googleAccount)}
           connectedEmail={googleAccount?.emailAddress}
           canUnlink={canUnlink}

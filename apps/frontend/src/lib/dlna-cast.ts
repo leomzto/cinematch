@@ -128,7 +128,7 @@ export function buildVlcUrl(streamUrl: string): string {
 }
 
 export function buildM3uPlaylist(params: { title: string; streamUrl: string }): string {
-  const cleanTitle = params.title.replace(/[\r\n]+/g, ' ').trim() || 'CineMatch Stream';
+  const cleanTitle = params.title.replace(/[\r\n]+/g, ' ').trim() || 'Claquet TV+ Stream';
   return `#EXTM3U\n#EXTINF:-1,${cleanTitle}\n${params.streamUrl.trim()}\n`;
 }
 
@@ -143,7 +143,7 @@ export function downloadM3uPlaylist(params: { title: string; streamUrl: string }
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'cinematch-stream';
+      .replace(/^-|-$/g, '') || 'claquet-tv-stream';
 
   const anchor = document.createElement('a');
   anchor.href = blobUrl;

@@ -21,7 +21,7 @@ export default function SsoCallbackPage() {
             Concluindo acesso seguro...
           </h1>
           <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-            Validando o retorno do provedor e preparando sua sessão no CineMatch.
+            Validando o retorno do provedor e preparando sua sessão no Claquet.
           </p>
         </div>
 

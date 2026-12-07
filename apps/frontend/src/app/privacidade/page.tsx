@@ -13,7 +13,7 @@ export default function PrivacidadePage() {
       <PageHeader
         eyebrow="TRANSPARÊNCIA & LGPD"
         title="Política de Privacidade"
-        subtitle={`Como o CineMatch (v${APP_VERSION}) coleta, utiliza, protege e permite exportar ou excluir seus dados.`}
+        subtitle={`Como o Claquet (v${APP_VERSION}) coleta, utiliza, protege e permite exportar ou excluir seus dados.`}
         actions={
           <Link
             href="/configuracoes"
@@ -33,10 +33,10 @@ export default function PrivacidadePage() {
               Resumo de privacidade
             </h2>
           </div>
-          <Badge variant="primary">CineMatch v{APP_VERSION}</Badge>
+          <Badge variant="primary">Claquet v{APP_VERSION}</Badge>
         </div>
         <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-          O CineMatch foi projetado para respeitar a sua autonomia sobre o seu histórico cultural.
+          O Claquet foi projetado para respeitar a sua autonomia sobre o seu histórico cultural.
           Em conformidade com a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018), você
           mantém controle total sobre o que é compartilhado, exportado ou removido.
         </p>
@@ -52,7 +52,7 @@ export default function PrivacidadePage() {
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-muted)]">
             Sua autenticação é gerenciada via <strong className="text-[var(--text)]">Clerk</strong>.
-            Sincronizamos apenas os dados essenciais para identificar sua sessão no CineMatch:
+            Sincronizamos apenas os dados essenciais para identificar sua sessão no Claquet:
             identificador único, e-mail, nome de exibição, <code className="text-[var(--text)]">@username</code> e provedores vinculados (como Google ou Apple).
           </p>
         </Card>
@@ -114,7 +114,7 @@ export default function PrivacidadePage() {
 
       <Card className="flex flex-wrap items-center justify-between gap-4 border-[var(--border)] bg-[var(--bg-muted)]/40 p-5">
         <p className="text-xs text-[var(--text-muted)]">
-          Ao utilizar o CineMatch, você também concorda com os nossos termos e atribuições de catálogo.
+          Ao utilizar o Claquet, você também concorda com os nossos termos e atribuições de catálogo.
         </p>
         <div className="flex items-center gap-4 text-xs font-semibold">
           <Link href="/termos" className="text-[var(--primary)] hover:underline">

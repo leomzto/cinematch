@@ -784,8 +784,8 @@ export function QuickActionsSheet({
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({
-          title: `${currentItem.title} — CineMatch`,
-          text: `Confira ${currentItem.title} no CineMatch`,
+          title: `${currentItem.title} — Claquet`,
+          text: `Confira ${currentItem.title} no Claquet`,
           url: fullUrl,
         });
         setStatusMessage('Link compartilhado.');
@@ -1593,7 +1593,7 @@ export function QuickActionsSheet({
                     >
                       <span className="flex items-center gap-2.5">
                         <Users className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                        <span>Modo Coop</span>
+                        <span>Claquet Match</span>
                       </span>
                       <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
                     </Link>

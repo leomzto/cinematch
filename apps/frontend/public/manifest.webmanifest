@@ -1,7 +1,7 @@
 {
-  "name": "CineMatch",
-  "short_name": "CineMatch",
-  "description": "Descubra, avalie, acompanhe séries e decida filmes em grupo com o CineMatch.",
+  "name": "Claquet",
+  "short_name": "Claquet",
+  "description": "Descubra, avalie, acompanhe séries e decida filmes em grupo com o Claquet.",
   "id": "/",
   "start_url": "/?source=pwa",
   "scope": "/",
@@ -23,7 +23,7 @@
     }
   ],
   "shortcuts": [
-    { "name": "CineStream", "url": "/stream", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Claquet TV+", "url": "/stream", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Minha Watchlist", "url": "/watchlist", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

@@ -194,7 +194,7 @@ describe('Loja de Addons no CineStream (/stream)', () => {
       ],
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Instalar no CineStream/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Instalar no Claquet TV\+/i }));
     await waitFor(() => {
       expect(installStoreAddonMock).toHaveBeenCalledWith({
         uuidOrSlug: 'muft',

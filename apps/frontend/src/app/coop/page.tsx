@@ -40,7 +40,7 @@ export default function CoopLobbyPage() {
       setRooms(list);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : 'Não foi possível carregar suas salas Coop.',
+        err instanceof ApiError ? err.message : 'Não foi possível carregar suas salas do Claquet Match.',
       );
     } finally {
       setLoading(false);
@@ -71,7 +71,7 @@ export default function CoopLobbyPage() {
       router.push(`/coop/${encodeURIComponent(room.code)}`);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : 'Não foi possível criar a sala Coop.',
+        err instanceof ApiError ? err.message : 'Não foi possível criar a sala do Claquet Match.',
       );
     } finally {
       setCreating(false);
@@ -113,7 +113,7 @@ export default function CoopLobbyPage() {
   if (!isAuthenticated) {
     return (
       <Card className="mx-auto max-w-lg space-y-4 text-center">
-        <h1 className="text-2xl font-bold text-[var(--text)]">Entre para usar o Modo Coop</h1>
+        <h1 className="text-2xl font-bold text-[var(--text)]">Entre para usar o Claquet Match</h1>
         <p className="text-sm text-[var(--text-muted)]">
           Crie salas privadas com amigos, votem em tempo real nos mesmos títulos e descubram os matches do grupo.
         </p>
@@ -139,7 +139,7 @@ export default function CoopLobbyPage() {
     <div className="space-y-8">
       <PageHeader
         eyebrow="BOAS HISTÓRIAS FICAM MELHORES JUNTOS"
-        title="Modo Coop — Cinema em Grupo"
+        title="Claquet Match — Cinema em Grupo"
         subtitle="Dois gostos. Uma escolha em tempo real que faz sentido para vocês."
         actions={
           <>
@@ -194,7 +194,7 @@ export default function CoopLobbyPage() {
           <div className="space-y-2">
             <p className="eyebrow">ANFITRIÃO</p>
             <h2 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
-              Criar nova sala Coop
+              Criar nova sala Claquet Match
             </h2>
             <p className="text-[13px] leading-relaxed text-[var(--text-muted)]">
               Gere um código exclusivo de convite, configure filtros da rodada (gêneros, tipo,
@@ -265,7 +265,7 @@ export default function CoopLobbyPage() {
           </Card>
         ) : rooms.length === 0 ? (
           <Card className="py-10 text-center text-[13px] text-[var(--text-muted)]">
-            Você ainda não participou de nenhuma sala Coop. Crie uma acima ou entre com um código!
+            Você ainda não participou de nenhuma sala no Claquet Match. Crie uma acima ou entre com um código!
           </Card>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

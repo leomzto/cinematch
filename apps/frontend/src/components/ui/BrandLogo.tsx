@@ -15,7 +15,7 @@ export function BrandLogo({ size = 'md', showSubtitle = false }: BrandLogoProps)
   return (
     <span className="inline-flex items-center gap-2.5 text-[var(--text)]">
       <img
-        src="/icons/cinematch-logo.svg"
+        src="/icons/claquet-logo.svg"
         width={cfg.width}
         height={cfg.height}
         alt=""
@@ -23,7 +23,7 @@ export function BrandLogo({ size = 'md', showSubtitle = false }: BrandLogoProps)
         className={`${cfg.iconClass} shrink-0`}
       />
       <span className="flex flex-col leading-none">
-        <span className={`font-bold tracking-[-0.025em] ${cfg.textClass}`}>CineMatch</span>
+        <span className={`font-bold tracking-[-0.025em] ${cfg.textClass}`}>Claquet</span>
         {showSubtitle ? (
           <span className="mt-1 text-[8px] font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)]">
             Seu universo de cinema

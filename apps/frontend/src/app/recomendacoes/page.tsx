@@ -995,7 +995,7 @@ export default function RecomendacoesPage() {
           {/* Faixa inferior Figma 07 */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-6 text-[12px]">
             <span className="text-[var(--text-muted)]">
-              Quanto mais você avalia, mais o CineMatch entende o seu olhar.
+              Quanto mais você avalia, mais o Claquet entende o seu olhar.
             </span>
             <Link href="/perfil/gosto" className="font-semibold text-[var(--gold)] hover:underline">
               Refinar meu gosto →

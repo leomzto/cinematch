@@ -1579,7 +1579,7 @@ export default function DescobertaPage() {
         title="Entre para salvar suas ações"
         description={
           loginPromptAction
-            ? `Para ${loginPromptAction}, acesse sua conta CineMatch.`
+            ? `Para ${loginPromptAction}, acesse sua conta Claquet.`
             : undefined
         }
       >

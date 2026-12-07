@@ -249,7 +249,7 @@ describe('HomePage & Navegação Pública', () => {
     expect(authNav).toHaveTextContent('Descoberta');
     expect(authNav).toHaveTextContent('Minha coleção');
     expect(authNav).toHaveTextContent('Watchlist');
-    expect(authNav).toHaveTextContent('Coop');
+    expect(authNav).toHaveTextContent('Claquet Match');
     expect(authNav).toHaveTextContent('Mais recursos');
   });
 

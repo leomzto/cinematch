@@ -275,7 +275,7 @@ export default function CineStreamHomePage() {
       setAddonsError(
         err instanceof Error
           ? err.message
-          : 'Não foi possível carregar os add-ons do CineStream.',
+          : 'Não foi possível carregar os add-ons do Claquet TV+.',
       );
     } finally {
       setAddonsLoading(false);
@@ -385,7 +385,7 @@ export default function CineStreamHomePage() {
     <div className="space-y-7">
       {/* Top Navigation Bar enxuta */}
       <nav
-        aria-label="Navegação do CineStream"
+        aria-label="Navegação do Claquet TV+"
         className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3.5"
       >
         <div className="flex flex-wrap items-center gap-6">
@@ -394,13 +394,13 @@ export default function CineStreamHomePage() {
               <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
             </span>
             <h1 className="font-display text-xl font-bold tracking-tight text-[var(--text)] sm:text-2xl">
-              CineStream
+              Claquet TV+
             </h1>
           </div>
 
           <div
             role="tablist"
-            aria-label="Tipo no CineStream"
+            aria-label="Tipo no Claquet TV+"
             className="flex items-center gap-5"
           >
             {(
@@ -448,8 +448,8 @@ export default function CineStreamHomePage() {
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Buscar no CineStream..."
-                aria-label="Buscar filmes ou séries no CineStream"
+                placeholder="Buscar no Claquet TV+..."
+                aria-label="Buscar filmes ou séries no Claquet TV+"
                 className="h-9 w-44 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] pr-3 pl-8 text-xs text-[var(--text)] transition-all placeholder:text-[var(--text-muted)] focus:w-56 focus:border-[#0064FF] focus:outline-none sm:w-52"
               />
             </div>
@@ -465,12 +465,12 @@ export default function CineStreamHomePage() {
 
       {/* Seletor entre Add-ons e Loja de Addons */}
       <section
-        aria-label="Seletor de modalidade do CineStream"
+        aria-label="Seletor de modalidade do Claquet TV+"
         className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-gradient-to-r from-[#071126] via-[#050c1b] to-[#071126] px-4 py-3"
       >
         <div
           role="tablist"
-          aria-label="Modalidade do CineStream"
+          aria-label="Modalidade do Claquet TV+"
           className="flex flex-wrap items-center gap-2"
         >
           <button
@@ -534,13 +534,13 @@ export default function CineStreamHomePage() {
 
           {/* Faixa enxuta de gerenciamento dos Add-ons instalados */}
           <section
-            aria-label="Add-ons disponíveis no CineStream"
+            aria-label="Add-ons disponíveis no Claquet TV+"
             className="space-y-4 rounded-[12px] border border-white/10 bg-[#050c1b]/80 p-4 sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-white sm:text-lg">
-                  Seus Add-ons do CineStream
+                  Seus Add-ons do Claquet TV+
                 </h2>
                 <p className="text-xs text-slate-300">
                   FenixFlix e BXStreams já vêm sincronizados para todos os usuários. Você pode
@@ -807,7 +807,7 @@ export default function CineStreamHomePage() {
                       className="inline-flex h-11 items-center gap-2 rounded-[4px] bg-[#0064FF] px-7 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_10px_28px_-6px_rgba(0,100,255,0.65)] transition-all hover:scale-[1.02] hover:bg-[#0052d4]"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                      {activeAddonHero.contentId ? 'Assistir agora' : 'Encontrar no CineMatch'}
+                      {activeAddonHero.contentId ? 'Assistir agora' : 'Encontrar no Claquet'}
                     </Link>
                   </div>
                 </div>
@@ -938,7 +938,7 @@ export default function CineStreamHomePage() {
               {(addonCatalog?.searchResults?.length ?? 0) === 0 ? (
                 <Card className="p-8 text-center text-sm text-[var(--text-muted)]">
                   Nenhum item retornado pelos catálogos dos add-ons ativos. Você também pode abrir
-                  qualquer título pelo catálogo do CineMatch em{' '}
+                  qualquer título pelo catálogo do Claquet em{' '}
                   <Link href="/descoberta" className="font-semibold text-[#0064FF] underline">
                     Descoberta
                   </Link>
@@ -977,20 +977,20 @@ export default function CineStreamHomePage() {
           (addonCatalog?.shelves?.length ?? 0) === 0 &&
           !appliedQuery.trim() ? (
             <section
-              aria-label="Descoberta com add-ons no CineStream"
+              aria-label="Descoberta com add-ons no Claquet TV+"
               className="relative overflow-hidden rounded-[12px] border border-white/10 bg-[#02060d] p-7 text-white sm:p-10"
             >
               <div className="relative z-10 max-w-2xl space-y-3.5">
                 <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.14em] text-[#3b82f6]">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  Catálogo integrado CineMatch + Add-ons
+                  Catálogo integrado Claquet + Add-ons
                 </span>
                 <h2 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
                   Escolha qualquer filme ou série para reproduzir pelos seus add-ons
                 </h2>
                 <p className="text-sm leading-relaxed text-slate-300">
                   Os add-ons de stream e legendas ativos são consultados automaticamente ao abrir a
-                  página de reprodução de qualquer título no CineMatch. Para exibir fileiras extras
+                  página de reprodução de qualquer título no Claquet. Para exibir fileiras extras
                   aqui, importe também um add-on Stremio com catálogos públicos ou explore o catálogo
                   oficial.
                 </p>
@@ -1000,7 +1000,7 @@ export default function CineStreamHomePage() {
                     className="inline-flex h-10 items-center gap-2 rounded-[4px] bg-[#0064FF] px-5 text-xs font-extrabold uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#0052d4]"
                   >
                     <Compass className="h-4 w-4" aria-hidden="true" />
-                    Explorar catálogo CineMatch
+                    Explorar catálogo Claquet
                   </Link>
                   <button
                     type="button"
@@ -1025,7 +1025,7 @@ export default function CineStreamHomePage() {
           }
         }}
         title="Importar add-on Stremio"
-        description="Cole a URL completa do arquivo manifest.json (HTTPS público). O CineStream valida SSRF, esquema e recursos suportados antes de ativar."
+        description="Cole a URL completa do arquivo manifest.json (HTTPS público). O Claquet TV+ valida SSRF, esquema e recursos suportados antes de ativar."
       >
         <form onSubmit={(e) => void handleImportManifest(e)} className="space-y-4">
           {importError ? <AlertBanner variant="error" message={importError} /> : null}

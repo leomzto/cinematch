@@ -1132,7 +1132,7 @@ export default function WatchlistPage() {
                         {item.content.title}
                       </Link>
                       <p className="truncate text-[11px] text-[var(--text-muted)]">
-                        {item.content.genres[0]?.name || 'Catálogo CineMatch'}
+                        {item.content.genres[0]?.name || 'Catálogo Claquet'}
                       </p>
                     </div>
                   </div>

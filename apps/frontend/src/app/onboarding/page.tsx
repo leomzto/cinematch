@@ -384,7 +384,7 @@ export default function OnboardingPage() {
     return (
       <div className="mx-auto max-w-xl py-8">
         <Card className="space-y-5 p-6 sm:p-8">
-          <p className="eyebrow">Onboarding CineMatch</p>
+          <p className="eyebrow">Onboarding Claquet</p>
           <h1 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[var(--text)]">
             Entre ou crie uma conta para personalizar seu perfil
           </h1>

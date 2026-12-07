@@ -13,7 +13,7 @@ export default function TermosPage() {
       <PageHeader
         eyebrow="TERMOS LEGAIS"
         title="Termos de Uso"
-        subtitle={`Regras de utilização do CineMatch (v${APP_VERSION}) e atribuições obrigatórias de dados de terceiros.`}
+        subtitle={`Regras de utilização do Claquet (v${APP_VERSION}) e atribuições obrigatórias de dados de terceiros.`}
         actions={
           <Link
             href="/configuracoes"
@@ -33,11 +33,11 @@ export default function TermosPage() {
               Condições gerais de uso
             </h2>
           </div>
-          <Badge variant="primary">CineMatch v{APP_VERSION}</Badge>
+          <Badge variant="primary">Claquet v{APP_VERSION}</Badge>
         </div>
         <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-          O CineMatch é uma plataforma pessoal e colaborativa para descoberta, registro de
-          exibições, acompanhamento de séries e organização de coleções audiovisuais. O CineMatch
+          O Claquet é uma plataforma pessoal e colaborativa para descoberta, registro de
+          exibições, acompanhamento de séries e organização de coleções audiovisuais. O Claquet
           não hospeda nem transmite arquivos de vídeo protegidos por direitos autorais; atuamos
           exclusivamente como guia e diário de catálogo.
         </p>
@@ -53,7 +53,7 @@ export default function TermosPage() {
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-muted)]">
             Você é responsável pelas informações cadastradas em seu perfil, comentários, listas
-            compartilhadas e interações no Modo Coop. Conteúdos ofensivos, automatizações abusivas
+            compartilhadas e interações no Claquet Match. Conteúdos ofensivos, automatizações abusivas
             ou tentativas de acesso não autorizado podem resultar na suspensão ou remoção da conta.
           </p>
         </Card>

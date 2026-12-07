@@ -130,7 +130,7 @@ const NOTIFICATION_LABELS: Record<NotificationCategory, string> = {
   NEW_SEASON: 'Novas temporadas',
   RECOMMENDATION: 'Novas recomendações',
   UPCOMING_RELEASE: 'Próximos lançamentos',
-  COOP: 'Modo Coop',
+  COOP: 'Claquet Match',
   SYSTEM: 'Avisos do sistema',
 };
 
@@ -203,7 +203,7 @@ const FAQ_ITEMS: Array<{ id: string; question: string; answer: string }> = [
     id: 'realities',
     question: 'Por que realities e talk shows não aparecem nas buscas?',
     answer:
-      'O catálogo do CineMatch prioriza obras narrativas, documentários e animações, removendo talk shows e reality shows para manter foco editorial e recomendações consistentes.',
+      'O catálogo do Claquet prioriza obras narrativas, documentários e animações, removendo talk shows e reality shows para manter foco editorial e recomendações consistentes.',
   },
   {
     id: 'backup',
@@ -751,8 +751,8 @@ export default function ConfiguracoesPage() {
       const today = new Date().toISOString().slice(0, 10);
       const filename =
         format === 'JSON'
-          ? `cinematch-backup-${today}.json`
-          : `cinematch-historico-${today}.csv`;
+          ? `claquet-backup-${today}.json`
+          : `claquet-historico-${today}.csv`;
       const mime = format === 'JSON' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8';
       triggerTextDownload(filename, payload, mime);
       setFeedback(
@@ -1059,7 +1059,7 @@ export default function ConfiguracoesPage() {
                     setDisplayName(nextName);
                     scheduleProfileSave(nextName, username, timeZone);
                   }}
-                  placeholder="Seu nome no CineMatch"
+                  placeholder="Seu nome no Claquet"
                 />
                 <Input
                   label="Username"
@@ -2503,22 +2503,22 @@ export default function ConfiguracoesPage() {
 
               {/* Subgrupo Social & Coop */}
               <div className="space-y-3 border-t border-[var(--border)]/60 pt-5">
-                <p className="eyebrow">SOCIAL & COOP</p>
+                <p className="eyebrow">SOCIAL & CLAQUET MATCH</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] p-3.5">
                     <div className="flex items-center gap-3">
                       <Switch
                         checked={coopNotification.enabled}
                         size="sm"
-                        ariaLabel="Ativar Modo Coop"
+                        ariaLabel="Ativar Claquet Match"
                         onChange={(checked) =>
                           handleNotificationUpdate('COOP', { enabled: checked })
                         }
                       />
-                      <span className="text-[13px] font-medium text-[var(--text)]">Modo Coop</span>
+                      <span className="text-[13px] font-medium text-[var(--text)]">Claquet Match</span>
                     </div>
                     <select
-                      aria-label="Frequência de Modo Coop"
+                      aria-label="Frequência de Claquet Match"
                       value={coopNotification.frequency}
                       disabled={!coopNotification.enabled}
                       onChange={(event) =>
@@ -2799,7 +2799,7 @@ export default function ConfiguracoesPage() {
                     </p>
                   </div>
                 </div>
-                <Badge variant="primary">CineMatch v{APP_VERSION}</Badge>
+                <Badge variant="primary">Claquet v{APP_VERSION}</Badge>
               </div>
 
               {/* Atribuição obrigatória TMDB + Watchmode + Trakt */}
@@ -2827,7 +2827,7 @@ export default function ConfiguracoesPage() {
                   <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
                     <Badge variant="primary">v1.1.0</Badge>
                     <p className="mt-2 text-xs font-semibold text-[var(--text)]">
-                      Lançamento Público &amp; CineStream
+                      Lançamento Público &amp; Claquet TV+
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                       Experiência completa pronta para o público, catálogo de streaming com seleção de provedores e melhorias visuais.
@@ -2845,7 +2845,7 @@ export default function ConfiguracoesPage() {
                   <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
                     <Badge>v1.0.0</Badge>
                     <p className="mt-2 text-xs font-semibold text-[var(--text)]">
-                      Base CineMatch
+                      Base Claquet
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                       Descoberta inteligente, avaliação em 6 baldes de pipoca, séries, coleções e classificação BR.

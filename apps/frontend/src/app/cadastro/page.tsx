@@ -316,7 +316,7 @@ export default function CadastroPage() {
               ? 'Confirmar seu e-mail'
               : step === 'complete_oauth'
                 ? 'Escolha seu @username'
-                : 'Criar conta no CineMatch'}
+                : 'Criar conta no Claquet'}
           </h1>
           <p className="text-sm leading-relaxed text-[var(--text-muted)]">
             {step === 'verify_email'
@@ -401,7 +401,7 @@ export default function CadastroPage() {
               <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" aria-hidden="true" />
               <span>
                 Sua conta social foi validada. Agora escolha um{' '}
-                <strong className="text-[var(--text)]">@username</strong> público para o CineMatch.
+                <strong className="text-[var(--text)]">@username</strong> público para o Claquet.
               </span>
             </div>
 
@@ -447,7 +447,7 @@ export default function CadastroPage() {
                 name="displayName"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Como você quer aparecer no CineMatch"
+                placeholder="Como você quer aparecer no Claquet"
                 autoComplete="name"
               />
 

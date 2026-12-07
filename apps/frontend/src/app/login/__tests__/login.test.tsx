@@ -83,7 +83,7 @@ describe('LoginPage (Clerk Golden-Amber Custom Flow)', () => {
 
     render(<LoginPage />);
 
-    expect(screen.getByRole('heading', { name: 'Entrar no CineMatch' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Entrar no Claquet' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '@Username' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: /Continuar com Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Continuar com Apple/i })).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe('LoginPage (Clerk Golden-Amber Custom Flow)', () => {
 
     fireEvent.change(screen.getByLabelText('@Username'), { target: { value: '  @Manzato ' } });
     fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'SenhaForte123' } });
-    fireEvent.click(screen.getByRole('button', { name: /Entrar no CineMatch/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Entrar no Claquet/i }));
 
     await waitFor(() => {
       expect(passwordMock).toHaveBeenCalledWith({
@@ -149,7 +149,7 @@ describe('LoginPage (Clerk Golden-Amber Custom Flow)', () => {
 
     fireEvent.change(screen.getByLabelText('@Username'), { target: { value: 'manzato' } });
     fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'SenhaForte123' } });
-    fireEvent.click(screen.getByRole('button', { name: /Entrar no CineMatch/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Entrar no Claquet/i }));
 
     await waitFor(() => {
       expect(mfaSendEmailCodeMock).toHaveBeenCalledTimes(1);

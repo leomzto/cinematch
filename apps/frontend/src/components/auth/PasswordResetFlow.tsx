@@ -173,7 +173,7 @@ export function PasswordResetFlow({ title, subtitle, eyebrow }: PasswordResetFlo
               href="/perfil"
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
             >
-              <span>Continuar para o CineMatch</span>
+              <span>Continuar para o Claquet</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>

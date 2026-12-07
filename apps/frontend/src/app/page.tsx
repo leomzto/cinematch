@@ -787,14 +787,14 @@ export default function HomePage() {
                 A próxima sessão é nossa
               </h2>
               <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
-                Encontre uma história que combine com vocês em tempo real pelo Modo Coop.
+                Encontre uma história que combine com vocês em tempo real pelo Claquet Match.
               </p>
             </div>
           </div>
         </section>
 
         {/* Acessos rápidos públicos: Tendências, Lançamentos e Recomendações */}
-        <section aria-label="Explorar CineMatch" className="grid gap-4 md:grid-cols-3">
+        <section aria-label="Explorar Claquet" className="grid gap-4 md:grid-cols-3">
           <Link
             href="/tendencias"
             className="group flex flex-col justify-between gap-3 rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-elevated)] p-5 transition-colors hover:border-[var(--gold)]/55"
@@ -1062,7 +1062,7 @@ export default function HomePage() {
         <section className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 sm:p-10">
           <div className="grid gap-8 lg:grid-cols-[1fr_1.05fr] lg:items-center">
             <div className="space-y-6">
-              <p className="eyebrow">CINEMATCH COOP</p>
+              <p className="eyebrow">CLAQUET MATCH</p>
               <h2 className="font-display text-[38px] font-medium leading-[1.06] text-[var(--text)] sm:text-[52px]">
                 Duas pessoas.
                 <br />
@@ -1076,7 +1076,7 @@ export default function HomePage() {
                 href="/coop"
                 className="inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[7px] bg-[var(--primary)] px-6 text-[14px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)] sm:w-auto"
               >
-                <span>Conhecer o Coop</span>
+                <span>Conhecer o Claquet Match</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>

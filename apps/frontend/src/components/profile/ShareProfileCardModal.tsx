@@ -176,7 +176,7 @@ export function ShareProfileCardModal({
     // Brand badge
     ctx.fillStyle = '#687BFF';
     ctx.font = 'bold 22px system-ui, -apple-system, sans-serif';
-    ctx.fillText('CINEMATCH · CARTÃO DE PERFIL', 60, 64);
+    ctx.fillText('CLAQUET · CARTÃO DE PERFIL', 60, 64);
 
     // Avatar circle
     const avatarX = 128;
@@ -298,7 +298,7 @@ export function ShareProfileCardModal({
     // Footer
     ctx.fillStyle = '#687BFF';
     ctx.font = 'bold 20px system-ui, sans-serif';
-    ctx.fillText('cinematch · Boas histórias merecem ficar com você', 60, 1086);
+    ctx.fillText('claquet · Boas histórias merecem ficar com você', 60, 1086);
 
     return new Promise((resolve) => {
       canvas.toBlob((blob) => resolve(blob), 'image/png');
@@ -317,7 +317,7 @@ export function ShareProfileCardModal({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `cinematch-${user.username || 'perfil'}-card.png`;
+      link.download = `claquet-${user.username || 'perfil'}-card.png`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -330,12 +330,12 @@ export function ShareProfileCardModal({
 
   async function handleShareCard() {
     setShareNote(null);
-    const summaryText = `${displayName} (${handle}) no CineMatch · ${watchedCount} assistidos · ${watchTimeLabel}`;
+    const summaryText = `${displayName} (${handle}) no Claquet · ${watchedCount} assistidos · ${watchTimeLabel}`;
     try {
       const blob = await renderCardBlob();
       const file =
         blob && typeof File !== 'undefined'
-          ? new File([blob], `cinematch-${user.username || 'perfil'}.png`, { type: 'image/png' })
+          ? new File([blob], `claquet-${user.username || 'perfil'}.png`, { type: 'image/png' })
           : null;
       if (
         typeof navigator !== 'undefined' &&
@@ -344,7 +344,7 @@ export function ShareProfileCardModal({
         navigator.canShare?.({ files: [file] })
       ) {
         await navigator.share({
-          title: `CineMatch · ${displayName}`,
+          title: `Claquet · ${displayName}`,
           text: summaryText,
           files: [file],
         });
@@ -353,7 +353,7 @@ export function ShareProfileCardModal({
       }
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({
-          title: `CineMatch · ${displayName}`,
+          title: `Claquet · ${displayName}`,
           text: summaryText,
           url: window.location.href,
         });

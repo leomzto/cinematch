@@ -72,7 +72,7 @@ const ACTIVITY_TYPE_OPTIONS: Array<{ value: '' | TimelineActivityType; label: st
   { value: 'FAVORITE_REMOVED', label: 'Removido dos Favoritos' },
   { value: 'WATCHED_REMOVED', label: 'Removido de Assistidos' },
   { value: 'COLLECTION_CHANGED', label: 'Coleção atualizada' },
-  { value: 'COOP_CHOICE', label: 'Escolha no Modo Coop' },
+  { value: 'COOP_CHOICE', label: 'Escolha no Claquet Match' },
   { value: 'OTHER', label: 'Outra atividade' },
 ];
 

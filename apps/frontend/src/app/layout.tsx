@@ -28,8 +28,8 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
-  applicationName: 'CineMatch',
-  appleWebApp: { capable: true, title: 'CineMatch', statusBarStyle: 'black-translucent' },
+  applicationName: 'Claquet',
+  appleWebApp: { capable: true, title: 'Claquet', statusBarStyle: 'black-translucent' },
   icons: {
     icon: [
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -37,9 +37,9 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
   },
-  title: 'CineMatch — Boas histórias merecem ficar com você',
+  title: 'Claquet — Boas histórias merecem ficar com você',
   description:
-    'Descubra, avalie em seis baldes, acompanhe séries, organize sua coleção e decida filmes e séries em grupo com o CineMatch.',
+    'Descubra, avalie em seis baldes, acompanhe séries, organize sua coleção e decida filmes e séries em grupo com o Claquet.',
 };
 
 export default function RootLayout({

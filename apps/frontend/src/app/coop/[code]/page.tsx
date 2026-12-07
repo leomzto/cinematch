@@ -145,7 +145,7 @@ export default function CoopRoomPage() {
         setError(null);
       } catch (err) {
         setError(
-          err instanceof ApiError ? err.message : 'Não foi possível carregar a sala Coop.',
+          err instanceof ApiError ? err.message : 'Não foi possível carregar a sala do Claquet Match.',
         );
       } finally {
         if (!silent) setLoading(false);
@@ -606,7 +606,7 @@ export default function CoopRoomPage() {
       <div className="mx-auto max-w-xl space-y-4">
         <AlertBanner variant="error" message={error} />
         <Link href="/coop" className="inline-block text-sm text-[var(--primary)] hover:underline">
-          ← Voltar para o lobby do Modo Coop
+          ← Voltar para o lobby do Claquet Match
         </Link>
       </div>
     );
@@ -622,7 +622,7 @@ export default function CoopRoomPage() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <Link href="/coop" className="text-xs text-[var(--text-muted)] hover:text-[var(--text)]">
-                ← Modo Coop
+                ← Claquet Match
               </Link>
               <Badge
                 className={
@@ -734,7 +734,7 @@ export default function CoopRoomPage() {
       {/* Join card if user arrived via link and is not yet active member */}
       {!isMember && room.status === 'OPEN' ? (
         <Card className="space-y-4 border-[var(--primary)]/40">
-          <h2 className="text-lg font-bold text-[var(--text)]">Entrar nesta sala Coop</h2>
+          <h2 className="text-lg font-bold text-[var(--text)]">Entrar nesta sala do Claquet Match</h2>
           <form onSubmit={(e) => void handleJoinCurrentRoom(e)} className="flex flex-wrap items-end gap-3">
             <div className="min-w-[200px] flex-1">
               <Input

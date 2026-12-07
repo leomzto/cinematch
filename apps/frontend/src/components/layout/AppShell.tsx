@@ -58,17 +58,17 @@ function resolveLocalEffectiveTheme(theme?: ThemeMode): 'dark' | 'light' {
 
 const PUBLIC_NAV_ITEMS = [
   { label: 'Início', href: '/', icon: Home },
-  { label: 'CineStream', href: '/stream', icon: Tv },
+  { label: 'Claquet TV+', href: '/stream', icon: Tv },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
   { label: 'Tendências', href: '/tendencias', icon: Flame },
   { label: 'Lançamentos', href: '/calendario', icon: CalendarDays },
-  { label: 'Coop', href: '/coop', icon: Users },
+  { label: 'Claquet Match', href: '/coop', icon: Users },
   { label: 'Busca', href: '/busca', icon: Search },
 ] as const;
 
 const SPACE_NAV_ITEMS = [
   { label: 'Meu cinema', href: '/', icon: Home },
-  { label: 'CineStream', href: '/stream', icon: Tv },
+  { label: 'Claquet TV+', href: '/stream', icon: Tv },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
   { label: 'Minha coleção', href: '/biblioteca', icon: Library },
   { label: 'Watchlist', href: '/watchlist', icon: Bookmark },
@@ -80,7 +80,7 @@ const EXPLORE_NAV_ITEMS = [
   { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
   { label: 'Histórico', href: '/historico', icon: Clock },
   { label: 'Séries', href: '/series', icon: Tv },
-  { label: 'Coop', href: '/coop', icon: Users },
+  { label: 'Claquet Match', href: '/coop', icon: Users },
   { label: 'Perfil de Gosto', href: '/perfil/gosto', icon: SlidersHorizontal },
 ] as const;
 
@@ -97,8 +97,8 @@ const MOBILE_DOCK_ITEM_MAP: Record<
   '/biblioteca': { label: 'Coleção', href: '/biblioteca', icon: Library },
   '/watchlist': { label: 'Watchlist', href: '/watchlist', icon: Bookmark },
   '/recomendacoes': { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
-  '/coop': { label: 'Coop', href: '/coop', icon: Users },
-  '/stream': { label: 'Stream', href: '/stream', icon: Tv },
+  '/coop': { label: 'Match', href: '/coop', icon: Users },
+  '/stream': { label: 'Claquet TV+', href: '/stream', icon: Tv },
   '/series': { label: 'Séries', href: '/series', icon: Tv },
   '/busca': { label: 'Busca', href: '/busca', icon: Search },
   '/tendencias': { label: 'Em alta', href: '/tendencias', icon: Flame },
@@ -111,7 +111,7 @@ const MOBILE_DOCK_ITEM_MAP: Record<
 
 const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; label: string }> = [
   { match: (p) => p === '/', group: 'Seu espaço', label: 'Meu cinema' },
-  { match: (p) => p.startsWith('/stream'), group: 'CineStream', label: 'CineStream' },
+  { match: (p) => p.startsWith('/stream'), group: 'Claquet TV+', label: 'Claquet TV+' },
   { match: (p) => p.startsWith('/descoberta'), group: 'Seu espaço', label: 'Descoberta' },
   { match: (p) => p.startsWith('/biblioteca'), group: 'Seu espaço', label: 'Minha coleção' },
   { match: (p) => p.startsWith('/watchlist'), group: 'Seu espaço', label: 'Watchlist' },
@@ -119,7 +119,7 @@ const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; l
   { match: (p) => p.startsWith('/tendencias'), group: 'Explore mais', label: 'Tendências' },
   { match: (p) => p.startsWith('/calendario'), group: 'Explore mais', label: 'Lançamentos' },
   { match: (p) => p.startsWith('/recomendacoes'), group: 'Explore mais', label: 'Recomendações' },
-  { match: (p) => p.startsWith('/coop'), group: 'Explore mais', label: 'Coop' },
+  { match: (p) => p.startsWith('/coop'), group: 'Explore mais', label: 'Claquet Match' },
   { match: (p) => p.startsWith('/perfil/gosto'), group: 'Sua conta', label: 'Perfil de gosto' },
   { match: (p) => p.startsWith('/perfil'), group: 'Sua conta', label: 'Perfil' },
   { match: (p) => p.startsWith('/configuracoes'), group: 'Sua conta', label: 'Configurações' },
@@ -144,7 +144,7 @@ function isRouteActive(pathname: string, href: string): boolean {
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'CM';
+  if (parts.length === 0) return 'CL';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
@@ -359,7 +359,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const badgeText = unreadCount > 99 ? '99+' : unreadCount > 0 ? String(unreadCount) : null;
   const breadcrumb = BREADCRUMB_MAP.find((entry) => entry.match(pathname)) ?? {
     group: 'Seu espaço',
-    label: 'CineMatch',
+    label: 'Claquet',
   };
   const isHomePage = pathname === '/';
 
@@ -568,7 +568,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 Busca
               </Link>
               <Link href="/coop" className="hover:text-[var(--text)]">
-                Coop
+                Claquet Match
               </Link>
             </div>
           </div>

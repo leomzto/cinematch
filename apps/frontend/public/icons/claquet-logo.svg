@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 52" fill="none">
+  <defs>
+    <linearGradient id="clqMain" x1="8" y1="46" x2="58" y2="10" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BA8FF" />
+      <stop offset="52%" stop-color="#687BFF" />
+      <stop offset="100%" stop-color="#4A5BE3" />
+    </linearGradient>
+    <linearGradient id="clqTop" x1="10" y1="16" x2="54" y2="4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BA8FF" />
+      <stop offset="100%" stop-color="#5B6EFF" />
+    </linearGradient>
+  </defs>
+  <!-- Open clapper arm with angled cinema stripes -->
+  <g transform="rotate(-11 14 19)">
+    <rect x="10" y="9" width="44" height="9" rx="3" fill="url(#clqTop)" />
+    <path d="M18 9L14 18H20L24 9H18Z" fill="#0B101B" fill-opacity="0.72" />
+    <path d="M30 9L26 18H32L36 9H30Z" fill="#0B101B" fill-opacity="0.72" />
+    <path d="M42 9L38 18H44L48 9H42Z" fill="#0B101B" fill-opacity="0.72" />
+  </g>
+  <!-- Main clapperboard slate body -->
+  <rect x="10" y="20" width="44" height="25" rx="6" fill="url(#clqMain)" />
+  <!-- Hinge rivet -->
+  <circle cx="15" cy="18.5" r="2.2" fill="#E6EAFF" />
+  <!-- Crisp Play symbol inside slate -->
+  <path d="M28 26.5L39 32.5L28 38.5V26.5Z" fill="#0B101B" fill-opacity="0.88" stroke="#0B101B" stroke-opacity="0.88" stroke-width="1.5" stroke-linejoin="round" />
+</svg>

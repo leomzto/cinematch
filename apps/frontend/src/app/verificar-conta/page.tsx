@@ -30,7 +30,7 @@ export default function VerificarContaPage() {
             </h1>
             <p className="text-sm leading-relaxed text-[var(--text-muted)]">
               O e-mail <strong className="text-[var(--text)]">{user.email}</strong> já está
-              verificado e protegido no CineMatch.
+              verificado e protegido no Claquet.
             </p>
           </div>
 
@@ -83,7 +83,7 @@ export default function VerificarContaPage() {
           <ol className="space-y-1.5 pl-1 text-xs leading-relaxed text-[var(--text-muted)]">
             <li>
               <strong className="text-[var(--gold)]">1.</strong> Abra o e-mail de verificação do
-              CineMatch e copie o <strong className="text-[var(--text)]">código de 6 dígitos</strong>.
+              Claquet e copie o <strong className="text-[var(--text)]">código de 6 dígitos</strong>.
             </li>
             <li>
               <strong className="text-[var(--gold)]">2.</strong> Digite o código diretamente na tela

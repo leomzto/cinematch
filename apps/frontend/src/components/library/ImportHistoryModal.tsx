@@ -34,7 +34,7 @@ const SUPPORTED_SERVICES: Array<{
   { id: 'TRAKT', label: 'Trakt', formats: 'history.json / watched.json' },
   { id: 'TVTIME', label: 'TV Time', formats: 'tracking CSV' },
   { id: 'NETFLIX', label: 'Netflix', formats: 'NetflixViewingHistory.csv' },
-  { id: 'CINEMATCH_BACKUP', label: 'Backup CineMatch', formats: 'cinematch-library.json' },
+  { id: 'CINEMATCH_BACKUP', label: 'Backup Claquet', formats: 'claquet-library.json' },
 ];
 
 export function ImportHistoryModal({
@@ -139,14 +139,14 @@ export function ImportHistoryModal({
 
   const title =
     defaultMode === 'BACKUP'
-      ? 'Restaurar backup do CineMatch'
+      ? 'Restaurar backup do Claquet'
       : defaultMode === 'DATA'
         ? 'Importar dados de outros apps'
         : 'Adicionar histórico de exibição';
 
   const subtitle =
     defaultMode === 'BACKUP'
-      ? 'Restaure filmes, séries, notas e sessões a partir de um arquivo JSON exportado do CineMatch.'
+      ? 'Restaure filmes, séries, notas e sessões a partir de um arquivo JSON exportado do Claquet.'
       : 'Traga seu histórico assistido, notas e watchlist de outros serviços em poucos passos.';
 
   return (
@@ -160,7 +160,7 @@ export function ImportHistoryModal({
     >
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2">
-          {['TV Time', 'IMDb', 'Letterboxd', 'Trakt', 'Netflix', 'Backup CineMatch'].map((name) => (
+          {['TV Time', 'IMDb', 'Letterboxd', 'Trakt', 'Netflix', 'Backup Claquet'].map((name) => (
             <Badge key={name} variant="default">
               {name}
             </Badge>

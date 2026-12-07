@@ -1,38 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect width="64" height="64" rx="14" fill="#0B101B" />
   <defs>
-    <linearGradient id="cmFaviconMain" x1="8" y1="32" x2="60" y2="12" gradientUnits="userSpaceOnUse">
+    <linearGradient id="clqFavMain" x1="8" y1="52" x2="58" y2="14" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#9BA8FF" />
       <stop offset="52%" stop-color="#687BFF" />
       <stop offset="100%" stop-color="#4A5BE3" />
     </linearGradient>
-    <linearGradient id="cmFaviconShadow" x1="22" y1="10" x2="58" y2="42" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7C8DFF" />
-      <stop offset="100%" stop-color="#3E4ED1" />
+    <linearGradient id="clqFavTop" x1="10" y1="20" x2="54" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BA8FF" />
+      <stop offset="100%" stop-color="#5B6EFF" />
     </linearGradient>
   </defs>
-  <g transform="translate(4 12.5) scale(0.82)">
-    <path d="M54 9.5V38.5" stroke="url(#cmFaviconShadow)" stroke-width="9.5" stroke-linecap="round" />
-    <path
-      d="M27.5 11.5L47.5 23.8L54 9.5"
-      stroke="url(#cmFaviconShadow)"
-      stroke-width="9.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
-    <path
-      d="M32.5 10.5C24.2 6.8 11 12.2 11 24C11 35.8 24.2 41.2 32.5 37.5L45.8 28.4C48.8 26.4 48.8 21.6 45.8 19.6L32.5 10.5Z"
-      stroke="url(#cmFaviconMain)"
-      stroke-width="9.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
-    <path d="M26.5 12.5V35.5" stroke="url(#cmFaviconShadow)" stroke-width="8.5" stroke-linecap="round" />
-    <path
-      d="M32.5 10.5C24.2 6.8 11 12.2 11 24C11 35.8 24.2 41.2 32.5 37.5"
-      stroke="#94A3FF"
-      stroke-width="9.5"
-      stroke-linecap="round"
-    />
+  <g transform="translate(2 6) scale(0.94)">
+    <g transform="rotate(-11 14 19)">
+      <rect x="10" y="9" width="44" height="9" rx="3" fill="url(#clqFavTop)" />
+      <path d="M18 9L14 18H20L24 9H18Z" fill="#0B101B" fill-opacity="0.72" />
+      <path d="M30 9L26 18H32L36 9H30Z" fill="#0B101B" fill-opacity="0.72" />
+      <path d="M42 9L38 18H44L48 9H42Z" fill="#0B101B" fill-opacity="0.72" />
+    </g>
+    <rect x="10" y="20" width="44" height="25" rx="6" fill="url(#clqFavMain)" />
+    <circle cx="15" cy="18.5" r="2.2" fill="#E6EAFF" />
+    <path d="M28 26.5L39 32.5L28 38.5V26.5Z" fill="#0B101B" fill-opacity="0.88" stroke="#0B101B" stroke-opacity="0.88" stroke-width="1.5" stroke-linejoin="round" />
   </g>
 </svg>

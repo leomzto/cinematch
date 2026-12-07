@@ -1159,7 +1159,7 @@ export default function PerfilPage() {
             maxLength={100}
             value={editDisplayName}
             onChange={(event) => setEditDisplayName(event.target.value)}
-            placeholder="Como você quer aparecer no CineMatch"
+            placeholder="Como você quer aparecer no Claquet"
           />
 
           <div className="space-y-1.5">
