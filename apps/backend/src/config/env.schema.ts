@@ -73,6 +73,24 @@ export const envSchema = z
     ),
     WATCHMODE_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     MDBLIST_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    CINESTREAM_FENIXFLIX_MANIFEST_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().url('CINESTREAM_FENIXFLIX_MANIFEST_URL deve ser uma URL válida.').optional(),
+    ),
+    CINESTREAM_BXSTREAMS_MANIFEST_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().url('CINESTREAM_BXSTREAMS_MANIFEST_URL deve ser uma URL válida.').optional(),
+    ),
+    CINESTREAM_PENGUPLAY_MANIFEST_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().url('CINESTREAM_PENGUPLAY_MANIFEST_URL deve ser uma URL válida.').optional(),
+    ),
+    CINESTREAM_FLIXSTREAMS_MANIFEST_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().url('CINESTREAM_FLIXSTREAMS_MANIFEST_URL deve ser uma URL válida.').optional(),
+    ),
+    CINESTREAM_ADDON_ENCRYPTION_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    CINESTREAM_ADMIN_USER_IDS: z.preprocess(emptyToUndefined, z.string().trim().optional()),
   })
   .superRefine((env, ctx) => {
     const pubKey = env.CLERK_PUBLISHABLE_KEY ?? env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;

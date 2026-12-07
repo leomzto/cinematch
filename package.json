@@ -16,7 +16,7 @@
         "tunnel:backend": "npm run tunnel --workspace=@cinematch/backend",
         "demo:public": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-demo.ps1",
         "setup": "node scripts/setup.mjs",
-        "build:packages": "npm run build --workspace=@cinematch/shared && npm run build --workspace=@cinematch/database",
+        "build:packages": "npm run build --workspace=@cinematch/shared && npm run build --workspace=@cinematch/cinestream-addon-types && npm run build --workspace=@cinematch/cinestream-addon-utils && npm run build --workspace=@cinematch/cinestream-addon-sdk && npm run build --workspace=@cinematch/cinestream-addon-testing && npm run build --workspace=@cinematch/database",
         "build": "npm run build:packages && npm run build --workspace=@cinematch/backend && npm run build --workspace=@cinematch/frontend",
         "test:shared": "npm run test --workspace=@cinematch/shared",
         "test:backend": "npm run test --workspace=@cinematch/backend && npm run test:e2e --workspace=@cinematch/backend",

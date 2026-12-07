@@ -12,6 +12,9 @@
     "typecheck": "tsc -p tsconfig.build.json --noEmit"
   },
   "dependencies": {
+    "@cinematch/cinestream-addon-sdk": "*",
+    "@cinematch/cinestream-addon-types": "*",
+    "@cinematch/cinestream-addon-utils": "*",
     "@cinematch/database": "*",
     "@cinematch/shared": "*",
     "@clerk/backend": "^3.34.0",

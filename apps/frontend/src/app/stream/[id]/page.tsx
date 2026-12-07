@@ -36,6 +36,10 @@ import {
   updateLibraryItem,
 } from '@/lib/api';
 import {
+  getCinestreamAddonStreams,
+  type CinestreamAddonStreamsResponse,
+} from '@/lib/cinestream-addons-api';
+import {
   getCinestreamTitleDetail,
   getSavedPlaybackProgress,
   savePlaybackProgress,
@@ -52,6 +56,11 @@ export default function CineStreamTitlePage() {
   const initialSeasonParam = searchParams.get('season');
   const initialEpisodeParam = searchParams.get('episode');
   const initialProviderParam = searchParams.get('providerId') ?? undefined;
+  const initialModeParam = searchParams.get('mode') === 'providers' ? 'providers' : 'addons';
+
+  const [sourceMode, setSourceMode] = useState<'addons' | 'providers'>(initialModeParam);
+  const [addonStreams, setAddonStreams] = useState<CinestreamAddonStreamsResponse | null>(null);
+  const [addonStreamsLoading, setAddonStreamsLoading] = useState(false);
 
   const [selectedSeason, setSelectedSeason] = useState<number | undefined>(() =>
     initialSeasonParam ? Number(initialSeasonParam) : undefined,
@@ -119,6 +128,48 @@ export default function CineStreamTitlePage() {
   useEffect(() => {
     void loadDetail();
   }, [loadDetail]);
+
+  const effectiveSeriesSeason =
+    data?.content.type === 'SERIES'
+      ? (selectedSeason ?? data.seasons[0]?.seasonNumber)
+      : undefined;
+  const effectiveSeriesEpisode =
+    data?.content.type === 'SERIES'
+      ? (selectedEpisode ??
+        (data.seasons.find((s) => s.seasonNumber === effectiveSeriesSeason)?.episodes[0]
+          ?.episodeNumber ??
+          data.seasons[0]?.episodes[0]?.episodeNumber))
+      : undefined;
+
+  useEffect(() => {
+    if (!Number.isFinite(contentId) || contentId <= 0 || !data?.content) return;
+    if (
+      data.content.type === 'SERIES' &&
+      (typeof effectiveSeriesSeason !== 'number' || typeof effectiveSeriesEpisode !== 'number')
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setAddonStreamsLoading(true);
+    void getCinestreamAddonStreams(contentId, {
+      season: effectiveSeriesSeason,
+      episode: effectiveSeriesEpisode,
+    })
+      .then((res) => {
+        if (!cancelled) setAddonStreams(res);
+      })
+      .catch(() => {
+        if (!cancelled) setAddonStreams(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAddonStreamsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [contentId, data?.content, effectiveSeriesSeason, effectiveSeriesEpisode]);
 
   const content = data?.content ?? null;
   const seasons = data?.seasons ?? [];
@@ -445,7 +496,7 @@ export default function CineStreamTitlePage() {
                 </Button>
               ) : null}
 
-              {uniqueDirectProviders.length > 1 ? (
+              {sourceMode === 'providers' && uniqueDirectProviders.length > 1 ? (
                 <select
                   aria-label="Escolher provedor preferencial"
                   value={preferredProviderId ?? ''}
@@ -465,6 +516,50 @@ export default function CineStreamTitlePage() {
         </div>
       </section>
 
+      {/* Seletor independente de modalidade de reprodução (Add-ons x Provedores nativos) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-[#071126] px-4 py-3">
+        <div
+          role="tablist"
+          aria-label="Modalidade de fontes"
+          className="inline-flex rounded-[6px] border border-white/10 bg-black/35 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sourceMode === 'addons'}
+            onClick={() => setSourceMode('addons')}
+            className={`rounded-[4px] px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider transition-colors ${
+              sourceMode === 'addons'
+                ? 'bg-[#0064FF] text-white shadow'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Add-ons ({addonStreams?.playableSources.length ?? 0})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sourceMode === 'providers'}
+            onClick={() => setSourceMode('providers')}
+            className={`rounded-[4px] px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider transition-colors ${
+              sourceMode === 'providers'
+                ? 'bg-[#0064FF] text-white shadow'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Provedores nativos ({data.sources.directSources.length})
+          </button>
+        </div>
+
+        <p className="text-xs text-slate-300">
+          {sourceMode === 'addons'
+            ? addonStreamsLoading
+              ? 'Consultando add-ons ativos...'
+              : 'Fontes fornecidas pelos add-ons ativos no seu CineStream.'
+            : 'Fontes dos provedores nativos configurados.'}
+        </p>
+      </div>
+
       {/* Theater-Mode Player Section */}
       {showPlayer ? (
         <div className="rounded-[20px] bg-gradient-to-b from-[#0b101b]/50 to-transparent p-1 sm:p-1.5">
@@ -477,8 +572,16 @@ export default function CineStreamTitlePage() {
                   ? String(content.releaseYear)
                   : undefined
             }
-            sources={data.sources.directSources}
-            audioNotice={data.sources.audioNotice}
+            sources={
+              sourceMode === 'addons'
+                ? (addonStreams?.playableSources ?? [])
+                : data.sources.directSources
+            }
+            audioNotice={
+              sourceMode === 'addons'
+                ? addonStreams?.audioNotice
+                : data.sources.audioNotice
+            }
             initialPositionSeconds={initialPositionSeconds}
             expectedMedia={{
               tmdbId: content.tmdbId,

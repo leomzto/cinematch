@@ -694,6 +694,8 @@ model User {
   traktConnection         TraktConnection?
   followers               UserFollow[]             @relation("UserFollowers")
   following               UserFollow[]             @relation("UserFollowing")
+  cinestreamAddons        CineStreamAddon[]
+  cinestreamAddonPrefs    UserCineStreamAddonPreference[]
 
 }
 
@@ -1545,4 +1547,78 @@ model DataExport {
 
   @@index([userId, createdAt])
 
+}
+
+// =====================================================================
+// L. CINESTREAM ADD-ONS (Protocolo Stremio + Extensões Nativas)
+// =====================================================================
+
+enum CineStreamAddonProtocol {
+  STREMIO
+  CINESTREAM_NATIVE
+}
+
+enum CineStreamAddonTrustLevel {
+  OFFICIAL
+  GLOBAL_DEFAULT
+  VERIFIED
+  COMMUNITY
+  BLOCKED
+}
+
+enum CineStreamAddonStatus {
+  ACTIVE
+  PENDING_CONFIGURATION
+  UNAVAILABLE
+  BLOCKED
+}
+
+model CineStreamAddon {
+  id              String                    @id @default(uuid(7)) @db.Uuid
+  addonKey        String                    @unique
+  manifestId      String
+  name            String
+  version         String
+  description     String?
+  logoUrl         String?
+  protocol        CineStreamAddonProtocol   @default(STREMIO)
+  trustLevel      CineStreamAddonTrustLevel @default(COMMUNITY)
+  status          CineStreamAddonStatus     @default(ACTIVE)
+  isGlobalDefault Boolean                   @default(false)
+  isBlocked       Boolean                   @default(false)
+  blockReason     String?
+  ownerUserId     String?                   @db.Uuid
+  manifestUrlEnc  String?
+  manifestHost    String?
+  manifestCache   Json?
+  lastSyncedAt    DateTime?
+  lastError       String?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  owner       User?                           @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  preferences UserCineStreamAddonPreference[]
+
+  @@index([isGlobalDefault, isBlocked])
+  @@index([ownerUserId])
+  @@index([manifestId])
+  @@map("cinestream_addons")
+}
+
+model UserCineStreamAddonPreference {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  addonId   String   @db.Uuid
+  enabled   Boolean  @default(true)
+  priority  Int      @default(100)
+  configEnc String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addon CineStreamAddon @relation(fields: [addonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, addonId])
+  @@index([userId, enabled])
+  @@map("user_cinestream_addon_preferences")
 }

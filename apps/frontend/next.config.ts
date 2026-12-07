@@ -8,7 +8,7 @@ const EXTRA_DEV_ORIGINS = (process.env.ALLOWED_DEV_ORIGINS ?? '')
   .filter(Boolean);
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@cinematch/shared'],
+  transpilePackages: ['@cinematch/shared', '@cinematch/cinestream-addon-types'],
   skipTrailingSlashRedirect: true,
   allowedDevOrigins: [
     'localhost',

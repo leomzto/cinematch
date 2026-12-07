@@ -1,0 +1,208 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import type { Prisma } from '@cinematch/database';
+import type { StremioManifest } from '@cinematch/cinestream-addon-types';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { AddonCacheService } from './addon-cache.service';
+import { AddonManifestService } from './addon-manifest.service';
+import { AddonSecurityService } from './addon-security.service';
+
+interface GlobalAddonSeedSpec {
+  addonKey: string;
+  manifestId: string;
+  defaultName: string;
+  defaultDescription: string;
+  envVar: string;
+  defaultManifestUrl?: string;
+  fallbackLogoUrl?: string;
+}
+
+const LEGACY_UNCONFIGURED_GLOBAL_ADDON_KEYS = [
+  'global:com.penguplay',
+  'global:org.flickystream.addon',
+];
+
+const GLOBAL_DEFAULT_ADDONS: GlobalAddonSeedSpec[] = [
+  {
+    addonKey: 'global:com.fenixflix',
+    manifestId: 'com.fenixflix',
+    defaultName: 'FenixFlix',
+    defaultDescription:
+      'Add-on padrão global compatível com Stremio para catálogos e streams em Português do FenixFlix.',
+    envVar: 'CINESTREAM_FENIXFLIX_MANIFEST_URL',
+    defaultManifestUrl:
+      'https://fenixflix.fenixhub.online/qualities=4k,1080p,720p,sd%7Caudio=dublado%7Ccatalogs=populares_movie,populares_series,recentes_movie,sazonal_movie,recentes_series,episodios_novos%7Cfallback=1/manifest.json',
+  },
+  {
+    addonKey: 'global:com.bxstreams',
+    manifestId: 'com.bxstreams',
+    defaultName: 'BXStreams',
+    defaultDescription:
+      'Add-on padrão global compatível com Stremio para streams dublados/legendados do BXStreams.',
+    envVar: 'CINESTREAM_BXSTREAMS_MANIFEST_URL',
+    defaultManifestUrl: 'https://bxteam.cloud/manifest.json',
+  },
+];
+
+@Injectable()
+export class DefaultAddonsService implements OnModuleInit {
+  private readonly logger = new Logger(DefaultAddonsService.name);
+  private syncPromise: Promise<void> | null = null;
+  private syncedOnce = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly manifestService: AddonManifestService,
+    private readonly security: AddonSecurityService,
+    private readonly cache: AddonCacheService,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+    await this.ensureSynced();
+  }
+
+  async ensureSynced(): Promise<void> {
+    if (this.syncedOnce) return;
+    if (!this.syncPromise) {
+      this.syncPromise = this.syncDefaults()
+        .then(() => {
+          this.syncedOnce = true;
+        })
+        .catch((err) => {
+          this.logger.warn(
+            `Sincronização inicial de add-ons padrão adiada: ${
+              err instanceof Error ? err.message : 'erro desconhecido'
+            }`,
+          );
+        })
+        .finally(() => {
+          this.syncPromise = null;
+        });
+    }
+    await this.syncPromise;
+  }
+
+  private buildPlaceholderManifest(spec: GlobalAddonSeedSpec): StremioManifest {
+    return {
+      id: spec.manifestId,
+      version: '0.0.0',
+      name: spec.defaultName,
+      description: spec.defaultDescription,
+      ...(spec.fallbackLogoUrl ? { logo: spec.fallbackLogoUrl } : {}),
+      types: ['movie', 'series'],
+      resources: [],
+      catalogs: [],
+      idPrefixes: ['tt', 'tmdb'],
+    };
+  }
+
+  async syncDefaults(): Promise<Array<{ addonKey: string; status: string }>> {
+    const results: Array<{ addonKey: string; status: string }> = [];
+
+    for (const spec of GLOBAL_DEFAULT_ADDONS) {
+      try {
+        const existing = await this.prisma.cineStreamAddon.findUnique({
+          where: { addonKey: spec.addonKey },
+        });
+
+        const targetUrl = process.env[spec.envVar]?.trim() || spec.defaultManifestUrl || '';
+        let manifest: StremioManifest = this.buildPlaceholderManifest(spec);
+        let manifestUrlEnc: string | null = existing?.manifestUrlEnc ?? null;
+        let manifestHost: string | null = existing?.manifestHost ?? null;
+        let status: 'ACTIVE' | 'PENDING_CONFIGURATION' | 'UNAVAILABLE' | 'BLOCKED' =
+          existing?.isBlocked ? 'BLOCKED' : 'PENDING_CONFIGURATION';
+        let lastError: string | null = null;
+
+        if (targetUrl) {
+          try {
+            const parsedUrl = await this.security.validateExternalUrl(targetUrl);
+            manifest = await this.manifestService.fetchAndValidateManifest(targetUrl, existing?.id);
+            manifestUrlEnc = this.security.encryptSecret(targetUrl);
+            manifestHost = parsedUrl.hostname;
+            if (!existing?.isBlocked) {
+              status = 'ACTIVE';
+            }
+          } catch (err) {
+            status = existing?.isBlocked ? 'BLOCKED' : 'UNAVAILABLE';
+            lastError =
+              err instanceof Error ? err.message : `Falha ao validar ${spec.envVar}.`;
+          }
+        } else if (!existing?.manifestUrlEnc) {
+          status = existing?.isBlocked ? 'BLOCKED' : 'PENDING_CONFIGURATION';
+          lastError = `Aguardando URL autorizada na variável ${spec.envVar}.`;
+        } else {
+          const cachedManifest = this.manifestService.parseCachedManifest(existing.manifestCache);
+          if (cachedManifest) manifest = cachedManifest;
+          status = existing.isBlocked ? 'BLOCKED' : 'ACTIVE';
+        }
+
+        const upserted = await this.prisma.cineStreamAddon.upsert({
+          where: { addonKey: spec.addonKey },
+          create: {
+            addonKey: spec.addonKey,
+            manifestId: manifest.id,
+            name: manifest.name || spec.defaultName,
+            version: manifest.version || '0.0.0',
+            description: manifest.description ?? spec.defaultDescription,
+            logoUrl: manifest.logo ?? spec.fallbackLogoUrl ?? null,
+            protocol: 'STREMIO',
+            trustLevel: existing?.isBlocked ? 'BLOCKED' : 'GLOBAL_DEFAULT',
+            status,
+            isGlobalDefault: true,
+            isBlocked: existing?.isBlocked ?? false,
+            manifestUrlEnc,
+            manifestHost,
+            manifestCache: manifest as unknown as Prisma.InputJsonValue,
+            lastSyncedAt: new Date(),
+            lastError,
+          },
+          update: {
+            manifestId: manifest.id,
+            name: manifest.name || spec.defaultName,
+            version: manifest.version || '0.0.0',
+            description: manifest.description ?? spec.defaultDescription,
+            logoUrl: manifest.logo ?? spec.fallbackLogoUrl ?? null,
+            trustLevel: existing?.isBlocked ? 'BLOCKED' : 'GLOBAL_DEFAULT',
+            status,
+            isGlobalDefault: true,
+            ...(targetUrl ? { manifestUrlEnc, manifestHost } : {}),
+            manifestCache: manifest as unknown as Prisma.InputJsonValue,
+            lastSyncedAt: new Date(),
+            lastError,
+          },
+        });
+
+        this.cache.invalidateAddon(upserted.id);
+        results.push({ addonKey: spec.addonKey, status: upserted.status });
+      } catch (err) {
+        this.logger.warn(
+          `Erro isolado ao sincronizar add-on padrão ${spec.addonKey}: ${
+            err instanceof Error ? err.message : 'erro desconhecido'
+          }`,
+        );
+        results.push({ addonKey: spec.addonKey, status: 'UNAVAILABLE' });
+      }
+    }
+
+    try {
+      if (typeof this.prisma.cineStreamAddon.deleteMany === 'function') {
+        await this.prisma.cineStreamAddon.deleteMany({
+          where: {
+            addonKey: { in: LEGACY_UNCONFIGURED_GLOBAL_ADDON_KEYS },
+            isGlobalDefault: true,
+            status: 'PENDING_CONFIGURATION',
+          },
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Limpeza não crítica de placeholders antigos ignorada: ${
+          err instanceof Error ? err.message : 'erro desconhecido'
+        }`,
+      );
+    }
+
+    this.syncedOnce = true;
+    return results;
+  }
+}

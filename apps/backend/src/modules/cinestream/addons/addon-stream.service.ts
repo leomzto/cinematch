@@ -1,0 +1,263 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type {
+  NormalizedAddonStream,
+  NormalizedAddonSubtitle,
+  StremioStream,
+} from '@cinematch/cinestream-addon-types';
+import { buildStremioExternalIds } from '@cinematch/cinestream-addon-utils';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { AddonCacheService } from './addon-cache.service';
+import { AddonManagerService, type ResolvedActiveAddon } from './addon-manager.service';
+import { AddonSecurityService } from './addon-security.service';
+import { AddonSubtitleService } from './addon-subtitle.service';
+import { StremioCompatibilityService } from './stremio-compatibility.service';
+
+const STREAM_CACHE_TTL_MS = 3 * 60_000;
+
+@Injectable()
+export class AddonStreamService {
+  private readonly logger = new Logger(AddonStreamService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly addonManager: AddonManagerService,
+    private readonly subtitleService: AddonSubtitleService,
+    private readonly stremio: StremioCompatibilityService,
+    private readonly security: AddonSecurityService,
+    private readonly cache: AddonCacheService,
+  ) {}
+
+  private async fetchStreamsFromAddon(
+    addon: ResolvedActiveAddon,
+    stremioType: 'movie' | 'series',
+    requestId: string,
+    userId: string | null,
+  ): Promise<NormalizedAddonStream[]> {
+    const baseId = requestId.split(':')[0] ?? requestId;
+    if (!this.stremio.supportsResource(addon.manifest, 'stream', stremioType, baseId)) {
+      return [];
+    }
+
+    const cacheKey = `${stremioType}:${requestId}`;
+    const cached = this.cache.get<NormalizedAddonStream[]>(addon.id, 'stream', cacheKey);
+    if (cached) return cached;
+
+    let rawStreams: StremioStream[] = [];
+    if (addon.protocol === 'CINESTREAM_NATIVE' && addon.nativeHandler?.getStreams) {
+      rawStreams = await addon.nativeHandler.getStreams(
+        { type: stremioType, id: requestId },
+        { userId, country: 'BR' },
+      );
+    } else if (addon.manifestUrl) {
+      const url = this.stremio.buildResourceUrl(
+        addon.manifestUrl,
+        'stream',
+        stremioType,
+        requestId,
+      );
+      const data = await this.security.fetchJsonSafely<{ streams?: StremioStream[] }>(url);
+      rawStreams = Array.isArray(data?.streams) ? data.streams : [];
+    }
+
+    const normalized = this.stremio.normalizeStreams(addon.addonKey, addon.name, rawStreams);
+    this.cache.set(addon.id, 'stream', cacheKey, normalized, STREAM_CACHE_TTL_MS);
+    return normalized;
+  }
+
+  async getStreamsForContent(
+    contentId: number,
+    userId: string | null,
+    params: { season?: number; episode?: number },
+  ): Promise<{
+    playableSources: Array<{
+      providerId: string;
+      providerName: string;
+      kind: 'DIRECT_PLAYBACK';
+      format: 'HLS' | 'DASH' | 'MP4' | 'IFRAME';
+      url: string;
+      quality?: string;
+      label: string;
+      audioTracks: Array<{ code: string; label: string; isDubbed: boolean }>;
+      subtitleTracks: Array<{
+        code: string;
+        label: string;
+        format: 'vtt' | 'srt';
+        url: string;
+      }>;
+    }>;
+    externalLinks: Array<{
+      addonKey: string;
+      addonName: string;
+      title: string;
+      url: string;
+    }>;
+    subtitles: NormalizedAddonSubtitle[];
+    hasPtBrAudio: boolean;
+    hasPtBrSubtitles: boolean;
+    audioNotice: string;
+    errors: Array<{ addonId: string; addonName: string; message: string }>;
+  }> {
+    const content = await this.prisma.content.findUnique({
+      where: { id: contentId },
+      select: { id: true, tmdbId: true, imdbId: true, type: true },
+    });
+    if (!content) {
+      throw new NotFoundException('Conteúdo não encontrado.');
+    }
+
+    const mediaType = content.type === 'SERIES' ? 'SERIES' : 'MOVIE';
+    const stremioType = mediaType === 'SERIES' ? 'series' : 'movie';
+
+    if (
+      mediaType === 'SERIES' &&
+      (typeof params.season !== 'number' || typeof params.episode !== 'number')
+    ) {
+      return {
+        playableSources: [],
+        externalLinks: [],
+        subtitles: [],
+        hasPtBrAudio: false,
+        hasPtBrSubtitles: false,
+        audioNotice: 'Selecione temporada e episódio para consultar os add-ons.',
+        errors: [],
+      };
+    }
+
+    const candidateIds = buildStremioExternalIds({
+      imdbId: content.imdbId,
+      tmdbId: content.tmdbId,
+      type: mediaType,
+      seasonNumber: params.season,
+      episodeNumber: params.episode,
+    });
+
+    if (candidateIds.length === 0) {
+      return {
+        playableSources: [],
+        externalLinks: [],
+        subtitles: [],
+        hasPtBrAudio: false,
+        hasPtBrSubtitles: false,
+        audioNotice: 'Identificador IMDb/TMDB indisponível para consulta em add-ons.',
+        errors: [],
+      };
+    }
+
+    const addons = await this.addonManager.getActiveAddonsForExecution(userId);
+    const errors: Array<{ addonId: string; addonName: string; message: string }> = [];
+    const collectedStreams: NormalizedAddonStream[] = [];
+    const collectedSubs: NormalizedAddonSubtitle[] = [];
+
+    await Promise.allSettled(
+      addons.map(async (addon) => {
+        try {
+          for (const candidate of candidateIds) {
+            const [streams, subs] = await Promise.all([
+              this.fetchStreamsFromAddon(addon, stremioType, candidate.requestId, userId),
+              this.subtitleService.fetchSubtitlesFromAddon(
+                addon,
+                stremioType,
+                candidate.requestId,
+                userId,
+              ),
+            ]);
+            collectedStreams.push(...streams);
+            collectedSubs.push(...subs);
+            if (streams.length > 0) break;
+          }
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : 'Falha ao consultar fontes do add-on.';
+          this.logger.warn(`Add-on ${addon.addonKey} falhou para contentId=${contentId}: ${message}`);
+          errors.push({ addonId: addon.id, addonName: addon.name, message });
+        }
+      }),
+    );
+
+    const externalLinks: Array<{
+      addonKey: string;
+      addonName: string;
+      title: string;
+      url: string;
+    }> = [];
+
+    const playableSources = collectedStreams
+      .filter((stream) => {
+        if (stream.format === 'EXTERNAL_LINK') {
+          externalLinks.push({
+            addonKey: stream.addonKey,
+            addonName: stream.addonName,
+            title: stream.title,
+            url: stream.url,
+          });
+          return false;
+        }
+        return stream.format === 'HLS' || stream.format === 'DASH' || stream.format === 'MP4' || stream.format === 'IFRAME';
+      })
+      .map((stream) => {
+        const mergedSubs = [...stream.subtitles, ...collectedSubs];
+        const uniqueSubs = new Map<
+          string,
+          { code: string; label: string; format: 'vtt' | 'srt'; url: string }
+        >();
+        for (const sub of mergedSubs) {
+          const key = `${sub.code}:${sub.url}`;
+          if (!uniqueSubs.has(key)) {
+            uniqueSubs.set(key, {
+              code: sub.code,
+              label: sub.label,
+              format: sub.format,
+              url: sub.url,
+            });
+          }
+        }
+
+        return {
+          providerId: `addon:${stream.addonKey}`,
+          providerName: stream.addonName,
+          kind: 'DIRECT_PLAYBACK' as const,
+          format: stream.format as 'HLS' | 'DASH' | 'MP4' | 'IFRAME',
+          url: stream.url,
+          ...(stream.quality ? { quality: stream.quality } : {}),
+          label: `${stream.addonName} · ${stream.title}`,
+          audioTracks: stream.audioTracks.map((a) => ({
+            code: a.code,
+            label: a.label,
+            isDubbed: a.isDubbed,
+          })),
+          subtitleTracks: [...uniqueSubs.values()],
+        };
+      });
+
+    const hasPtBrAudio = collectedStreams.some((s) =>
+      s.audioTracks.some((a) => a.confirmedPtBr),
+    );
+    const hasPtBrSubtitles =
+      collectedSubs.some((s) => s.confirmedPtBr) ||
+      collectedStreams.some((s) => s.subtitles.some((sub) => sub.confirmedPtBr));
+
+    let audioNotice: string;
+    if (playableSources.length === 0) {
+      audioNotice =
+        'Nenhuma fonte reproduzível retornada pelos add-ons ativos para este título no momento.';
+    } else if (hasPtBrAudio) {
+      audioNotice = 'Áudio dublado em português (PT-BR) identificado nos add-ons ativos.';
+    } else if (hasPtBrSubtitles) {
+      audioNotice =
+        'Áudio dublado em português (PT-BR) não confirmado nos add-ons ativos; legendas PT-BR disponíveis.';
+    } else {
+      audioNotice =
+        'Áudio dublado e legendas em português (PT-BR) não confirmados para estas fontes de add-ons.';
+    }
+
+    return {
+      playableSources,
+      externalLinks,
+      subtitles: collectedSubs,
+      hasPtBrAudio,
+      hasPtBrSubtitles,
+      audioNotice,
+      errors,
+    };
+  }
+}

@@ -5,6 +5,11 @@ import CineStreamHomePage from '../page';
 import { CineStreamPlayer } from '@/components/cinestream/CineStreamPlayer';
 
 const getCinestreamCatalogMock = vi.fn();
+const listCinestreamAddonsMock = vi.fn();
+const getCinestreamAddonCatalogMock = vi.fn();
+const importCinestreamAddonMock = vi.fn();
+const updateCinestreamAddonPreferenceMock = vi.fn();
+const removeCinestreamAddonMock = vi.fn();
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
@@ -22,10 +27,148 @@ vi.mock('@/lib/cinestream-api', async (importOriginal) => {
   };
 });
 
+vi.mock('@/lib/cinestream-addons-api', () => ({
+  listCinestreamAddons: (...args: unknown[]) => listCinestreamAddonsMock(...args),
+  getCinestreamAddonCatalog: (...args: unknown[]) => getCinestreamAddonCatalogMock(...args),
+  importCinestreamAddon: (...args: unknown[]) => importCinestreamAddonMock(...args),
+  updateCinestreamAddonPreference: (...args: unknown[]) =>
+    updateCinestreamAddonPreferenceMock(...args),
+  removeCinestreamAddon: (...args: unknown[]) => removeCinestreamAddonMock(...args),
+}));
+
 describe('CineStream Frontend (/stream & Player)', () => {
   beforeEach(() => {
     window.localStorage.clear();
     getCinestreamCatalogMock.mockReset();
+    listCinestreamAddonsMock.mockReset();
+    getCinestreamAddonCatalogMock.mockReset();
+    importCinestreamAddonMock.mockReset();
+    updateCinestreamAddonPreferenceMock.mockReset();
+    removeCinestreamAddonMock.mockReset();
+
+    listCinestreamAddonsMock.mockResolvedValue({ items: [] });
+    getCinestreamAddonCatalogMock.mockResolvedValue({ shelves: [], errors: [] });
+  });
+
+  it('abre na modalidade Add-ons por padrão com FenixFlix, BXStreams, importação Stremio e alternância independente', async () => {
+    listCinestreamAddonsMock.mockResolvedValue({
+      items: [
+        {
+          id: 'addon-fenix',
+          addonKey: 'global:com.fenixflix',
+          manifestId: 'com.fenixflix',
+          name: 'FenixFlix',
+          version: '1.3.2',
+          description: 'Add-on global FenixFlix',
+          logoUrl: null,
+          protocol: 'STREMIO',
+          trustLevel: 'GLOBAL_DEFAULT',
+          status: 'ACTIVE',
+          isGlobalDefault: true,
+          isBlocked: false,
+          blockReason: null,
+          enabledForUser: true,
+          priority: 100,
+          canUninstall: false,
+          configurable: false,
+          resources: ['stream', 'catalog', 'meta'],
+          types: ['movie', 'series'],
+          catalogsCount: 6,
+          lastError: null,
+        },
+        {
+          id: 'addon-bxstreams',
+          addonKey: 'global:com.bxstreams',
+          manifestId: 'com.bxstreams',
+          name: 'BXStreams',
+          version: '1.0.3',
+          description: 'BXStreams Stremio',
+          logoUrl: null,
+          protocol: 'STREMIO',
+          trustLevel: 'GLOBAL_DEFAULT',
+          status: 'ACTIVE',
+          isGlobalDefault: true,
+          isBlocked: false,
+          blockReason: null,
+          enabledForUser: true,
+          priority: 90,
+          canUninstall: false,
+          configurable: false,
+          resources: ['stream'],
+          types: ['movie', 'series'],
+          catalogsCount: 0,
+          lastError: null,
+        },
+      ],
+    });
+    getCinestreamAddonCatalogMock.mockResolvedValue({
+      shelves: [
+        {
+          id: 'addon-fenix:movie:populares_fenix',
+          addonId: 'addon-fenix',
+          addonKey: 'global:com.fenixflix',
+          addonName: 'FenixFlix',
+          title: 'Filmes Populares · FenixFlix',
+          items: [
+            {
+              addonKey: 'global:com.fenixflix',
+              addonName: 'FenixFlix',
+              externalId: 'tt0137523',
+              imdbId: 'tt0137523',
+              tmdbId: 550,
+              type: 'MOVIE',
+              title: 'Clube da Luta',
+              posterUrl: 'https://image.tmdb.org/t/p/w342/fight.jpg',
+              backdropUrl: 'https://image.tmdb.org/t/p/w1280/fight-bg.jpg',
+              overview: 'Drama cult.',
+              releaseYear: 1999,
+              contentId: 101,
+              tmdbRating: 8.4,
+              effectiveBrAge: 18,
+            },
+          ],
+        },
+      ],
+      errors: [{ addonId: 'addon-broken', addonName: 'Addon Externo', message: 'Timeout 8s' }],
+    });
+    updateCinestreamAddonPreferenceMock.mockResolvedValue({ addon: { id: 'addon-fenix' } });
+    importCinestreamAddonMock.mockResolvedValue({
+      addon: { id: 'addon-custom', name: 'Meu Add-on' },
+    });
+
+    render(<CineStreamHomePage />);
+
+    const addonsTab = screen.getByRole('tab', { name: 'Add-ons' });
+    const providersTab = screen.getByRole('tab', { name: 'Provedores nativos' });
+    expect(addonsTab).toHaveAttribute('aria-selected', 'true');
+    expect(providersTab).toHaveAttribute('aria-selected', 'false');
+
+    expect(await screen.findByRole('heading', { name: 'FenixFlix' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'BXStreams' })).toBeInTheDocument();
+    expect(screen.getByText('Filmes Populares · FenixFlix')).toBeInTheDocument();
+    expect(screen.getByText(/Timeout 8s/i)).toBeInTheDocument();
+
+    // Toggle individual de preferência do add-on sem afetar provedores nativos
+    const toggleButtons = screen.getAllByRole('button', { name: 'Ativo' });
+    fireEvent.click(toggleButtons[0]);
+    await waitFor(() => {
+      expect(updateCinestreamAddonPreferenceMock).toHaveBeenCalledWith('addon-fenix', {
+        enabled: false,
+      });
+    });
+
+    // Importação por URL de manifesto Stremio
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar add-on/i }));
+    const manifestInput = screen.getByLabelText(/URL do manifesto Stremio/i);
+    fireEvent.change(manifestInput, {
+      target: { value: 'https://meuaddon.example.org/manifest.json' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Importar add-on/i }));
+    await waitFor(() => {
+      expect(importCinestreamAddonMock).toHaveBeenCalledWith(
+        'https://meuaddon.example.org/manifest.json',
+      );
+    });
   });
 
   it('renderiza catálogo /stream estilo streaming com hero, continuar assistindo e carrosséis PT-BR', async () => {
@@ -112,6 +255,7 @@ describe('CineStream Frontend (/stream & Player)', () => {
     });
 
     render(<CineStreamHomePage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Provedores nativos' }));
 
     expect(await screen.findByText('Pronto para assistir em PT-BR')).toBeInTheDocument();
     expect(screen.getByText('Continuar assistindo')).toBeInTheDocument();
@@ -230,6 +374,7 @@ describe('CineStream Frontend (/stream & Player)', () => {
     });
 
     render(<CineStreamHomePage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Provedores nativos' }));
 
     expect(await screen.findByRole('button', { name: /Vidora/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Acervo Configurado/i })).toBeInTheDocument();
