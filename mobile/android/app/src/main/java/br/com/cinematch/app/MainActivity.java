@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -68,6 +69,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        CookieManager.getInstance().flush();
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
@@ -82,6 +89,7 @@ public class MainActivity extends BridgeActivity {
         if (data == null) return;
         String url = data.toString();
         if (url.startsWith("https://cinematch-azure.vercel.app/") && getBridge() != null && getBridge().getWebView() != null) {
+            CookieManager.getInstance().flush();
             getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(url));
         }
     }

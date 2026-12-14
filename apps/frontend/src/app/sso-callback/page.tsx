@@ -29,6 +29,18 @@ export default function SsoCallbackPage() {
           navigateToApp={({ session, decorateUrl }) => {
             const destination = session?.currentTask ? '/configuracoes' : '/perfil';
             const url = decorateUrl(destination);
+            if (typeof window !== 'undefined') {
+              const isAndroidExternalBrowser =
+                /Android/i.test(navigator.userAgent) &&
+                !(window as Window & { Capacitor?: unknown }).Capacitor;
+              if (isAndroidExternalBrowser) {
+                const targetPath = url.startsWith('http')
+                  ? new URL(url).pathname + new URL(url).search
+                  : url;
+                window.location.href = `intent://cinematch-azure.vercel.app${targetPath}#Intent;scheme=https;package=br.com.cinematch.app;S.browser_fallback_url=${encodeURIComponent(`https://cinematch-azure.vercel.app${targetPath}`)};end`;
+                return;
+              }
+            }
             if (url.startsWith('http')) {
               window.location.assign(url);
               return;
