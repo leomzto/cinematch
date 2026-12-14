@@ -365,6 +365,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   };
   const isHomePage = pathname === '/';
 
+  // Modo dedicado Smart TV (Samsung Tizen, LG webOS, Android TV) — sem sidebar/dock mobile
+  if (pathname?.startsWith('/tv')) {
+    return <>{children}</>;
+  }
+
   // ------------------------------------------------------------------
   // MODO VISITANTE / PÚBLICO (Figma 01 · Home pública & 11 · Home mobile)
   // ------------------------------------------------------------------

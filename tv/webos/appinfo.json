@@ -1,0 +1,14 @@
+{
+  "id": "br.com.claquet.tv",
+  "version": "1.0.0",
+  "vendor": "Claquet",
+  "type": "web",
+  "main": "index.html",
+  "title": "Claquet TV+",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#050811",
+  "iconColor": "#0064FF",
+  "resolution": "1920x1080",
+  "handlesRelaunch": true
+}
