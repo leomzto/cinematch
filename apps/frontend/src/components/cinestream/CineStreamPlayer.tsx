@@ -7,19 +7,27 @@ import {
   AlertTriangle,
   Captions,
   Cast,
+  CheckCircle2,
+  Gauge,
   Info,
   Languages,
+  Loader2,
   Maximize,
   Minimize,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@cinematch/shared';
 import { CineStreamDlnaModal } from '@/components/cinestream/CineStreamDlnaModal';
+import {
+  SubtitleSettingsPanel,
+  getSubtitleStyleObject,
+} from '@/components/cinestream/SubtitleSettingsPanel';
 import { Button } from '@/components/ui/Button';
 import { useClaquetCast } from '@/context/ClaquetCastContext';
 import type { CinestreamSource } from '@/lib/cinestream-api';
@@ -29,6 +37,16 @@ import {
   getAlternativeAudioSources,
   type InternalAudioTrackOption,
 } from '@/lib/cinestream-player-utils';
+import {
+  DEFAULT_SUBTITLE_SETTINGS,
+  getActiveSubtitleCues,
+  loadSubtitleSettings,
+  parseVttCues,
+  probeStreamSource,
+  saveSubtitleSettings,
+  type SubtitleCue,
+  type SubtitleSettings,
+} from '@/lib/cinestream-subtitle-settings';
 
 export interface CineStreamPlayerProps {
   title: string;
@@ -115,11 +133,19 @@ export function CineStreamPlayer({
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(0);
   const [failedSourceCount, setFailedSourceCount] = useState(0);
+  const [brokenSourceIndices, setBrokenSourceIndices] = useState<Set<number>>(() => new Set());
+  const [probingSources, setProbingSources] = useState(false);
   const [internalAudioTracks, setInternalAudioTracks] = useState<InternalAudioTrackOption[]>([]);
   const [selectedInternalAudioIndex, setSelectedInternalAudioIndex] = useState<number>(0);
   const [selectedDeclaredAudioKey, setSelectedDeclaredAudioKey] = useState<string>('');
   const [selectedSubtitleKey, setSelectedSubtitleKey] = useState<string>('off');
   const [convertedSubtitles, setConvertedSubtitles] = useState<Record<string, string>>({});
+  const [parsedSubtitleCues, setParsedSubtitleCues] = useState<Record<string, SubtitleCue[]>>({});
+  const [subtitleSettings, setSubtitleSettings] = useState<SubtitleSettings>(
+    DEFAULT_SUBTITLE_SETTINGS,
+  );
+  const [subtitlePanelOpen, setSubtitlePanelOpen] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
   const [subtitleWarning, setSubtitleWarning] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -134,10 +160,31 @@ export function CineStreamPlayer({
 
   const activeSource = sources[activeSourceIndex] ?? null;
 
+  // Load persisted subtitle customization on mount
+  useEffect(() => {
+    setSubtitleSettings(loadSubtitleSettings());
+  }, []);
+
+  const handleSubtitleSettingsChange = useCallback((next: SubtitleSettings) => {
+    setSubtitleSettings(next);
+    saveSubtitleSettings(next);
+  }, []);
+
+  const handleCyclePlaybackRate = useCallback(() => {
+    const rates = [0.75, 1, 1.25, 1.5, 2];
+    const nextIdx = (rates.indexOf(playbackRate) + 1) % rates.length;
+    const nextRate = rates[nextIdx] ?? 1;
+    setPlaybackRate(nextRate);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = nextRate;
+    }
+  }, [playbackRate]);
+
   // Reset source & failure registry when source list changes (e.g. episode change)
   useEffect(() => {
     failedSourcesRef.current = new Set();
     setFailedSourceCount(0);
+    setBrokenSourceIndices(new Set());
     setActiveSourceIndex(0);
     setPlayerError(null);
     setSubtitleWarning(null);
@@ -145,6 +192,56 @@ export function CineStreamPlayer({
     setSelectedInternalAudioIndex(0);
     completedEmittedRef.current = false;
     resumedOnceRef.current = false;
+  }, [sources]);
+
+  // Background probe: starts playback immediately on source 0 and tests remaining sources in background,
+  // removing broken ones from the selectable list so the user only switches between working sources.
+  useEffect(() => {
+    if (sources.length <= 1) {
+      setProbingSources(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    setProbingSources(true);
+
+    const indicesToProbe = sources.map((_, idx) => idx).filter((idx) => idx !== 0);
+    const CONCURRENCY = 3;
+    let cursor = 0;
+
+    const runWorker = async () => {
+      while (!cancelled && cursor < indicesToProbe.length) {
+        const idx = indicesToProbe[cursor];
+        cursor += 1;
+        const src = sources[idx];
+        if (!src) continue;
+        const status = await probeStreamSource(src, controller.signal);
+        if (cancelled) return;
+        if (status === 'broken') {
+          failedSourcesRef.current.add(idx);
+          setBrokenSourceIndices((prev) => {
+            if (prev.has(idx)) return prev;
+            const next = new Set(prev);
+            next.add(idx);
+            return next;
+          });
+        }
+      }
+    };
+
+    void Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, indicesToProbe.length) }, () => runWorker()),
+    ).finally(() => {
+      if (!cancelled) {
+        setProbingSources(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [sources]);
 
   // Default declared audio & subtitle metadata per active source
@@ -177,9 +274,18 @@ export function CineStreamPlayer({
     setSelectedSubtitleKey(ptSub ? getSubtitleKey(ptSub.code, ptSub.format) : 'off');
   }, [activeSource]);
 
+  const selectableSources = useMemo(() => {
+    return sources
+      .map((src, index) => ({ src, index }))
+      .filter(({ index }) => index === activeSourceIndex || !brokenSourceIndices.has(index));
+  }, [sources, activeSourceIndex, brokenSourceIndices]);
+
   const alternativeAudioSources = useMemo(
-    () => getAlternativeAudioSources(sources, activeSourceIndex),
-    [sources, activeSourceIndex],
+    () =>
+      getAlternativeAudioSources(sources, activeSourceIndex).filter(
+        (alt) => !brokenSourceIndices.has(alt.sourceIndex),
+      ),
+    [sources, activeSourceIndex, brokenSourceIndices],
   );
 
   const activeDeclaredAudio = useMemo(() => {
@@ -202,6 +308,12 @@ export function CineStreamPlayer({
     (reason: string) => {
       failedSourcesRef.current.add(activeSourceIndex);
       setFailedSourceCount(failedSourcesRef.current.size);
+      setBrokenSourceIndices((prev) => {
+        if (prev.has(activeSourceIndex)) return prev;
+        const next = new Set(prev);
+        next.add(activeSourceIndex);
+        return next;
+      });
 
       const nextIdx = findNextAvailableSourceIndex(
         sources.length,
@@ -490,6 +602,7 @@ export function CineStreamPlayer({
 
     if (!activeSource) {
       setConvertedSubtitles({});
+      setParsedSubtitleCues({});
       return undefined;
     }
 
@@ -499,6 +612,7 @@ export function CineStreamPlayer({
       .filter(({ sub }) => (sub.format === 'srt' || sub.format === 'vtt') && Boolean(sub.url));
     if (externalSubs.length === 0) {
       setConvertedSubtitles({});
+      setParsedSubtitleCues({});
       return undefined;
     }
 
@@ -507,6 +621,7 @@ export function CineStreamPlayer({
 
     void (async () => {
       const nextMap: Record<string, string> = {};
+      const nextCues: Record<string, SubtitleCue[]> = {};
       let hadError = false;
 
       await Promise.all(
@@ -528,6 +643,10 @@ export function CineStreamPlayer({
             const blobUrl = URL.createObjectURL(blob);
             createdBlobUrls.push(blobUrl);
             nextMap[key] = blobUrl;
+            const cues = parseVttCues(vttText);
+            if (cues.length > 0) {
+              nextCues[key] = cues;
+            }
           } catch (err) {
             if (err instanceof DOMException && err.name === 'AbortError') return;
             if (sub.format === 'srt' || sub.url.includes('/subtitles/proxy')) {
@@ -539,6 +658,7 @@ export function CineStreamPlayer({
 
       if (!cancelled) {
         setConvertedSubtitles(nextMap);
+        setParsedSubtitleCues(nextCues);
         if (hadError) {
           setSubtitleWarning(
             'Não foi possível converter uma ou mais legendas SRT externas no momento.',
@@ -572,6 +692,18 @@ export function CineStreamPlayer({
       .filter((item): item is NonNullable<typeof item> => item !== null);
   }, [activeSource, subtitleTrackKeys, convertedSubtitles]);
 
+  const activeParsedCues = useMemo(
+    () => (selectedSubtitleKey !== 'off' ? parsedSubtitleCues[selectedSubtitleKey] ?? [] : []),
+    [parsedSubtitleCues, selectedSubtitleKey],
+  );
+
+  const visibleSubtitleLines = useMemo(
+    () => getActiveSubtitleCues(activeParsedCues, currentTime, subtitleSettings.delaySeconds),
+    [activeParsedCues, currentTime, subtitleSettings.delaySeconds],
+  );
+
+  const hasCustomSubtitleOverlay = selectedSubtitleKey !== 'off' && activeParsedCues.length > 0;
+
   const syncTextTracks = useCallback(() => {
     const video = videoRef.current;
     if (!video || !video.textTracks) return;
@@ -580,12 +712,13 @@ export function CineStreamPlayer({
     for (let i = 0; i < video.textTracks.length; i += 1) {
       const track = video.textTracks[i];
       if (selectedSubtitleKey !== 'off' && selectedIdx >= 0 && i === selectedIdx) {
-        track.mode = 'showing';
+        // Quando o overlay customizado está ativo (suporta atraso, cor, tamanho, fonte), ocultamos o cue nativo para evitar legenda duplicada
+        track.mode = hasCustomSubtitleOverlay ? 'hidden' : 'showing';
       } else {
         track.mode = 'disabled';
       }
     }
-  }, [selectedSubtitleKey, resolvedTracks]);
+  }, [selectedSubtitleKey, resolvedTracks, hasCustomSubtitleOverlay]);
 
   const activeSubtitleHttpUrl = useMemo(() => {
     if (!activeSource) return undefined;
@@ -955,25 +1088,49 @@ export function CineStreamPlayer({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Seletor de fonte / provedor / qualidade */}
-          {sources.length > 0 ? (
-            <label className="inline-flex items-center gap-1.5 text-xs text-slate-300">
-              <span className="sr-only">Fonte de reprodução</span>
-              <select
-                aria-label="Selecionar fonte de reprodução"
-                value={activeSourceIndex}
-                onChange={(e) => handleSelectSourceIndex(Number(e.target.value))}
-                className="rounded-[8px] border border-white/15 bg-[#121928]/95 px-3 py-1.5 text-xs font-medium text-white focus:border-[var(--primary)] focus:outline-none"
-              >
-                {sources.map((src, idx) => (
-                  <option key={`${src.providerId}-${src.format}-${idx}`} value={idx}>
-                    {src.providerName.replace(/\s*\([^)]*\)\s*/g, ' ').trim() || src.providerName}
-                    {src.format !== 'IFRAME' ? ` · ${src.format}` : ''}
-                    {src.quality ? ` (${src.quality})` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {/* Seletor de fonte / provedor / qualidade (apenas fontes funcionais) */}
+          {selectableSources.length > 0 ? (
+            <div className="inline-flex items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                <span className="sr-only">Fonte de reprodução</span>
+                <select
+                  aria-label="Selecionar fonte de reprodução"
+                  value={activeSourceIndex}
+                  onChange={(e) => handleSelectSourceIndex(Number(e.target.value))}
+                  className="rounded-lg border border-white/15 bg-[#121928]/95 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/30 focus:border-[var(--primary)] focus:outline-none"
+                >
+                  {selectableSources.map(({ src, index: idx }) => (
+                    <option key={`${src.providerId}-${src.format}-${idx}`} value={idx}>
+                      {src.providerName.replace(/\s*\([^)]*\)\s*/g, ' ').trim() || src.providerName}
+                      {src.format !== 'IFRAME' ? ` · ${src.format}` : ''}
+                      {src.quality ? ` (${src.quality})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {sources.length > 1 ? (
+                <span
+                  className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-slate-300 sm:inline-flex"
+                  title={
+                    probingSources
+                      ? 'Testando outras fontes em segundo plano'
+                      : `${selectableSources.length} fonte(s) funcional(is) disponível(is)`
+                  }
+                >
+                  {probingSources ? (
+                    <>
+                      <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)]" aria-hidden="true" />
+                      Verificando...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                      {selectableSources.length} {selectableSources.length === 1 ? 'fonte' : 'fontes'}
+                    </>
+                  )}
+                </span>
+              ) : null}
+            </div>
           ) : null}
 
           {/* Seletor funcional de áudio (faixas internas + fontes alternativas) */}
@@ -1267,37 +1424,84 @@ export function CineStreamPlayer({
             ))}
           </video>
 
-          {/* Responsive custom control bar */}
+          {/* Custom styled subtitle overlay (supports delay, size, color, font, background, edge, position) */}
+          {hasCustomSubtitleOverlay && visibleSubtitleLines.length > 0 ? (
+            <div
+              aria-live="off"
+              className={`pointer-events-none absolute inset-x-4 z-10 flex flex-col items-center gap-1 text-center transition-all duration-150 sm:inset-x-10 ${
+                subtitleSettings.position === 'top'
+                  ? 'top-6'
+                  : subtitleSettings.position === 'lower-mid'
+                    ? 'bottom-28 sm:bottom-32'
+                    : controlsVisible || !playing
+                      ? 'bottom-24 sm:bottom-28'
+                      : 'bottom-6 sm:bottom-8'
+              }`}
+            >
+              {visibleSubtitleLines.map((line, lineIdx) => (
+                <span
+                  key={`${lineIdx}-${line.slice(0, 24)}`}
+                  className="max-w-4xl whitespace-pre-line rounded-md px-2.5 py-1 font-medium tracking-wide"
+                  style={getSubtitleStyleObject(subtitleSettings, isFullscreen)}
+                >
+                  {line}
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {/* Center play button overlay when paused */}
+          {!playing ? (
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-label="Reproduzir vídeo"
+              className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md transition-transform hover:scale-110 hover:bg-[var(--primary)]/90"
+            >
+              <Play className="ml-1 h-7 w-7 fill-current" aria-hidden="true" />
+            </button>
+          ) : null}
+
+          {/* Subtitle customization popover */}
+          {subtitlePanelOpen ? (
+            <SubtitleSettingsPanel
+              settings={subtitleSettings}
+              onChange={handleSubtitleSettingsChange}
+              onClose={() => setSubtitlePanelOpen(false)}
+            />
+          ) : null}
+
+          {/* Responsive streaming-grade control bar */}
           <div
-            className={
-              isFullscreen
-                ? `absolute inset-x-0 bottom-0 z-20 space-y-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 py-4 transition-opacity duration-200 sm:px-6 ${
-                    controlsVisible || !playing ? 'opacity-100' : 'pointer-events-none opacity-0'
-                  }`
-                : 'space-y-2.5 border-t border-white/10 bg-[#0a101e]/95 px-4 py-3.5 backdrop-blur-md sm:px-5'
-            }
+            className={`absolute inset-x-0 bottom-0 z-20 space-y-2.5 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10 transition-opacity duration-300 sm:px-6 ${
+              controlsVisible || !playing || subtitlePanelOpen
+                ? 'opacity-100'
+                : 'pointer-events-none opacity-0'
+            }`}
           >
-            <div className="flex items-center gap-3">
-              <span className="w-12 text-right font-mono text-[11px] text-slate-300">
+            <div className="group flex items-center gap-3">
+              <span className="w-12 text-right font-mono text-[11px] font-medium text-slate-200 drop-shadow">
                 {formatClock(currentTime)}
               </span>
-              <input
-                type="range"
-                aria-label="Progresso da reprodução"
-                min={0}
-                max={duration > 0 ? duration : 100}
-                step={1}
-                value={duration > 0 ? Math.min(currentTime, duration) : 0}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  if (videoRef.current) {
-                    videoRef.current.currentTime = next;
-                  }
-                  setCurrentTime(next);
-                }}
-                className="h-1.5 flex-1 cursor-pointer rounded-full accent-[var(--primary)]"
-              />
-              <span className="w-12 font-mono text-[11px] text-slate-400">
+              <div className="relative flex flex-1 items-center">
+                <input
+                  type="range"
+                  aria-label="Progresso da reprodução"
+                  min={0}
+                  max={duration > 0 ? duration : 100}
+                  step={1}
+                  value={duration > 0 ? Math.min(currentTime, duration) : 0}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    if (videoRef.current) {
+                      videoRef.current.currentTime = next;
+                    }
+                    setCurrentTime(next);
+                  }}
+                  className="h-1.5 w-full cursor-pointer rounded-full accent-[var(--primary)] transition-all group-hover:h-2"
+                />
+              </div>
+              <span className="w-12 font-mono text-[11px] font-medium text-slate-300 drop-shadow">
                 {formatClock(duration)}
               </span>
             </div>
@@ -1308,7 +1512,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={togglePlay}
                   aria-label={playing ? 'Pausar' : 'Reproduzir'}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_18px_-4px_rgba(104,123,255,0.75)] transition-transform hover:scale-105 hover:bg-[var(--primary-hover)]"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_20px_-4px_rgba(104,123,255,0.85)] transition-transform hover:scale-105 hover:bg-[var(--primary-hover)]"
                 >
                   {playing ? (
                     <Pause className="h-4 w-4" aria-hidden="true" />
@@ -1320,7 +1524,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => seekBy(-10)}
                   aria-label="Retroceder 10 segundos"
-                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-medium transition-colors hover:bg-white/15"
+                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-black/40 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   -10s
@@ -1329,7 +1533,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => seekBy(10)}
                   aria-label="Avançar 10 segundos"
-                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-medium transition-colors hover:bg-white/15"
+                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-black/40 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                 >
                   +10s
                   <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1339,7 +1543,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={toggleMute}
                   aria-label={muted ? 'Ativar som' : 'Silenciar'}
-                  className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 transition-colors hover:bg-white/15"
+                  className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                 >
                   {muted || volume === 0 ? (
                     <VolumeX className="h-4 w-4" aria-hidden="true" />
@@ -1359,8 +1563,39 @@ export function CineStreamPlayer({
                 />
               </div>
 
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={handleMarkComplete}>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  onClick={handleCyclePlaybackRate}
+                  aria-label="Velocidade de reprodução"
+                  title="Alterar velocidade de reprodução"
+                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/15 bg-black/40 px-2.5 text-xs font-semibold text-slate-100 backdrop-blur-sm transition-colors hover:bg-white/20"
+                >
+                  <Gauge className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                  {playbackRate}x
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubtitlePanelOpen((prev) => !prev)}
+                  aria-label="Personalizar legendas"
+                  title="Configurar legenda (atraso, cor, tamanho, fonte)"
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium backdrop-blur-sm transition-colors ${
+                    subtitlePanelOpen || subtitleSettings.delaySeconds !== 0
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/20 text-white'
+                      : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden md:inline">Legenda</span>
+                  {subtitleSettings.delaySeconds !== 0 ? (
+                    <span className="font-mono text-[10px] text-[var(--gold)]">
+                      {subtitleSettings.delaySeconds > 0
+                        ? `+${subtitleSettings.delaySeconds}s`
+                        : `${subtitleSettings.delaySeconds}s`}
+                    </span>
+                  ) : null}
+                </button>
+                <Button variant="secondary" className="hidden px-3 py-1.5 text-xs lg:inline-flex" onClick={handleMarkComplete}>
                   Concluir e registrar sessão
                 </Button>
                 {hasNextEpisode && onNextEpisode ? (
@@ -1373,10 +1608,10 @@ export function CineStreamPlayer({
                   onClick={() => setDlnaModalOpen(true)}
                   aria-label="Transmitir via DLNA ou TV"
                   title="Transmitir via Claquet Cast (Google Cast e DLNA)"
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-[7px] border px-2.5 text-xs font-medium transition-colors ${
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium backdrop-blur-sm transition-colors ${
                     castSession.status === 'connected'
-                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                      : 'border-white/15 bg-white/5 text-slate-100 hover:bg-white/10'
+                      ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                      : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
                   }`}
                 >
                   <Cast className="h-4 w-4" aria-hidden="true" />
@@ -1390,7 +1625,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => void toggleFullscreen()}
                   aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-white/15 bg-white/5 hover:bg-white/10"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                 >
                   {isFullscreen ? (
                     <Minimize className="h-4 w-4" aria-hidden="true" />
