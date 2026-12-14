@@ -1,15 +1,69 @@
 package br.com.cinematch.app;
 
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private long lastBackPressedAtMs = 0L;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ClaquetDlnaPlugin.class);
         super.onCreate(savedInstanceState);
+
+        // Permite rotação automática/paisagem quando o player entra em tela cheia
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+
+        // Configura WebView para mídia/streaming fluido
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebSettings settings = getBridge().getWebView().getSettings();
+            settings.setMediaPlaybackRequiresUserGesture(false);
+            settings.setDomStorageEnabled(true);
+            settings.setDatabaseEnabled(true);
+        }
+
+        // Intercepta o botão/gesto Voltar do Android para navegar no histórico do app em vez de fechá-lo
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                        "(function(){ if (document.fullscreenElement) { document.exitFullscreen(); return 'exited_fs'; } return 'no_fs'; })()",
+                        result -> {
+                            if (result != null && result.contains("exited_fs")) {
+                                return;
+                            }
+                            if (webView.canGoBack()) {
+                                webView.goBack();
+                            } else {
+                                long now = System.currentTimeMillis();
+                                if (now - lastBackPressedAtMs < 2000L) {
+                                    moveTaskToBack(true);
+                                } else {
+                                    lastBackPressedAtMs = now;
+                                    Toast.makeText(
+                                        MainActivity.this,
+                                        "Pressione voltar novamente para sair",
+                                        Toast.LENGTH_SHORT
+                                    ).show();
+                                }
+                            }
+                        }
+                    );
+                    return;
+                }
+                moveTaskToBack(true);
+            }
+        });
+
         handleAppLinkIntent(getIntent());
     }
 
