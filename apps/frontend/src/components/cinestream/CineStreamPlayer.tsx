@@ -1665,15 +1665,15 @@ export function CineStreamPlayer({
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
                 <button
                   type="button"
                   onClick={handleCyclePlaybackRate}
                   aria-label="Velocidade de reprodução"
                   title="Alterar velocidade de reprodução"
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/15 bg-black/40 px-2.5 text-xs font-semibold text-slate-100 backdrop-blur-sm transition-colors hover:bg-white/20"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-black/40 px-2 text-[11px] font-semibold text-slate-100 backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-2.5 sm:text-xs"
                 >
-                  <Gauge className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                  <Gauge className="hidden h-3.5 w-3.5 text-[var(--gold)] sm:block" aria-hidden="true" />
                   {playbackRate}x
                 </button>
                 <button
@@ -1681,7 +1681,7 @@ export function CineStreamPlayer({
                   onClick={() => setSubtitlePanelOpen((prev) => !prev)}
                   aria-label="Personalizar legendas"
                   title="Configurar legenda (atraso, cor, tamanho, fonte)"
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium backdrop-blur-sm transition-colors ${
+                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-medium backdrop-blur-sm transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 ${
                     subtitlePanelOpen || subtitleSettings.delaySeconds !== 0
                       ? 'border-[var(--primary)] bg-[var(--primary)]/20 text-white'
                       : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
@@ -1701,8 +1701,13 @@ export function CineStreamPlayer({
                   Concluir e registrar sessão
                 </Button>
                 {hasNextEpisode && onNextEpisode ? (
-                  <Button variant="primary" className="px-3 py-1.5 text-xs" onClick={onNextEpisode}>
-                    Próximo episódio
+                  <Button
+                    variant="primary"
+                    className="h-8 px-2 py-1 text-[11px] sm:h-9 sm:px-3 sm:py-1.5 sm:text-xs"
+                    onClick={onNextEpisode}
+                  >
+                    <span className="sm:hidden">Próx. ep</span>
+                    <span className="hidden sm:inline">Próximo episódio</span>
                   </Button>
                 ) : null}
                 <button
@@ -1710,13 +1715,13 @@ export function CineStreamPlayer({
                   onClick={() => setDlnaModalOpen(true)}
                   aria-label="Transmitir via DLNA ou TV"
                   title="Transmitir via Claquet Cast (Google Cast e DLNA)"
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium backdrop-blur-sm transition-colors ${
+                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-medium backdrop-blur-sm transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 ${
                     castSession.status === 'connected'
                       ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
                       : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
                   }`}
                 >
-                  <Cast className="h-4 w-4" aria-hidden="true" />
+                  <Cast className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                   <span className="hidden sm:inline">
                     {castSession.status === 'connected' && castSession.device
                       ? castSession.device.friendlyName
@@ -1728,14 +1733,14 @@ export function CineStreamPlayer({
                   onClick={() => void toggleRotateScreen()}
                   aria-label="Rotacionar tela"
                   title={isLandscapeLocked ? 'Voltar para retrato' : 'Rotacionar para paisagem'}
-                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border backdrop-blur-sm transition-colors sm:hidden ${
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border backdrop-blur-sm transition-colors sm:hidden ${
                     isLandscapeLocked
                       ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
                       : 'border-white/15 bg-black/40 text-white hover:bg-white/20'
                   }`}
                 >
                   <Smartphone
-                    className={`h-4 w-4 transition-transform ${isLandscapeLocked ? 'rotate-0' : 'rotate-90'}`}
+                    className={`h-3.5 w-3.5 transition-transform ${isLandscapeLocked ? 'rotate-0' : 'rotate-90'}`}
                     aria-hidden="true"
                   />
                 </button>
@@ -1743,12 +1748,12 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => void toggleFullscreen()}
                   aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
                 >
                   {isFullscreen ? (
-                    <Minimize className="h-4 w-4" aria-hidden="true" />
+                    <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                   ) : (
-                    <Maximize className="h-4 w-4" aria-hidden="true" />
+                    <Maximize className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                   )}
                 </button>
               </div>
