@@ -63,8 +63,26 @@ export interface CinestreamCatalogShelfDto {
   items: CinestreamCatalogItemDto[];
 }
 
+const TMDB_STREAMING_SERVICES: Readonly<
+  Record<string, { name: string; providerId: number }>
+> = {
+  'streaming.nfx': { name: 'Netflix', providerId: 8 },
+  'streaming.amp': { name: 'Prime Video', providerId: 119 },
+  'streaming.dnp': { name: 'Disney+', providerId: 337 },
+  'streaming.hbm': { name: 'HBO Max', providerId: 1899 },
+  'streaming.atp': { name: 'Apple TV+', providerId: 350 },
+  'streaming.pmp': { name: 'Paramount+', providerId: 531 },
+  'streaming.gop': { name: 'Globoplay', providerId: 307 },
+  'streaming.cru': { name: 'Crunchyroll', providerId: 283 },
+};
+
 @Injectable()
 export class CinestreamService {
+  private readonly streamingCatalogCache = new Map<
+    string,
+    { expiresAt: number; shelves: CinestreamCatalogShelfDto[]; hero: CinestreamCatalogItemDto | null }
+  >();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly providerManager: ProviderManagerService,
@@ -138,6 +156,130 @@ export class CinestreamService {
     });
   }
 
+  private async fetchTmdbStreamingShelves(
+    streamingCatalogId: string,
+    typeFilter: 'MOVIE' | 'SERIES' | undefined,
+    limit: number,
+  ): Promise<{ shelves: CinestreamCatalogShelfDto[]; hero: CinestreamCatalogItemDto | null }> {
+    const cacheKey = `${streamingCatalogId}:${typeFilter ?? 'ALL'}:${limit}`;
+    const cached = this.streamingCatalogCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return { shelves: cached.shelves, hero: cached.hero };
+    }
+
+    const service = TMDB_STREAMING_SERVICES[streamingCatalogId];
+    const apiKey = process.env.TMDB_API_KEY?.trim();
+    if (!service || !apiKey) {
+      return { shelves: [], hero: null };
+    }
+
+    const fetchType = async (
+      kind: 'MOVIE' | 'SERIES',
+    ): Promise<CinestreamCatalogItemDto[]> => {
+      const mediaPath = kind === 'MOVIE' ? 'movie' : 'tv';
+      const url = `https://api.themoviedb.org/3/discover/${mediaPath}?api_key=${encodeURIComponent(
+        apiKey,
+      )}&language=pt-BR&watch_region=BR&with_watch_providers=${service.providerId}&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5_000);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) return [];
+        const data = (await res.json()) as {
+          results?: Array<{
+            id?: number;
+            title?: string;
+            name?: string;
+            overview?: string;
+            poster_path?: string | null;
+            backdrop_path?: string | null;
+            release_date?: string;
+            first_air_date?: string;
+            vote_average?: number;
+            popularity?: number;
+            genre_ids?: number[];
+          }>;
+        };
+        const rows = (data.results ?? []).filter((r) => {
+          if (typeof r.id !== 'number') return false;
+          const gids = Array.isArray(r.genre_ids) ? r.genre_ids : [];
+          return !gids.includes(10764) && !gids.includes(10767);
+        });
+        const tmdbIds = rows.slice(0, limit).map((r) => r.id as number);
+        const existing = await this.prisma.content.findMany({
+          where: { tmdbId: { in: tmdbIds }, type: kind },
+          select: { id: true, tmdbId: true, effectiveBrAge: true },
+        });
+        const byTmdbId = new Map(existing.map((c) => [c.tmdbId, c]));
+
+        return rows.slice(0, limit).map((r) => {
+          const matched = byTmdbId.get(r.id as number);
+          const dateStr = kind === 'MOVIE' ? r.release_date : r.first_air_date;
+          return {
+            id: matched?.id ?? (r.id as number),
+            tmdbId: r.id as number,
+            type: kind,
+            title: (kind === 'MOVIE' ? r.title : r.name) || 'Sem título',
+            originalTitle: (kind === 'MOVIE' ? r.title : r.name) || 'Sem título',
+            overview: r.overview || null,
+            posterPath: r.poster_path || null,
+            backdropPath: r.backdrop_path || null,
+            releaseDate: dateStr || null,
+            releaseYear: dateStr ? Number(dateStr.slice(0, 4)) || null : null,
+            runtimeMinutes: null,
+            tmdbRating: typeof r.vote_average === 'number' ? r.vote_average : null,
+            imdbRating: null,
+            popularity: typeof r.popularity === 'number' ? r.popularity : 0,
+            effectiveBrAge: matched?.effectiveBrAge ?? null,
+            genres: [],
+            hasDirectPlayback: true,
+            providerId: 'tmdb',
+            providerName: service.name,
+            hasPtBrAudio: false,
+            hasPtBrSubtitles: false,
+            officialLinksCount: 0,
+          };
+        });
+      } catch {
+        return [];
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const shelves: CinestreamCatalogShelfDto[] = [];
+    const [movies, series] = await Promise.all([
+      typeFilter !== 'SERIES' ? fetchType('MOVIE') : Promise.resolve([]),
+      typeFilter !== 'MOVIE' ? fetchType('SERIES') : Promise.resolve([]),
+    ]);
+
+    if (movies.length > 0) {
+      shelves.push({
+        id: `${streamingCatalogId}-movies`,
+        title: `${service.name} · Filmes`,
+        subtitle: `Catálogo ${service.name} no Brasil`,
+        items: movies,
+      });
+    }
+    if (series.length > 0) {
+      shelves.push({
+        id: `${streamingCatalogId}-series`,
+        title: `${service.name} · Séries`,
+        subtitle: `Catálogo ${service.name} no Brasil`,
+        items: series,
+      });
+    }
+
+    const hero = movies[0] ?? series[0] ?? null;
+    this.streamingCatalogCache.set(cacheKey, {
+      expiresAt: Date.now() + 15 * 60_000,
+      shelves,
+      hero,
+    });
+    return { shelves, hero };
+  }
+
   async getCatalog(userId: string | null, query: CinestreamCatalogQueryDto) {
     const typeFilter = query.type && query.type !== 'ALL' ? query.type : undefined;
     const allProviders = this.providerManager.listProviders();
@@ -146,6 +288,22 @@ export class CinestreamService {
     );
     const searchQ = query.q?.trim();
     const forceTmdbCatalog = query.source === 'tmdb';
+
+    if (forceTmdbCatalog && query.streamingCatalogId && !searchQ) {
+      const [streamingResult, genresRaw] = await Promise.all([
+        this.fetchTmdbStreamingShelves(query.streamingCatalogId, typeFilter, query.limit ?? 14),
+        this.prisma.genre.findMany({ orderBy: { name: 'asc' } }),
+      ]);
+      return {
+        hero: streamingResult.hero,
+        shelves: streamingResult.shelves,
+        searchResults: undefined,
+        genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
+        providers: allProviders,
+        selectedProviderId: 'tmdb',
+        providerErrors: [],
+      };
+    }
 
     if (activeDirectProviders.length === 0 && !forceTmdbCatalog) {
       const genresRaw = await this.prisma.genre.findMany({ orderBy: { name: 'asc' } });

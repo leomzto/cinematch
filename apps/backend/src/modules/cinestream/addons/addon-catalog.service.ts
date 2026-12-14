@@ -141,7 +141,7 @@ export class AddonCatalogService {
     if (providerId) {
       tmdbUrl = `https://api.themoviedb.org/3/discover/${mediaPath}?api_key=${encodeURIComponent(
         apiKey,
-      )}&language=pt-BR&watch_region=BR&with_watch_providers=${providerId}&sort_by=popularity.desc&page=1`;
+      )}&language=pt-BR&watch_region=BR&with_watch_providers=${providerId}&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
     } else if (
       addon.manifestUrl?.includes('tmdb-addon') ||
       catalogId.startsWith('tmdb.')
@@ -155,9 +155,9 @@ export class AddonCatalogService {
           apiKey,
         )}&language=pt-BR`;
       } else {
-        tmdbUrl = `https://api.themoviedb.org/3/${mediaPath}/popular?api_key=${encodeURIComponent(
+        tmdbUrl = `https://api.themoviedb.org/3/discover/${mediaPath}?api_key=${encodeURIComponent(
           apiKey,
-        )}&language=pt-BR&page=1`;
+        )}&language=pt-BR&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
       }
     }
 
@@ -175,6 +175,7 @@ export class AddonCatalogService {
           release_date?: string;
           first_air_date?: string;
           vote_average?: number;
+          genre_ids?: number[];
         }>;
       }>(tmdbUrl, 5_000);
 
@@ -182,7 +183,13 @@ export class AddonCatalogService {
       if (results.length === 0) return null;
 
       const metas: StremioMetaPreview[] = results
-        .filter((r): r is NonNullable<typeof r> & { id: number } => typeof r?.id === 'number')
+        .filter((r): r is NonNullable<typeof r> & { id: number } => {
+          if (typeof r?.id !== 'number') return false;
+          const gids = Array.isArray(r.genre_ids) ? r.genre_ids : [];
+          // Exclui Reality (10764) e Talk Show (10767)
+          if (gids.includes(10764) || gids.includes(10767)) return false;
+          return true;
+        })
         .slice(0, 20)
         .map((r) => {
           const dateStr = isMovie ? r.release_date : r.first_air_date;

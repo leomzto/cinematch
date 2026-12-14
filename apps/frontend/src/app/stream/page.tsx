@@ -399,6 +399,49 @@ function StreamCarouselRow({
   );
 }
 
+const DEFAULT_STREAMING_SERVICES = [
+  {
+    catalogId: 'streaming.nfx',
+    name: 'Netflix',
+    logoUrl: 'https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg',
+  },
+  {
+    catalogId: 'streaming.amp',
+    name: 'Prime Video',
+    logoUrl: 'https://image.tmdb.org/t/p/w92/pvske1MyAoymrs5bguRfVqYiM9a.jpg',
+  },
+  {
+    catalogId: 'streaming.dnp',
+    name: 'Disney+',
+    logoUrl: 'https://image.tmdb.org/t/p/w92/97yvRBw1GzX7fXprcF80er19ot.jpg',
+  },
+  {
+    catalogId: 'streaming.hbm',
+    name: 'HBO Max',
+    logoUrl: 'https://image.tmdb.org/t/p/w92/jbe4gVSfRlbPTdESXhEKpornsfu.jpg',
+  },
+  {
+    catalogId: 'streaming.atp',
+    name: 'Apple TV+',
+    logoUrl: 'https://image.tmdb.org/t/p/w92/2E03IAZsX4ZaUqM7tXlctEPMGWS.jpg',
+  },
+  {
+    catalogId: 'streaming.pmp',
+    name: 'Paramount+',
+    logoUrl: 'https://image.tmdb.org/t/p/w92/h5DcR0J2EESLitnhR8xLG1QymTE.jpg',
+  },
+  {
+    catalogId: 'streaming.gop',
+    name: 'Globoplay',
+    logoUrl: 'https://image.tmdb.org/t/p/w92/7rwgEs15tFwyR9NPQ5vpzxTj19Q.jpg',
+  },
+  {
+    catalogId: 'streaming.cru',
+    name: 'Crunchyroll',
+    logoUrl: 'https://image.tmdb.org/t/p/w92/fzN5Jok5Ig1eJ7gyNGoMhnLSCfh.jpg',
+  },
+];
+
 export default function CineStreamHomePage() {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
 
@@ -597,6 +640,7 @@ export default function CineStreamHomePage() {
           getCinestreamCatalog({
             type: activeType,
             q: appliedQuery || undefined,
+            streamingCatalogId: selectedStreamingCatalogId,
             source: 'tmdb',
           }),
         ]);
@@ -1180,7 +1224,7 @@ export default function CineStreamHomePage() {
             </div>
           ) : null}
 
-          {catalogSource === 'addons' && (addonCatalog?.streamingServices?.length ?? 0) > 0 ? (
+          {(catalogSource === 'tmdb' || (addonCatalog?.streamingServices?.length ?? 0) > 0) ? (
             <section
               aria-label="Serviços de streaming"
               className="space-y-2.5 rounded-[12px] border border-white/10 bg-[#050c1b]/80 p-3.5 sm:p-4"
@@ -1214,7 +1258,10 @@ export default function CineStreamHomePage() {
                   Todos
                 </button>
 
-                {addonCatalog?.streamingServices?.map((service) => {
+                {(catalogSource === 'addons' && (addonCatalog?.streamingServices?.length ?? 0) > 0
+                  ? (addonCatalog?.streamingServices ?? DEFAULT_STREAMING_SERVICES)
+                  : DEFAULT_STREAMING_SERVICES
+                ).map((service) => {
                   const isSelected = selectedStreamingCatalogId === service.catalogId;
                   return (
                     <button
