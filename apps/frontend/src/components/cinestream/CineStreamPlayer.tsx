@@ -19,6 +19,7 @@ import {
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
+  Smartphone,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -153,6 +154,7 @@ export function CineStreamPlayer({
   const [currentTime, setCurrentTime] = useState(initialPositionSeconds);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isLandscapeLocked, setIsLandscapeLocked] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [dlnaModalOpen, setDlnaModalOpen] = useState(false);
@@ -886,6 +888,7 @@ export function CineStreamPlayer({
       setIsFullscreen(active);
       if (!active) {
         setControlsVisible(true);
+        setIsLandscapeLocked(false);
         try {
           (screen.orientation as { unlock?: () => void })?.unlock?.();
         } catch {
@@ -963,6 +966,38 @@ export function CineStreamPlayer({
       }
     }
   }, []);
+
+  const toggleRotateScreen = useCallback(async () => {
+    const orientationApi = screen.orientation as
+      | { lock?: (orientation: string) => Promise<void>; unlock?: () => void }
+      | undefined;
+
+    if (!isLandscapeLocked) {
+      if (!isFullscreen) {
+        await toggleFullscreen();
+      }
+      if (orientationApi?.lock) {
+        await orientationApi
+          .lock('landscape')
+          .catch(() => orientationApi.lock?.('landscape-primary'))
+          .catch(() => {});
+      }
+      setIsLandscapeLocked(true);
+    } else {
+      if (orientationApi?.lock) {
+        await orientationApi
+          .lock('portrait')
+          .catch(() => orientationApi.unlock?.());
+      } else {
+        try {
+          orientationApi?.unlock?.();
+        } catch {
+          // Ignore
+        }
+      }
+      setIsLandscapeLocked(false);
+    }
+  }, [isFullscreen, isLandscapeLocked, toggleFullscreen]);
 
   const handleMarkComplete = useCallback(() => {
     if (completedEmittedRef.current) return;
@@ -1473,8 +1508,8 @@ export function CineStreamPlayer({
             </div>
           ) : null}
 
-          {/* Center play/pause button overlay (shown when paused or when controls are visible) */}
-          {!playing || controlsVisible ? (
+          {/* Center play/pause button overlay (only when paused, or in fullscreen when controls are visible) */}
+          {!playing || (isFullscreen && controlsVisible) ? (
             <button
               type="button"
               onClick={(e) => {
@@ -1482,9 +1517,7 @@ export function CineStreamPlayer({
                 togglePlay();
               }}
               aria-label={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
-              className={`absolute left-1/2 top-1/2 z-10 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md transition-all hover:scale-110 hover:bg-[var(--primary)]/90 sm:h-16 sm:w-16 ${
-                !playing ? 'opacity-100' : 'opacity-90'
-              }`}
+              className="absolute left-1/2 top-1/2 z-10 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md transition-all hover:scale-110 hover:bg-[var(--primary)]/90 sm:h-16 sm:w-16"
             >
               {playing ? (
                 <Pause className="h-5 w-5 sm:h-7 sm:w-7" aria-hidden="true" />
@@ -1503,14 +1536,18 @@ export function CineStreamPlayer({
             />
           ) : null}
 
-          {/* Responsive streaming-grade control bar */}
+          {/* Responsive control bar: below video when not fullscreen (never covers video), floating overlay in fullscreen */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`absolute inset-x-0 bottom-0 z-20 space-y-1.5 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-2.5 pb-2 pt-6 transition-opacity duration-300 sm:space-y-2.5 sm:px-6 sm:pb-3.5 sm:pt-10 ${
-              controlsVisible || !playing || subtitlePanelOpen
-                ? 'opacity-100'
-                : 'pointer-events-none opacity-0'
-            }`}
+            className={
+              isFullscreen
+                ? `absolute inset-x-0 bottom-0 z-20 space-y-1.5 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-3 pb-3 pt-8 transition-opacity duration-300 sm:space-y-2.5 sm:px-6 sm:pb-4 sm:pt-10 ${
+                    controlsVisible || !playing || subtitlePanelOpen
+                      ? 'opacity-100'
+                      : 'pointer-events-none opacity-0'
+                  }`
+                : 'space-y-2 border-t border-white/10 bg-[#0a101e] px-3 py-2.5 sm:px-5 sm:py-3'
+            }
           >
             <div className="group flex items-center gap-3">
               <span className="w-12 text-right font-mono text-[11px] font-medium text-slate-200 drop-shadow">
@@ -1653,6 +1690,22 @@ export function CineStreamPlayer({
                       ? castSession.device.friendlyName
                       : 'Cast / DLNA'}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleRotateScreen()}
+                  aria-label="Rotacionar tela"
+                  title={isLandscapeLocked ? 'Voltar para retrato' : 'Rotacionar para paisagem'}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border backdrop-blur-sm transition-colors sm:hidden ${
+                    isLandscapeLocked
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
+                      : 'border-white/15 bg-black/40 text-white hover:bg-white/20'
+                  }`}
+                >
+                  <Smartphone
+                    className={`h-4 w-4 transition-transform ${isLandscapeLocked ? 'rotate-0' : 'rotate-90'}`}
+                    aria-hidden="true"
+                  />
                 </button>
                 <button
                   type="button"
