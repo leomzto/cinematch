@@ -53,7 +53,9 @@ export function CineStreamDlnaModal({
 }: CineStreamDlnaModalProps) {
   const platform = useMemo(() => detectClientPlatform(), []);
   const mimeType = useMemo(() => inferStreamMimeType(streamUrl, format), [streamUrl, format]);
-  const nativeDlnaAvailable = isNativeCapacitorDlnaAvailable();
+  const [nativeDlnaAvailable, setNativeDlnaAvailable] = useState<boolean>(() =>
+    isNativeCapacitorDlnaAvailable(),
+  );
 
   const {
     session,
@@ -89,10 +91,12 @@ export function CineStreamDlnaModal({
     setLocalError(null);
     setLocalStatus(null);
     clearError();
-    if (nativeDlnaAvailable) {
+    const hasNative = isNativeCapacitorDlnaAvailable();
+    setNativeDlnaAvailable(hasNative);
+    if (hasNative) {
       void scanDlnaDevices();
     }
-  }, [open, clearError, nativeDlnaAvailable, scanDlnaDevices]);
+  }, [open, clearError, scanDlnaDevices]);
 
   const handleDlnaCastClick = async (device: CastDevice) => {
     setLocalError(null);
@@ -210,38 +214,11 @@ export function CineStreamDlnaModal({
           </div>
         ) : null}
 
-        {/* Google Cast (Chromecast / Android TV / Google TV) */}
-        <div className="space-y-2.5 rounded-[10px] border border-white/10 bg-white/[0.03] p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
-              <Cast className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-              Google Cast (Chromecast / Google TV / Android TV)
-            </div>
-            <Button
-              type="button"
-              variant="primary"
-              className="px-3 py-1.5 text-xs"
-              onClick={() => void handleGoogleCastClick()}
-              disabled={session.status === 'connecting'}
-            >
-              <Cast className="h-3.5 w-3.5" aria-hidden="true" />
-              {session.protocol === 'google_cast' && session.status === 'connected'
-                ? 'Enviar este título para TV'
-                : 'Selecionar TV (Google Cast)'}
-            </Button>
-          </div>
-          <p className="text-xs text-slate-400">
-            {googleCastSdkReady
-              ? 'Google Cast SDK carregado. A TV reproduz o stream de forma independente pela rede.'
-              : 'Compatível com Google Chrome, Edge e Android com suporte Google Cast na mesma Wi-Fi.'}
-          </p>
-        </div>
-
-        {/* Smart TVs na Rede Local (DLNA Nativo — visível apenas dentro do app Android Capacitor) */}
+        {/* 1ª opção no app Android: Smart TVs na Rede Local (DLNA Nativo) */}
         {nativeDlnaAvailable ? (
-          <div className="space-y-2.5 rounded-[10px] border border-white/10 bg-white/[0.03] p-3.5">
+          <div className="space-y-2.5 rounded-[10px] border border-[#0064FF]/40 bg-[#0064FF]/[0.07] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-100">
                 <Tv className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                 Smart TVs na Rede Local (DLNA Nativo)
               </div>
@@ -299,12 +276,39 @@ export function CineStreamDlnaModal({
                 })}
               </div>
             ) : !dlnaScan.scanning ? (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-300">
                 Nenhuma Smart TV DLNA encontrada na Wi-Fi atual. Certifique-se de estar na mesma rede da TV e toque em Buscar TVs DLNA.
               </p>
             ) : null}
           </div>
         ) : null}
+
+        {/* Google Cast (Chromecast / Android TV / Google TV) */}
+        <div className="space-y-2.5 rounded-[10px] border border-white/10 bg-white/[0.03] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
+              <Cast className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+              Google Cast (Chromecast / Google TV / Android TV)
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              className="px-3 py-1.5 text-xs"
+              onClick={() => void handleGoogleCastClick()}
+              disabled={session.status === 'connecting'}
+            >
+              <Cast className="h-3.5 w-3.5" aria-hidden="true" />
+              {session.protocol === 'google_cast' && session.status === 'connected'
+                ? 'Enviar este título para TV'
+                : 'Selecionar TV (Google Cast)'}
+            </Button>
+          </div>
+          <p className="text-xs text-slate-400">
+            {googleCastSdkReady
+              ? 'Google Cast SDK carregado. A TV reproduz o stream de forma independente pela rede.'
+              : 'Compatível com Google Chrome, Edge e Android com suporte Google Cast na mesma Wi-Fi.'}
+          </p>
+        </div>
 
         {/* Mobile DLNA (Android & iOS) */}
         <div className="space-y-2.5 rounded-[10px] border border-white/10 bg-white/[0.03] p-3.5">

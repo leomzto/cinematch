@@ -56,8 +56,9 @@ const nativeDeviceRegistry = new Map<string, { controlUrl: string; friendlyName:
 
 function getNativeDlnaPlugin(): NativeClaquetDlnaPlugin | null {
   if (typeof window === 'undefined') return null;
-  const plugin = (window as WindowWithCapacitor).Capacitor?.Plugins?.ClaquetDlna;
-  if (!plugin || typeof plugin.discoverDevices !== 'function') return null;
+  const cap = (window as WindowWithCapacitor).Capacitor;
+  const plugin = cap?.Plugins?.ClaquetDlna;
+  if (!plugin) return null;
   return plugin;
 }
 
