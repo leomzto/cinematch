@@ -1,0 +1,21 @@
+{
+  "name": "claquet-mobile",
+  "version": "1.3.0",
+  "private": true,
+  "description": "Claquet Android & iOS Capacitor wrapper with native DLNA Cast",
+  "scripts": {
+    "sync": "cap sync",
+    "sync:android": "cap sync android",
+    "sync:ios": "cap sync ios",
+    "add:android": "cap add android",
+    "add:ios": "cap add ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.1",
+    "@capacitor/core": "^6.2.1",
+    "@capacitor/ios": "^6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.1"
+  }
+}

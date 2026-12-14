@@ -47,3 +47,12 @@ notas/
 
 # Android TWA local build artifacts & signing keystore
 android-twa/
+
+# Capacitor mobile local build caches & APKs
+mobile/android/.gradle/
+mobile/android/app/build/
+mobile/android/build/
+mobile/ios/
+mobile/build/
+mobile/*.apk
+mobile/*.idsig

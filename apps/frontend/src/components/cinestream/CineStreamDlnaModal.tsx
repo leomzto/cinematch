@@ -7,15 +7,18 @@ import {
   ExternalLink,
   Pause,
   Play,
+  RefreshCw,
   Smartphone,
   Square,
+  Tv,
   Unplug,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useClaquetCast } from '@/context/ClaquetCastContext';
 import type { CinestreamFormat } from '@/lib/cinestream-api';
-import type { CastMediaPayload } from '@/lib/claquet-cast/types';
+import { isNativeCapacitorDlnaAvailable } from '@/lib/claquet-cast/dlna-adapter';
+import type { CastDevice, CastMediaPayload } from '@/lib/claquet-cast/types';
 import {
   buildAndroidDlnaIntentUrl,
   buildVlcUrl,
@@ -50,11 +53,15 @@ export function CineStreamDlnaModal({
 }: CineStreamDlnaModalProps) {
   const platform = useMemo(() => detectClientPlatform(), []);
   const mimeType = useMemo(() => inferStreamMimeType(streamUrl, format), [streamUrl, format]);
+  const nativeDlnaAvailable = isNativeCapacitorDlnaAvailable();
 
   const {
     session,
+    dlnaScan,
     googleCastSdkReady,
+    scanDlnaDevices,
     connectAndCastGoogleCast,
+    castToDlnaDevice,
     loadMediaOnActiveSession,
     play,
     pause,
@@ -82,7 +89,20 @@ export function CineStreamDlnaModal({
     setLocalError(null);
     setLocalStatus(null);
     clearError();
-  }, [open, clearError]);
+    if (nativeDlnaAvailable) {
+      void scanDlnaDevices();
+    }
+  }, [open, clearError, nativeDlnaAvailable, scanDlnaDevices]);
+
+  const handleDlnaCastClick = async (device: CastDevice) => {
+    setLocalError(null);
+    setLocalStatus(null);
+    const ok = await castToDlnaDevice(device, mediaPayload);
+    if (ok) {
+      setLocalStatus(`Transmitindo "${title}" para ${device.friendlyName} (DLNA).`);
+      onCastStarted?.();
+    }
+  };
 
   const handleGoogleCastClick = async () => {
     setLocalError(null);
@@ -216,6 +236,75 @@ export function CineStreamDlnaModal({
               : 'Compatível com Google Chrome, Edge e Android com suporte Google Cast na mesma Wi-Fi.'}
           </p>
         </div>
+
+        {/* Smart TVs na Rede Local (DLNA Nativo — visível apenas dentro do app Android Capacitor) */}
+        {nativeDlnaAvailable ? (
+          <div className="space-y-2.5 rounded-[10px] border border-white/10 bg-white/[0.03] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
+                <Tv className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                Smart TVs na Rede Local (DLNA Nativo)
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                className="px-2.5 py-1.5 text-xs"
+                onClick={() => void scanDlnaDevices()}
+                disabled={dlnaScan.scanning}
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${dlnaScan.scanning ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                {dlnaScan.scanning ? 'Buscando...' : 'Buscar TVs DLNA'}
+              </Button>
+            </div>
+
+            {dlnaScan.devices.length > 0 ? (
+              <div className="space-y-2">
+                {dlnaScan.devices.map((device) => {
+                  const isActive =
+                    session.status === 'connected' &&
+                    session.protocol === 'dlna' &&
+                    session.device?.id === device.id;
+                  return (
+                    <div
+                      key={device.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-white/10 bg-[#0d1527] px-3 py-2.5"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-xs font-semibold text-white">{device.friendlyName}</p>
+                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-300">
+                            DLNA
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400">
+                          {[device.manufacturer, device.modelName, device.host]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        className="px-3 py-1.5 text-xs"
+                        onClick={() => void handleDlnaCastClick(device)}
+                        disabled={session.status === 'connecting'}
+                      >
+                        {isActive ? 'Reenviar título' : 'Transmitir'}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : !dlnaScan.scanning ? (
+              <p className="text-xs text-slate-400">
+                Nenhuma Smart TV DLNA encontrada na Wi-Fi atual. Certifique-se de estar na mesma rede da TV e toque em Buscar TVs DLNA.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Mobile DLNA (Android & iOS) */}
         <div className="space-y-2.5 rounded-[10px] border border-white/10 bg-white/[0.03] p-3.5">

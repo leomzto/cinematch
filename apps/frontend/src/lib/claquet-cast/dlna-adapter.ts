@@ -7,6 +7,64 @@ import type {
   CastPreparedMedia,
 } from './types';
 
+interface NativeClaquetDlnaDevice {
+  id: string;
+  friendlyName: string;
+  manufacturer?: string | null;
+  modelName?: string | null;
+  host: string;
+  controlUrl: string;
+  supportsHls?: boolean;
+  supportsMp4?: boolean;
+  supportsMkv?: boolean;
+}
+
+interface NativeClaquetDlnaPlugin {
+  discoverDevices(options?: { timeoutMs?: number }): Promise<{
+    devices: NativeClaquetDlnaDevice[];
+  }>;
+  castMedia(options: {
+    controlUrl: string;
+    streamUrl: string;
+    title: string;
+    mimeType?: string;
+    subtitleUrl?: string;
+    startPositionSeconds?: number;
+  }): Promise<{ ok: boolean }>;
+  play(options: { controlUrl: string }): Promise<{ ok: boolean }>;
+  pause(options: { controlUrl: string }): Promise<{ ok: boolean }>;
+  stop(options: { controlUrl: string }): Promise<{ ok: boolean }>;
+  seek(options: { controlUrl: string; positionSeconds: number }): Promise<{ ok: boolean }>;
+  getPositionInfo(options: { controlUrl: string }): Promise<{
+    transportState: string;
+    playbackState: CastPlaybackState;
+    positionSeconds: number;
+    durationSeconds: number;
+    trackUri?: string | null;
+  }>;
+}
+
+type WindowWithCapacitor = Window & {
+  Capacitor?: {
+    Plugins?: {
+      ClaquetDlna?: NativeClaquetDlnaPlugin;
+    };
+  };
+};
+
+const nativeDeviceRegistry = new Map<string, { controlUrl: string; friendlyName: string }>();
+
+function getNativeDlnaPlugin(): NativeClaquetDlnaPlugin | null {
+  if (typeof window === 'undefined') return null;
+  const plugin = (window as WindowWithCapacitor).Capacitor?.Plugins?.ClaquetDlna;
+  if (!plugin || typeof plugin.discoverDevices !== 'function') return null;
+  return plugin;
+}
+
+export function isNativeCapacitorDlnaAvailable(): boolean {
+  return getNativeDlnaPlugin() !== null;
+}
+
 export interface DlnaDiscoveryApiResponse {
   mode: 'lan' | 'cloud';
   lanDiscoveryAvailable: boolean;
@@ -40,6 +98,34 @@ export async function discoverDlnaDevicesViaApi(): Promise<{
   devices: CastDevice[];
   message?: string;
 }> {
+  const nativePlugin = getNativeDlnaPlugin();
+  if (nativePlugin) {
+    const res = await nativePlugin.discoverDevices({ timeoutMs: 3500 });
+    const devices: CastDevice[] = (res.devices ?? []).map((dev) => {
+      nativeDeviceRegistry.set(dev.id, {
+        controlUrl: dev.controlUrl,
+        friendlyName: dev.friendlyName,
+      });
+      return {
+        id: dev.id,
+        friendlyName: dev.friendlyName,
+        protocol: 'dlna',
+        manufacturer: dev.manufacturer ?? null,
+        modelName: dev.modelName ?? null,
+        host: dev.host,
+        supportedProtocols: [],
+        supportsHls: dev.supportsHls ?? true,
+        supportsMp4: dev.supportsMp4 ?? true,
+        supportsMkv: dev.supportsMkv ?? true,
+      };
+    });
+    return {
+      mode: 'lan',
+      lanDiscoveryAvailable: true,
+      devices,
+    };
+  }
+
   const res = await apiRequest<DlnaDiscoveryApiResponse>('/cinestream/dlna/devices');
   return {
     mode: res.mode,
@@ -86,6 +172,27 @@ export async function castToDlnaDeviceViaApi(params: {
   mimeType?: string;
   subtitleUrl?: string;
 }): Promise<{ ok: true; deviceId: string; deviceName: string; state: 'PLAYING' }> {
+  const nativePlugin = getNativeDlnaPlugin();
+  if (nativePlugin) {
+    const reg = nativeDeviceRegistry.get(params.deviceId);
+    if (!reg) {
+      throw new Error('Smart TV DLNA não encontrada. Faça uma nova busca na Wi-Fi.');
+    }
+    await nativePlugin.castMedia({
+      controlUrl: reg.controlUrl,
+      streamUrl: params.streamUrl,
+      title: params.title,
+      ...(params.mimeType ? { mimeType: params.mimeType } : {}),
+      ...(params.subtitleUrl ? { subtitleUrl: params.subtitleUrl } : {}),
+    });
+    return {
+      ok: true,
+      deviceId: params.deviceId,
+      deviceName: reg.friendlyName,
+      state: 'PLAYING',
+    };
+  }
+
   return apiRequest<{ ok: true; deviceId: string; deviceName: string; state: 'PLAYING' }>(
     '/cinestream/dlna/cast',
     {
@@ -106,6 +213,27 @@ export async function controlDlnaDeviceViaApi(params: {
   action: 'PLAY' | 'PAUSE' | 'STOP' | 'SEEK';
   positionSeconds?: number;
 }): Promise<{ ok: true; deviceId: string; action: 'PLAY' | 'PAUSE' | 'STOP' | 'SEEK' }> {
+  const nativePlugin = getNativeDlnaPlugin();
+  if (nativePlugin) {
+    const reg = nativeDeviceRegistry.get(params.deviceId);
+    if (!reg) {
+      throw new Error('Smart TV DLNA desconectada.');
+    }
+    if (params.action === 'PLAY') {
+      await nativePlugin.play({ controlUrl: reg.controlUrl });
+    } else if (params.action === 'PAUSE') {
+      await nativePlugin.pause({ controlUrl: reg.controlUrl });
+    } else if (params.action === 'STOP') {
+      await nativePlugin.stop({ controlUrl: reg.controlUrl });
+    } else if (params.action === 'SEEK') {
+      await nativePlugin.seek({
+        controlUrl: reg.controlUrl,
+        positionSeconds: Math.max(0, Math.round(params.positionSeconds ?? 0)),
+      });
+    }
+    return { ok: true, deviceId: params.deviceId, action: params.action };
+  }
+
   return apiRequest<{ ok: true; deviceId: string; action: 'PLAY' | 'PAUSE' | 'STOP' | 'SEEK' }>(
     '/cinestream/dlna/control',
     {
@@ -122,6 +250,24 @@ export async function controlDlnaDeviceViaApi(params: {
 }
 
 export async function getDlnaDeviceStatusViaApi(deviceId: string): Promise<DlnaStatusApiResponse> {
+  const nativePlugin = getNativeDlnaPlugin();
+  if (nativePlugin) {
+    const reg = nativeDeviceRegistry.get(deviceId);
+    if (!reg) {
+      throw new Error('Smart TV DLNA desconectada.');
+    }
+    const info = await nativePlugin.getPositionInfo({ controlUrl: reg.controlUrl });
+    return {
+      deviceId,
+      deviceName: reg.friendlyName,
+      transportState: info.transportState ?? 'STOPPED',
+      playbackState: info.playbackState ?? 'IDLE',
+      positionSeconds: info.positionSeconds ?? 0,
+      durationSeconds: info.durationSeconds ?? 0,
+      trackUri: info.trackUri ?? null,
+    };
+  }
+
   return apiRequest<DlnaStatusApiResponse>(
     `/cinestream/dlna/status/${encodeURIComponent(deviceId)}`,
   );
