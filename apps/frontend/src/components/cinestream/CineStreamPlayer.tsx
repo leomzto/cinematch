@@ -155,7 +155,6 @@ export function CineStreamPlayer({
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLandscapeLocked, setIsLandscapeLocked] = useState(false);
-  const [cssLandscapeMode, setCssLandscapeMode] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [dlnaModalOpen, setDlnaModalOpen] = useState(false);
@@ -890,7 +889,18 @@ export function CineStreamPlayer({
       if (!active) {
         setControlsVisible(true);
         setIsLandscapeLocked(false);
-        setCssLandscapeMode(false);
+        const nativeDlna = (
+          window as Window & {
+            Capacitor?: {
+              Plugins?: {
+                ClaquetDlna?: {
+                  setOrientation?: (opts: { orientation: 'landscape' | 'portrait' | 'auto' }) => Promise<void>;
+                };
+              };
+            };
+          }
+        ).Capacitor?.Plugins?.ClaquetDlna;
+        void nativeDlna?.setOrientation?.({ orientation: 'auto' }).catch(() => {});
         try {
           (screen.orientation as { unlock?: () => void })?.unlock?.();
         } catch {
@@ -973,34 +983,37 @@ export function CineStreamPlayer({
     const orientationApi = screen.orientation as
       | { lock?: (orientation: string) => Promise<void>; unlock?: () => void }
       | undefined;
+    const nativeDlna = (
+      window as Window & {
+        Capacitor?: {
+          Plugins?: {
+            ClaquetDlna?: {
+              setOrientation?: (opts: { orientation: 'landscape' | 'portrait' | 'auto' }) => Promise<void>;
+            };
+          };
+        };
+      }
+    ).Capacitor?.Plugins?.ClaquetDlna;
 
-    if (!isLandscapeLocked && !cssLandscapeMode) {
+    if (!isLandscapeLocked) {
       if (!isFullscreen) {
         await toggleFullscreen();
       }
-      let nativeLocked = false;
+      if (nativeDlna?.setOrientation) {
+        await nativeDlna.setOrientation({ orientation: 'landscape' }).catch(() => {});
+      }
       if (orientationApi?.lock) {
-        try {
-          await orientationApi
-            .lock('landscape')
-            .catch(() => orientationApi.lock?.('landscape-primary'));
-          nativeLocked = true;
-        } catch {
-          nativeLocked = false;
-        }
+        await orientationApi
+          .lock('landscape')
+          .catch(() => orientationApi.lock?.('landscape-primary'))
+          .catch(() => {});
       }
       setIsLandscapeLocked(true);
-      // Fallback CSS garantido caso o navegador/WebView ignore screen.orientation.lock
-      setTimeout(() => {
-        if (typeof window !== 'undefined' && window.innerWidth < window.innerHeight) {
-          setCssLandscapeMode(true);
-        } else if (!nativeLocked && typeof window !== 'undefined' && window.innerWidth < window.innerHeight) {
-          setCssLandscapeMode(true);
-        }
-      }, 180);
     } else {
-      setCssLandscapeMode(false);
       setIsLandscapeLocked(false);
+      if (nativeDlna?.setOrientation) {
+        await nativeDlna.setOrientation({ orientation: 'auto' }).catch(() => {});
+      }
       if (orientationApi?.lock) {
         await orientationApi
           .lock('portrait')
@@ -1013,7 +1026,7 @@ export function CineStreamPlayer({
         }
       }
     }
-  }, [cssLandscapeMode, isFullscreen, isLandscapeLocked, toggleFullscreen]);
+  }, [isFullscreen, isLandscapeLocked, toggleFullscreen]);
 
   const handleMarkComplete = useCallback(() => {
     if (completedEmittedRef.current) return;
@@ -1392,16 +1405,14 @@ export function CineStreamPlayer({
             }
           }}
           className={
-            cssLandscapeMode
-              ? 'fixed left-1/2 top-1/2 z-[9999] flex h-[100dvw] w-[100dvh] -translate-x-1/2 -translate-y-1/2 rotate-90 items-center justify-center bg-black'
-              : isFullscreen
-                ? 'relative flex h-full w-full items-center justify-center bg-black'
-                : 'relative overflow-hidden bg-black'
+            isFullscreen
+              ? 'relative flex h-full w-full items-center justify-center bg-black'
+              : 'relative overflow-hidden bg-black'
           }
         >
           <div
             className={
-              isFullscreen || cssLandscapeMode
+              isFullscreen
                 ? 'relative flex h-full w-full items-center justify-center bg-black'
                 : 'relative aspect-video w-full overflow-hidden bg-black'
             }
@@ -1419,11 +1430,7 @@ export function CineStreamPlayer({
             }
             onClick={toggleControlsVisibility}
             onDoubleClick={() => void toggleFullscreen()}
-            className={
-              isFullscreen || cssLandscapeMode
-                ? 'h-full w-full bg-black object-contain'
-                : 'h-full w-full bg-black object-contain'
-            }
+            className="h-full w-full bg-black object-contain"
             onLoadedMetadata={(e) => {
               const video = e.currentTarget as VideoWithAudioTracks;
               const dur = Number.isFinite(video.duration) ? video.duration : 0;
@@ -1517,10 +1524,10 @@ export function CineStreamPlayer({
                 subtitleSettings.position === 'top'
                   ? 'top-3 sm:top-6'
                   : subtitleSettings.position === 'lower-mid'
-                    ? isFullscreen || cssLandscapeMode
+                    ? isFullscreen
                       ? 'bottom-28 sm:bottom-32'
                       : 'bottom-10 sm:bottom-14'
-                    : isFullscreen || cssLandscapeMode
+                    : isFullscreen
                       ? controlsVisible || !playing
                         ? 'bottom-24 sm:bottom-28'
                         : 'bottom-6 sm:bottom-8'
@@ -1531,7 +1538,7 @@ export function CineStreamPlayer({
                 <span
                   key={`${lineIdx}-${line.slice(0, 24)}`}
                   className="max-w-4xl whitespace-pre-line rounded-md px-2 py-0.5 font-medium tracking-wide sm:px-2.5 sm:py-1"
-                  style={getSubtitleStyleObject(subtitleSettings, isFullscreen || cssLandscapeMode)}
+                  style={getSubtitleStyleObject(subtitleSettings, isFullscreen)}
                 >
                   {line}
                 </span>
@@ -1540,7 +1547,7 @@ export function CineStreamPlayer({
           ) : null}
 
           {/* Center play/pause button overlay (only when paused, or in fullscreen when controls are visible) */}
-          {!playing || ((isFullscreen || cssLandscapeMode) && controlsVisible) ? (
+          {!playing || (isFullscreen && controlsVisible) ? (
             <button
               type="button"
               onClick={(e) => {
@@ -1572,7 +1579,7 @@ export function CineStreamPlayer({
           <div
             onClick={(e) => e.stopPropagation()}
             className={
-              isFullscreen || cssLandscapeMode
+              isFullscreen
                 ? `absolute inset-x-0 bottom-0 z-20 space-y-1.5 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-3 pb-3 pt-8 transition-opacity duration-300 sm:space-y-2.5 sm:px-6 sm:pb-4 sm:pt-10 ${
                     controlsVisible || !playing || subtitlePanelOpen
                       ? 'opacity-100'

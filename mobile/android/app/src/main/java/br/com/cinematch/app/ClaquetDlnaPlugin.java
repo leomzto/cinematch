@@ -1,6 +1,7 @@
 package br.com.cinematch.app;
 
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.net.wifi.WifiManager;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -50,6 +51,27 @@ public class ClaquetDlnaPlugin extends Plugin {
         "urn:schemas-upnp-org:service:AVTransport:1",
         "ssdp:all"
     };
+
+    @PluginMethod
+    public void setOrientation(PluginCall call) {
+        String mode = call.getString("orientation", "auto");
+        if (getActivity() == null) {
+            call.reject("Activity indisponível.");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            if ("landscape".equalsIgnoreCase(mode)) {
+                getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            } else if ("portrait".equalsIgnoreCase(mode)) {
+                getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            } else {
+                getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        });
+    }
 
     @PluginMethod
     public void discoverDevices(PluginCall call) {
