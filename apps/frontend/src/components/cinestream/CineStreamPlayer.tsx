@@ -845,12 +845,30 @@ export function CineStreamPlayer({
       clearTimeout(hideControlsTimerRef.current);
       hideControlsTimerRef.current = null;
     }
-    if (isFullscreen && playing) {
+    if (playing) {
       hideControlsTimerRef.current = setTimeout(() => {
         setControlsVisible(false);
       }, 3000);
     }
-  }, [isFullscreen, playing]);
+  }, [playing]);
+
+  const toggleControlsVisibility = useCallback(() => {
+    if (hideControlsTimerRef.current) {
+      clearTimeout(hideControlsTimerRef.current);
+      hideControlsTimerRef.current = null;
+    }
+    setControlsVisible((prev) => {
+      const next = !prev;
+      if (!next) {
+        setSubtitlePanelOpen(false);
+      } else if (playing) {
+        hideControlsTimerRef.current = setTimeout(() => {
+          setControlsVisible(false);
+        }, 3000);
+      }
+      return next;
+    });
+  }, [playing]);
 
   useEffect(() => {
     revealControlsTemporarily();
@@ -908,10 +926,18 @@ export function CineStreamPlayer({
           video.webkitEnterFullscreen();
           return;
         }
-        if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
-          await (
-            screen.orientation as { lock?: (orientation: string) => Promise<void> }
-          )?.lock?.('landscape')?.catch(() => {});
+        const orientationApi = screen.orientation as
+          | { lock?: (orientation: string) => Promise<void> }
+          | undefined;
+        if (typeof window !== 'undefined' && orientationApi?.lock) {
+          const isMobileLike =
+            window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 900;
+          if (isMobileLike) {
+            await orientationApi
+              .lock('landscape')
+              .catch(() => orientationApi.lock?.('landscape-primary'))
+              .catch(() => {});
+          }
         }
       } else {
         if (document.exitFullscreen) {
@@ -1309,12 +1335,15 @@ export function CineStreamPlayer({
       ) : (
         <div
           ref={viewportRef}
-          onMouseMove={revealControlsTemporarily}
-          onTouchStart={revealControlsTemporarily}
+          onMouseMove={() => {
+            if (typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse)').matches) {
+              revealControlsTemporarily();
+            }
+          }}
           className={
             isFullscreen
               ? 'relative flex h-full w-full items-center justify-center bg-black'
-              : 'relative bg-black'
+              : 'relative overflow-hidden bg-black'
           }
         >
           <video
@@ -1328,13 +1357,7 @@ export function CineStreamPlayer({
                 ? 'anonymous'
                 : undefined
             }
-            onClick={() => {
-              if (isFullscreen) {
-                revealControlsTemporarily();
-              } else {
-                togglePlay();
-              }
-            }}
+            onClick={toggleControlsVisibility}
             onDoubleClick={() => void toggleFullscreen()}
             className={
               isFullscreen ? 'h-full w-full bg-black object-contain' : 'aspect-video w-full bg-black'
@@ -1450,15 +1473,24 @@ export function CineStreamPlayer({
             </div>
           ) : null}
 
-          {/* Center play button overlay when paused */}
-          {!playing ? (
+          {/* Center play/pause button overlay (shown when paused or when controls are visible) */}
+          {!playing || controlsVisible ? (
             <button
               type="button"
-              onClick={togglePlay}
-              aria-label="Reproduzir vídeo"
-              className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md transition-transform hover:scale-110 hover:bg-[var(--primary)]/90"
+              onClick={(e) => {
+                e.stopPropagation();
+                togglePlay();
+              }}
+              aria-label={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
+              className={`absolute left-1/2 top-1/2 z-10 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md transition-all hover:scale-110 hover:bg-[var(--primary)]/90 sm:h-16 sm:w-16 ${
+                !playing ? 'opacity-100' : 'opacity-90'
+              }`}
             >
-              <Play className="ml-1 h-7 w-7 fill-current" aria-hidden="true" />
+              {playing ? (
+                <Pause className="h-5 w-5 sm:h-7 sm:w-7" aria-hidden="true" />
+              ) : (
+                <Play className="ml-0.5 h-5 w-5 fill-current sm:ml-1 sm:h-7 sm:w-7" aria-hidden="true" />
+              )}
             </button>
           ) : null}
 
@@ -1473,7 +1505,8 @@ export function CineStreamPlayer({
 
           {/* Responsive streaming-grade control bar */}
           <div
-            className={`absolute inset-x-0 bottom-0 z-20 space-y-2.5 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 pb-3.5 pt-10 transition-opacity duration-300 sm:px-6 ${
+            onClick={(e) => e.stopPropagation()}
+            className={`absolute inset-x-0 bottom-0 z-20 space-y-1.5 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-2.5 pb-2 pt-6 transition-opacity duration-300 sm:space-y-2.5 sm:px-6 sm:pb-3.5 sm:pt-10 ${
               controlsVisible || !playing || subtitlePanelOpen
                 ? 'opacity-100'
                 : 'pointer-events-none opacity-0'
@@ -1507,35 +1540,35 @@ export function CineStreamPlayer({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 sm:gap-1.5">
                 <button
                   type="button"
                   onClick={togglePlay}
                   aria-label={playing ? 'Pausar' : 'Reproduzir'}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_20px_-4px_rgba(104,123,255,0.85)] transition-transform hover:scale-105 hover:bg-[var(--primary-hover)]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_20px_-4px_rgba(104,123,255,0.85)] transition-transform hover:scale-105 hover:bg-[var(--primary-hover)] sm:h-10 sm:w-10"
                 >
                   {playing ? (
-                    <Pause className="h-4 w-4" aria-hidden="true" />
+                    <Pause className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                   ) : (
-                    <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+                    <Play className="ml-0.5 h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" aria-hidden="true" />
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={() => seekBy(-10)}
                   aria-label="Retroceder 10 segundos"
-                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-black/40 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-3"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  -10s
+                  <span className="hidden sm:inline">-10s</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => seekBy(10)}
                   aria-label="Avançar 10 segundos"
-                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-black/40 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-3"
                 >
-                  +10s
+                  <span className="hidden sm:inline">+10s</span>
                   <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
 
@@ -1543,12 +1576,12 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={toggleMute}
                   aria-label={muted ? 'Ativar som' : 'Silenciar'}
-                  className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:ml-1 sm:h-9 sm:w-9"
                 >
                   {muted || volume === 0 ? (
-                    <VolumeX className="h-4 w-4" aria-hidden="true" />
+                    <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                   ) : (
-                    <Volume2 className="h-4 w-4" aria-hidden="true" />
+                    <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                   )}
                 </button>
                 <input
