@@ -108,12 +108,37 @@ public class ClaquetDlnaPlugin extends Plugin {
                     sendSoapAction(controlUrl, "Stop", "<InstanceID>0</InstanceID>");
                 } catch (Exception ignored) {}
 
-                String didl = buildDidlLiteMetadata(title, streamUrl, mimeType, subtitleUrl);
-                String setUriBody =
-                    "<InstanceID>0</InstanceID>" +
-                    "<CurrentURI>" + escapeXml(streamUrl) + "</CurrentURI>" +
-                    "<CurrentURIMetaData>" + escapeXml(didl) + "</CurrentURIMetaData>";
-                sendSoapAction(controlUrl, "SetAVTransportURI", setUriBody);
+                ResolvedStream resolved = resolveRedirectAndMime(streamUrl, mimeType);
+                String targetUrl = resolved.url;
+                String targetMime = resolved.mimeType;
+
+                String[] metadataAttempts = new String[] {
+                    buildDidlLiteMetadata(title, targetUrl, targetMime, null, true),
+                    buildDidlLiteMetadata(title, targetUrl, "*", null, false),
+                    ""
+                };
+
+                Exception lastSetUriError = null;
+                boolean setUriSucceeded = false;
+                for (String didl : metadataAttempts) {
+                    try {
+                        String setUriBody =
+                            "<InstanceID>0</InstanceID>" +
+                            "<CurrentURI>" + escapeXml(targetUrl) + "</CurrentURI>" +
+                            "<CurrentURIMetaData>" + escapeXml(didl) + "</CurrentURIMetaData>";
+                        sendSoapAction(controlUrl, "SetAVTransportURI", setUriBody);
+                        setUriSucceeded = true;
+                        break;
+                    } catch (Exception err) {
+                        lastSetUriError = err;
+                    }
+                }
+
+                if (!setUriSucceeded) {
+                    throw (lastSetUriError != null
+                        ? lastSetUriError
+                        : new RuntimeException("A TV recusou o endereço de mídia em SetAVTransportURI."));
+                }
 
                 String playBody = "<InstanceID>0</InstanceID><Speed>1</Speed>";
                 sendSoapAction(controlUrl, "Play", playBody);
@@ -378,7 +403,12 @@ public class ClaquetDlnaPlugin extends Plugin {
             InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
             String body = stream != null ? readStream(stream) : "";
             if (code < 200 || code >= 300) {
-                throw new RuntimeException("TV retornou HTTP " + code + " em " + action);
+                String upnpCode = extractTag(body, "errorCode");
+                String upnpDesc = extractTag(body, "errorDescription");
+                String detail = (upnpCode != null && !upnpCode.isEmpty())
+                    ? (" (UPnP " + upnpCode + (upnpDesc != null && !upnpDesc.isEmpty() ? ": " + upnpDesc : "") + ")")
+                    : "";
+                throw new RuntimeException("TV retornou HTTP " + code + " em " + action + detail);
             }
             return body;
         } finally {
@@ -388,27 +418,77 @@ public class ClaquetDlnaPlugin extends Plugin {
         }
     }
 
-    private static String buildDidlLiteMetadata(String title, String streamUrl, String mimeType, String subtitleUrl) {
+    private static class ResolvedStream {
+        final String url;
+        final String mimeType;
+        ResolvedStream(String url, String mimeType) {
+            this.url = url;
+            this.mimeType = mimeType;
+        }
+    }
+
+    private static ResolvedStream resolveRedirectAndMime(String rawUrl, String fallbackMime) {
+        String current = rawUrl;
+        String mime = (fallbackMime != null && !fallbackMime.isEmpty()) ? fallbackMime : inferMimeType(rawUrl);
+        for (int i = 0; i < 3; i++) {
+            HttpURLConnection conn = null;
+            try {
+                URL u = new URL(current);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setRequestMethod("HEAD");
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(2500);
+                conn.setReadTimeout(2500);
+                int status = conn.getResponseCode();
+                if (status >= 300 && status < 400) {
+                    String loc = conn.getHeaderField("Location");
+                    if (loc == null || loc.trim().isEmpty()) break;
+                    current = URI.create(current).resolve(loc.trim()).toString();
+                    continue;
+                }
+                String ct = conn.getContentType();
+                if (ct != null && !ct.trim().isEmpty()) {
+                    String cleanCt = ct.split(";")[0].trim().toLowerCase(Locale.ROOT);
+                    if (cleanCt.startsWith("video/") || cleanCt.contains("mpegurl") || cleanCt.contains("dash+xml")) {
+                        mime = cleanCt;
+                    }
+                }
+                break;
+            } catch (Exception ignored) {
+                break;
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        }
+        return new ResolvedStream(current, mime);
+    }
+
+    private static String buildDidlLiteMetadata(
+        String title,
+        String streamUrl,
+        String mimeType,
+        String subtitleUrl,
+        boolean includeDlnaFlags
+    ) {
         String safeTitle = escapeXml(title != null ? title : "Claquet TV+");
         String safeUrl = escapeXml(streamUrl);
-        String safeMime = escapeXml(mimeType != null ? mimeType : "video/mp4");
+        String safeMime = escapeXml(mimeType != null ? mimeType : "*");
+        String extraInfo = includeDlnaFlags
+            ? "DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            : "*";
         StringBuilder sb = new StringBuilder();
         sb.append("<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ")
           .append("xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ")
-          .append("xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" ")
-          .append("xmlns:sec=\"http://www.sec.co.kr/\">")
+          .append("xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">")
           .append("<item id=\"0\" parentID=\"-1\" restricted=\"1\">")
           .append("<dc:title>").append(safeTitle).append("</dc:title>")
-          .append("<upnp:class>object.item.videoItem.movie</upnp:class>")
-          .append("<res protocolInfo=\"http-get:*:").append(safeMime).append(":*\">")
+          .append("<upnp:class>object.item.videoItem</upnp:class>")
+          .append("<res protocolInfo=\"http-get:*:").append(safeMime).append(":").append(extraInfo).append("\">")
           .append(safeUrl)
-          .append("</res>");
-        if (subtitleUrl != null && !subtitleUrl.trim().isEmpty()) {
-            String safeSub = escapeXml(subtitleUrl.trim());
-            sb.append("<sec:CaptionInfoEx sec:type=\"srt\">").append(safeSub).append("</sec:CaptionInfoEx>");
-            sb.append("<sec:CaptionInfo sec:type=\"srt\">").append(safeSub).append("</sec:CaptionInfo>");
-        }
-        sb.append("</item></DIDL-Lite>");
+          .append("</res>")
+          .append("</item></DIDL-Lite>");
         return sb.toString();
     }
 

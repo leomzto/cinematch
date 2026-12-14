@@ -13,8 +13,6 @@ const config: CapacitorConfig = {
       '*.vercel.app',
       '*.clerk.accounts.dev',
       '*.clerk.com',
-      'accounts.google.com',
-      'appleid.apple.com',
     ],
   },
   android: {
