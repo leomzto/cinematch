@@ -2,8 +2,11 @@ package br.com.cinematch.app;
 
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -21,6 +24,15 @@ public class MainActivity extends BridgeActivity {
 
         // Permite rotação automática/paisagem quando o player entra em tela cheia
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+
+        // Preenche a área da câmera/notch (sem barra cinza em paisagem) e define fundo preto
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        getWindow().getDecorView().setBackgroundColor(Color.BLACK);
 
         // Configura WebView para mídia/streaming fluido
         if (getBridge() != null && getBridge().getWebView() != null) {

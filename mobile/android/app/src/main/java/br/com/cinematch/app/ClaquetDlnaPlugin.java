@@ -3,6 +3,10 @@ package br.com.cinematch.app;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.net.wifi.WifiManager;
+import android.view.View;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -60,12 +64,28 @@ public class ClaquetDlnaPlugin extends Plugin {
             return;
         }
         getActivity().runOnUiThread(() -> {
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
+                getActivity().getWindow(),
+                getActivity().getWindow().getDecorView()
+            );
             if ("landscape".equalsIgnoreCase(mode)) {
                 getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                if (controller != null) {
+                    controller.setSystemBarsBehavior(
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    );
+                    controller.hide(WindowInsetsCompat.Type.systemBars());
+                }
             } else if ("portrait".equalsIgnoreCase(mode)) {
                 getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                if (controller != null) {
+                    controller.show(WindowInsetsCompat.Type.systemBars());
+                }
             } else {
                 getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                if (controller != null) {
+                    controller.show(WindowInsetsCompat.Type.systemBars());
+                }
             }
             JSObject ret = new JSObject();
             ret.put("ok", true);
