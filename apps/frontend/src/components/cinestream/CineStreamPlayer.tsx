@@ -941,17 +941,34 @@ export function CineStreamPlayer({
           video.webkitEnterFullscreen();
           return;
         }
+        const nativeDlna = (
+          window as Window & {
+            Capacitor?: {
+              Plugins?: {
+                ClaquetDlna?: {
+                  setOrientation?: (opts: { orientation: 'landscape' | 'portrait' | 'auto' }) => Promise<void>;
+                };
+              };
+            };
+          }
+        ).Capacitor?.Plugins?.ClaquetDlna;
         const orientationApi = screen.orientation as
           | { lock?: (orientation: string) => Promise<void> }
           | undefined;
-        if (typeof window !== 'undefined' && orientationApi?.lock) {
+        if (typeof window !== 'undefined') {
           const isMobileLike =
             window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 900;
           if (isMobileLike) {
-            await orientationApi
-              .lock('landscape')
-              .catch(() => orientationApi.lock?.('landscape-primary'))
-              .catch(() => {});
+            setIsLandscapeLocked(true);
+            if (nativeDlna?.setOrientation) {
+              await nativeDlna.setOrientation({ orientation: 'landscape' }).catch(() => {});
+            }
+            if (orientationApi?.lock) {
+              await orientationApi
+                .lock('landscape')
+                .catch(() => orientationApi.lock?.('landscape-primary'))
+                .catch(() => {});
+            }
           }
         }
       } else {
@@ -1012,7 +1029,7 @@ export function CineStreamPlayer({
     } else {
       setIsLandscapeLocked(false);
       if (nativeDlna?.setOrientation) {
-        await nativeDlna.setOrientation({ orientation: 'auto' }).catch(() => {});
+        await nativeDlna.setOrientation({ orientation: 'portrait' }).catch(() => {});
       }
       if (orientationApi?.lock) {
         await orientationApi
