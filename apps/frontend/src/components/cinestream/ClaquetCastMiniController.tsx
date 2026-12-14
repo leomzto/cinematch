@@ -1,6 +1,18 @@
 'use client';
 
-import { Cast, Loader2, Pause, Play, RotateCcw, RotateCw, Square, Unplug } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Cast,
+  ChevronUp,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Square,
+  Unplug,
+  X,
+} from 'lucide-react';
 import { useClaquetCast } from '@/context/ClaquetCastContext';
 
 function formatClock(seconds: number): string {
@@ -16,6 +28,16 @@ function formatClock(seconds: number): string {
 
 export function ClaquetCastMiniController() {
   const { session, play, pause, seek, disconnect } = useClaquetCast();
+  const [minimized, setMinimized] = useState(false);
+  const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
+
+  // Reset local UI states when session becomes idle or changes device
+  useEffect(() => {
+    if (session.status === 'idle') {
+      setMinimized(false);
+      setConfirmDisconnectOpen(false);
+    }
+  }, [session.status]);
 
   if (session.status === 'idle' || !session.device) {
     return null;
@@ -30,6 +52,21 @@ export function ClaquetCastMiniController() {
       : session.status === 'reconnecting'
         ? 'Reconectando...'
         : 'Conectado';
+
+  if (minimized) {
+    return (
+      <button
+        type="button"
+        onClick={() => setMinimized(false)}
+        aria-label="Abrir controlador de transmissão Claquet Cast"
+        className="fixed right-3 bottom-20 z-40 inline-flex items-center gap-2 rounded-full border border-[var(--primary)]/50 bg-[#070d1c]/95 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_14px_36px_-10px_rgba(0,0,0,0.9)] backdrop-blur-md transition-transform hover:scale-105 md:bottom-4"
+      >
+        <Cast className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+        <span className="max-w-[160px] truncate">{session.device.friendlyName}</span>
+        <ChevronUp className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
+      </button>
+    );
+  }
 
   return (
     <aside
@@ -114,16 +151,77 @@ export function ClaquetCastMiniController() {
 
           <button
             type="button"
-            onClick={() => void disconnect(false)}
+            onClick={() => setConfirmDisconnectOpen((prev) => !prev)}
             aria-label="Desconectar controle da TV"
-            title="Desconectar controle (mantém a TV reproduzindo)"
+            title="Desconectar da TV"
             className="inline-flex h-8 items-center gap-1 rounded-[7px] border border-red-500/35 bg-red-500/10 px-2.5 text-[11px] font-semibold text-red-200 hover:bg-red-500/20"
           >
             <Unplug className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Desconectar</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmDisconnectOpen(false);
+              setMinimized(true);
+            }}
+            aria-label="Fechar menu de controle"
+            title="Ocultar menu (mantém conectado)"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] border border-white/10 bg-white/5 text-slate-300 hover:bg-white/15 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       </div>
+
+      {/* Confirmação ao clicar em Desconectar: manter ou parar na TV */}
+      {confirmDisconnectOpen ? (
+        <div
+          role="alertdialog"
+          aria-label="Confirmar desconexão da TV"
+          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs"
+        >
+          <span className="text-slate-200">
+            Deseja manter a mídia reproduzindo na TV ao desconectar?
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDisconnectOpen(false);
+                void disconnect(false);
+              }}
+              className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              Manter na TV
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDisconnectOpen(false);
+                void disconnect(true);
+              }}
+              className="rounded-md border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-[11px] font-semibold text-red-200 hover:bg-red-500/25"
+            >
+              Parar na TV
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDisconnectOpen(false)}
+              className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/15"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {session.error ? (
+        <p className="mt-2 rounded-md border border-amber-500/30 bg-amber-950/50 px-2.5 py-1 text-[11px] text-amber-200">
+          {session.error}
+        </p>
+      ) : null}
 
       {session.durationSeconds > 0 ? (
         <div className="mt-2 flex items-center gap-2">

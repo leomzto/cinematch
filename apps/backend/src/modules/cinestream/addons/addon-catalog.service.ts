@@ -9,8 +9,20 @@ import { AddonManagerService, type ResolvedActiveAddon } from './addon-manager.s
 import { AddonSecurityService } from './addon-security.service';
 import { StremioCompatibilityService } from './stremio-compatibility.service';
 
-const CATALOG_CACHE_TTL_MS = 15 * 60_000;
-const CATALOG_FETCH_TIMEOUT_MS = 18_000;
+const CATALOG_CACHE_TTL_MS = 20 * 60_000;
+const CATALOG_FETCH_TIMEOUT_MS = 6_000;
+const CATALOG_RETRY_TIMEOUT_MS = 4_500;
+
+const TMDB_STREAMING_PROVIDER_IDS: Readonly<Record<string, number>> = {
+  'streaming.nfx': 8,
+  'streaming.amp': 119,
+  'streaming.dnp': 337,
+  'streaming.hbm': 1899,
+  'streaming.atp': 350,
+  'streaming.pmp': 531,
+  'streaming.gop': 307,
+  'streaming.cru': 283,
+};
 
 const STREAMING_CATALOG_LOGOS: Readonly<Record<string, { name: string; logoUrl: string; order: number }>> = {
   'streaming.nfx': {
@@ -81,6 +93,7 @@ export interface AggregatedAddonCatalogShelf {
 @Injectable()
 export class AddonCatalogService {
   private readonly logger = new Logger(AddonCatalogService.name);
+  private readonly inFlightFetches = new Map<string, Promise<NormalizedAddonCatalogItem[]>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -110,6 +123,92 @@ export class AddonCatalogService {
     return raw;
   }
 
+  private async fetchTmdbDirectCatalog(
+    addon: ResolvedActiveAddon,
+    catalogType: string,
+    catalogId: string,
+    extra: Record<string, string>,
+  ): Promise<NormalizedAddonCatalogItem[] | null> {
+    const apiKey = process.env.TMDB_API_KEY?.trim();
+    if (!apiKey) return null;
+
+    const isMovie = catalogType === 'movie';
+    const mediaPath = isMovie ? 'movie' : 'tv';
+    const providerId = TMDB_STREAMING_PROVIDER_IDS[catalogId];
+    const searchQuery = extra.search?.trim();
+
+    let tmdbUrl: string | null = null;
+    if (providerId) {
+      tmdbUrl = `https://api.themoviedb.org/3/discover/${mediaPath}?api_key=${encodeURIComponent(
+        apiKey,
+      )}&language=pt-BR&watch_region=BR&with_watch_providers=${providerId}&sort_by=popularity.desc&page=1`;
+    } else if (
+      addon.manifestUrl?.includes('tmdb-addon') ||
+      catalogId.startsWith('tmdb.')
+    ) {
+      if (searchQuery) {
+        tmdbUrl = `https://api.themoviedb.org/3/search/${mediaPath}?api_key=${encodeURIComponent(
+          apiKey,
+        )}&language=pt-BR&query=${encodeURIComponent(searchQuery)}&page=1`;
+      } else if (catalogId.includes('trending')) {
+        tmdbUrl = `https://api.themoviedb.org/3/trending/${mediaPath}/week?api_key=${encodeURIComponent(
+          apiKey,
+        )}&language=pt-BR`;
+      } else {
+        tmdbUrl = `https://api.themoviedb.org/3/${mediaPath}/popular?api_key=${encodeURIComponent(
+          apiKey,
+        )}&language=pt-BR&page=1`;
+      }
+    }
+
+    if (!tmdbUrl) return null;
+
+    try {
+      const data = await this.security.fetchJsonSafely<{
+        results?: Array<{
+          id?: number;
+          title?: string;
+          name?: string;
+          overview?: string;
+          poster_path?: string | null;
+          backdrop_path?: string | null;
+          release_date?: string;
+          first_air_date?: string;
+          vote_average?: number;
+        }>;
+      }>(tmdbUrl, 5_000);
+
+      const results = Array.isArray(data?.results) ? data.results : [];
+      if (results.length === 0) return null;
+
+      const metas: StremioMetaPreview[] = results
+        .filter((r): r is NonNullable<typeof r> & { id: number } => typeof r?.id === 'number')
+        .slice(0, 20)
+        .map((r) => {
+          const dateStr = isMovie ? r.release_date : r.first_air_date;
+          return {
+            id: `tmdb:${r.id}`,
+            type: isMovie ? 'movie' : 'series',
+            name: (isMovie ? r.title : r.name) || 'Sem título',
+            poster: r.poster_path ? `https://image.tmdb.org/t/p/w500${r.poster_path}` : undefined,
+            background: r.backdrop_path
+              ? `https://image.tmdb.org/t/p/w780${r.backdrop_path}`
+              : undefined,
+            description: r.overview || undefined,
+            releaseInfo: dateStr ? dateStr.slice(0, 4) : undefined,
+            imdbRating:
+              typeof r.vote_average === 'number' && r.vote_average > 0
+                ? r.vote_average.toFixed(1)
+                : undefined,
+          };
+        });
+
+      return this.stremio.normalizeCatalogItems(addon.addonKey, addon.name, metas);
+    } catch {
+      return null;
+    }
+  }
+
   private async fetchSingleCatalog(
     addon: ResolvedActiveAddon,
     catalogType: string,
@@ -122,43 +221,81 @@ export class AddonCatalogService {
     const cached = this.cache.get<NormalizedAddonCatalogItem[]>(addon.id, 'catalog', cacheKey);
     if (cached) return cached;
 
-    let metas: StremioMetaPreview[] = [];
+    const dedupKey = `${addon.id}:${cacheKey}`;
+    const existingInFlight = this.inFlightFetches.get(dedupKey);
+    if (existingInFlight) return existingInFlight;
 
-    if (addon.protocol === 'CINESTREAM_NATIVE' && addon.nativeHandler?.getCatalog) {
-      metas = await addon.nativeHandler.getCatalog(
-        { type: catalogType, id: catalogId, extra },
-        { userId, country: 'BR' },
-      );
-    } else if (addon.manifestUrl) {
-      const url = this.stremio.buildResourceUrl(
-        addon.manifestUrl,
-        'catalog',
-        catalogType,
-        catalogId,
-        extra,
-      );
-      let data: { metas?: StremioMetaPreview[] } | undefined;
-      try {
-        data = await this.security.fetchJsonSafely<{ metas?: StremioMetaPreview[] }>(
-          url,
-          CATALOG_FETCH_TIMEOUT_MS,
+    const runFetch = async (): Promise<NormalizedAddonCatalogItem[]> => {
+      // Fast-path: catálogos de serviços de streaming (Netflix, Prime, Disney+, etc.) via TMDB Discover (~300ms)
+      if (TMDB_STREAMING_PROVIDER_IDS[catalogId] && !extra.search) {
+        const directStreaming = await this.fetchTmdbDirectCatalog(
+          addon,
+          catalogType,
+          catalogId,
+          extra,
         );
-      } catch (firstErr) {
-        if (!retryOnTransient || !this.isTransientCatalogError(firstErr)) {
-          throw firstErr;
+        if (directStreaming && directStreaming.length > 0) {
+          this.cache.set(addon.id, 'catalog', cacheKey, directStreaming, CATALOG_CACHE_TTL_MS);
+          return directStreaming;
         }
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        data = await this.security.fetchJsonSafely<{ metas?: StremioMetaPreview[] }>(
-          url,
-          CATALOG_FETCH_TIMEOUT_MS,
-        );
       }
-      metas = Array.isArray(data?.metas) ? data.metas : [];
-    }
 
-    const normalized = this.stremio.normalizeCatalogItems(addon.addonKey, addon.name, metas);
-    this.cache.set(addon.id, 'catalog', cacheKey, normalized, CATALOG_CACHE_TTL_MS);
-    return normalized;
+      let metas: StremioMetaPreview[] = [];
+
+      if (addon.protocol === 'CINESTREAM_NATIVE' && addon.nativeHandler?.getCatalog) {
+        metas = await addon.nativeHandler.getCatalog(
+          { type: catalogType, id: catalogId, extra },
+          { userId, country: 'BR' },
+        );
+      } else if (addon.manifestUrl) {
+        const url = this.stremio.buildResourceUrl(
+          addon.manifestUrl,
+          'catalog',
+          catalogType,
+          catalogId,
+          extra,
+        );
+        let data: { metas?: StremioMetaPreview[] } | undefined;
+        try {
+          data = await this.security.fetchJsonSafely<{ metas?: StremioMetaPreview[] }>(
+            url,
+            CATALOG_FETCH_TIMEOUT_MS,
+          );
+        } catch (firstErr) {
+          // Fallback rápido para TMDB direto se o addon TMDB externo der timeout/erro
+          const tmdbFallback = await this.fetchTmdbDirectCatalog(
+            addon,
+            catalogType,
+            catalogId,
+            extra,
+          );
+          if (tmdbFallback && tmdbFallback.length > 0) {
+            this.cache.set(addon.id, 'catalog', cacheKey, tmdbFallback, CATALOG_CACHE_TTL_MS);
+            return tmdbFallback;
+          }
+
+          if (!retryOnTransient || !this.isTransientCatalogError(firstErr)) {
+            throw firstErr;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          data = await this.security.fetchJsonSafely<{ metas?: StremioMetaPreview[] }>(
+            url,
+            CATALOG_RETRY_TIMEOUT_MS,
+          );
+        }
+        metas = Array.isArray(data?.metas) ? data.metas : [];
+      }
+
+      const normalized = this.stremio.normalizeCatalogItems(addon.addonKey, addon.name, metas);
+      this.cache.set(addon.id, 'catalog', cacheKey, normalized, CATALOG_CACHE_TTL_MS);
+      return normalized;
+    };
+
+    const promise = runFetch().finally(() => {
+      this.inFlightFetches.delete(dedupKey);
+    });
+    this.inFlightFetches.set(dedupKey, promise);
+    return promise;
   }
 
   private extractStreamingServices(

@@ -52,7 +52,59 @@ type WindowWithCapacitor = Window & {
   };
 };
 
+const NATIVE_REGISTRY_STORAGE_KEY = 'claquet:dlna-native-registry:v1';
 const nativeDeviceRegistry = new Map<string, { controlUrl: string; friendlyName: string }>();
+
+function loadPersistedNativeRegistry(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.localStorage.getItem(NATIVE_REGISTRY_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, { controlUrl?: string; friendlyName?: string }>;
+    for (const [id, entry] of Object.entries(parsed)) {
+      if (entry && typeof entry.controlUrl === 'string' && entry.controlUrl) {
+        nativeDeviceRegistry.set(id, {
+          controlUrl: entry.controlUrl,
+          friendlyName: entry.friendlyName || 'Smart TV',
+        });
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
+function persistNativeRegistry(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const obj: Record<string, { controlUrl: string; friendlyName: string }> = {};
+    nativeDeviceRegistry.forEach((value, key) => {
+      obj[key] = value;
+    });
+    window.localStorage.setItem(NATIVE_REGISTRY_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function getNativeDeviceRegistration(
+  deviceId: string,
+): { controlUrl: string; friendlyName: string } | undefined {
+  let reg = nativeDeviceRegistry.get(deviceId);
+  if (!reg) {
+    loadPersistedNativeRegistry();
+    reg = nativeDeviceRegistry.get(deviceId);
+  }
+  return reg;
+}
+
+function setNativeDeviceRegistration(
+  deviceId: string,
+  entry: { controlUrl: string; friendlyName: string },
+): void {
+  nativeDeviceRegistry.set(deviceId, entry);
+  persistNativeRegistry();
+}
 
 function getNativeDlnaPlugin(): NativeClaquetDlnaPlugin | null {
   if (typeof window === 'undefined') return null;
@@ -103,7 +155,7 @@ export async function discoverDlnaDevicesViaApi(): Promise<{
   if (nativePlugin) {
     const res = await nativePlugin.discoverDevices({ timeoutMs: 3500 });
     const devices: CastDevice[] = (res.devices ?? []).map((dev) => {
-      nativeDeviceRegistry.set(dev.id, {
+      setNativeDeviceRegistration(dev.id, {
         controlUrl: dev.controlUrl,
         friendlyName: dev.friendlyName,
       });
@@ -175,7 +227,7 @@ export async function castToDlnaDeviceViaApi(params: {
 }): Promise<{ ok: true; deviceId: string; deviceName: string; state: 'PLAYING' }> {
   const nativePlugin = getNativeDlnaPlugin();
   if (nativePlugin) {
-    const reg = nativeDeviceRegistry.get(params.deviceId);
+    const reg = getNativeDeviceRegistration(params.deviceId);
     if (!reg) {
       throw new Error('Smart TV DLNA não encontrada. Faça uma nova busca na Wi-Fi.');
     }
@@ -216,7 +268,7 @@ export async function controlDlnaDeviceViaApi(params: {
 }): Promise<{ ok: true; deviceId: string; action: 'PLAY' | 'PAUSE' | 'STOP' | 'SEEK' }> {
   const nativePlugin = getNativeDlnaPlugin();
   if (nativePlugin) {
-    const reg = nativeDeviceRegistry.get(params.deviceId);
+    const reg = getNativeDeviceRegistration(params.deviceId);
     if (!reg) {
       throw new Error('Smart TV DLNA desconectada.');
     }
@@ -253,7 +305,7 @@ export async function controlDlnaDeviceViaApi(params: {
 export async function getDlnaDeviceStatusViaApi(deviceId: string): Promise<DlnaStatusApiResponse> {
   const nativePlugin = getNativeDlnaPlugin();
   if (nativePlugin) {
-    const reg = nativeDeviceRegistry.get(deviceId);
+    const reg = getNativeDeviceRegistration(deviceId);
     if (!reg) {
       throw new Error('Smart TV DLNA desconectada.');
     }

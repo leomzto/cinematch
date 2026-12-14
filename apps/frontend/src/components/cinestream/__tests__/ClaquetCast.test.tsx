@@ -124,6 +124,9 @@ describe('Claquet Cast (Google Cast SDK + DLNA + Mini Controlador)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Desconectar controle da TV/i }));
     });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Manter na TV/i }));
+    });
     expect(screen.queryByLabelText('Controlador de transmissão Claquet Cast')).not.toBeInTheDocument();
   });
 
