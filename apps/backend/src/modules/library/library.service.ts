@@ -552,7 +552,7 @@ export class LibraryService {
   async createSession(userId: string, contentId: number, dto: CreateSessionDto) {
     const content = await this.prisma.content.findUnique({
       where: { id: contentId },
-      select: { id: true, status: true, releaseDate: true },
+      select: { id: true, type: true, status: true, releaseDate: true },
     });
     if (!content) {
       throw new NotFoundException('Conteúdo não encontrado.');
@@ -589,7 +589,7 @@ export class LibraryService {
         },
       });
 
-      if (dto.status === 'FINISHED') {
+      if (dto.status === 'FINISHED' && content.type === 'MOVIE') {
         const existingUc = await tx.userContent.findUnique({
           where: { userId_contentId: { userId, contentId } },
         });

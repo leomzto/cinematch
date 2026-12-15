@@ -34,6 +34,11 @@ import { TVSearchView } from '@/components/tv/TVSearchView';
 import { TVSettingsView } from '@/components/tv/TVSettingsView';
 import { TVTitleDetailModal } from '@/components/tv/TVTitleDetailModal';
 import { TVTrailerModal } from '@/components/tv/TVTrailerModal';
+import {
+  TVUpdateModal,
+  checkAndroidAppUpdate,
+  type AppUpdateInfo,
+} from '@/components/tv/TVUpdateModal';
 import { focusFirstInTVMain, useTVGridNavigation } from '@/components/tv/useTVGridNavigation';
 import {
   CLAQUET_APP_VERSION,
@@ -69,6 +74,38 @@ interface LibraryListResponse {
       content?: CinestreamCatalogItem;
     }
   >;
+}
+
+function findNextEpisodeInSeasons(
+  seasons: CinestreamSeasonInfo[],
+  seasonNumber?: number,
+  episodeNumber?: number,
+): { seasonNumber: number; episodeNumber: number } | null {
+  if (!seasons.length || typeof seasonNumber !== 'number' || typeof episodeNumber !== 'number') {
+    return null;
+  }
+  const currentSeason = seasons.find((s) => s.seasonNumber === seasonNumber);
+  if (currentSeason) {
+    const nextInSeason = currentSeason.episodes.find(
+      (ep) => ep.episodeNumber > episodeNumber,
+    );
+    if (nextInSeason) {
+      return {
+        seasonNumber: currentSeason.seasonNumber,
+        episodeNumber: nextInSeason.episodeNumber,
+      };
+    }
+  }
+  const nextSeason = seasons.find(
+    (s) => s.seasonNumber > seasonNumber && s.episodes.length > 0,
+  );
+  if (nextSeason) {
+    return {
+      seasonNumber: nextSeason.seasonNumber,
+      episodeNumber: nextSeason.episodes[0].episodeNumber,
+    };
+  }
+  return null;
 }
 
 export default function ClaquetTvPage() {
@@ -172,12 +209,7 @@ export default function ClaquetTvPage() {
     episodeNumber?: number;
     positionSeconds: number;
   } | null>(null);
-  const [updateModalInfo, setUpdateModalInfo] = useState<{
-    version: string;
-    notes?: string;
-    apkUrl?: string;
-  } | null>(null);
-  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [updateModalInfo, setUpdateModalInfo] = useState<AppUpdateInfo | null>(null);
   const lastResumeRecoveryRef = useRef<number>(0);
 
   const handleUpdatePreferences = useCallback((next: TVPreferences) => {
@@ -213,12 +245,10 @@ export default function ClaquetTvPage() {
       setUserBadges((prev) => {
         const next: TVUserBadgesMap = { ...prev };
         for (const entry of list) {
-          if (entry.type === 'SERIES' && entry.contentId) {
+          if (entry.type === 'SERIES' && !entry.completed && entry.contentId) {
             const key = String(entry.contentId);
             const existing = next[key] ?? {};
-            if (existing.seriesStatus !== 'COMPLETED') {
-              next[key] = { ...existing, seriesStatus: 'IN_PROGRESS' };
-            }
+            next[key] = { ...existing, seriesStatus: 'IN_PROGRESS' };
           }
         }
         return next;
@@ -583,45 +613,16 @@ export default function ClaquetTvPage() {
     if (cap?.getPlatform?.() !== 'android') return;
 
     let cancelled = false;
-    const versionUrl =
-      process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
-      window.location.protocol === 'file:' ||
-      window.location.hostname === 'localhost'
-        ? 'https://cinematch-azure.vercel.app/api/app-version?platform=tv'
-        : '/api/app-version?platform=tv';
-    void fetch(versionUrl, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { version?: string; latestVersion?: string; versionCode?: number; changelog?: string; notes?: string; apkUrl?: string } | null) => {
-        if (cancelled || !data) return;
+    void checkAndroidAppUpdate('tv', false)
+      .then((info) => {
+        if (cancelled) return;
         try {
           window.localStorage.setItem('claquet:tv-last-update-check', new Date().toISOString());
         } catch {
           // ignore
         }
-        const latest = String(data.latestVersion || data.version || '').replace(/^v/i, '');
-        const current = String(CLAQUET_APP_VERSION).replace(/^v/i, '');
-        const updaterBridge = (window as unknown as {
-          ClaquetNativeUpdater?: { getAppInfo?: () => string };
-        }).ClaquetNativeUpdater;
-        let localCode = 0;
-        if (updaterBridge?.getAppInfo) {
-          try {
-            const parsed = JSON.parse(updaterBridge.getAppInfo()) as { versionCode?: number };
-            localCode = Number(parsed?.versionCode ?? 0);
-          } catch {
-            localCode = 0;
-          }
-        }
-        const hasNewer =
-          localCode > 0 && typeof data.versionCode === 'number'
-            ? data.versionCode > localCode
-            : Boolean(latest && latest !== current);
-        if (hasNewer && data.apkUrl) {
-          setUpdateModalInfo({
-            version: latest.startsWith('v') ? latest : `v${latest}`,
-            notes: data.changelog || data.notes,
-            apkUrl: data.apkUrl,
-          });
+        if (info) {
+          setUpdateModalInfo(info);
         }
       })
       .catch(() => {
@@ -1445,7 +1446,19 @@ export default function ClaquetTvPage() {
                   window.localStorage.removeItem('cinematch:cinestream-progress-v1');
                 }
               }}
-              onUpdateAvailable={(info) => setUpdateModalInfo(info)}
+              onUpdateAvailable={(info) => {
+                if (!info.apkUrl) return;
+                setUpdateModalInfo({
+                  platform: 'tv',
+                  currentVersion: CLAQUET_APP_VERSION,
+                  currentVersionCode: 0,
+                  version: info.version,
+                  versionCode: info.versionCode ?? 0,
+                  apkUrl: info.apkUrl,
+                  mandatory: Boolean(info.mandatory),
+                  changelog: info.notes ?? '',
+                });
+              }}
             />
           )}
         </div>
@@ -1538,8 +1551,8 @@ export default function ClaquetTvPage() {
             if (!user) return;
             const safeDur = Math.max(0, Math.round(dur));
             const safePos = Math.max(0, Math.round(pos));
-            const completed = safeDur > 0 && safePos / safeDur >= 0.92;
-            const entry: CinestreamContinueWatchingEntry = {
+            const nowIso = new Date().toISOString();
+            const baseEntry: Omit<CinestreamContinueWatchingEntry, 'completed'> = {
               userId: user.id,
               contentId: playerState.contentId,
               type: playerState.type,
@@ -1550,8 +1563,71 @@ export default function ClaquetTvPage() {
               episodeNumber: playerState.episodeNumber ?? 0,
               positionSeconds: safePos,
               durationSeconds: safeDur,
+              updatedAt: nowIso,
+            };
+
+            if (playerState.type === 'SERIES') {
+              const episodeFinished = safeDur > 0 && safePos / safeDur >= 0.92;
+              if (episodeFinished) {
+                const nextEp = findNextEpisodeInSeasons(
+                  playerState.seasons,
+                  playerState.seasonNumber,
+                  playerState.episodeNumber,
+                );
+                const finishedEpisodeEntry: CinestreamContinueWatchingEntry = {
+                  ...baseEntry,
+                  completed: true,
+                };
+                pendingProgressSyncRef.current =
+                  syncPlaybackProgressToServer(finishedEpisodeEntry);
+
+                if (nextEp) {
+                  upsertLocalContinueWatching({
+                    ...baseEntry,
+                    seasonNumber: nextEp.seasonNumber,
+                    episodeNumber: nextEp.episodeNumber,
+                    positionSeconds: 0,
+                    durationSeconds: 0,
+                    completed: false,
+                  });
+                  handleUserBadgeUpdate(playerState.contentId, {
+                    seriesStatus: 'IN_PROGRESS',
+                    isWatched: false,
+                  });
+                  return;
+                }
+
+                const lastEpFullyWatched =
+                  safeDur > 0 && (safePos / safeDur >= 0.98 || safePos >= safeDur - 1);
+                if (lastEpFullyWatched) {
+                  upsertLocalContinueWatching(finishedEpisodeEntry);
+                  handleUserBadgeUpdate(playerState.contentId, {
+                    seriesStatus: 'COMPLETED',
+                    isWatched: true,
+                  });
+                } else {
+                  upsertLocalContinueWatching({
+                    ...baseEntry,
+                    completed: false,
+                  });
+                }
+                return;
+              }
+
+              const inProgressEntry: CinestreamContinueWatchingEntry = {
+                ...baseEntry,
+                completed: false,
+              };
+              upsertLocalContinueWatching(inProgressEntry);
+              pendingProgressSyncRef.current =
+                syncPlaybackProgressToServer(inProgressEntry);
+              return;
+            }
+
+            const completed = safeDur > 0 && safePos / safeDur >= 0.92;
+            const entry: CinestreamContinueWatchingEntry = {
+              ...baseEntry,
               completed,
-              updatedAt: new Date().toISOString(),
             };
             upsertLocalContinueWatching(entry);
             pendingProgressSyncRef.current = syncPlaybackProgressToServer(entry);
@@ -1786,68 +1862,10 @@ export default function ClaquetTvPage() {
 
       {/* TVUpdateModal (Android TV) */}
       {updateModalInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl border border-[#0064FF]/40 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#3b82f6]">
-                Atualização Disponível
-              </p>
-              <h3 className="mt-1 text-xl font-black">
-                Claquet TV+ {updateModalInfo.version}
-              </h3>
-              {updateModalInfo.notes && (
-                <p className="mt-2 text-xs text-slate-300 leading-relaxed">
-                  {updateModalInfo.notes}
-                </p>
-              )}
-            </div>
-            {updateProgress !== null && (
-              <div className="space-y-1.5">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full bg-[#0064FF] transition-all"
-                    style={{ width: `${Math.min(100, Math.max(0, updateProgress))}%` }}
-                  />
-                </div>
-                <p className="text-[11px] text-slate-300">Baixando atualização... {updateProgress}%</p>
-              </div>
-            )}
-            <div className="flex flex-wrap justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setUpdateModalInfo(null)}
-                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-bold text-white"
-              >
-                Mais Tarde
-              </button>
-              <button
-                type="button"
-                autoFocus
-                onClick={() => {
-                  const apkUrl = updateModalInfo.apkUrl;
-                  if (!apkUrl) return;
-                  const updater = (window as unknown as {
-                    ClaquetNativeUpdater?: {
-                      downloadAndInstall?: (
-                        url: string,
-                        onProgress?: (pct: number) => void,
-                      ) => void;
-                    };
-                  }).ClaquetNativeUpdater;
-                  if (updater?.downloadAndInstall) {
-                    setUpdateProgress(0);
-                    updater.downloadAndInstall(apkUrl, (pct) => setUpdateProgress(pct));
-                  } else {
-                    window.open(apkUrl, '_blank');
-                  }
-                }}
-                className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white"
-              >
-                Atualizar Agora
-              </button>
-            </div>
-          </div>
-        </div>
+        <TVUpdateModal
+          updateInfo={updateModalInfo}
+          onClose={() => setUpdateModalInfo(null)}
+        />
       )}
       {/* Modal de Ações Rápidas do Card (Long-press OK ou 3 pontinhos) */}
       {cardActionsState && (

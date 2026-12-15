@@ -1153,6 +1153,55 @@ export class CinestreamService {
     };
   }
 
+  private async findNextEpisodeForSeries(
+    seriesId: number,
+    seasonNumber: number,
+    episodeNumber: number,
+  ): Promise<{
+    nextEpisode: { seasonNumber: number; episodeNumber: number } | null;
+    hasCatalogEpisodes: boolean;
+  }> {
+    if (!this.prisma.season?.findMany) {
+      return { nextEpisode: null, hasCatalogEpisodes: false };
+    }
+
+    const seasons = await this.prisma.season.findMany({
+      where: { seriesId, seasonNumber: { gt: 0 } },
+      orderBy: { seasonNumber: 'asc' },
+      select: {
+        seasonNumber: true,
+        episodes: {
+          orderBy: { episodeNumber: 'asc' },
+          select: { episodeNumber: true, airDate: true },
+        },
+      },
+    });
+
+    const now = new Date();
+    const airedEpisodes: Array<{ seasonNumber: number; episodeNumber: number }> = [];
+    for (const season of seasons) {
+      for (const ep of season.episodes) {
+        if (ep.airDate && ep.airDate > now) continue;
+        airedEpisodes.push({
+          seasonNumber: season.seasonNumber,
+          episodeNumber: ep.episodeNumber,
+        });
+      }
+    }
+
+    if (airedEpisodes.length === 0) {
+      return { nextEpisode: null, hasCatalogEpisodes: false };
+    }
+
+    const found = airedEpisodes.find(
+      (ep) =>
+        (ep.seasonNumber === seasonNumber && ep.episodeNumber > episodeNumber) ||
+        ep.seasonNumber > seasonNumber,
+    );
+
+    return { nextEpisode: found ?? null, hasCatalogEpisodes: true };
+  }
+
   private toPlaybackProgressDto(row: {
     userId: string;
     contentId: number;
@@ -1202,6 +1251,32 @@ export class CinestreamService {
       seenContentIds.add(item.contentId);
       continueWatching.push(item);
       if (continueWatching.length >= 24) break;
+    }
+
+    for (let i = 0; i < continueWatching.length; i += 1) {
+      const item = continueWatching[i];
+      if (
+        item.type === 'SERIES' &&
+        item.completed &&
+        item.seasonNumber &&
+        item.episodeNumber
+      ) {
+        const { nextEpisode } = await this.findNextEpisodeForSeries(
+          item.contentId,
+          item.seasonNumber,
+          item.episodeNumber,
+        );
+        if (nextEpisode) {
+          continueWatching[i] = {
+            ...item,
+            seasonNumber: nextEpisode.seasonNumber,
+            episodeNumber: nextEpisode.episodeNumber,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+          };
+        }
+      }
     }
 
     return { items, continueWatching };
@@ -1254,6 +1329,120 @@ export class CinestreamService {
         completed: Boolean(dto.completed),
       },
     });
+
+    if (
+      dto.type === 'SERIES' &&
+      Boolean(dto.completed) &&
+      seasonNumber > 0 &&
+      episodeNumber > 0
+    ) {
+      const { nextEpisode, hasCatalogEpisodes } = await this.findNextEpisodeForSeries(
+        dto.contentId,
+        seasonNumber,
+        episodeNumber,
+      );
+      const now = new Date();
+
+      if (nextEpisode) {
+        const nextUpdatedAt = new Date(Math.max(now.getTime(), saved.updatedAt.getTime() + 10));
+        const nextSaved = await this.prisma.cineStreamPlaybackProgress.upsert({
+          where: {
+            userId_contentId_seasonNumber_episodeNumber: {
+              userId,
+              contentId: dto.contentId,
+              seasonNumber: nextEpisode.seasonNumber,
+              episodeNumber: nextEpisode.episodeNumber,
+            },
+          },
+          create: {
+            userId,
+            contentId: dto.contentId,
+            mediaType: 'SERIES',
+            title: dto.title,
+            posterPath: dto.posterPath ?? null,
+            backdropPath: dto.backdropPath ?? null,
+            seasonNumber: nextEpisode.seasonNumber,
+            episodeNumber: nextEpisode.episodeNumber,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+            updatedAt: nextUpdatedAt,
+          },
+          update: {
+            mediaType: 'SERIES',
+            title: dto.title,
+            posterPath: dto.posterPath ?? null,
+            backdropPath: dto.backdropPath ?? null,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+            updatedAt: nextUpdatedAt,
+          },
+        });
+
+        if (this.prisma.userSeries?.upsert) {
+          await this.prisma.userSeries.upsert({
+            where: {
+              userId_seriesId: { userId, seriesId: dto.contentId },
+            },
+            create: {
+              userId,
+              seriesId: dto.contentId,
+              status: 'WATCHING',
+              statusSource: 'USER',
+              lastInteractionAt: now,
+              completedAt: null,
+            },
+            update: {
+              status: 'WATCHING',
+              completedAt: null,
+              lastInteractionAt: now,
+            },
+          });
+        }
+
+        return { item: this.toPlaybackProgressDto(nextSaved) };
+      }
+
+      if (hasCatalogEpisodes) {
+        if (this.prisma.userSeries?.upsert) {
+          await this.prisma.userSeries.upsert({
+            where: {
+              userId_seriesId: { userId, seriesId: dto.contentId },
+            },
+            create: {
+              userId,
+              seriesId: dto.contentId,
+              status: 'COMPLETED',
+              statusSource: 'USER',
+              lastInteractionAt: now,
+              completedAt: now,
+            },
+            update: {
+              status: 'COMPLETED',
+              completedAt: now,
+              lastInteractionAt: now,
+            },
+          });
+        }
+        if (this.prisma.userContent?.upsert) {
+          await this.prisma.userContent.upsert({
+            where: {
+              userId_contentId: { userId, contentId: dto.contentId },
+            },
+            create: {
+              userId,
+              contentId: dto.contentId,
+              isWatched: true,
+              watchedAddedAt: now,
+            },
+            update: {
+              isWatched: true,
+            },
+          });
+        }
+      }
+    }
 
     return { item: this.toPlaybackProgressDto(saved) };
   }

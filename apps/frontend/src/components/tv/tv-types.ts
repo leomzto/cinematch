@@ -1,6 +1,6 @@
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 
-export const CLAQUET_APP_VERSION = 'v1.7.0';
+export const CLAQUET_APP_VERSION = 'v1.7.1';
 
 export type TVSection = 'home' | 'movies' | 'series' | 'watchlist' | 'search' | 'profile' | 'settings';
 

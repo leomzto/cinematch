@@ -34,7 +34,13 @@ interface TVSettingsViewProps {
   preferences: TVPreferences;
   onUpdatePreferences: (next: TVPreferences) => void;
   onClearLocalCache: () => void;
-  onUpdateAvailable?: (info: { version: string; notes?: string; apkUrl?: string }) => void;
+  onUpdateAvailable?: (info: {
+    version: string;
+    versionCode?: number;
+    notes?: string;
+    apkUrl?: string;
+    mandatory?: boolean;
+  }) => void;
   platformLabel?: string;
 }
 
@@ -176,12 +182,32 @@ export function TVSettingsView({
       const data = (await resp.json()) as {
         version?: string;
         latestVersion?: string;
+        versionCode?: number;
+        changelog?: string;
         notes?: string;
         apkUrl?: string;
+        mandatory?: boolean;
+        tv?: {
+          version?: string;
+          versionCode?: number;
+          apkUrl?: string;
+          mandatory?: boolean;
+        };
       };
-      const latest = data.latestVersion || data.version;
-      if (latest && latest !== CLAQUET_APP_VERSION && data.apkUrl && onUpdateAvailable) {
-        onUpdateAvailable({ version: latest, notes: data.notes, apkUrl: data.apkUrl });
+      const target = data.tv ?? data;
+      const latest = target.version || data.latestVersion || data.version;
+      const resolvedApkUrl = target.apkUrl || data.apkUrl;
+      const resolvedVersionCode = target.versionCode ?? data.versionCode;
+      const resolvedMandatory = target.mandatory ?? data.mandatory;
+      const resolvedNotes = data.changelog || data.notes;
+      if (latest && latest !== CLAQUET_APP_VERSION && resolvedApkUrl && onUpdateAvailable) {
+        onUpdateAvailable({
+          version: latest,
+          versionCode: resolvedVersionCode,
+          notes: resolvedNotes,
+          apkUrl: resolvedApkUrl,
+          mandatory: resolvedMandatory,
+        });
         setUpdateFeedback(`Nova versão ${latest} disponível.`);
       } else {
         setUpdateFeedback('App já está na versão mais recente.');

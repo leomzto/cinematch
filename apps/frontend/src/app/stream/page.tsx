@@ -291,7 +291,11 @@ function ContinueWatchingCard({
           {entry.completed ? (
             <span className="absolute top-0 left-0 inline-flex items-center gap-1 rounded-br-[4px] bg-emerald-600 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
               <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              Concluído
+              {entry.type === 'SERIES' ? 'Concluída' : 'Concluído'}
+            </span>
+          ) : entry.type === 'SERIES' ? (
+            <span className="absolute top-0 left-0 inline-flex items-center gap-1 rounded-br-[4px] bg-[#0064FF] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
+              Em progresso
             </span>
           ) : null}
           <div className="absolute inset-x-0 bottom-0 h-1 bg-white/25">

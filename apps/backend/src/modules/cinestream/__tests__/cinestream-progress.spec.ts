@@ -181,4 +181,220 @@ describe('CinestreamService Playback Progress Sync', () => {
     });
     expect(result).toEqual({ removed: true, contentId: 2522 });
   });
+
+  it('avança para 0% do próximo episódio e mantém WATCHING ao concluir episódio não-final de série', async () => {
+    const upsertProgress = jest
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'p-ep1',
+        userId: 'user-1',
+        contentId: 2522,
+        mediaType: 'SERIES',
+        title: 'The Pitt',
+        posterPath: '/p.jpg',
+        backdropPath: '/b.jpg',
+        seasonNumber: 1,
+        episodeNumber: 1,
+        positionSeconds: 2700,
+        durationSeconds: 2700,
+        completed: true,
+        updatedAt: new Date('2026-12-15T12:00:00.000Z'),
+      })
+      .mockResolvedValueOnce({
+        id: 'p-ep2',
+        userId: 'user-1',
+        contentId: 2522,
+        mediaType: 'SERIES',
+        title: 'The Pitt',
+        posterPath: '/p.jpg',
+        backdropPath: '/b.jpg',
+        seasonNumber: 1,
+        episodeNumber: 2,
+        positionSeconds: 0,
+        durationSeconds: 0,
+        completed: false,
+        updatedAt: new Date('2026-12-15T12:00:00.010Z'),
+      });
+    const upsertUserSeries = jest.fn().mockResolvedValue({});
+
+    const prismaMock = {
+      content: {
+        findUnique: jest.fn().mockResolvedValue({ id: 2522 }),
+      },
+      season: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            seasonNumber: 1,
+            episodes: [
+              { episodeNumber: 1, airDate: new Date('2025-01-01T00:00:00.000Z') },
+              { episodeNumber: 2, airDate: new Date('2025-01-08T00:00:00.000Z') },
+            ],
+          },
+        ]),
+      },
+      cineStreamPlaybackProgress: {
+        upsert: upsertProgress,
+      },
+      userSeries: {
+        upsert: upsertUserSeries,
+      },
+    } as unknown as PrismaService;
+
+    const service = new CinestreamService(prismaMock, new ProviderManagerService());
+    const result = await service.upsertPlaybackProgress('user-1', {
+      contentId: 2522,
+      type: 'SERIES',
+      title: 'The Pitt',
+      posterPath: '/p.jpg',
+      backdropPath: '/b.jpg',
+      seasonNumber: 1,
+      episodeNumber: 1,
+      positionSeconds: 2700,
+      durationSeconds: 2700,
+      completed: true,
+    });
+
+    expect(upsertProgress).toHaveBeenCalledTimes(2);
+    expect(upsertUserSeries).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ status: 'WATCHING', completedAt: null }),
+      }),
+    );
+    expect(result.item).toMatchObject({
+      contentId: 2522,
+      seasonNumber: 1,
+      episodeNumber: 2,
+      positionSeconds: 0,
+      durationSeconds: 0,
+      completed: false,
+    });
+  });
+
+  it('marca série como COMPLETED ao concluir 100% do último episódio do catálogo', async () => {
+    const upsertProgress = jest.fn().mockResolvedValue({
+      id: 'p-ep2',
+      userId: 'user-1',
+      contentId: 2522,
+      mediaType: 'SERIES',
+      title: 'The Pitt',
+      posterPath: '/p.jpg',
+      backdropPath: '/b.jpg',
+      seasonNumber: 1,
+      episodeNumber: 2,
+      positionSeconds: 2700,
+      durationSeconds: 2700,
+      completed: true,
+      updatedAt: new Date('2026-12-15T12:00:00.000Z'),
+    });
+    const upsertUserSeries = jest.fn().mockResolvedValue({});
+    const upsertUserContent = jest.fn().mockResolvedValue({});
+
+    const prismaMock = {
+      content: {
+        findUnique: jest.fn().mockResolvedValue({ id: 2522 }),
+      },
+      season: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            seasonNumber: 1,
+            episodes: [
+              { episodeNumber: 1, airDate: new Date('2025-01-01T00:00:00.000Z') },
+              { episodeNumber: 2, airDate: new Date('2025-01-08T00:00:00.000Z') },
+            ],
+          },
+        ]),
+      },
+      cineStreamPlaybackProgress: {
+        upsert: upsertProgress,
+      },
+      userSeries: {
+        upsert: upsertUserSeries,
+      },
+      userContent: {
+        upsert: upsertUserContent,
+      },
+    } as unknown as PrismaService;
+
+    const service = new CinestreamService(prismaMock, new ProviderManagerService());
+    const result = await service.upsertPlaybackProgress('user-1', {
+      contentId: 2522,
+      type: 'SERIES',
+      title: 'The Pitt',
+      posterPath: '/p.jpg',
+      backdropPath: '/b.jpg',
+      seasonNumber: 1,
+      episodeNumber: 2,
+      positionSeconds: 2700,
+      durationSeconds: 2700,
+      completed: true,
+    });
+
+    expect(upsertProgress).toHaveBeenCalledTimes(1);
+    expect(upsertUserSeries).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ status: 'COMPLETED' }),
+      }),
+    );
+    expect(upsertUserContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ isWatched: true }),
+      }),
+    );
+    expect(result.item).toMatchObject({
+      contentId: 2522,
+      seasonNumber: 1,
+      episodeNumber: 2,
+      completed: true,
+    });
+  });
+
+  it('normaliza episódio não-final já concluído no banco para 0% do próximo episódio ao listar', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'p1',
+        userId: 'user-1',
+        contentId: 2522,
+        mediaType: 'SERIES',
+        title: 'The Pitt',
+        posterPath: '/p.jpg',
+        backdropPath: '/b.jpg',
+        seasonNumber: 1,
+        episodeNumber: 1,
+        positionSeconds: 2700,
+        durationSeconds: 2700,
+        completed: true,
+        updatedAt: new Date('2026-12-15T12:00:00.000Z'),
+      },
+    ]);
+
+    const prismaMock = {
+      cineStreamPlaybackProgress: {
+        findMany,
+      },
+      season: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            seasonNumber: 1,
+            episodes: [
+              { episodeNumber: 1, airDate: new Date('2025-01-01T00:00:00.000Z') },
+              { episodeNumber: 2, airDate: new Date('2025-01-08T00:00:00.000Z') },
+            ],
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const service = new CinestreamService(prismaMock, new ProviderManagerService());
+    const result = await service.listPlaybackProgress('user-1');
+
+    expect(result.continueWatching).toHaveLength(1);
+    expect(result.continueWatching[0]).toMatchObject({
+      contentId: 2522,
+      seasonNumber: 1,
+      episodeNumber: 2,
+      positionSeconds: 0,
+      durationSeconds: 0,
+      completed: false,
+    });
+  });
 });

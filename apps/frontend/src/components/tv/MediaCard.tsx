@@ -73,12 +73,12 @@ function MediaCardImpl({
   };
   const isContinue = variant === 'continue';
   const upcomingYear = item.type === 'MOVIE' ? getUpcomingReleaseYear(item) : null;
+  const isInProgressSeries =
+    item.type === 'SERIES' && (userBadge?.seriesStatus === 'IN_PROGRESS' || isContinue);
   const isCompletedSeries =
     item.type === 'SERIES' &&
-    (userBadge?.seriesStatus === 'COMPLETED' ||
-      (Boolean(userBadge?.isWatched) && userBadge?.seriesStatus !== 'IN_PROGRESS'));
-  const isInProgressSeries =
-    item.type === 'SERIES' && userBadge?.seriesStatus === 'IN_PROGRESS';
+    !isInProgressSeries &&
+    (userBadge?.seriesStatus === 'COMPLETED' || Boolean(userBadge?.isWatched));
   const isWatchedMovie = item.type === 'MOVIE' && Boolean(userBadge?.isWatched);
   const personalRating =
     typeof userBadge?.rating === 'number' && userBadge.rating > 0 ? userBadge.rating : null;
@@ -88,7 +88,10 @@ function MediaCardImpl({
     : tmdbImageUrl(item.posterPath ?? item.backdropPath, 'w342');
 
   const progressPct =
-    isContinue && item.durationSeconds && item.durationSeconds > 0
+    isContinue &&
+    item.durationSeconds &&
+    item.durationSeconds > 0 &&
+    (item.progressSeconds ?? 0) > 0
       ? Math.min(100, Math.max(2, Math.round(((item.progressSeconds ?? 0) / item.durationSeconds) * 100)))
       : 0;
 
@@ -275,7 +278,7 @@ function MediaCardImpl({
           <p className="truncate text-xs sm:text-sm font-bold">{item.title}</p>
           <p className="mt-0.5 truncate text-[11px] opacity-65">
             {isContinue && item.type === 'SERIES' && item.seasonNumber && item.episodeNumber
-              ? `T${item.seasonNumber} · E${item.episodeNumber}`
+              ? `T${item.seasonNumber} · E${item.episodeNumber} · ${progressPct}%`
               : `${item.type === 'SERIES' ? 'Série' : 'Filme'}${item.releaseYear ? ` · ${item.releaseYear}` : ''}`}
           </p>
         </div>

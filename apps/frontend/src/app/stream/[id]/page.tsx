@@ -345,6 +345,23 @@ export default function CineStreamTitlePage() {
         void syncPlaybackProgressToServer(completedEntry);
       }
 
+      if (content.type === 'SERIES' && nextEpisodeTarget) {
+        savePlaybackProgress({
+          userId: user?.id ?? null,
+          contentId: content.id,
+          type: 'SERIES',
+          title: content.title,
+          posterPath: content.posterPath,
+          backdropPath: content.backdropPath ?? null,
+          seasonNumber: nextEpisodeTarget.seasonNumber,
+          episodeNumber: nextEpisodeTarget.episodeNumber,
+          positionSeconds: 0,
+          durationSeconds: 0,
+          completed: false,
+          updatedAt: new Date(Date.now() + 10).toISOString(),
+        });
+      }
+
       if (sessionRecordedKeysRef.current.has(key)) return;
       sessionRecordedKeysRef.current.add(key);
 
@@ -358,6 +375,12 @@ export default function CineStreamTitlePage() {
           await updateEpisodeProgress(content.id, currentEpisodeObj.id, {
             watched: true,
           });
+        }
+        if (content.type === 'SERIES' && nextEpisodeTarget) {
+          setFeedback(
+            `Episódio T${currentSeasonObj?.seasonNumber ?? 1}E${currentEpisodeObj?.episodeNumber ?? 1} concluído! Próximo: T${nextEpisodeTarget.seasonNumber}E${nextEpisodeTarget.episodeNumber}.`,
+          );
+          return;
         }
         // Registra WatchSession concluída sem atribuir nota automática
         await createSession(content.id, {
@@ -379,7 +402,14 @@ export default function CineStreamTitlePage() {
         );
       }
     },
-    [content, currentSeasonObj, currentEpisodeObj, isAuthenticated, user?.id],
+    [
+      content,
+      currentSeasonObj,
+      currentEpisodeObj,
+      nextEpisodeTarget,
+      isAuthenticated,
+      user?.id,
+    ],
   );
 
   async function handleSaveUserRating() {

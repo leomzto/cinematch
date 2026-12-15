@@ -689,6 +689,13 @@ export function TVPlayerOverlay({
             }
           }
         }}
+        onEnded={(e) => {
+          const d = e.currentTarget.duration || 0;
+          if (onProgress && d > 0) {
+            lastSavedProgressAtRef.current = Date.now();
+            onProgress(d, d);
+          }
+        }}
         onError={() => {
           setBuffering(false);
           setErrorMsg('Erro ao reproduzir este stream. Tente outra fonte em "Fontes".');

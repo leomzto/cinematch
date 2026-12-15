@@ -105,7 +105,9 @@ export async function checkAndroidAppUpdate(
   if (!appInfo) return null;
 
   const isLocalOrigin =
-    window.location.protocol === 'file:' || window.location.protocol === 'capacitor:';
+    window.location.protocol === 'file:' ||
+    window.location.protocol === 'capacitor:' ||
+    (window.location.hostname === 'localhost' && !window.location.port);
   const endpoint = isLocalOrigin
     ? `${REMOTE_API_BASE}/api/app-version?platform=${platform}`
     : `/api/app-version?platform=${platform}`;
