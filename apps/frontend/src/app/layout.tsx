@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Cormorant_Garamond, Manrope } from 'next/font/google';
 import { ClerkProvider } from '@clerk/nextjs';
 import { AppShell } from '@/components/layout/AppShell';
+import { NativeMobileIntroGate } from '@/components/layout/NativeMobileIntroGate';
 import { PwaRegister } from '@/components/layout/PwaRegister';
 import './globals.css';
 
@@ -57,6 +58,7 @@ export default function RootLayout({
           signInFallbackRedirectUrl="/perfil"
           signUpFallbackRedirectUrl="/cadastro?complete=1"
         >
+          <NativeMobileIntroGate />
           <AppShell>{children}</AppShell>
           <PwaRegister />
         </ClerkProvider>

@@ -1,6 +1,6 @@
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 
-export const CLAQUET_APP_VERSION = 'v1.6.0';
+export const CLAQUET_APP_VERSION = 'v1.6.1';
 
 export type TVSection = 'home' | 'movies' | 'series' | 'watchlist' | 'search' | 'profile' | 'settings';
 
@@ -207,4 +207,71 @@ export function formatTVDurationHms(totalSeconds: number): string {
   const m = Math.floor((safe % 3600) / 60);
   const s = safe % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export interface NormalizedMediaIdentity {
+  id: number | null;
+  tmdbId: number | null;
+  imdbId: string | null;
+  type: 'MOVIE' | 'SERIES' | null;
+}
+
+function cleanIdString(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^(tmdb|movie|series|tv):/i, '')
+    .split(':')[0]
+    .trim();
+}
+
+export function normalizeMediaIdentity(item?: Partial<CinestreamCatalogItem> | null): NormalizedMediaIdentity {
+  if (!item) return { id: null, tmdbId: null, imdbId: null, type: null };
+  const rawId = typeof item.id === 'number' && Number.isFinite(item.id) && item.id > 0 ? item.id : null;
+  const parsedTmdb =
+    typeof item.tmdbId === 'number' && Number.isFinite(item.tmdbId) && item.tmdbId > 0
+      ? item.tmdbId
+      : (() => {
+          const cleaned = cleanIdString(item.tmdbId ?? item.id);
+          return /^\d+$/.test(cleaned) ? Number(cleaned) : null;
+        })();
+  const rawImdb = (item as { imdbId?: unknown }).imdbId;
+  const imdbRaw = typeof rawImdb === 'string' ? cleanIdString(rawImdb).toLowerCase() : '';
+  const imdbId = /^tt\d+$/i.test(imdbRaw) ? imdbRaw : null;
+  const type = item.type === 'SERIES' || item.type === 'MOVIE' ? item.type : null;
+  return { id: rawId, tmdbId: parsedTmdb, imdbId, type };
+}
+
+export function isSameMediaIdentity(
+  a?: Partial<CinestreamCatalogItem> | null,
+  b?: Partial<CinestreamCatalogItem> | null,
+): boolean {
+  const ia = normalizeMediaIdentity(a);
+  const ib = normalizeMediaIdentity(b);
+  if (ia.id !== null && ib.id !== null && ia.id === ib.id) return true;
+  if (ia.imdbId && ib.imdbId && ia.imdbId === ib.imdbId) return true;
+  if (ia.tmdbId !== null && ib.tmdbId !== null && ia.tmdbId === ib.tmdbId) {
+    if (!ia.type || !ib.type || ia.type === ib.type) return true;
+  }
+  return false;
+}
+
+export function isItemInWatchlist(
+  item?: Partial<CinestreamCatalogItem> | null,
+  watchlistItems: CinestreamCatalogItem[] = [],
+  userBadges?: TVUserBadgesMap,
+): boolean {
+  if (!item) return false;
+  if (watchlistItems.some((w) => isSameMediaIdentity(w, item))) return true;
+  if (userBadges) {
+    const norm = normalizeMediaIdentity(item);
+    const keys = [
+      norm.id !== null ? String(norm.id) : '',
+      norm.tmdbId !== null && norm.type ? `tmdb:${norm.type}:${norm.tmdbId}` : '',
+      norm.imdbId ?? '',
+    ].filter(Boolean);
+    for (const k of keys) {
+      if (userBadges[k]?.inWishlist) return true;
+    }
+  }
+  return false;
 }

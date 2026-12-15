@@ -29,7 +29,7 @@ import { TVHeroBanner } from '@/components/tv/TVHeroBanner';
 import { TVIntroSplash } from '@/components/tv/TVIntroSplash';
 import { TVNavigationSidebar } from '@/components/tv/TVNavigationSidebar';
 import { TVPlayerOverlay } from '@/components/tv/TVPlayerOverlay';
-import { TVProfileView } from '@/components/tv/TVProfileView';
+import { TVProfileView, type TVProfileSubPage } from '@/components/tv/TVProfileView';
 import { TVSearchView } from '@/components/tv/TVSearchView';
 import { TVSettingsView } from '@/components/tv/TVSettingsView';
 import { TVTitleDetailModal } from '@/components/tv/TVTitleDetailModal';
@@ -38,6 +38,8 @@ import { focusFirstInTVMain, useTVGridNavigation } from '@/components/tv/useTVGr
 import {
   CLAQUET_APP_VERSION,
   formatTVDurationHms,
+  isItemInWatchlist,
+  isSameMediaIdentity,
   loadTVPreferences,
   recordTVDiagnosticError,
   resolveUserBadge,
@@ -74,7 +76,25 @@ export default function ClaquetTvPage() {
   const clerk = useClerk();
 
   const [section, setSection] = useState<TVSection>('home');
+  const [profileSubPage, setProfileSubPage] = useState<TVProfileSubPage>('hub');
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const navHistoryRef = useRef<TVSection[]>(['home']);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
+
+  const navigateToSection = useCallback((next: TVSection) => {
+    setSection((prev) => {
+      if (prev === next) return prev;
+      if (next !== 'profile') {
+        setProfileSubPage('hub');
+      }
+      const hist = navHistoryRef.current;
+      if (hist[hist.length - 1] !== next) {
+        hist.push(next);
+        if (hist.length > 24) hist.shift();
+      }
+      return next;
+    });
+  }, []);
   const lastFocusedCardRef = useRef<HTMLButtonElement | null>(null);
 
   const [preferences, setPreferences] = useState<TVPreferences>(() => loadTVPreferences());
@@ -606,9 +626,114 @@ export default function ClaquetTvPage() {
     };
   }, [pairModalOpen]);
 
+  const handleBackAction = useCallback((): 'handled' | 'unhandled' => {
+    if (introActive) return 'handled';
+    if (exitModalOpen) {
+      setExitModalOpen(false);
+      return 'handled';
+    }
+    if (heroTrailer) {
+      setHeroTrailer(null);
+      return 'handled';
+    }
+    if (playerState) {
+      return 'handled';
+    }
+    if (detailItem) {
+      return 'handled';
+    }
+    if (directEnglishModal.open) {
+      setDirectEnglishModal({
+        open: false,
+        item: null,
+        nonPtSources: [],
+        seasons: [],
+        initialPositionSeconds: 0,
+      });
+      return 'handled';
+    }
+    if (resumePrompt) {
+      setResumePrompt(null);
+      return 'handled';
+    }
+    if (updateModalInfo) {
+      setUpdateModalInfo(null);
+      return 'handled';
+    }
+    if (pairModalOpen) {
+      setPairModalOpen(false);
+      return 'handled';
+    }
+    if (sidebarExpanded) {
+      setSidebarExpanded(false);
+      return 'handled';
+    }
+    if (section === 'profile' && profileSubPage !== 'hub') {
+      setProfileSubPage('hub');
+      return 'handled';
+    }
+    if (section !== 'home') {
+      const hist = navHistoryRef.current;
+      if (hist.length > 1) hist.pop();
+      const target = hist[hist.length - 1] ?? 'home';
+      setSection(target);
+      if (target !== 'profile') setProfileSubPage('hub');
+      return 'handled';
+    }
+    setExitModalOpen(true);
+    return 'handled';
+  }, [
+    introActive,
+    exitModalOpen,
+    heroTrailer,
+    playerState,
+    detailItem,
+    directEnglishModal.open,
+    resumePrompt,
+    updateModalInfo,
+    pairModalOpen,
+    sidebarExpanded,
+    section,
+    profileSubPage,
+  ]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const win = window as unknown as { __claquetHandleBack?: () => string };
+    win.__claquetHandleBack = () => handleBackAction();
+
+    const onBackKeyDown = (e: KeyboardEvent) => {
+      if (detailItem || playerState || heroTrailer || pairModalOpen) return;
+      const code = e.keyCode || e.which;
+      const target = e.target as HTMLElement | null;
+      const isTextInput =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (isTextInput && e.key === 'Backspace') return;
+      if (e.key === 'Escape' || e.key === 'Backspace' || code === 10009 || code === 461 || code === 4) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleBackAction();
+      }
+    };
+    window.addEventListener('keydown', onBackKeyDown);
+    return () => {
+      if (win.__claquetHandleBack) delete win.__claquetHandleBack;
+      window.removeEventListener('keydown', onBackKeyDown);
+    };
+  }, [handleBackAction, detailItem, playerState, heroTrailer, pairModalOpen]);
+
   useTVGridNavigation({
     enabled:
-      !introActive && !detailItem && !playerState && !pairModalOpen && !directEnglishModal.open && !heroTrailer,
+      !introActive &&
+      !exitModalOpen &&
+      !detailItem &&
+      !playerState &&
+      !pairModalOpen &&
+      !directEnglishModal.open &&
+      !heroTrailer &&
+      !resumePrompt &&
+      !updateModalInfo,
     sidebarExpanded,
     onOpenSidebar: () => setSidebarExpanded(true),
     onCloseSidebar: () => setSidebarExpanded(false),
@@ -870,7 +995,7 @@ export default function ClaquetTvPage() {
       {/* Sidebar Retrátil (TV + Desktop) */}
       <TVNavigationSidebar
         activeSection={section}
-        onSelectSection={setSection}
+        onSelectSection={navigateToSection}
         expanded={sidebarExpanded}
         onExpandedChange={setSidebarExpanded}
         userName={user?.displayName ?? user?.email}
@@ -887,8 +1012,8 @@ export default function ClaquetTvPage() {
       />
 
       {/* Navegação Mobile */}
-      <MobileTopBar activeSection={section} onSelectSection={setSection} isLightTheme={isLight} />
-      <MobileBottomNav activeSection={section} onSelectSection={setSection} isLightTheme={isLight} />
+      <MobileTopBar activeSection={section} onSelectSection={navigateToSection} isLightTheme={isLight} />
+      <MobileBottomNav activeSection={section} onSelectSection={navigateToSection} isLightTheme={isLight} />
 
       {/* Pílula discreta: Segure CIMA para voltar ao topo */}
       {backToTopProgress !== null && (
@@ -1217,6 +1342,8 @@ export default function ClaquetTvPage() {
               onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
               userBadges={userBadges}
               isLightTheme={isLight}
+              subPage={profileSubPage}
+              onSubPageChange={setProfileSubPage}
               onSelectItem={(item) => setDetailItem(item)}
               onSignOut={() => void logout()}
             />
@@ -1241,7 +1368,7 @@ export default function ClaquetTvPage() {
       {detailItem && (
         <TVTitleDetailModal
           item={detailItem}
-          inWatchlist={watchlistIds.has(detailItem.id)}
+          inWatchlist={isItemInWatchlist(detailItem, watchlistItems, userBadges)}
           isLightTheme={isLight}
           preferences={preferences}
           savedProgress={
@@ -1252,10 +1379,14 @@ export default function ClaquetTvPage() {
           onWatchlistChange={(contentId, inList) => {
             if (inList) {
               setWatchlistItems((prev) =>
-                prev.some((x) => x.id === contentId) ? prev : [detailItem, ...prev],
+                prev.some((x) => x.id === contentId || isSameMediaIdentity(x, detailItem))
+                  ? prev
+                  : [detailItem, ...prev],
               );
             } else {
-              setWatchlistItems((prev) => prev.filter((x) => x.id !== contentId));
+              setWatchlistItems((prev) =>
+                prev.filter((x) => x.id !== contentId && !isSameMediaIdentity(x, detailItem)),
+              );
             }
           }}
           onStartPlayback={(payload) => {
@@ -1626,6 +1757,52 @@ export default function ClaquetTvPage() {
                 className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white"
               >
                 Atualizar Agora
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Modal de Confirmação ao Sair na Home */}
+      {exitModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar saída do aplicativo"
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4">
+            <h3 className="text-lg font-extrabold">Deseja fechar o Claquet TV+?</h3>
+            <p className="text-xs text-slate-300">
+              Você está na tela inicial. Confirme se deseja encerrar o aplicativo.
+            </p>
+            <div className="flex justify-end gap-2.5">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setExitModalOpen(false)}
+                className="rounded-xl border border-white/25 bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                Continuar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExitModalOpen(false);
+                  const w = window as unknown as {
+                    ClaquetNativeApp?: { exitApp?: () => void };
+                    Capacitor?: { Plugins?: { App?: { exitApp?: () => void } } };
+                  };
+                  if (w.ClaquetNativeApp?.exitApp) {
+                    w.ClaquetNativeApp.exitApp();
+                  } else if (w.Capacitor?.Plugins?.App?.exitApp) {
+                    w.Capacitor.Plugins.App.exitApp();
+                  } else {
+                    window.close();
+                  }
+                }}
+                className="rounded-xl border border-rose-500/40 bg-rose-600 px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                Fechar App
               </button>
             </div>
           </div>

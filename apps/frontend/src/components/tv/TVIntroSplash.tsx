@@ -10,6 +10,7 @@ interface TVIntroSplashProps {
   enabled: boolean;
   onFinish?: () => void;
   version?: string;
+  variant?: 'tv' | 'mobile';
 }
 
 function playSynthesizedClaquetCue(): void {
@@ -66,7 +67,29 @@ function playSynthesizedClaquetCue(): void {
   }
 }
 
-export function TVIntroSplash({ enabled, onFinish, version = CLAQUET_APP_VERSION }: TVIntroSplashProps) {
+function hideNativeCapacitorSplash(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const win = window as Window & {
+      Capacitor?: { Plugins?: { SplashScreen?: { hide?: () => Promise<void> | void } } };
+      ClaquetNativeApp?: { hideSplash?: () => void };
+    };
+    win.ClaquetNativeApp?.hideSplash?.();
+    const result = win.Capacitor?.Plugins?.SplashScreen?.hide?.();
+    if (result && typeof (result as Promise<void>).catch === 'function') {
+      void (result as Promise<void>).catch(() => {});
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function TVIntroSplash({
+  enabled,
+  onFinish,
+  version = CLAQUET_APP_VERSION,
+  variant = 'tv',
+}: TVIntroSplashProps) {
   const [visible, setVisible] = useState(false);
   const [skipping, setSkipping] = useState(false);
   const finishedRef = useRef(false);
@@ -93,6 +116,7 @@ export function TVIntroSplash({ enabled, onFinish, version = CLAQUET_APP_VERSION
     }
 
     if (!enabled || alreadyShown) {
+      hideNativeCapacitorSplash();
       complete();
       return undefined;
     }
@@ -104,6 +128,14 @@ export function TVIntroSplash({ enabled, onFinish, version = CLAQUET_APP_VERSION
     }
 
     setVisible(true);
+
+    // Oculta a splash nativa do Capacitor apenas no 1o frame montado da intro + fallback 1500ms
+    const rafId = window.requestAnimationFrame(() => {
+      hideNativeCapacitorSplash();
+    });
+    const splashFallbackTimer = setTimeout(() => {
+      hideNativeCapacitorSplash();
+    }, 1500);
 
     // Tenta tocar /sounds/claquet-intro.mp3 com fallback para Web Audio API
     let audioEl: HTMLAudioElement | null = null;
@@ -126,6 +158,8 @@ export function TVIntroSplash({ enabled, onFinish, version = CLAQUET_APP_VERSION
     }, 2850);
 
     return () => {
+      window.cancelAnimationFrame(rafId);
+      clearTimeout(splashFallbackTimer);
       clearTimeout(doneTimer);
       if (cueTimer) clearTimeout(cueTimer);
       if (audioEl) {
@@ -266,9 +300,11 @@ export function TVIntroSplash({ enabled, onFinish, version = CLAQUET_APP_VERSION
           <span className="text-3xl sm:text-4xl font-black tracking-tight text-white">
             Claquet
           </span>
-          <span className="rounded-none bg-[#0064FF] px-2.5 py-0.5 text-lg sm:text-xl font-black tracking-wider text-white shadow-lg shadow-[#0064FF]/40">
-            TV+
-          </span>
+          {variant === 'tv' && (
+            <span className="rounded-none bg-[#0064FF] px-2.5 py-0.5 text-lg sm:text-xl font-black tracking-wider text-white shadow-lg shadow-[#0064FF]/40">
+              TV+
+            </span>
+          )}
         </div>
       </div>
     </div>

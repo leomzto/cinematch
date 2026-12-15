@@ -407,7 +407,7 @@
 <body>
   <div id="intro-splash" class="intro-splash">
     <div class="intro-beam"></div>
-    <div class="intro-version">v1.6.0</div>
+    <div class="intro-version">v1.6.1</div>
     <div class="intro-stage">
       <svg width="112" height="112" viewBox="0 0 64 64" fill="none">
         <defs>
@@ -600,38 +600,95 @@
       </div>
     </div>
 
-    <!-- View Perfil -->
+    <!-- View Perfil (Hub + 3 páginas dedicadas) -->
     <div id="view-profile" class="view-box">
-      <div class="panel-box row" style="justify-content:space-between;">
-        <div>
-          <h1 id="profile-name" style="margin:0;font-size:28px;font-weight:900;">Conta Claquet</h1>
-          <p id="profile-email" style="margin:4px 0 0 0;color:#94a3b8;font-size:15px;"></p>
+      <div id="profile-hub">
+        <div class="panel-box row" style="justify-content:space-between;">
+          <div>
+            <h1 id="profile-name" style="margin:0;font-size:28px;font-weight:900;">Conta Claquet</h1>
+            <p id="profile-email" style="margin:4px 0 0 0;color:#94a3b8;font-size:15px;"></p>
+          </div>
+          <div class="row" data-nav-row="profile-actions">
+            <button id="btn-profile-pair" type="button" class="btn btn-primary" style="display:none;">Entrar com QR Code</button>
+            <button id="btn-profile-logout" type="button" class="btn btn-danger" style="display:none;">Sair da Conta</button>
+          </div>
         </div>
-        <div class="row" data-nav-row="profile-actions">
-          <button id="btn-profile-pair" type="button" class="btn btn-primary" style="display:none;">Entrar com QR Code</button>
-          <button id="btn-profile-logout" type="button" class="btn btn-danger" style="display:none;">Sair da Conta</button>
+
+        <div id="profile-stats" class="row" style="margin-bottom:24px;"></div>
+
+        <h2 style="margin:0 0 14px 0;font-size:20px;font-weight:800;opacity:0.88;">Sua Coleção</h2>
+        <div class="row" data-nav-row="profile-shortcuts" style="gap:16px;">
+          <button id="btn-prof-open-wl" type="button" class="panel-box" style="flex:1;min-width:240px;margin:0;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;color:inherit;">
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div style="width:46px;height:46px;border-radius:14px;background:rgba(16,185,129,0.18);display:flex;align-items:center;justify-content:center;color:#34d399;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+              </div>
+              <div>
+                <div style="font-size:18px;font-weight:900;">Watchlist</div>
+                <div id="prof-count-wl" style="font-size:13px;color:#94a3b8;margin-top:2px;">0 salvos</div>
+              </div>
+            </div>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+
+          <button id="btn-prof-open-cw" type="button" class="panel-box" style="flex:1;min-width:240px;margin:0;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;color:inherit;">
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div style="width:46px;height:46px;border-radius:14px;background:rgba(0,100,255,0.18);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <div>
+                <div style="font-size:18px;font-weight:900;">Continuar Assistindo</div>
+                <div id="prof-count-cw" style="font-size:13px;color:#94a3b8;margin-top:2px;">0 em andamento</div>
+              </div>
+            </div>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+
+          <button id="btn-prof-open-lib" type="button" class="panel-box" style="flex:1;min-width:240px;margin:0;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;color:inherit;">
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div style="width:46px;height:46px;border-radius:14px;background:rgba(245,158,11,0.18);display:flex;align-items:center;justify-content:center;color:#fbbf24;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 12h18"/></svg>
+              </div>
+              <div>
+                <div style="font-size:18px;font-weight:900;">Biblioteca</div>
+                <div id="prof-count-lib" style="font-size:13px;color:#94a3b8;margin-top:2px;">Assistidos e avaliados</div>
+              </div>
+            </div>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
         </div>
       </div>
 
-      <div id="profile-stats" class="row" style="margin-bottom:24px;"></div>
-
-      <div id="profile-continue-sec" style="margin-bottom:26px;">
-        <h2 style="margin:0 0 14px 0;font-size:22px;font-weight:800;">Continuar Assistindo</h2>
-        <div id="profile-continue" class="rail" data-nav-row="profile-continue"></div>
-      </div>
-
-      <div class="row" style="justify-content:space-between;margin-bottom:14px;">
-        <h2 style="margin:0;font-size:22px;font-weight:800;">Watchlist</h2>
-        <div class="row" data-nav-row="profile-wl-tabs">
-          <button id="btn-wl-ALL" type="button" class="btn btn-sm btn-primary">Todos</button>
-          <button id="btn-wl-MOVIE" type="button" class="btn btn-sm">Filmes</button>
-          <button id="btn-wl-SERIES" type="button" class="btn btn-sm">Séries</button>
+      <div id="profile-sub-wl" style="display:none;">
+        <div class="row" style="justify-content:space-between;margin-bottom:18px;">
+          <div class="row" data-nav-row="profile-sub-back-wl">
+            <button id="btn-prof-back-wl" type="button" class="btn btn-sm">Voltar ao Perfil</button>
+            <h1 style="margin:0;font-size:26px;font-weight:900;">Watchlist</h1>
+          </div>
+          <div class="row" data-nav-row="profile-wl-tabs">
+            <button id="btn-wl-ALL" type="button" class="btn btn-sm btn-primary">Todos</button>
+            <button id="btn-wl-MOVIE" type="button" class="btn btn-sm">Filmes</button>
+            <button id="btn-wl-SERIES" type="button" class="btn btn-sm">Séries</button>
+          </div>
         </div>
+        <div id="profile-watchlist" class="grid-7" data-nav-row="profile-wl-grid" data-nav-wrap="true"></div>
       </div>
-      <div id="profile-watchlist" class="grid-7" data-nav-row="profile-wl-grid" data-nav-wrap="true" style="margin-bottom:26px;"></div>
 
-      <h2 style="margin:0 0 14px 0;font-size:22px;font-weight:800;">Biblioteca</h2>
-      <div id="profile-library" class="grid-7" data-nav-row="profile-library-grid" data-nav-wrap="true"></div>
+      <div id="profile-sub-cw" style="display:none;">
+        <div class="row" data-nav-row="profile-sub-back-cw" style="margin-bottom:18px;">
+          <button id="btn-prof-back-cw" type="button" class="btn btn-sm">Voltar ao Perfil</button>
+          <h1 style="margin:0;font-size:26px;font-weight:900;">Continuar Assistindo</h1>
+        </div>
+        <div id="profile-continue" class="grid-7" data-nav-row="profile-continue" data-nav-wrap="true"></div>
+      </div>
+
+      <div id="profile-sub-lib" style="display:none;">
+        <div class="row" data-nav-row="profile-sub-back-lib" style="margin-bottom:18px;">
+          <button id="btn-prof-back-lib" type="button" class="btn btn-sm">Voltar ao Perfil</button>
+          <h1 style="margin:0;font-size:26px;font-weight:900;">Biblioteca</h1>
+        </div>
+        <div id="profile-library" class="grid-7" data-nav-row="profile-library-grid" data-nav-wrap="true"></div>
+      </div>
     </div>
 
     <!-- View Configuracoes & Loja de Addons -->
@@ -906,7 +963,10 @@
       ];
 
       var state = {
-        appVersion: 'v1.6.0',
+        appVersion: 'v1.6.1',
+        profileSubPage: 'hub',
+        libraryCache: null,
+        navHistory: ['home'],
         section: 'home',
         type: 'ALL',
         streamingId: 'streaming.nfx',
@@ -1055,7 +1115,15 @@
         }
       }
 
-      function switchSection(sec) {
+      function switchSection(sec, skipHistory) {
+        if (!skipHistory && state.section !== sec) {
+          if (!state.navHistory) state.navHistory = ['home'];
+          if (state.navHistory[state.navHistory.length - 1] !== sec) {
+            state.navHistory.push(sec);
+            if (state.navHistory.length > 24) state.navHistory.shift();
+          }
+        }
+        if (sec !== 'profile') state.profileSubPage = 'hub';
         state.section = sec;
         var navs = ['profile', 'search', 'home', 'movies', 'series', 'watchlist', 'settings'];
         for (var i = 0; i < navs.length; i++) {
@@ -1108,6 +1176,43 @@
           return Number(item.releaseYear);
         }
         return null;
+      }
+
+      function cleanMediaId(raw) {
+        return String(raw === undefined || raw === null ? '' : raw)
+          .replace(/^(tmdb|movie|series|tv):/i, '')
+          .split(':')[0]
+          .replace(/^\s+|\s+$/g, '');
+      }
+
+      function isSameMedia(a, b) {
+        if (!a || !b) return false;
+        if (a.id && b.id && Number(a.id) === Number(b.id)) return true;
+        var ia = a.imdbId ? cleanMediaId(a.imdbId).toLowerCase() : '';
+        var ib = b.imdbId ? cleanMediaId(b.imdbId).toLowerCase() : '';
+        if (ia && ib && ia === ib) return true;
+        var ta = Number(a.tmdbId || cleanMediaId(a.id)) || 0;
+        var tb = Number(b.tmdbId || cleanMediaId(b.id)) || 0;
+        if (ta > 0 && tb > 0 && ta === tb && (!a.type || !b.type || a.type === b.type)) return true;
+        return false;
+      }
+
+      function isInWatchlist(item) {
+        if (!item) return false;
+        for (var w = 0; w < state.watchlistItems.length; w++) {
+          var wi = state.watchlistItems[w].content || state.watchlistItems[w];
+          if (isSameMedia(wi, item)) return true;
+        }
+        var ub = resolveTvUserBadge(item);
+        return Boolean(ub && ub.inWishlist);
+      }
+
+      function updateDetailWatchlistBtn() {
+        var btn = document.getElementById('btn-detail-wl');
+        if (!btn || !state.currentDetail) return;
+        var inWl = isInWatchlist(state.currentDetail);
+        btn.textContent = inWl ? 'Na Watchlist — Remover' : 'Adicionar à Watchlist';
+        btn.className = 'btn' + (inWl ? ' btn-green' : '');
       }
 
       function resolveTvUserBadge(item) {
@@ -1168,11 +1273,7 @@
 
         badges.appendChild(leftCol);
 
-        var inWl = Boolean(ub.inWishlist);
-        for (var w = 0; !inWl && w < state.watchlistItems.length; w++) {
-          var wi = state.watchlistItems[w].content || state.watchlistItems[w];
-          if (wi && wi.id === item.id) { inWl = true; break; }
-        }
+        var inWl = isInWatchlist(item);
         if (inWl) {
           var wb = document.createElement('span');
           wb.className = 'card-wl';
@@ -1703,6 +1804,7 @@
         state.detailTrailerKeys = [];
         var dtBtn = document.getElementById('btn-detail-trailer');
         if (dtBtn) dtBtn.style.display = 'inline-flex';
+        updateDetailWatchlistBtn();
 
         var resBtn = document.getElementById('btn-detail-resume');
         var playBtn = document.getElementById('btn-detail-play');
@@ -1730,6 +1832,10 @@
           if (err || !res) return;
           if (res.content) {
             document.getElementById('detail-overview').textContent = res.content.overview || item.overview || '';
+            if (res.content.userState && res.content.userState.inWishlist === true) {
+              patchDetailUserBadge({ inWishlist: true });
+              updateDetailWatchlistBtn();
+            }
             if (res.content.userState && res.content.userState.rating) renderPopcorns(res.content.userState.rating);
           }
           var bestTr = res.trailer || pickBestTrailer(res.content && res.content.videos);
@@ -2275,15 +2381,44 @@
         });
       }
 
+      function setProfileSubPage(sub) {
+        state.profileSubPage = sub || 'hub';
+        document.getElementById('profile-hub').style.display = state.profileSubPage === 'hub' ? 'block' : 'none';
+        document.getElementById('profile-sub-wl').style.display = state.profileSubPage === 'watchlist' ? 'block' : 'none';
+        document.getElementById('profile-sub-cw').style.display = state.profileSubPage === 'continue' ? 'block' : 'none';
+        document.getElementById('profile-sub-lib').style.display = state.profileSubPage === 'library' ? 'block' : 'none';
+        if (state.profileSubPage === 'watchlist') {
+          renderProfileWatchlist();
+          setTimeout(function () { var b = document.getElementById('btn-prof-back-wl'); if (b) b.focus(); }, 30);
+        } else if (state.profileSubPage === 'continue') {
+          renderProfileContinue();
+          setTimeout(function () { var b = document.getElementById('btn-prof-back-cw'); if (b) b.focus(); }, 30);
+        } else if (state.profileSubPage === 'library') {
+          loadProfileLibrary();
+          setTimeout(function () { var b = document.getElementById('btn-prof-back-lib'); if (b) b.focus(); }, 30);
+        } else {
+          setTimeout(function () { var b = document.getElementById('btn-prof-open-wl'); if (b && state.section === 'profile') b.focus(); }, 30);
+        }
+      }
+
       function loadProfileView() {
         document.getElementById('profile-name').textContent = (state.user && state.user.displayName) || 'Visitante';
         document.getElementById('profile-email').textContent = (state.user && state.user.email) || 'Não conectado';
         document.getElementById('btn-profile-pair').style.display = state.user ? 'none' : 'inline-flex';
         document.getElementById('btn-profile-logout').style.display = state.user ? 'inline-flex' : 'none';
+        var cwCount = 0;
+        for (var ci = 0; ci < state.continueItems.length; ci++) { if (state.continueItems[ci] && !state.continueItems[ci].completed) cwCount++; }
+        var elWlC = document.getElementById('prof-count-wl');
+        var elCwC = document.getElementById('prof-count-cw');
+        if (elWlC) elWlC.textContent = state.watchlistItems.length + ' salvos';
+        if (elCwC) elCwC.textContent = cwCount + ' em andamento';
         var statsEl = document.getElementById('profile-stats');
         if (state.user) {
           ajax('GET', API_BASE + '/library/summary', null, function (err, sum) {
             var c = (sum && sum.counts) ? sum.counts : {};
+            if (c.watched !== undefined && document.getElementById('prof-count-lib')) {
+              document.getElementById('prof-count-lib').textContent = c.watched + ' assistidos';
+            }
             var items = [
               ['Assistidos', c.watched !== undefined ? c.watched : '—'],
               ['Minha Lista', c.wishlist !== undefined ? c.wishlist : state.watchlistItems.length],
@@ -2303,21 +2438,11 @@
         } else {
           statsEl.innerHTML = '';
         }
-        renderProfileContinue();
-        renderProfileWatchlist();
-        loadProfileLibrary();
-        setTimeout(function () {
-          var firstBtn = document.querySelector('#view-profile button');
-          var active = document.activeElement;
-          if (state.section === 'profile' && firstBtn && firstBtn.offsetParent !== null && (!active || active === document.body || !document.getElementById('view-profile').contains(active))) {
-            firstBtn.focus();
-          }
-        }, 60);
+        setProfileSubPage(state.profileSubPage || 'hub');
       }
 
       function renderProfileContinue() {
         var box = document.getElementById('profile-continue');
-        var sec = document.getElementById('profile-continue-sec');
         box.innerHTML = '';
         var count = 0;
         for (var c = 0; c < state.continueItems.length; c++) {
@@ -2330,7 +2455,7 @@
           }, 'continue'));
           count++;
         }
-        sec.style.display = count > 0 ? 'block' : 'none';
+        if (count === 0) box.innerHTML = '<span style="color:#94a3b8;">Nenhum título em andamento no momento.</span>';
       }
 
       function renderProfileWatchlist() {
@@ -2359,11 +2484,16 @@
           box.innerHTML = '<span style="color:#94a3b8;">Entre na sua conta para ver sua biblioteca.</span>';
           return;
         }
+        if (state.libraryCache && state.libraryCache.length > 0) {
+          for (var ci = 0; ci < state.libraryCache.length; ci++) box.appendChild(makeCard(state.libraryCache[ci], 'poster'));
+          return;
+        }
         box.innerHTML = '<span style="color:#94a3b8;">Carregando biblioteca...</span>';
         var pending = 2, merged = [], seen = {};
         function done() {
           pending--;
           if (pending > 0) return;
+          state.libraryCache = merged;
           box.innerHTML = '';
           for (var i = 0; i < merged.length; i++) box.appendChild(makeCard(merged[i], 'poster'));
           if (merged.length === 0) box.innerHTML = '<span style="color:#94a3b8;">Você ainda não assistiu ou avaliou títulos.</span>';
@@ -2497,10 +2627,31 @@
       document.getElementById('btn-detail-resume').onclick = function () { playCurrentDetail(state.detailSeasonNum, state.detailEpNum, state.resumeSeconds || 0); };
       document.getElementById('btn-detail-play').onclick = function () { playCurrentDetail(state.detailSeasonNum, state.detailEpNum, 0); };
       document.getElementById('btn-detail-wl').onclick = function () {
-        if (!state.currentDetail) return;
-        ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { inWishlist: true }, function () {
-          document.getElementById('detail-msg').textContent = 'Adicionado à Minha Lista!';
-          refreshAuth();
+        var d = state.currentDetail;
+        if (!d) return;
+        var next = !isInWatchlist(d);
+        if (next) {
+          if (!isInWatchlist(d)) state.watchlistItems.unshift(d);
+        } else {
+          var filtered = [];
+          for (var wi = 0; wi < state.watchlistItems.length; wi++) {
+            var rowItem = state.watchlistItems[wi].content || state.watchlistItems[wi];
+            if (!isSameMedia(rowItem, d)) filtered.push(state.watchlistItems[wi]);
+          }
+          state.watchlistItems = filtered;
+        }
+        patchDetailUserBadge({ inWishlist: next });
+        updateDetailWatchlistBtn();
+        if (state.section === 'profile' && state.profileSubPage === 'watchlist') renderProfileWatchlist();
+        document.getElementById('detail-msg').textContent = next ? 'Adicionado à Watchlist!' : 'Removido da Watchlist.';
+        ajax('PUT', API_BASE + '/library/' + d.id, { inWishlist: next }, function (err) {
+          if (err) {
+            patchDetailUserBadge({ inWishlist: !next });
+            updateDetailWatchlistBtn();
+            document.getElementById('detail-msg').textContent = 'Erro ao sincronizar Watchlist.';
+          } else {
+            refreshAuth();
+          }
         });
       };
       function patchDetailUserBadge(patch) {
@@ -2514,6 +2665,7 @@
           if (patch.rating !== undefined) cur.rating = patch.rating;
           if (patch.liked !== undefined) cur.liked = patch.liked;
           if (patch.isWatched !== undefined) cur.isWatched = patch.isWatched;
+          if (patch.inWishlist !== undefined) cur.inWishlist = patch.inWishlist;
           state.userBadges[k] = cur;
         }
         updateAllCardBadgesInDom();
@@ -2555,6 +2707,12 @@
         loadProfileView();
       };
 
+      document.getElementById('btn-prof-open-wl').onclick = function () { setProfileSubPage('watchlist'); };
+      document.getElementById('btn-prof-open-cw').onclick = function () { setProfileSubPage('continue'); };
+      document.getElementById('btn-prof-open-lib').onclick = function () { setProfileSubPage('library'); };
+      document.getElementById('btn-prof-back-wl').onclick = function () { setProfileSubPage('hub'); };
+      document.getElementById('btn-prof-back-cw').onclick = function () { setProfileSubPage('hub'); };
+      document.getElementById('btn-prof-back-lib').onclick = function () { setProfileSubPage('hub'); };
       document.getElementById('btn-wl-ALL').onclick = function () { state.watchlistFilter = 'ALL'; renderProfileWatchlist(); };
       document.getElementById('btn-wl-MOVIE').onclick = function () { state.watchlistFilter = 'MOVIE'; renderProfileWatchlist(); };
       document.getElementById('btn-wl-SERIES').onclick = function () { state.watchlistFilter = 'SERIES'; renderProfileWatchlist(); };
@@ -2751,6 +2909,7 @@
 
       document.getElementById('btn-exit-cancel').onclick = function () { document.getElementById('exit-overlay').className = 'overlay'; };
       document.getElementById('btn-exit-confirm').onclick = function () {
+        try { if (window.ClaquetNativeApp && window.ClaquetNativeApp.exitApp) { window.ClaquetNativeApp.exitApp(); return; } } catch (ex0) {}
         try { if (window.tizen && tizen.application) tizen.application.getCurrentApplication().exit(); } catch (e) {}
         try { window.close(); } catch (e2) {}
       };
@@ -2891,6 +3050,49 @@
         document.getElementById('btt-pill').className = 'btt-pill';
         document.getElementById('btt-fill').style.width = '0%';
       }
+
+      function handleBackNavigation() {
+        var trOv = document.getElementById('trailer-overlay');
+        if (trOv && trOv.className.indexOf('open') !== -1) {
+          closeTrailer();
+          return 'handled';
+        }
+        var plOv = document.getElementById('player-overlay');
+        if (plOv && plOv.className.indexOf('open') !== -1) {
+          closePlayer();
+          return 'handled';
+        }
+        var openModal = document.querySelector('.overlay.open');
+        if (openModal) {
+          if (openModal.id === 'pair-overlay' && state.pairTimer) clearInterval(state.pairTimer);
+          openModal.className = 'overlay';
+          var rMat = buildLogicalRows(document.body, true);
+          focusMatrixCoord(rMat, state.lastCoord.row, state.lastCoord.col, false);
+          return 'handled';
+        }
+        var sbOpen = document.getElementById('sidebar').className.indexOf('expanded') !== -1;
+        if (sbOpen) {
+          expandSidebar(false);
+          var sMat = buildLogicalRows(document.body, true);
+          focusMatrixCoord(sMat, state.lastCoord.row, state.lastCoord.col, false);
+          return 'handled';
+        }
+        if (state.section === 'profile' && state.profileSubPage !== 'hub') {
+          setProfileSubPage('hub');
+          return 'handled';
+        }
+        if (state.section !== 'home') {
+          if (!state.navHistory) state.navHistory = ['home'];
+          if (state.navHistory.length > 1) state.navHistory.pop();
+          var prevSec = state.navHistory[state.navHistory.length - 1] || 'home';
+          switchSection(prevSec, true);
+          return 'handled';
+        }
+        document.getElementById('exit-overlay').className = 'overlay open';
+        document.getElementById('btn-exit-cancel').focus();
+        return 'handled';
+      }
+      window.__claquetHandleBack = handleBackNavigation;
 
       function startUpHold() {
         if (state.upHoldStart !== null) return;
@@ -3036,19 +3238,7 @@
         if (isBack) {
           if (active && active.tagName === 'INPUT' && key === 'Backspace') return;
           e.preventDefault();
-          if (openModal) {
-            if (openModal.id === 'pair-overlay' && state.pairTimer) clearInterval(state.pairTimer);
-            openModal.className = 'overlay';
-            var rMat = buildLogicalRows(document.body, true);
-            focusMatrixCoord(rMat, state.lastCoord.row, state.lastCoord.col, false);
-          } else if (sbOpen) {
-            expandSidebar(false);
-            var sMat = buildLogicalRows(document.body, true);
-            focusMatrixCoord(sMat, state.lastCoord.row, state.lastCoord.col, false);
-          } else {
-            document.getElementById('exit-overlay').className = 'overlay open';
-            document.getElementById('btn-exit-cancel').focus();
-          }
+          handleBackNavigation();
           return;
         }
 
@@ -3224,9 +3414,20 @@
         } catch (e) {}
       }
 
+      function hideNativeSplashBridge() {
+        try {
+          if (window.ClaquetNativeApp && typeof window.ClaquetNativeApp.hideSplash === 'function') {
+            window.ClaquetNativeApp.hideSplash();
+          }
+          if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen && typeof window.Capacitor.Plugins.SplashScreen.hide === 'function') {
+            window.Capacitor.Plugins.SplashScreen.hide();
+          }
+        } catch (e) {}
+      }
+
       function initIntroSplash() {
         var el = document.getElementById('intro-splash');
-        if (!el) return;
+        if (!el) { hideNativeSplashBridge(); return; }
         var enabled = true;
         var alreadyShown = false;
         try {
@@ -3248,10 +3449,19 @@
           };
         }
 
-        if (!enabled || alreadyShown) return;
+        if (!enabled || alreadyShown) {
+          hideNativeSplashBridge();
+          return;
+        }
         try { sessionStorage.setItem('claquet_tv_intro_shown', '1'); } catch (e) {}
 
         el.className = 'intro-splash open';
+        if (window.requestAnimationFrame) {
+          window.requestAnimationFrame(function () { hideNativeSplashBridge(); });
+        } else {
+          hideNativeSplashBridge();
+        }
+        setTimeout(hideNativeSplashBridge, 1500);
         playTvIntroAudioCue();
         var done = false;
         function finishIntro() {
@@ -3262,11 +3472,12 @@
             el.className = 'intro-splash';
             var first = document.getElementById('hero-play');
             if (first && first.offsetParent !== null) first.focus();
+            if (window.ClaquetNativeUpdater) checkAppUpdates(true);
           }, 150);
         }
         el.onclick = finishIntro;
         var introTimer = setTimeout(function () {
-          if (!done) { done = true; el.className = 'intro-splash'; }
+          finishIntro();
         }, 2850);
         var skipHandler = function (ev) {
           if (done) return;

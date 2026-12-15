@@ -1,11 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Bookmark, Film, LogOut, Popcorn, Tv, User } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Bookmark, ChevronRight, Clock, Film, LogOut, Popcorn, Tv, User } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
-import { resolveUserBadge, type TVCatalogRailItem, type TVUserBadgesMap } from './tv-types';
+import {
+  isItemInWatchlist,
+  resolveUserBadge,
+  type TVCatalogRailItem,
+  type TVUserBadgesMap,
+} from './tv-types';
+
+export type TVProfileSubPage = 'hub' | 'watchlist' | 'continue' | 'library';
 
 interface TVProfileViewProps {
   userName?: string | null;
@@ -16,6 +23,8 @@ interface TVProfileViewProps {
   onRemoveContinueItem?: (item: TVCatalogRailItem) => void;
   userBadges?: TVUserBadgesMap;
   isLightTheme?: boolean;
+  subPage?: TVProfileSubPage;
+  onSubPageChange?: (next: TVProfileSubPage) => void;
   onSelectItem: (item: CinestreamCatalogItem) => void;
   onSignOut: () => void;
 }
@@ -57,36 +66,57 @@ export function TVProfileView({
   onRemoveContinueItem,
   userBadges,
   isLightTheme = false,
+  subPage: controlledSubPage,
+  onSubPageChange,
   onSelectItem,
   onSignOut,
 }: TVProfileViewProps) {
+  const [internalSubPage, setInternalSubPage] = useState<TVProfileSubPage>('hub');
+  const activeSubPage = controlledSubPage ?? internalSubPage;
+
+  const setSubPage = (next: TVProfileSubPage) => {
+    setInternalSubPage(next);
+    onSubPageChange?.(next);
+  };
+
   const [summary, setSummary] = useState<LibrarySummaryResponse | null>(null);
-  const [library, setLibrary] = useState<CinestreamCatalogItem[]>([]);
+  const [library, setLibrary] = useState<CinestreamCatalogItem[] | null>(null);
+  const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [watchlistTab, setWatchlistTab] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const libraryFetchedRef = useRef(false);
 
+  // Carrega apenas o resumo leve ao entrar no Meu Perfil (sem empilhar listas pesadas)
   useEffect(() => {
     apiRequest<LibrarySummaryResponse>('/library/summary')
       .then((res) => setSummary(res))
       .catch(() => {});
+  }, []);
 
+  // Carrega a Biblioteca apenas sob demanda ao abrir a página dedicada (com cache em memória)
+  useEffect(() => {
+    if (activeSubPage !== 'library' || libraryFetchedRef.current) return;
+    libraryFetchedRef.current = true;
+    setLoadingLibrary(true);
     Promise.allSettled([
       apiRequest<LibraryListResponse>('/library?tab=WATCHED&type=ALL&limit=100'),
       apiRequest<LibraryListResponse>('/library?tab=RATED&type=ALL&limit=100'),
-    ]).then((results) => {
-      const merged: CinestreamCatalogItem[] = [];
-      const seen = new Set<number>();
-      for (const r of results) {
-        if (r.status !== 'fulfilled') continue;
-        for (const it of toCatalogItems(r.value)) {
-          if (seen.has(it.id)) continue;
-          seen.add(it.id);
-          merged.push(it);
+    ])
+      .then((results) => {
+        const merged: CinestreamCatalogItem[] = [];
+        const seen = new Set<number>();
+        for (const r of results) {
+          if (r.status !== 'fulfilled') continue;
+          for (const it of toCatalogItems(r.value)) {
+            if (seen.has(it.id)) continue;
+            seen.add(it.id);
+            merged.push(it);
+          }
         }
-      }
-      setLibrary(merged);
-    });
-  }, []);
+        setLibrary(merged);
+      })
+      .finally(() => setLoadingLibrary(false));
+  }, [activeSubPage]);
 
   useEffect(() => {
     if (!confirmLogout) return undefined;
@@ -107,7 +137,7 @@ export function TVProfileView({
   const favoritesCount = summary?.counts?.favorites ?? summary?.favoritesCount;
 
   const libraryItems: CinestreamCatalogItem[] =
-    library.length > 0
+    library && library.length > 0
       ? library
       : [...(summary?.recentMovies ?? []), ...(summary?.recentSeries ?? [])].slice(0, 24);
 
@@ -119,6 +149,130 @@ export function TVProfileView({
   const cardSurface = isLightTheme
     ? 'border-slate-200 bg-white text-slate-900'
     : 'border-white/10 bg-white/5 text-white';
+
+  // Subpáginas dedicadas (Watchlist | Continuar Assistindo | Biblioteca)
+  if (activeSubPage !== 'hub') {
+    const titleMap: Record<Exclude<TVProfileSubPage, 'hub'>, string> = {
+      watchlist: 'Watchlist',
+      continue: 'Continuar Assistindo',
+      library: 'Biblioteca',
+    };
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div data-tv-nav-row="profile-sub-back" className="flex items-center gap-3">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setSubPage('hub')}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Voltar ao Perfil
+            </button>
+            <h1 className="text-xl sm:text-2xl font-black">{titleMap[activeSubPage]}</h1>
+          </div>
+
+          {activeSubPage === 'watchlist' && (
+            <div data-tv-nav-row="profile-wl-tabs" className="flex items-center gap-2">
+              {(
+                [
+                  { id: 'ALL', label: 'Todos' },
+                  { id: 'MOVIE', label: 'Filmes' },
+                  { id: 'SERIES', label: 'Séries' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setWatchlistTab(tab.id)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    watchlistTab === tab.id
+                      ? 'bg-[#0064FF] text-white'
+                      : isLightTheme
+                        ? 'bg-slate-200 text-slate-700'
+                        : 'bg-white/10 text-slate-300'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {activeSubPage === 'watchlist' &&
+          (filteredWatchlist.length === 0 ? (
+            <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+              Nenhum título na sua Watchlist para este filtro.
+            </div>
+          ) : (
+            <div data-tv-nav-row="profile-wl-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
+              {filteredWatchlist.map((item) => (
+                <MediaCard
+                  key={item.id}
+                  item={item}
+                  inWatchlist
+                  userBadge={resolveUserBadge(userBadges, item)}
+                  isLightTheme={isLightTheme}
+                  onSelect={onSelectItem}
+                />
+              ))}
+            </div>
+          ))}
+
+        {activeSubPage === 'continue' &&
+          (continueItems.length === 0 ? (
+            <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+              Nenhum título em andamento no momento.
+            </div>
+          ) : (
+            <div data-tv-nav-row="profile-cw-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
+              {continueItems.map((item) => (
+                <MediaCard
+                  key={`cw-${item.id}`}
+                  item={item}
+                  variant="continue"
+                  inWatchlist={isItemInWatchlist(item, watchlistItems, userBadges)}
+                  userBadge={resolveUserBadge(userBadges, item)}
+                  isLightTheme={isLightTheme}
+                  onSelect={onSelectItem}
+                  onRemoveContinue={onRemoveContinueItem}
+                />
+              ))}
+            </div>
+          ))}
+
+        {activeSubPage === 'library' &&
+          (loadingLibrary && libraryItems.length === 0 ? (
+            <div className={`rounded-2xl border p-8 text-center text-sm opacity-75 ${cardSurface}`}>
+              Carregando sua Biblioteca...
+            </div>
+          ) : libraryItems.length === 0 ? (
+            <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+              Você ainda não assistiu ou avaliou títulos.
+            </div>
+          ) : (
+            <div data-tv-nav-row="profile-library-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
+              {libraryItems.map((item) => {
+                const badge = resolveUserBadge(userBadges, item);
+                return (
+                  <MediaCard
+                    key={`lib-${item.id}`}
+                    item={item}
+                    inWatchlist={isItemInWatchlist(item, watchlistItems, userBadges)}
+                    userBadge={badge}
+                    isLightTheme={isLightTheme}
+                    onSelect={onSelectItem}
+                  />
+                );
+              })}
+            </div>
+          ))}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -190,113 +344,66 @@ export function TVProfileView({
         </div>
       </div>
 
-      {/* 1. Continuar Assistindo */}
+      {/* 3 Ícones -> 3 Páginas Dedicadas (sem carregar listas pesadas juntas) */}
       <div className="space-y-3">
-        <h2 className="text-lg sm:text-xl font-extrabold">Continuar Assistindo</h2>
-        {continueItems.length === 0 ? (
-          <div className={`rounded-2xl border border-dashed p-6 text-center text-sm opacity-70 ${cardSurface}`}>
-            Nenhum título em andamento.
-          </div>
-        ) : (
-          <div
-            data-tv-nav-row="profile-continue"
-            data-tv-rail="true"
-            className="flex gap-3 sm:gap-4 overflow-x-auto pb-2"
+        <h2 className="text-base sm:text-lg font-extrabold opacity-85">Sua Coleção</h2>
+        <div
+          data-tv-nav-row="profile-shortcuts"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+        >
+          <button
+            type="button"
+            onClick={() => setSubPage('watchlist')}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-150 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
-            {continueItems.map((item) => (
-              <MediaCard
-                key={`cw-${item.id}`}
-                item={item}
-                variant="continue"
-                inWatchlist={watchlistItems.some((w) => w.id === item.id)}
-                userBadge={resolveUserBadge(userBadges, item)}
-                isLightTheme={isLightTheme}
-                onSelect={onSelectItem}
-                onRemoveContinue={onRemoveContinueItem}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
+                <Bookmark className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-base font-extrabold">Watchlist</p>
+                <p className="text-xs opacity-65">{wishlistCount} títulos salvos</p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
+          </button>
 
-      {/* 2. Watchlist sincronizada */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg sm:text-xl font-extrabold">Watchlist</h2>
-          <div data-tv-nav-row="profile-wl-tabs" className="flex items-center gap-2">
-            {(
-              [
-                { id: 'ALL', label: 'Todos' },
-                { id: 'MOVIE', label: 'Filmes' },
-                { id: 'SERIES', label: 'Séries' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setWatchlistTab(tab.id)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                  watchlistTab === tab.id
-                    ? 'bg-[#0064FF] text-white'
-                    : isLightTheme
-                      ? 'bg-slate-200 text-slate-700'
-                      : 'bg-white/10 text-slate-300'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => setSubPage('continue')}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-150 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+          >
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0064FF]/15 text-[#3b82f6]">
+                <Clock className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-base font-extrabold">Continuar Assistindo</p>
+                <p className="text-xs opacity-65">{continueItems.length} em andamento</p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubPage('library')}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-150 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+          >
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
+                <Film className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-base font-extrabold">Biblioteca</p>
+                <p className="text-xs opacity-65">
+                  {watchedCount !== undefined ? `${watchedCount} assistidos` : 'Assistidos e avaliados'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
+          </button>
         </div>
-
-        {filteredWatchlist.length === 0 ? (
-          <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
-            Nenhum título na sua Watchlist para este filtro.
-          </div>
-        ) : (
-          <div data-tv-nav-row="profile-wl-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
-            {filteredWatchlist.map((item) => (
-              <MediaCard
-                key={item.id}
-                item={item}
-                inWatchlist
-                userBadge={resolveUserBadge(userBadges, item)}
-                isLightTheme={isLightTheme}
-                onSelect={onSelectItem}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* 3. Biblioteca (assistidos e avaliados) */}
-      <div className="space-y-4">
-        <h2 className="text-lg sm:text-xl font-extrabold">Biblioteca</h2>
-        {libraryItems.length === 0 ? (
-          <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
-            Você ainda não assistiu ou avaliou títulos.
-          </div>
-        ) : (
-          <div
-            data-tv-nav-row="profile-library-grid"
-            data-tv-nav-wrap="true"
-            className="flex flex-wrap gap-3 sm:gap-4"
-          >
-            {libraryItems.map((item) => {
-              const badge = resolveUserBadge(userBadges, item);
-              return (
-                <MediaCard
-                  key={`lib-${item.id}`}
-                  item={item}
-                  inWatchlist={watchlistItems.some((w) => w.id === item.id) || Boolean(badge?.inWishlist)}
-                  userBadge={badge}
-                  isLightTheme={isLightTheme}
-                  onSelect={onSelectItem}
-                />
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {/* Confirmação de Logout */}

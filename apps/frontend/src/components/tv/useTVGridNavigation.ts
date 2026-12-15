@@ -307,8 +307,25 @@ export function useTVGridNavigation({
         return;
       }
 
+      if (
+        active &&
+        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
+      ) {
+        return;
+      }
+
       const root = getRoot();
       const split = getSplitPanes(root);
+
+      // Recuperação segura se o foco caiu no body ou em elemento desconectado/oculto
+      if (
+        !sidebarExpanded &&
+        (!active || active === document.body || !active.isConnected || active.offsetParent === null)
+      ) {
+        e.preventDefault();
+        focusFirstInTVMain(containerSelector);
+        return;
+      }
 
       if (sidebarExpanded) {
         if (key === 'ArrowRight') {

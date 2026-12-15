@@ -160,8 +160,10 @@ export function TVTitleDetailModal({
         setSelectedEpisode(firstEp);
         setRating(res.content.userState?.rating ?? null);
         setLiked(res.content.userState?.liked ?? null);
-        if (typeof res.content.userState?.inWishlist === 'boolean') {
-          setLocalWatchlist(res.content.userState.inWishlist);
+        if (res.content.userState?.inWishlist === true) {
+          setLocalWatchlist(true);
+          onWatchlistChange(item.id, true);
+          onUserStateChange?.(item.id, { inWishlist: true });
         }
         setApiTrailer(res.trailer ?? pickBestTrailer(res.content.videos));
       })
@@ -326,15 +328,18 @@ export function TVTitleDetailModal({
   const handleToggleWatchlist = async () => {
     const next = !localWatchlist;
     setLocalWatchlist(next);
+    onWatchlistChange(item.id, next);
+    onUserStateChange?.(item.id, { inWishlist: next });
     setSavingLibrary(true);
     try {
       await apiRequest(`/library/${item.id}`, {
         method: 'PUT',
         body: { inWishlist: next },
       });
-      onWatchlistChange(item.id, next);
     } catch {
       setLocalWatchlist(!next);
+      onWatchlistChange(item.id, !next);
+      onUserStateChange?.(item.id, { inWishlist: !next });
     } finally {
       setSavingLibrary(false);
     }
@@ -519,7 +524,7 @@ export function TVTitleDetailModal({
               ) : (
                 <Bookmark className="h-4 w-4" />
               )}
-              {localWatchlist ? 'Na Minha Lista' : '+ Minha Lista'}
+              {localWatchlist ? 'Na Watchlist — Remover' : 'Adicionar à Watchlist'}
             </button>
 
             <button

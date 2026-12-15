@@ -6,17 +6,24 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginHandle;
+import java.lang.reflect.Method;
 
 public class MainActivity extends BridgeActivity {
     private long lastBackPressedAtMs = 0L;
+    private volatile boolean splashHidden = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -27,20 +34,21 @@ public class MainActivity extends BridgeActivity {
         // Permite rotação automática/paisagem quando o player entra em tela cheia
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
 
-        // Preenche a área da câmera/notch (sem barra cinza em paisagem) e define fundo preto
+        // Preenche a área da câmera/notch (sem barra cinza em paisagem) e define fundo #09090B
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams lp = getWindow().getAttributes();
             lp.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
-        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#09090B"));
-        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.parseColor("#09090B")));
+        int bgColor = Color.parseColor("#09090B");
+        getWindow().getDecorView().setBackgroundColor(bgColor);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bgColor));
 
         // Configura WebView para mídia/streaming fluido e foco D-Pad na Android TV
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
-            webView.setBackgroundColor(Color.parseColor("#09090B"));
+            webView.setBackgroundColor(bgColor);
             webView.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
             webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null);
             WebSettings settings = webView.getSettings();
@@ -56,18 +64,22 @@ public class MainActivity extends BridgeActivity {
                 new ClaquetUpdaterPlugin.JsBridge(this, webView),
                 "ClaquetNativeUpdater"
             );
+            webView.addJavascriptInterface(new NativeAppBridge(), "ClaquetNativeApp");
         }
 
-        // Intercepta o botão/gesto Voltar do Android para navegar no histórico do app em vez de fechá-lo
+        // Fallback de segurança para garantir que a splash nativa nunca fique presa (>1500ms)
+        new Handler(Looper.getMainLooper()).postDelayed(this::hideNativeSplashSafe, 1500L);
+
+        // Intercepta BACK do Android/Controle Remoto priorizando o handler nativo do app
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
                 WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                 if (webView != null) {
                     webView.evaluateJavascript(
-                        "(function(){ if (document.fullscreenElement) { document.exitFullscreen(); return 'exited_fs'; } return 'no_fs'; })()",
+                        "(function(){ if (document.fullscreenElement) { document.exitFullscreen(); return 'handled'; } if (typeof window.__claquetHandleBack === 'function') { return String(window.__claquetHandleBack()); } return 'unhandled'; })()",
                         result -> {
-                            if (result != null && result.contains("exited_fs")) {
+                            if (result != null && result.contains("handled")) {
                                 return;
                             }
                             if (webView.canGoBack()) {
@@ -93,12 +105,45 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
-        // Edição Android TV abre direto na interface /tv (apenas Claquet TV+ e Perfil)
+        // Edição Android TV abre direto no bundle empacotado local (Claquet TV+)
         if (BuildConfig.START_URL != null && !BuildConfig.START_URL.isEmpty() && getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(BuildConfig.START_URL));
         }
 
         handleAppLinkIntent(getIntent());
+    }
+
+    private void hideNativeSplashSafe() {
+        if (splashHidden) return;
+        splashHidden = true;
+        runOnUiThread(() -> {
+            try {
+                if (getBridge() != null) {
+                    PluginHandle handle = getBridge().getPlugin("SplashScreen");
+                    if (handle != null) {
+                        Plugin instance = handle.getInstance();
+                        if (instance != null) {
+                            Method hideMethod = instance.getClass().getMethod("hide", com.getcapacitor.PluginCall.class);
+                            hideMethod.invoke(instance, (Object) null);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                // Fallback silencioso
+            }
+        });
+    }
+
+    public class NativeAppBridge {
+        @JavascriptInterface
+        public void hideSplash() {
+            hideNativeSplashSafe();
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(() -> finishAffinity());
+        }
     }
 
     @Override
