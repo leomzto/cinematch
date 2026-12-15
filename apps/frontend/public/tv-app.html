@@ -545,9 +545,18 @@
 
   <script>
     (function () {
-      var API_BASE = 'https://cinematch-backend-eight.vercel.app/api/v1';
-      var TV_TOKEN_KEY = 'claquet_tv_session_token';
+      var API_BASE = 'https://cinematch-azure.vercel.app/api/v1';
+      var TV_TOKEN_KEY = 'claquet_tv_token';
       var THEME_KEY = 'claquet_tv_theme';
+
+      try {
+        if (window.tizen && tizen.tvinputdevice) {
+          var mediaKeys = ['MediaPlay', 'MediaPause', 'MediaPlayPause', 'MediaFastForward', 'MediaRewind', 'MediaStop'];
+          for (var mk = 0; mk < mediaKeys.length; mk++) {
+            try { tizen.tvinputdevice.registerKey(mediaKeys[mk]); } catch (rkErr) {}
+          }
+        }
+      } catch (tizenErr) {}
 
       var STREAMING = [
         { id: 'streaming.nfx', name: 'Netflix', logo: 'https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg' },
@@ -591,7 +600,7 @@
       };
 
       try {
-        state.tvToken = localStorage.getItem(TV_TOKEN_KEY) || '';
+        state.tvToken = localStorage.getItem(TV_TOKEN_KEY) || localStorage.getItem('claquet_tv_session_token') || '';
         if (localStorage.getItem(THEME_KEY) === 'light') {
           document.body.className = 'light';
         }
@@ -600,7 +609,10 @@
       function ajax(method, url, body, cb) {
         var xhr = new XMLHttpRequest();
         xhr.open(method, url, true);
-        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.timeout = 15000;
+        if (body) {
+          xhr.setRequestHeader('Content-Type', 'application/json');
+        }
         if (state.tvToken) {
           xhr.setRequestHeader('X-Claquet-Tv-Token', state.tvToken);
         }
@@ -612,6 +624,7 @@
           else cb(new Error('HTTP ' + xhr.status), parsed);
         };
         xhr.onerror = function () { cb(new Error('Network error'), null); };
+        xhr.ontimeout = function () { cb(new Error('Timeout'), null); };
         xhr.send(body ? JSON.stringify(body) : null);
       }
 
@@ -1378,11 +1391,57 @@
         showPlayerHud();
       };
 
-      /* ---------------- Global D-Pad & Strict Seekbar Focus ---------------- */
+      /* ---------------- Global D-Pad Spatial Navigation & Strict Seekbar Focus ---------------- */
+      function getVisibleFocusables(scopeEl, excludeSidebar) {
+        var list = scopeEl.querySelectorAll('button:not([disabled]), input:not([disabled])');
+        var sb = document.getElementById('sidebar');
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+          var el = list[i];
+          if (el.offsetParent === null) continue;
+          if (excludeSidebar && sb && sb.contains(el)) continue;
+          out.push(el);
+        }
+        return out;
+      }
+
+      function findSpatialTarget(dir, focusables, active) {
+        var cur = active.getBoundingClientRect();
+        var cx = cur.left + cur.width / 2;
+        var cy = cur.top + cur.height / 2;
+        var best = null;
+        var bestScore = 9999999;
+
+        for (var j = 0; j < focusables.length; j++) {
+          var el = focusables[j];
+          if (el === active) continue;
+          var r = el.getBoundingClientRect();
+          var ex = r.left + r.width / 2;
+          var ey = r.top + r.height / 2;
+          var dx = ex - cx;
+          var dy = ey - cy;
+
+          if (dir === 'right' && dx <= 8) continue;
+          if (dir === 'left' && dx >= -8) continue;
+          if (dir === 'down' && dy <= 8) continue;
+          if (dir === 'up' && dy >= -8) continue;
+
+          var primary = (dir === 'left' || dir === 'right') ? Math.abs(dx) : Math.abs(dy);
+          var secondary = (dir === 'left' || dir === 'right') ? Math.abs(dy) : Math.abs(dx);
+          var score = primary + secondary * 2.2;
+          if (score < bestScore) {
+            bestScore = score;
+            best = el;
+          }
+        }
+        return best;
+      }
+
       document.addEventListener('keydown', function (e) {
         var code = e.keyCode || e.which;
         var key = e.key;
         var active = document.activeElement;
+        var isBack = (code === 10009 || code === 461 || key === 'Escape' || key === 'Backspace');
 
         if (document.getElementById('screensaver').className.indexOf('open') !== -1) {
           e.preventDefault();
@@ -1390,13 +1449,16 @@
           return;
         }
 
-        // Player aberto: foco estrito na seekbar
-        if (document.getElementById('player-overlay').className.indexOf('open') !== -1) {
+        // 1. Player aberto: foco estrito na seekbar + spatial nav nos botoes
+        var playerOpen = document.getElementById('player-overlay').className.indexOf('open') !== -1;
+        if (playerOpen) {
           showPlayerHud();
-          if (code === 10009 || code === 461 || key === 'Escape' || key === 'Backspace') {
+          var drawerOpen = document.getElementById('player-drawer').className.indexOf('open') !== -1;
+          if (isBack) {
             e.preventDefault();
-            if (document.getElementById('player-drawer').className.indexOf('open') !== -1) {
+            if (drawerOpen) {
               document.getElementById('player-drawer').className = 'player-drawer';
+              document.getElementById('btn-p-sources').focus();
             } else {
               closePlayer();
             }
@@ -1414,49 +1476,128 @@
             optimisticSeek((state.optimisticTime !== null ? state.optimisticTime : vr.currentTime) - 15);
             return;
           }
-          var isSeekbar = active && active.id === 'btn-seekbar';
-          if (key === 'ArrowUp' || code === 38) {
+          if (code === 415 || code === 19 || code === 10252 || key === 'MediaPlayPause') {
             e.preventDefault();
-            document.getElementById('btn-seekbar').focus();
-          } else if (key === 'ArrowDown' || code === 40) {
+            var vp = document.getElementById('player-video');
+            if (vp.paused) vp.play(); else vp.pause();
+            return;
+          }
+
+          var dirP = (key === 'ArrowUp' || code === 38) ? 'up' :
+                     (key === 'ArrowDown' || code === 40) ? 'down' :
+                     (key === 'ArrowLeft' || code === 37) ? 'left' :
+                     (key === 'ArrowRight' || code === 39) ? 'right' : null;
+          if (!dirP) return;
+
+          if (!drawerOpen) {
+            var isSeekbar = active && active.id === 'btn-seekbar';
+            if (isSeekbar && dirP === 'left') {
+              e.preventDefault();
+              var vl = document.getElementById('player-video');
+              optimisticSeek((state.optimisticTime !== null ? state.optimisticTime : vl.currentTime) - 15);
+              return;
+            }
+            if (isSeekbar && dirP === 'right') {
+              e.preventDefault();
+              var vri = document.getElementById('player-video');
+              optimisticSeek((state.optimisticTime !== null ? state.optimisticTime : vri.currentTime) + 15);
+              return;
+            }
+            if (dirP === 'up' && !isSeekbar) {
+              e.preventDefault();
+              document.getElementById('btn-seekbar').focus();
+              return;
+            }
+            if (dirP === 'down' && isSeekbar) {
+              e.preventDefault();
+              document.getElementById('btn-p-play').focus();
+              return;
+            }
+          }
+
+          var pScope = drawerOpen ? document.getElementById('player-drawer') : document.getElementById('player-overlay');
+          var pFocusables = getVisibleFocusables(pScope, false);
+          if (pFocusables.length === 0) return;
+          if (pFocusables.indexOf(active) === -1) {
             e.preventDefault();
-            document.getElementById('btn-p-play').focus();
-          } else if ((key === 'ArrowLeft' || code === 37) && isSeekbar) {
+            pFocusables[0].focus();
+            return;
+          }
+          var pBest = findSpatialTarget(dirP, pFocusables, active);
+          if (pBest) {
             e.preventDefault();
-            var vl = document.getElementById('player-video');
-            optimisticSeek((state.optimisticTime !== null ? state.optimisticTime : vl.currentTime) - 15);
-          } else if ((key === 'ArrowRight' || code === 39) && isSeekbar) {
-            e.preventDefault();
-            var vri = document.getElementById('player-video');
-            optimisticSeek((state.optimisticTime !== null ? state.optimisticTime : vri.currentTime) + 15);
+            pBest.focus();
           }
           return;
         }
 
-        // Sidebar D-Pad
+        // 2. Tecla Back fora do player
         var sbOpen = document.getElementById('sidebar').className.indexOf('expanded') !== -1;
-        if (key === 'ArrowRight' || code === 39) {
-          if (sbOpen) {
-            e.preventDefault();
-            expandSidebar(false);
-          }
-        } else if (key === 'ArrowLeft' || code === 37) {
-          if (!sbOpen && active && active.className && active.className.indexOf('card') !== -1) {
-            var rail = active.parentNode && active.parentNode.parentNode;
-            if (rail && rail.firstChild === active.parentNode) {
-              e.preventDefault();
-              expandSidebar(true);
-            }
-          }
-        } else if (code === 10009 || code === 461 || key === 'Escape') {
+        var openModal = document.querySelector('.overlay.open');
+        if (isBack) {
+          if (active && active.tagName === 'INPUT' && key === 'Backspace') return;
           e.preventDefault();
-          if (sbOpen) expandSidebar(false);
-          else if (document.getElementById('detail-overlay').className.indexOf('open') !== -1) {
-            document.getElementById('detail-overlay').className = 'overlay';
+          if (openModal) {
+            if (openModal.id === 'pair-overlay' && state.pairTimer) clearInterval(state.pairTimer);
+            openModal.className = 'overlay';
+            if (state.lastCardFocus && document.body.contains(state.lastCardFocus)) state.lastCardFocus.focus();
+          } else if (sbOpen) {
+            expandSidebar(false);
           } else {
             document.getElementById('exit-overlay').className = 'overlay open';
             document.getElementById('btn-exit-cancel').focus();
           }
+          return;
+        }
+
+        // 3. Spatial Navigation no App / Modais / Sidebar
+        var dir = (key === 'ArrowUp' || code === 38) ? 'up' :
+                  (key === 'ArrowDown' || code === 40) ? 'down' :
+                  (key === 'ArrowLeft' || code === 37) ? 'left' :
+                  (key === 'ArrowRight' || code === 39) ? 'right' : null;
+        if (!dir) return;
+
+        if (sbOpen && !openModal) {
+          if (dir === 'right') {
+            e.preventDefault();
+            expandSidebar(false);
+            return;
+          }
+          var sbFocusables = getVisibleFocusables(document.getElementById('sidebar'), false);
+          if (sbFocusables.length > 0) {
+            var sIdx = sbFocusables.indexOf(active);
+            if (sIdx === -1) {
+              e.preventDefault();
+              sbFocusables[0].focus();
+              return;
+            }
+            var sbBest = findSpatialTarget(dir, sbFocusables, active);
+            if (sbBest) {
+              e.preventDefault();
+              sbBest.focus();
+            }
+          }
+          return;
+        }
+
+        var scope = openModal || document.body;
+        var focusables = getVisibleFocusables(scope, !openModal);
+        if (focusables.length === 0) return;
+
+        if (focusables.indexOf(active) === -1) {
+          e.preventDefault();
+          focusables[0].focus();
+          return;
+        }
+
+        var best = findSpatialTarget(dir, focusables, active);
+        if (best) {
+          e.preventDefault();
+          best.focus();
+          if (best.scrollIntoView) best.scrollIntoView({ block: 'nearest', inline: 'center' });
+        } else if (dir === 'left' && !openModal) {
+          e.preventDefault();
+          expandSidebar(true);
         }
       });
 
@@ -1464,6 +1605,10 @@
       refreshAuth();
       loadCatalog();
       loadStreamingShelf();
+      setTimeout(function () {
+        var first = document.getElementById('hero-play');
+        if (first && first.offsetParent !== null) first.focus();
+      }, 300);
     })();
   </script>
 </body>
