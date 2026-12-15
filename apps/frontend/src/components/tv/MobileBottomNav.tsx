@@ -97,7 +97,7 @@ export function MobileBottomNav({
       className={`md:hidden fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl ${
         isLightTheme
           ? 'bg-white/90 border-slate-200 text-slate-700'
-          : 'bg-[#070b14]/90 border-white/10 text-slate-300'
+          : 'bg-[#070b14]/94 border-white/12 text-slate-300'
       }`}
     >
       {MOBILE_TABS.map((tab) => {

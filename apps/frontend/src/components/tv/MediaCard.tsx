@@ -49,8 +49,7 @@ export function MediaCard({
       {variant === 'top10' && typeof rank === 'number' && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -left-1 bottom-8 z-10 select-none text-6xl sm:text-7xl font-black leading-none tracking-tighter text-white/90 drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)]"
-          style={{ WebkitTextStroke: '2px rgba(0, 100, 255, 0.85)' }}
+          className="pointer-events-none absolute -left-1 bottom-8 z-10 select-none text-6xl sm:text-7xl font-black leading-none tracking-tighter text-[#3b82f6] drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)]"
         >
           {rank}
         </span>

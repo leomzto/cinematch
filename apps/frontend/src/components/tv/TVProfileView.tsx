@@ -16,11 +16,19 @@ interface TVProfileViewProps {
   onSignOut: () => void;
 }
 
-interface LibrarySummary {
+interface LibrarySummaryResponse {
+  counts?: {
+    watched?: number;
+    wishlist?: number;
+    favorites?: number;
+    rated?: number;
+  };
   watchedCount?: number;
   wishlistCount?: number;
   ratedCount?: number;
   favoritesCount?: number;
+  recentMovies?: CinestreamCatalogItem[];
+  recentSeries?: CinestreamCatalogItem[];
 }
 
 export function TVProfileView({
@@ -32,15 +40,25 @@ export function TVProfileView({
   onSelectItem,
   onSignOut,
 }: TVProfileViewProps) {
-  const [summary, setSummary] = useState<LibrarySummary | null>(null);
+  const [summary, setSummary] = useState<LibrarySummaryResponse | null>(null);
   const [watchlistTab, setWatchlistTab] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [confirmLogout, setConfirmLogout] = useState(false);
 
   useEffect(() => {
-    apiRequest<LibrarySummary>('/library/summary')
+    apiRequest<LibrarySummaryResponse>('/library/summary')
       .then((res) => setSummary(res))
       .catch(() => {});
   }, []);
+
+  const watchedCount = summary?.counts?.watched ?? summary?.watchedCount;
+  const wishlistCount = summary?.counts?.wishlist ?? summary?.wishlistCount ?? watchlistItems.length;
+  const ratedCount = summary?.counts?.rated ?? summary?.ratedCount;
+  const favoritesCount = summary?.counts?.favorites ?? summary?.favoritesCount;
+
+  const recentWatched = [
+    ...(summary?.recentMovies ?? []),
+    ...(summary?.recentSeries ?? []),
+  ].slice(0, 12);
 
   const filteredWatchlist = watchlistItems.filter((item) => {
     if (watchlistTab === 'ALL') return true;
@@ -93,32 +111,48 @@ export function TVProfileView({
             <Film className="h-4 w-4 text-[#0064FF]" />
             Assistidos
           </div>
-          <p className="mt-2 text-2xl font-black">{summary?.watchedCount ?? '—'}</p>
+          <p className="mt-2 text-2xl font-black">{watchedCount ?? '—'}</p>
         </div>
         <div className={`rounded-2xl border p-4 ${cardSurface}`}>
           <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
             <Bookmark className="h-4 w-4 text-emerald-400" />
             Minha Lista
           </div>
-          <p className="mt-2 text-2xl font-black">
-            {summary?.wishlistCount ?? watchlistItems.length}
-          </p>
+          <p className="mt-2 text-2xl font-black">{wishlistCount}</p>
         </div>
         <div className={`rounded-2xl border p-4 ${cardSurface}`}>
           <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
             <Popcorn className="h-4 w-4 text-amber-400" />
             Avaliações
           </div>
-          <p className="mt-2 text-2xl font-black">{summary?.ratedCount ?? '—'}</p>
+          <p className="mt-2 text-2xl font-black">{ratedCount ?? '—'}</p>
         </div>
         <div className={`rounded-2xl border p-4 ${cardSurface}`}>
           <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
             <Tv className="h-4 w-4 text-purple-400" />
             Favoritos
           </div>
-          <p className="mt-2 text-2xl font-black">{summary?.favoritesCount ?? '—'}</p>
+          <p className="mt-2 text-2xl font-black">{favoritesCount ?? '—'}</p>
         </div>
       </div>
+
+      {/* Assistidos Recentemente */}
+      {recentWatched.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-lg sm:text-xl font-extrabold">Assistidos Recentemente</h2>
+          <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2">
+            {recentWatched.map((item) => (
+              <MediaCard
+                key={`recent-${item.id}`}
+                item={item}
+                inWatchlist={watchlistItems.some((w) => w.id === item.id)}
+                isLightTheme={isLightTheme}
+                onSelect={onSelectItem}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Watchlist Sincronizada no Perfil */}
       <div className="space-y-4">

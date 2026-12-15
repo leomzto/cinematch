@@ -515,19 +515,20 @@ export function TVPlayerOverlay({
 
       {/* Overlay Próximo Episódio (últimos 40s) */}
       {nextEpCountdown !== null && nextEpisode && onSelectEpisode && !screensaverActive && (
-        <div className="absolute bottom-28 right-6 z-30 w-80 rounded-2xl border border-white/20 bg-[#0b1220]/95 p-4 shadow-2xl backdrop-blur-xl">
+        <div className="absolute bottom-32 right-8 z-30 w-96 rounded-2xl border border-white/20 bg-[#0d1424]/96 p-5 shadow-2xl backdrop-blur-xl">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#3b82f6]">
             Próximo episódio em {nextEpCountdown}s
           </p>
-          <p className="mt-1 truncate text-sm font-extrabold">
-            T{nextEpisode.seasonNumber} · E{nextEpisode.episodeNumber} — {nextEpisode.name}
+          <p className="mt-1 truncate text-base font-extrabold">
+            T{nextEpisode.seasonNumber}:E{nextEpisode.episodeNumber} — {nextEpisode.name}
           </p>
-          <div className="mt-3 flex gap-2">
+          <p className="mt-0.5 text-xs text-slate-400">Continua em reprodução automática</p>
+          <div className="mt-3.5 flex gap-2.5">
             <button
               type="button"
               autoFocus
               onClick={() => onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0064FF] px-3 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-white bg-[#0064FF] px-3 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
             >
               <SkipForward className="h-4 w-4" />
               Assistir Próximo
@@ -535,7 +536,7 @@ export function TVPlayerOverlay({
             <button
               type="button"
               onClick={() => setNextEpCountdown(null)}
-              className="rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold"
+              className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold"
             >
               Cancelar
             </button>
@@ -563,7 +564,7 @@ export function TVPlayerOverlay({
             </div>
 
             {activeBadge && (
-              <span className="rounded-full border border-white/20 bg-black/60 px-3 py-1 text-xs font-bold text-slate-200 backdrop-blur">
+              <span className="rounded-full border border-white/25 bg-[#0d1424]/90 px-4 py-1.5 text-xs font-bold text-emerald-400 backdrop-blur">
                 {activeBadge}
               </span>
             )}
@@ -598,18 +599,19 @@ export function TVPlayerOverlay({
                     style={{ width: `${progressPct}%` }}
                   />
                   <div
-                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white shadow-lg transition-transform ${
+                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white transition-transform ${
                       focusZone === 'seekbar'
-                        ? 'h-5 w-5 scale-125 ring-4 ring-[#0064FF]/50'
-                        : 'h-3.5 w-3.5 group-hover:scale-125'
+                        ? 'h-6 w-6 border-4 border-[#0064FF] shadow-[0_0_18px_rgba(0,100,255,0.95)]'
+                        : 'h-3.5 w-3.5 shadow-lg group-hover:scale-125'
                     }`}
                     style={{ left: `${progressPct}%` }}
                   />
                 </div>
               </div>
-              <div className="flex items-center justify-between text-xs font-semibold tabular-nums text-slate-300">
-                <span>{formatTime(displayedTime)}</span>
-                <span>{formatTime(duration)}</span>
+              <div className="flex items-center justify-start text-sm font-semibold tabular-nums text-white">
+                <span>
+                  {formatTime(displayedTime)} / {formatTime(duration)}
+                </span>
               </div>
             </div>
 

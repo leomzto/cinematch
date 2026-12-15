@@ -78,11 +78,11 @@ export function TVNavigationSidebar({
 
   const surfaceBg = isLightTheme
     ? expanded
-      ? 'bg-gradient-to-r from-white via-white/95 to-white/75 text-slate-900 border-slate-200/80'
-      : 'bg-white/80 text-slate-900 border-slate-200/80'
+      ? 'bg-gradient-to-r from-white via-white/95 to-white/80 text-slate-900 border-slate-200/80'
+      : 'bg-white/85 text-slate-900 border-slate-200/80'
     : expanded
-      ? 'bg-gradient-to-r from-[#050811] via-[#050811]/95 to-[#050811]/75 text-white border-white/10'
-      : 'bg-[#070b14]/75 text-white border-white/10';
+      ? 'bg-[#070b14]/96 text-white border-white/12'
+      : 'bg-[#070b14]/90 text-white border-white/10';
 
   return (
     <aside
@@ -92,7 +92,7 @@ export function TVNavigationSidebar({
       onMouseLeave={() => onExpandedChange(false)}
       onKeyDown={handleKeyDown}
       className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r backdrop-blur-xl transition-all duration-200 select-none ${surfaceBg} ${
-        expanded ? 'w-60 shadow-2xl shadow-black/50' : 'w-[74px]'
+        expanded ? 'w-[260px] shadow-2xl shadow-black/60' : 'w-[80px]'
       }`}
     >
       {/* Topo: Logo + Perfil */}
@@ -144,7 +144,7 @@ export function TVNavigationSidebar({
           {expanded && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold">{userName || 'Perfil'}</p>
-              <p className="truncate text-[11px] opacity-60">Minha conta</p>
+              <p className="truncate text-[11px] opacity-60">Conta Claquet</p>
             </div>
           )}
         </button>
@@ -169,12 +169,14 @@ export function TVNavigationSidebar({
               }}
               className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 active
-                  ? isLightTheme
-                    ? 'bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30'
-                    : 'bg-white/15 text-white shadow-sm'
+                  ? expanded
+                    ? 'bg-[#0064FF] text-white shadow-lg shadow-[#0064FF]/40'
+                    : isLightTheme
+                      ? 'bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30'
+                      : 'bg-white/15 text-white shadow-sm'
                   : isLightTheme
                     ? 'text-slate-700 hover:bg-slate-200/70'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    : 'text-slate-400 hover:bg-white/10 hover:text-white'
               }`}
             >
               {active && (

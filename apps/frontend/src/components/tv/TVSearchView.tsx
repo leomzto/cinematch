@@ -1,20 +1,38 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Delete, Keyboard, Loader2, Search, Space, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getCinestreamCatalog,
-  type CinestreamCatalogItem,
-} from '@/lib/cinestream-api';
+  Delete,
+  Filter,
+  Keyboard,
+  Loader2,
+  RotateCcw,
+  Search,
+  Space,
+  X,
+} from 'lucide-react';
+import { apiRequest } from '@/lib/api';
+import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
+import type { TVPreferences } from './tv-types';
 
 interface TVSearchViewProps {
   genres: Array<{ id: number; name: string }>;
   watchlistIds: Set<number>;
   initialSuggestions: CinestreamCatalogItem[];
+  preferences?: TVPreferences;
+  onUpdatePreferences?: (next: TVPreferences) => void;
   isLightTheme?: boolean;
   onSelectItem: (item: CinestreamCatalogItem) => void;
   onMoveLeftToSidebar?: () => void;
+}
+
+interface SearchApiResponse {
+  items: CinestreamCatalogItem[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }
 
 const VIRTUAL_KEYS = [
@@ -24,10 +42,33 @@ const VIRTUAL_KEYS = [
   ['4', '5', '6', '7', '8', '9'],
 ];
 
+const STREAMING_PROVIDERS = [
+  { id: 8, name: 'Netflix' },
+  { id: 119, name: 'Prime Video' },
+  { id: 337, name: 'Disney+' },
+  { id: 1899, name: 'HBO Max' },
+  { id: 350, name: 'Apple TV+' },
+  { id: 531, name: 'Paramount+' },
+  { id: 307, name: 'Globoplay' },
+  { id: 283, name: 'Crunchyroll' },
+];
+
+const YEAR_RANGES = [
+  { id: 'all', label: 'Todos os anos', from: undefined, to: undefined },
+  { id: '2026', label: '2026', from: 2026, to: 2026 },
+  { id: '2025', label: '2025', from: 2025, to: 2025 },
+  { id: '2020-2026', label: '2020–2026', from: 2020, to: 2026 },
+  { id: '2010-2019', label: '2010–2019', from: 2010, to: 2019 },
+  { id: '2000-2009', label: '2000–2009', from: 2000, to: 2009 },
+  { id: 'classic', label: 'Clássicos (<2000)', from: 1920, to: 1999 },
+] as const;
+
 export function TVSearchView({
   genres,
   watchlistIds,
   initialSuggestions,
+  preferences,
+  onUpdatePreferences,
   isLightTheme = false,
   onSelectItem,
   onMoveLeftToSidebar,
@@ -35,82 +76,196 @@ export function TVSearchView({
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [selectedGenreId, setSelectedGenreId] = useState<number | undefined>(undefined);
+  const [audioFilter, setAudioFilter] = useState<'all' | 'pt-BR' | 'en' | 'es' | 'ja' | 'ko'>('all');
+  const [subtitleFilter, setSubtitleFilter] = useState<'all' | 'pt-BR' | 'en' | 'off'>('all');
+  const [yearRangeId, setYearRangeId] = useState<string>('all');
+  const [providerId, setProviderId] = useState<number | undefined>(undefined);
+  const [minRating, setMinRating] = useState<number | undefined>(undefined);
+  const [maxBrAge, setMaxBrAge] = useState<number | undefined>(undefined);
+  const [watchedState, setWatchedState] = useState<'ALL' | 'WATCHED' | 'UNWATCHED'>('ALL');
+  const [sortBy, setSortBy] = useState<'relevance' | 'popularity' | 'rating' | 'releaseDate' | 'title'>('popularity');
+
+  const [showFilters, setShowFilters] = useState(true);
   const [showVirtualKeyboard, setShowVirtualKeyboard] = useState(false);
-  const [loading, setLoading] = useState(false);
+
   const [results, setResults] = useState<CinestreamCatalogItem[]>(initialSuggestions);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalResults, setTotalResults] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const requestIdRef = useRef(0);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const fetchSearchPage = useCallback(
+    async (targetPage: number, append: boolean) => {
+      const reqId = ++requestIdRef.current;
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+
+      const yr = YEAR_RANGES.find((y) => y.id === yearRangeId);
+      const qs = new URLSearchParams();
+      if (query.trim()) qs.set('q', query.trim());
+      qs.set('type', typeFilter);
+      if (selectedGenreId) qs.set('genreIds', String(selectedGenreId));
+      if (yr?.from) qs.set('yearFrom', String(yr.from));
+      if (yr?.to) qs.set('yearTo', String(yr.to));
+      if (audioFilter !== 'all' && audioFilter !== 'pt-BR') qs.set('language', audioFilter);
+      if (providerId) qs.set('providerIds', String(providerId));
+      if (minRating) qs.set('minTmdbRating', String(minRating));
+      if (typeof maxBrAge === 'number') qs.set('maxBrAge', String(maxBrAge));
+      if (watchedState !== 'ALL') qs.set('watchedState', watchedState);
+      qs.set('sort', query.trim() && sortBy === 'popularity' ? 'relevance' : sortBy);
+      qs.set('page', String(targetPage));
+      qs.set('limit', '24');
+      qs.set('saveHistory', query.trim() ? 'true' : 'false');
+
+      try {
+        const res = await apiRequest<SearchApiResponse>(`/search?${qs.toString()}`);
+        if (reqId !== requestIdRef.current) return;
+        const incoming = res.items ?? [];
+        setPage(res.page ?? targetPage);
+        setTotalPages(res.totalPages ?? 1);
+        setTotalResults(typeof res.total === 'number' ? res.total : incoming.length);
+        setResults((prev) => {
+          if (!append) return incoming;
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...incoming.filter((x) => !seen.has(x.id))];
+        });
+      } catch {
+        if (reqId === requestIdRef.current && !append) {
+          setResults(initialSuggestions);
+        }
+      } finally {
+        if (reqId === requestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [
+      query,
+      typeFilter,
+      selectedGenreId,
+      yearRangeId,
+      audioFilter,
+      providerId,
+      minRating,
+      maxBrAge,
+      watchedState,
+      sortBy,
+      initialSuggestions,
+    ],
+  );
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (!trimmed && !selectedGenreId && typeFilter === 'ALL') {
-      setResults(initialSuggestions);
-      return;
-    }
-
-    let active = true;
     const timer = setTimeout(() => {
-      setLoading(true);
-      getCinestreamCatalog({
-        source: 'tmdb',
-        type: typeFilter,
-        q: trimmed || undefined,
-        genreId: selectedGenreId,
-        limit: 24,
-      })
-        .then((res) => {
-          if (!active) return;
-          if (trimmed && Array.isArray(res.searchResults)) {
-            setResults(res.searchResults);
-          } else {
-            const seen = new Set<number>();
-            const merged: CinestreamCatalogItem[] = [];
-            for (const shelf of res.shelves ?? []) {
-              for (const it of shelf.items) {
-                if (!seen.has(it.id)) {
-                  seen.add(it.id);
-                  merged.push(it);
-                }
-              }
-            }
-            setResults(merged);
-          }
-        })
-        .catch(() => {
-          if (active) setResults([]);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 300);
+      void fetchSearchPage(1, false);
+    }, query.trim() ? 220 : 0);
+    return () => clearTimeout(timer);
+  }, [fetchSearchPage, query]);
 
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, typeFilter, selectedGenreId, initialSuggestions]);
+  // Sincroniza preferência de áudio/legenda selecionada na busca com o player
+  useEffect(() => {
+    if (!preferences || !onUpdatePreferences) return;
+    const nextAudio = audioFilter === 'en' ? 'en' : audioFilter === 'pt-BR' ? 'pt-BR' : preferences.preferredAudio;
+    const nextSub = subtitleFilter !== 'all' ? subtitleFilter : preferences.subtitleLanguage;
+    if (nextAudio !== preferences.preferredAudio || nextSub !== preferences.subtitleLanguage) {
+      onUpdatePreferences({
+        ...preferences,
+        preferredAudio: nextAudio,
+        subtitleLanguage: nextSub,
+      });
+    }
+  }, [audioFilter, subtitleFilter, preferences, onUpdatePreferences]);
+
+  // Scroll Infinito automático ao descer
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || page >= totalPages || loading || loadingMore) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loading && !loadingMore && page < totalPages) {
+          void fetchSearchPage(page + 1, true);
+        }
+      },
+      { rootMargin: '320px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [page, totalPages, loading, loadingMore, fetchSearchPage]);
+
+  const activeFilterCount =
+    (typeFilter !== 'ALL' ? 1 : 0) +
+    (selectedGenreId ? 1 : 0) +
+    (audioFilter !== 'all' ? 1 : 0) +
+    (subtitleFilter !== 'all' ? 1 : 0) +
+    (yearRangeId !== 'all' ? 1 : 0) +
+    (providerId ? 1 : 0) +
+    (minRating ? 1 : 0) +
+    (typeof maxBrAge === 'number' ? 1 : 0) +
+    (watchedState !== 'ALL' ? 1 : 0);
+
+  const resetAllFilters = () => {
+    setTypeFilter('ALL');
+    setSelectedGenreId(undefined);
+    setAudioFilter('all');
+    setSubtitleFilter('all');
+    setYearRangeId('all');
+    setProviderId(undefined);
+    setMinRating(undefined);
+    setMaxBrAge(undefined);
+    setWatchedState('ALL');
+    setSortBy('popularity');
+  };
+
+  const selectCls = `rounded-xl border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-[#0064FF] ${
+    isLightTheme
+      ? 'border-slate-300 bg-white text-slate-900'
+      : 'border-white/15 bg-[#0d1424] text-white'
+  }`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Buscar</h1>
           <p className="text-xs sm:text-sm opacity-65">
-            Encontre filmes e séries por título, tipo ou gênero
+            Busca instantânea com scroll infinito e filtros por áudio, legenda, ano, gênero e streaming
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowVirtualKeyboard((v) => !v)}
-          className={`inline-flex items-center gap-2 self-start rounded-xl border px-3.5 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-            showVirtualKeyboard
-              ? 'border-[#0064FF] bg-[#0064FF] text-white'
-              : isLightTheme
-                ? 'border-slate-300 bg-white text-slate-700'
-                : 'border-white/15 bg-white/10 text-white'
-          }`}
-        >
-          <Keyboard className="h-4 w-4" />
-          {showVirtualKeyboard ? 'Ocultar Teclado TV' : 'Teclado Controle Remoto'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              showFilters
+                ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
+                : isLightTheme
+                  ? 'border-slate-300 bg-white text-slate-700'
+                  : 'border-white/15 bg-white/10 text-white'
+            }`}
+          >
+            <Filter className="h-4 w-4" />
+            Filtros {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowVirtualKeyboard((v) => !v)}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              showVirtualKeyboard
+                ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                : isLightTheme
+                  ? 'border-slate-300 bg-white text-slate-700'
+                  : 'border-white/15 bg-white/10 text-white'
+            }`}
+          >
+            <Keyboard className="h-4 w-4" />
+            Teclado TV
+          </button>
+        </div>
       </div>
 
       {/* Campo de Busca */}
@@ -125,7 +280,7 @@ export function TVSearchView({
               onMoveLeftToSidebar?.();
             }
           }}
-          placeholder="Digite o nome de um filme ou série..."
+          placeholder="Digite o nome de um filme, série, diretor ou tema..."
           className={`w-full rounded-2xl border py-3.5 pl-12 pr-12 text-sm sm:text-base font-medium outline-none transition focus:ring-2 focus:ring-[#0064FF] ${
             isLightTheme
               ? 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400'
@@ -144,7 +299,7 @@ export function TVSearchView({
         )}
       </div>
 
-      {/* Teclado Virtual D-Pad para TV */}
+      {/* Teclado Virtual D-Pad */}
       {showVirtualKeyboard && (
         <div
           className={`space-y-2 rounded-2xl border p-4 ${
@@ -197,73 +352,178 @@ export function TVSearchView({
         </div>
       )}
 
-      {/* Filtros Rápidos */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: 'ALL', label: 'Todos' },
-              { id: 'MOVIE', label: 'Filmes' },
-              { id: 'SERIES', label: 'Séries' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setTypeFilter(tab.id)}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                typeFilter === tab.id
-                  ? 'bg-[#0064FF] text-white'
-                  : isLightTheme
-                    ? 'bg-slate-200 text-slate-700'
-                    : 'bg-white/10 text-slate-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      {/* Esquema Completo de Filtros */}
+      {showFilters && (
+        <div
+          className={`space-y-3 rounded-2xl border p-4 ${
+            isLightTheme ? 'border-slate-200 bg-white' : 'border-white/10 bg-white/5'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: 'ALL', label: 'Todos' },
+                  { id: 'MOVIE', label: 'Filmes' },
+                  { id: 'SERIES', label: 'Séries' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTypeFilter(tab.id)}
+                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    typeFilter === tab.id
+                      ? 'bg-[#0064FF] text-white'
+                      : isLightTheme
+                        ? 'bg-slate-200 text-slate-700'
+                        : 'bg-white/10 text-slate-300'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
-        {genres.length > 0 && (
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => setSelectedGenreId(undefined)}
-              className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ${
-                selectedGenreId === undefined
-                  ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
-                  : isLightTheme
-                    ? 'border-slate-300 bg-white text-slate-600'
-                    : 'border-white/15 bg-white/5 text-slate-300'
-              }`}
-            >
-              Todos os gêneros
-            </button>
-            {genres.slice(0, 16).map((g) => (
+            {activeFilterCount > 0 && (
               <button
-                key={g.id}
                 type="button"
-                onClick={() => setSelectedGenreId(g.id === selectedGenreId ? undefined : g.id)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ${
-                  selectedGenreId === g.id
-                    ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
-                    : isLightTheme
-                      ? 'border-slate-300 bg-white text-slate-600'
-                      : 'border-white/15 bg-white/5 text-slate-300'
-                }`}
+                onClick={resetAllFilters}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20"
               >
-                {g.name}
+                <RotateCcw className="h-3.5 w-3.5" />
+                Limpar filtros
               </button>
-            ))}
+            )}
           </div>
-        )}
-      </div>
 
-      {/* Resultados */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-2.5">
+            <select
+              aria-label="Áudio disponível"
+              value={audioFilter}
+              onChange={(e) => setAudioFilter(e.target.value as typeof audioFilter)}
+              className={selectCls}
+            >
+              <option value="all">Áudio: Qualquer</option>
+              <option value="pt-BR">Áudio: PT-BR / Dublado</option>
+              <option value="en">Idioma: Inglês (EN)</option>
+              <option value="es">Idioma: Espanhol (ES)</option>
+              <option value="ja">Idioma: Japonês (JA)</option>
+              <option value="ko">Idioma: Coreano (KO)</option>
+            </select>
+
+            <select
+              aria-label="Legenda"
+              value={subtitleFilter}
+              onChange={(e) => setSubtitleFilter(e.target.value as typeof subtitleFilter)}
+              className={selectCls}
+            >
+              <option value="all">Legenda: Qualquer</option>
+              <option value="pt-BR">Legenda: PT-BR</option>
+              <option value="en">Legenda: Inglês</option>
+              <option value="off">Sem legenda</option>
+            </select>
+
+            <select
+              aria-label="Ano ou período"
+              value={yearRangeId}
+              onChange={(e) => setYearRangeId(e.target.value)}
+              className={selectCls}
+            >
+              {YEAR_RANGES.map((y) => (
+                <option key={y.id} value={y.id}>
+                  {y.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Gênero"
+              value={selectedGenreId ?? ''}
+              onChange={(e) =>
+                setSelectedGenreId(e.target.value ? Number(e.target.value) : undefined)
+              }
+              className={selectCls}
+            >
+              <option value="">Todos os gêneros</option>
+              {genres.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Serviço de Streaming"
+              value={providerId ?? ''}
+              onChange={(e) =>
+                setProviderId(e.target.value ? Number(e.target.value) : undefined)
+              }
+              className={selectCls}
+            >
+              <option value="">Streaming: Todos</option>
+              {STREAMING_PROVIDERS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Nota mínima"
+              value={minRating ?? ''}
+              onChange={(e) =>
+                setMinRating(e.target.value ? Number(e.target.value) : undefined)
+              }
+              className={selectCls}
+            >
+              <option value="">Nota: Qualquer</option>
+              <option value="6">Nota 6.0+</option>
+              <option value="7">Nota 7.0+</option>
+              <option value="8">Nota 8.0+</option>
+            </select>
+
+            <select
+              aria-label="Classificação indicativa"
+              value={maxBrAge ?? ''}
+              onChange={(e) =>
+                setMaxBrAge(e.target.value !== '' ? Number(e.target.value) : undefined)
+              }
+              className={selectCls}
+            >
+              <option value="">Idade: Todas</option>
+              <option value="0">Livre</option>
+              <option value="10">Até 10 anos</option>
+              <option value="12">Até 12 anos</option>
+              <option value="14">Até 14 anos</option>
+              <option value="16">Até 16 anos</option>
+              <option value="18">Até 18 anos</option>
+            </select>
+
+            <select
+              aria-label="Ordenação"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className={selectCls}
+            >
+              <option value="popularity">Mais populares</option>
+              <option value="relevance">Relevância</option>
+              <option value="rating">Melhor nota</option>
+              <option value="releaseDate">Mais recentes</option>
+              <option value="title">Ordem A–Z</option>
+            </select>
+          </div>
+        </div>
+      )}
+
+      {/* Resultados com Scroll Infinito */}
       <div>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-bold uppercase tracking-wider opacity-70">
-            {query.trim() ? `Resultados para "${query.trim()}"` : 'Sugestões e Tendências'}
+            {query.trim()
+              ? `Resultados para "${query.trim()}"`
+              : 'Explorar Catálogo Completo'}
+            {totalResults !== null ? ` (${totalResults})` : ''}
           </h2>
           {loading && <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />}
         </div>
@@ -285,6 +545,24 @@ export function TVSearchView({
             ))}
           </div>
         )}
+
+        <div ref={sentinelRef} className="mt-8 flex flex-col items-center gap-3">
+          {loadingMore && (
+            <div className="flex items-center gap-2 text-xs font-semibold opacity-75">
+              <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />
+              Carregando mais títulos...
+            </div>
+          )}
+          {!loading && !loadingMore && page < totalPages && (
+            <button
+              type="button"
+              onClick={() => void fetchSearchPage(page + 1, true)}
+              className="rounded-xl border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-bold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+            >
+              Carregar mais títulos (página {page + 1} de {totalPages})
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

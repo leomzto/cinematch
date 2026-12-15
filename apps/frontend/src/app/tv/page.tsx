@@ -37,9 +37,11 @@ import {
 } from '@/components/tv/tv-types';
 
 interface LibraryListResponse {
-  items?: Array<{
-    content: CinestreamCatalogItem;
-  }>;
+  items?: Array<
+    CinestreamCatalogItem & {
+      content?: CinestreamCatalogItem;
+    }
+  >;
 }
 
 export default function ClaquetTvPage() {
@@ -112,8 +114,10 @@ export default function ClaquetTvPage() {
       return;
     }
     try {
-      const res = await apiRequest<LibraryListResponse>('/library?tab=WISHLIST&type=ALL&limit=50');
-      const items = (res.items ?? []).map((row) => row.content).filter(Boolean);
+      const res = await apiRequest<LibraryListResponse>('/library?tab=WISHLIST&type=ALL&limit=100');
+      const items = (res.items ?? [])
+        .map((row) => (row && typeof row.id === 'number' ? row : row?.content))
+        .filter((item): item is CinestreamCatalogItem => Boolean(item && item.id));
       setWatchlistItems(items);
     } catch {
       // ignore
@@ -464,8 +468,8 @@ export default function ClaquetTvPage() {
       <MobileBottomNav activeSection={section} onSelectSection={setSection} isLightTheme={isLight} />
 
       {/* Conteúdo Principal */}
-      <main className="md:pl-[74px] pb-24 md:pb-12">
-        <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-10 pt-4 sm:pt-6 space-y-8">
+      <main className="md:pl-[80px] pb-24 md:pb-12">
+        <div className="mx-auto max-w-[1760px] px-4 sm:px-6 md:px-16 pt-4 sm:pt-6 space-y-8">
           {/* Banner de Login TV se não autenticado */}
           {!user && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 px-4 py-3">
@@ -669,6 +673,8 @@ export default function ClaquetTvPage() {
               genres={genres}
               watchlistIds={watchlistIds}
               initialSuggestions={suggestionItems}
+              preferences={preferences}
+              onUpdatePreferences={handleUpdatePreferences}
               isLightTheme={isLight}
               onSelectItem={(item) => setDetailItem(item)}
               onMoveLeftToSidebar={() => setSidebarExpanded(true)}

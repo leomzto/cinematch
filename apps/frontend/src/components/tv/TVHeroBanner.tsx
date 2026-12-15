@@ -47,7 +47,7 @@ export function TVHeroBanner({
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-white/10 shadow-2xl min-h-[300px] sm:min-h-[360px] md:min-h-[430px] flex items-end"
+      className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-white/10 shadow-2xl min-h-[320px] sm:min-h-[380px] md:min-h-[58vh] flex items-end"
     >
       {backdrop && (
         <img
@@ -88,7 +88,7 @@ export function TVHeroBanner({
           )}
         </div>
 
-        <h1 className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight text-white drop-shadow">
+        <h1 className="text-2xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white drop-shadow">
           {current.title}
         </h1>
 
@@ -109,7 +109,7 @@ export function TVHeroBanner({
               }
             }}
             onClick={() => onPlay(current)}
-            className="inline-flex items-center gap-2.5 rounded-xl bg-[#0064FF] px-5 py-3 text-sm sm:text-base font-bold text-white shadow-lg shadow-[#0064FF]/40 transition hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+            className="inline-flex items-center gap-2.5 rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white shadow-[0_0_24px_rgba(0,100,255,0.65)] transition hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
           >
             <Play className="h-4 w-4 sm:h-5 sm:w-5 fill-white" />
             Assistir

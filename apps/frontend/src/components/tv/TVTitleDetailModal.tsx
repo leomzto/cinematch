@@ -337,6 +337,54 @@ export function TVTitleDetailModal({
             </div>
           )}
 
+          {!loadingStreams &&
+            sources.length > 0 &&
+            !partitionSourcesByPtBr(sources).hasPtBrAudio && (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-500/55 bg-amber-500/12 p-4">
+                <div className="space-y-1">
+                  <p className="flex items-center gap-2 text-sm font-extrabold text-amber-400">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    Áudio PT-BR indisponível. Buscar em inglês?
+                  </p>
+                  <p className="text-xs text-slate-300">
+                    Nenhuma fonte dublada em português foi encontrada nos seus add-ons ativos para
+                    este título/episódio.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const { nonPtBrSources } = partitionSourcesByPtBr(sources);
+                      if (nonPtBrSources.length === 0) return;
+                      onStartPlayback({
+                        title: detail?.title ?? item.title,
+                        subtitle:
+                          item.type === 'SERIES'
+                            ? `Temporada ${selectedSeason} · Episódio ${selectedEpisode}`
+                            : undefined,
+                        sources: nonPtBrSources,
+                        initialSourceIndex: 0,
+                        seasons,
+                        seasonNumber: item.type === 'SERIES' ? selectedSeason : undefined,
+                        episodeNumber: item.type === 'SERIES' ? selectedEpisode : undefined,
+                      });
+                    }}
+                    className="rounded-xl border-2 border-white bg-[#0064FF] px-4 py-2 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)]"
+                  >
+                    Buscar em inglês
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
           {/* Avaliação Baldes de Pipoca + Gostei/Não Gostei */}
           <RatingPopcornSelector
             rating={rating}
