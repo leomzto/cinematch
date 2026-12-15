@@ -20,6 +20,7 @@ interface TvPairSession {
   code: string;
   status: 'pending' | 'approved';
   signInToken?: string;
+  user?: { id: string; displayName: string; email: string };
   expiresAt: number;
 }
 
@@ -88,11 +89,13 @@ export class TvPairingController {
 
     if (session.status === 'approved' && session.signInToken) {
       const token = session.signInToken;
+      const pairedUser = session.user;
       // Consome o token de uso único imediatamente
       this.sessions.delete(code);
       return {
         status: 'approved' as const,
         signInToken: token,
+        user: pairedUser,
       };
     }
 
@@ -125,7 +128,7 @@ export class TvPairingController {
 
     const dbUser = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { clerkUserId: true },
+      select: { clerkUserId: true, displayName: true, email: true },
     });
     const clerkUserId = dbUser?.clerkUserId;
     const clerkSecret = process.env.CLERK_SECRET_KEY?.trim();
@@ -160,6 +163,11 @@ export class TvPairingController {
 
       session.status = 'approved';
       session.signInToken = data.token;
+      session.user = {
+        id: userId,
+        displayName: dbUser?.displayName || dbUser?.email || 'Usuário Claquet',
+        email: dbUser?.email || '',
+      };
       this.sessions.set(code, session);
 
       return { ok: true, code };

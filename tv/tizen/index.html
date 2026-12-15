@@ -32,9 +32,10 @@
       border: 2px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08);
       color: #e2e8f0; font-size: 16px; font-weight: 700; cursor: pointer;
     }
+    .btn-sm { padding: 8px 14px; font-size: 14px; border-radius: 10px; }
     .btn:focus, .btn.focused {
       outline: none; border-color: #ffffff; background: #0064ff; color: #ffffff;
-      transform: scale(1.06); box-shadow: 0 0 0 4px rgba(0,100,255,0.55);
+      transform: scale(1.05); box-shadow: 0 0 0 4px rgba(0,100,255,0.55);
     }
     .btn-active { background: #ffffff; color: #020617; border-color: #ffffff; }
     .btn-primary { background: #0064ff; color: #ffffff; border-color: #3b82f6; }
@@ -61,12 +62,16 @@
     .status { padding: 48px; text-align: center; font-size: 18px; color: #94a3b8; }
     .overlay {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 80;
-      background: rgba(0,0,0,0.88); display: none; align-items: center; justify-content: center; padding: 32px;
+      background: rgba(0,0,0,0.88); display: none; align-items: center; justify-content: center; padding: 28px;
     }
     .overlay.open { display: flex; }
     .modal {
-      width: 100%; max-width: 720px; border-radius: 22px; padding: 30px;
+      width: 100%; max-width: 900px; max-height: 90vh; overflow-y: auto;
+      border-radius: 22px; padding: 28px;
       border: 2px solid rgba(255,255,255,0.2); background: #0b1326;
+    }
+    .episodes-grid {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; max-height: 260px; overflow-y: auto; padding: 4px;
     }
     .player-overlay {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 100;
@@ -113,7 +118,7 @@
     </div>
   </main>
 
-  <!-- Modal de detalhes do título -->
+  <!-- Modal de detalhes + Temporadas e Episódios -->
   <div class="overlay" id="detail-overlay" role="dialog">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;">
@@ -123,9 +128,15 @@
         </div>
         <button type="button" class="btn" id="btn-detail-close">Fechar</button>
       </div>
-      <p id="detail-overview" style="color:#cbd5e1;font-size:15px;line-height:1.55;margin:16px 0 22px 0;"></p>
-      <div class="row">
+      <p id="detail-overview" style="color:#cbd5e1;font-size:15px;line-height:1.55;margin:14px 0 18px 0;"></p>
+      <div class="row" id="detail-actions">
         <button type="button" class="btn btn-primary" id="btn-detail-play">▶ Assistir agora</button>
+      </div>
+      <div id="series-picker" style="display:none;margin-top:20px;border-top:1px solid rgba(255,255,255,0.12);padding-top:16px;">
+        <p style="margin:0 0 10px 0;font-size:14px;font-weight:700;color:#94a3b8;text-transform:uppercase;">Temporadas</p>
+        <div class="row" id="seasons-bar"></div>
+        <p style="margin:16px 0 6px 0;font-size:14px;font-weight:700;color:#94a3b8;text-transform:uppercase;">Episódios</p>
+        <div class="episodes-grid" id="episodes-bar"></div>
       </div>
       <p id="detail-status" style="margin:14px 0 0 0;font-size:14px;color:#fbbf24;"></p>
     </div>
@@ -156,6 +167,7 @@
         <button type="button" class="btn btn-primary" id="btn-player-toggle">Pausar / Reproduzir</button>
         <button type="button" class="btn" id="btn-player-rw">-15s</button>
         <button type="button" class="btn" id="btn-player-ff">+15s</button>
+        <button type="button" class="btn" id="btn-player-next-src">Trocar fonte</button>
       </div>
       <span id="player-title" style="font-size:16px;font-weight:700;color:#e2e8f0;"></span>
     </div>
@@ -180,15 +192,36 @@
         type: 'ALL',
         streamingId: '',
         selectedItem: null,
-        pairTimer: null
+        selectedSeason: 1,
+        seasonsData: [],
+        activeSources: [],
+        activeSourceIdx: 0,
+        pairTimer: null,
+        user: null
       };
+
+      try {
+        var savedUser = window.localStorage.getItem('claquet_tv_user');
+        if (savedUser) state.user = JSON.parse(savedUser);
+      } catch (e) {}
+
+      function updateAccountButton() {
+        var btn = document.getElementById('btn-qr-login');
+        if (state.user && state.user.displayName) {
+          btn.textContent = 'Conta: ' + state.user.displayName + ' (Sair)';
+          btn.className = 'btn';
+        } else {
+          btn.textContent = 'Entrar com QR Code';
+          btn.className = 'btn btn-green';
+        }
+      }
 
       function ajax(method, url, body, cb) {
         var xhr = new XMLHttpRequest();
         xhr.open(method, url, true);
         xhr.setRequestHeader('Accept', 'application/json');
         if (body) xhr.setRequestHeader('Content-Type', 'application/json');
-        xhr.timeout = 12000;
+        xhr.timeout = 14000;
         xhr.onreadystatechange = function () {
           if (xhr.readyState === 4) {
             if (xhr.status >= 200 && xhr.status < 300) {
@@ -308,77 +341,207 @@
         });
       }
 
+      function renderSeasonsAndEpisodes() {
+        var seasonsBar = document.getElementById('seasons-bar');
+        var episodesBar = document.getElementById('episodes-bar');
+        seasonsBar.innerHTML = '';
+        episodesBar.innerHTML = '';
+
+        for (var i = 0; i < state.seasonsData.length; i++) {
+          (function (season) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-sm' + (season.seasonNumber === state.selectedSeason ? ' btn-primary' : '');
+            b.textContent = 'T' + season.seasonNumber;
+            b.onclick = function () {
+              state.selectedSeason = season.seasonNumber;
+              renderSeasonsAndEpisodes();
+            };
+            seasonsBar.appendChild(b);
+          })(state.seasonsData[i]);
+        }
+
+        var currentSeasonObj = null;
+        for (var j = 0; j < state.seasonsData.length; j++) {
+          if (state.seasonsData[j].seasonNumber === state.selectedSeason) {
+            currentSeasonObj = state.seasonsData[j];
+            break;
+          }
+        }
+        var eps = (currentSeasonObj && currentSeasonObj.episodes) ? currentSeasonObj.episodes : [];
+        if (eps.length === 0) {
+          episodesBar.innerHTML = '<span style="color:#94a3b8;font-size:14px;">Nenhum episódio listado nesta temporada.</span>';
+          return;
+        }
+        for (var k = 0; k < eps.length; k++) {
+          (function (ep) {
+            var eb = document.createElement('button');
+            eb.type = 'button';
+            eb.className = 'btn btn-sm';
+            eb.textContent = 'E' + ep.episodeNumber + (ep.name ? ' · ' + ep.name : '');
+            eb.onclick = function () {
+              playMedia(state.selectedItem, state.selectedSeason, ep.episodeNumber);
+            };
+            episodesBar.appendChild(eb);
+          })(eps[k]);
+        }
+      }
+
       function openDetail(item) {
         state.selectedItem = item;
+        state.selectedSeason = 1;
+        state.seasonsData = [];
         document.getElementById('detail-meta').textContent =
           (item.type === 'SERIES' ? 'Série' : 'Filme') + (item.releaseYear ? ' · ' + item.releaseYear : '');
         document.getElementById('detail-title').textContent = item.title || '';
         document.getElementById('detail-overview').textContent = item.overview || 'Sem sinopse disponível.';
         document.getElementById('detail-status').textContent = '';
+
+        var picker = document.getElementById('series-picker');
+        var playBtn = document.getElementById('btn-detail-play');
+        if (item.type === 'SERIES') {
+          picker.style.display = 'block';
+          playBtn.textContent = '▶ Assistir T1 · E1';
+          document.getElementById('seasons-bar').innerHTML = '<span style="color:#94a3b8;font-size:14px;">Carregando temporadas...</span>';
+          document.getElementById('episodes-bar').innerHTML = '';
+          ajax('GET', API_BASE + '/cinestream/titles/' + item.id, null, function (err, data) {
+            if (!err && data && data.seasons && data.seasons.length > 0) {
+              state.seasonsData = data.seasons.filter(function (s) { return s.seasonNumber > 0; });
+              if (state.seasonsData.length > 0) {
+                state.selectedSeason = state.seasonsData[0].seasonNumber;
+                renderSeasonsAndEpisodes();
+                return;
+              }
+            }
+            document.getElementById('seasons-bar').innerHTML = '<span style="color:#94a3b8;font-size:14px;">Temporadas indisponíveis; use "Assistir T1 · E1".</span>';
+          });
+        } else {
+          picker.style.display = 'none';
+          playBtn.textContent = '▶ Assistir agora';
+        }
+
         document.getElementById('detail-overlay').className = 'overlay open';
-        document.getElementById('btn-detail-play').focus();
+        playBtn.focus();
       }
 
       function closeDetail() {
         document.getElementById('detail-overlay').className = 'overlay';
       }
 
-      function playSelected() {
-        if (!state.selectedItem) return;
-        var statusEl = document.getElementById('detail-status');
-        statusEl.textContent = 'Buscando fontes de reprodução...';
-        var id = state.selectedItem.id;
-        ajax('GET', API_BASE + '/cinestream/titles/' + id, null, function (err, data) {
-          if (err || !data || !data.sources || data.sources.length === 0) {
-            statusEl.textContent = 'Nenhuma fonte direta encontrada para este título.';
-            return;
+      function startPlaybackAt(index, label) {
+        if (!state.activeSources || index >= state.activeSources.length) {
+          document.getElementById('player-title').textContent = 'Nenhuma fonte funcionou para este título.';
+          return;
+        }
+        state.activeSourceIdx = index;
+        var src = state.activeSources[index];
+        var player = document.getElementById('player-overlay');
+        var video = document.getElementById('tv-video');
+        document.getElementById('player-title').textContent =
+          label + ' · ' + (src.providerName || 'Fonte') + ' (' + (index + 1) + '/' + state.activeSources.length + ')';
+        video.onerror = function () {
+          if (state.activeSourceIdx + 1 < state.activeSources.length) {
+            startPlaybackAt(state.activeSourceIdx + 1, label);
           }
-          var chosen = null;
-          for (var i = 0; i < data.sources.length; i++) {
-            if (data.sources[i].format === 'MP4' || data.sources[i].format === 'HLS') {
-              chosen = data.sources[i];
-              break;
+        };
+        video.src = src.url;
+        player.className = 'player-overlay open';
+        try { video.play(); } catch (e) {}
+        document.getElementById('btn-player-toggle').focus();
+      }
+
+      function playMedia(item, season, episode) {
+        if (!item) return;
+        var statusEl = document.getElementById('detail-status');
+        statusEl.textContent = 'Buscando fontes diretas (FenixFlix / add-ons)...';
+
+        var url = API_BASE + '/cinestream/addons/streams/' + item.id;
+        if (item.type === 'SERIES') {
+          url += '?season=' + (season || 1) + '&episode=' + (episode || 1);
+        }
+
+        ajax('GET', url, null, function (err, data) {
+          var rawList = [];
+          if (!err && data) {
+            if (data.directSources && data.directSources.length) rawList = rawList.concat(data.directSources);
+            if (data.streams && data.streams.length) rawList = rawList.concat(data.streams);
+          }
+          var playable = [];
+          for (var i = 0; i < rawList.length; i++) {
+            var s = rawList[i];
+            if (s && s.url && (s.format === 'MP4' || s.format === 'HLS' || s.url.indexOf('.mp4') !== -1 || s.url.indexOf('.m3u8') !== -1)) {
+              playable.push(s);
             }
           }
-          if (!chosen) {
-            statusEl.textContent = 'Nenhuma fonte MP4/HLS compatível com Smart TV encontrada.';
+          if (playable.length === 0) {
+            statusEl.textContent = 'Nenhuma fonte MP4/HLS encontrada nos add-ons para este título.';
             return;
           }
+          state.activeSources = playable;
           closeDetail();
-          var player = document.getElementById('player-overlay');
-          var video = document.getElementById('tv-video');
-          document.getElementById('player-title').textContent = state.selectedItem.title || '';
-          video.src = chosen.url;
-          player.className = 'player-overlay open';
-          try { video.play(); } catch (e) {}
-          document.getElementById('btn-player-toggle').focus();
+          var label = (item.title || '') + (item.type === 'SERIES' ? ' · T' + (season || 1) + 'E' + (episode || 1) : '');
+          startPlaybackAt(0, label);
         });
       }
 
       function closePlayer() {
         var video = document.getElementById('tv-video');
+        video.onerror = null;
         try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
         document.getElementById('player-overlay').className = 'player-overlay';
       }
 
+      function stopPairPolling() {
+        if (state.pairTimer) {
+          clearInterval(state.pairTimer);
+          state.pairTimer = null;
+        }
+      }
+
       function openQrLogin() {
+        if (state.user) {
+          state.user = null;
+          try { window.localStorage.removeItem('claquet_tv_user'); } catch (e) {}
+          updateAccountButton();
+          return;
+        }
+        stopPairPolling();
         document.getElementById('qr-overlay').className = 'overlay open';
         document.getElementById('qr-code').textContent = '......';
         document.getElementById('qr-status').textContent = 'Gerando código...';
         document.getElementById('btn-qr-close').focus();
+
         ajax('POST', API_BASE + '/auth/tv-pair/start', {}, function (err, data) {
           if (err || !data || !data.code) {
             document.getElementById('qr-status').textContent = 'Erro ao gerar código. Tente novamente.';
             return;
           }
-          document.getElementById('qr-code').textContent = data.code.slice(0, 3) + ' ' + data.code.slice(3);
+          var code = data.code;
+          document.getElementById('qr-code').textContent = code.slice(0, 3) + ' ' + code.slice(3);
           document.getElementById('qr-img').src =
             'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(data.pairUrl);
           document.getElementById('qr-status').textContent = 'Aguardando autorização pelo celular...';
+
+          state.pairTimer = setInterval(function () {
+            ajax('GET', API_BASE + '/auth/tv-pair/status?code=' + encodeURIComponent(code), null, function (pErr, pData) {
+              if (pErr || !pData) return;
+              if (pData.status === 'expired') {
+                stopPairPolling();
+                document.getElementById('qr-status').textContent = 'Código expirado. Feche e tente novamente.';
+              } else if (pData.status === 'approved') {
+                stopPairPolling();
+                state.user = pData.user || { displayName: 'Conectado' };
+                try { window.localStorage.setItem('claquet_tv_user', JSON.stringify(state.user)); } catch (e) {}
+                updateAccountButton();
+                closeQrLogin();
+              }
+            });
+          }, 2500);
         });
       }
 
       function closeQrLogin() {
+        stopPairPolling();
         document.getElementById('qr-overlay').className = 'overlay';
       }
 
@@ -456,14 +619,15 @@
         }
       });
 
-      // Bindings iniciais
       document.getElementById('btn-type-ALL').onclick = function () { setType('ALL'); };
       document.getElementById('btn-type-MOVIE').onclick = function () { setType('MOVIE'); };
       document.getElementById('btn-type-SERIES').onclick = function () { setType('SERIES'); };
       document.getElementById('btn-qr-login').onclick = openQrLogin;
       document.getElementById('btn-qr-close').onclick = closeQrLogin;
       document.getElementById('btn-detail-close').onclick = closeDetail;
-      document.getElementById('btn-detail-play').onclick = playSelected;
+      document.getElementById('btn-detail-play').onclick = function () {
+        playMedia(state.selectedItem, state.selectedSeason, 1);
+      };
       document.getElementById('btn-player-back').onclick = closePlayer;
       document.getElementById('btn-player-toggle').onclick = function () {
         var v = document.getElementById('tv-video');
@@ -477,7 +641,14 @@
         var v = document.getElementById('tv-video');
         v.currentTime = (v.currentTime || 0) + 15;
       };
+      document.getElementById('btn-player-next-src').onclick = function () {
+        if (state.activeSources.length > 1) {
+          var nextIdx = (state.activeSourceIdx + 1) % state.activeSources.length;
+          startPlaybackAt(nextIdx, state.selectedItem ? state.selectedItem.title : '');
+        }
+      };
 
+      updateAccountButton();
       renderStreamingBar();
       loadCatalog();
     })();
