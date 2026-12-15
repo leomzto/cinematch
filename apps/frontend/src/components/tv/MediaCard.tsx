@@ -87,13 +87,19 @@ function MediaCardImpl({
     ? tmdbImageUrl(item.backdropPath ?? item.posterPath, 'w500')
     : tmdbImageUrl(item.posterPath ?? item.backdropPath, 'w342');
 
-  const progressPct =
+  const episodePct =
     isContinue &&
     item.durationSeconds &&
     item.durationSeconds > 0 &&
     (item.progressSeconds ?? 0) > 0
       ? Math.min(100, Math.max(2, Math.round(((item.progressSeconds ?? 0) / item.durationSeconds) * 100)))
       : 0;
+  const progressPct =
+    episodePct > 0
+      ? episodePct
+      : isContinue && item.type === 'SERIES' && typeof item.seriesCompletionPercent === 'number'
+        ? Math.min(100, Math.max(0, Math.round(item.seriesCompletionPercent)))
+        : 0;
 
   const widthClass = fullWidth
     ? 'w-full'

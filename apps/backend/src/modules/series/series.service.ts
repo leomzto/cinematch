@@ -157,6 +157,114 @@ export class SeriesService {
     return content as typeof content & { series: NonNullable<typeof content.series> };
   }
 
+  private async syncSeriesToCinestreamProgressInTx(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    seriesId: number,
+    nextStatus: SeriesStatus,
+    now: Date,
+  ) {
+    if (!tx.cineStreamPlaybackProgress) return;
+
+    if (
+      nextStatus === 'COMPLETED' ||
+      nextStatus === 'ABANDONED' ||
+      nextStatus === 'WANT_TO_WATCH'
+    ) {
+      await tx.cineStreamPlaybackProgress.deleteMany({
+        where: { userId, contentId: seriesId, completed: false },
+      });
+      return;
+    }
+
+    if (nextStatus === 'WATCHING' || nextStatus === 'PAUSED') {
+      const todayUtc = getTodayUtcDateString(now);
+      const seasons = await tx.season.findMany({
+        where: { seriesId, seasonNumber: { gt: 0 } },
+        orderBy: { seasonNumber: 'asc' },
+        include: {
+          episodes: {
+            orderBy: { episodeNumber: 'asc' },
+            select: {
+              id: true,
+              episodeNumber: true,
+              airDate: true,
+              userProgress: {
+                where: { userId, watched: true },
+                select: { episodeId: true },
+              },
+            },
+          },
+        },
+      });
+
+      let nextEp: { seasonNumber: number; episodeNumber: number } | null = null;
+      for (const s of seasons) {
+        for (const ep of s.episodes) {
+          if (!isEpisodeAired(ep.airDate, todayUtc)) continue;
+          if ((ep.userProgress?.length ?? 0) === 0) {
+            nextEp = { seasonNumber: s.seasonNumber, episodeNumber: ep.episodeNumber };
+            break;
+          }
+        }
+        if (nextEp) break;
+      }
+
+      if (!nextEp) return;
+
+      const content = await tx.content.findUnique({
+        where: { id: seriesId },
+        select: {
+          originalTitle: true,
+          posterPath: true,
+          backdropPath: true,
+          translations: {
+            where: { language: { in: ['pt-BR', 'pt', 'en-US', 'en'] } },
+            select: { language: true, title: true },
+          },
+        },
+      });
+      if (!content) return;
+
+      const resolvedTitle =
+        content.translations?.find((t) => t.language === 'pt-BR')?.title ??
+        content.translations?.[0]?.title ??
+        content.originalTitle;
+
+      await tx.cineStreamPlaybackProgress.upsert({
+        where: {
+          userId_contentId_seasonNumber_episodeNumber: {
+            userId,
+            contentId: seriesId,
+            seasonNumber: nextEp.seasonNumber,
+            episodeNumber: nextEp.episodeNumber,
+          },
+        },
+        create: {
+          userId,
+          contentId: seriesId,
+          mediaType: 'SERIES',
+          title: resolvedTitle,
+          posterPath: content.posterPath ?? null,
+          backdropPath: content.backdropPath ?? null,
+          seasonNumber: nextEp.seasonNumber,
+          episodeNumber: nextEp.episodeNumber,
+          positionSeconds: 0,
+          durationSeconds: 0,
+          completed: false,
+          updatedAt: now,
+        },
+        update: {
+          title: resolvedTitle,
+          posterPath: content.posterPath ?? null,
+          backdropPath: content.backdropPath ?? null,
+          completed: false,
+          updatedAt: now,
+        },
+      });
+    }
+  }
+
   private async recalculateSeriesStateInTx(
     tx: Prisma.TransactionClient,
     userId: string,
@@ -270,6 +378,8 @@ export class SeriesService {
         data: { isWatched: false, watchedAddedAt: null },
       });
     }
+
+    await this.syncSeriesToCinestreamProgressInTx(tx, userId, seriesId, nextStatus, now);
 
     return nextStatus;
   }
@@ -535,6 +645,8 @@ export class SeriesService {
           },
         },
       });
+
+      await this.syncSeriesToCinestreamProgressInTx(tx, userId, contentId, dto.status, now);
     });
 
     return this.getSeriesProgress(userId, contentId);

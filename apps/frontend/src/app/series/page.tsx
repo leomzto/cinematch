@@ -185,6 +185,28 @@ export default function SeriesPage() {
   }, [isAuthenticated, loadSeries]);
 
   useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined') return undefined;
+    let lastRefreshAt = 0;
+    const refreshOnFocus = () => {
+      const now = Date.now();
+      if (now - lastRefreshAt < 2000) return;
+      lastRefreshAt = now;
+      void loadSeries();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshOnFocus();
+      }
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [isAuthenticated, loadSeries]);
+
+  useEffect(() => {
     if (isAuthenticated && sectionTab === 'upcoming') {
       void loadUpcoming();
     }

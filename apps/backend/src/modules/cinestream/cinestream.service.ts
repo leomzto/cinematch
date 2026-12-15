@@ -35,6 +35,10 @@ export interface CinestreamPlaybackProgressItemDto {
   durationSeconds: number;
   completed: boolean;
   updatedAt: string;
+  seriesCompletionPercent?: number;
+  watchedEpisodesCount?: number;
+  totalAiredEpisodes?: number;
+  seriesStatus?: 'WATCHING' | 'WANT_TO_WATCH' | 'PAUSED' | 'COMPLETED' | 'ABANDONED' | null;
 }
 
 export interface CinestreamCatalogItemDto {
@@ -1202,6 +1206,77 @@ export class CinestreamService {
     return { nextEpisode: found ?? null, hasCatalogEpisodes: true };
   }
 
+  private async findNextUnwatchedEpisodeForSeries(
+    userId: string,
+    seriesId: number,
+    seasonNumber: number,
+    episodeNumber: number,
+  ): Promise<{
+    nextEpisode: { seasonNumber: number; episodeNumber: number } | null;
+    hasCatalogEpisodes: boolean;
+  }> {
+    if (!this.prisma.season?.findMany || !this.prisma.userEpisodeProgress?.findMany) {
+      return this.findNextEpisodeForSeries(seriesId, seasonNumber, episodeNumber);
+    }
+
+    const seasons = await this.prisma.season.findMany({
+      where: { seriesId, seasonNumber: { gt: 0 } },
+      orderBy: { seasonNumber: 'asc' },
+      select: {
+        seasonNumber: true,
+        episodes: {
+          orderBy: { episodeNumber: 'asc' },
+          select: { id: true, episodeNumber: true, airDate: true },
+        },
+      },
+    });
+
+    const now = new Date();
+    const airedEpisodes: Array<{ id: number; seasonNumber: number; episodeNumber: number }> = [];
+    for (const season of seasons) {
+      for (const ep of season.episodes) {
+        if (ep.airDate && ep.airDate > now) continue;
+        airedEpisodes.push({
+          id: ep.id,
+          seasonNumber: season.seasonNumber,
+          episodeNumber: ep.episodeNumber,
+        });
+      }
+    }
+
+    if (airedEpisodes.length === 0) {
+      return { nextEpisode: null, hasCatalogEpisodes: false };
+    }
+
+    const watchedRows = await this.prisma.userEpisodeProgress.findMany({
+      where: {
+        userId,
+        episodeId: { in: airedEpisodes.map((e) => e.id) },
+        watched: true,
+      },
+      select: { episodeId: true },
+    });
+    const watchedIds = new Set(watchedRows.map((r) => r.episodeId));
+
+    const unwatchedAfter = airedEpisodes.find(
+      (ep) =>
+        !watchedIds.has(ep.id) &&
+        ((ep.seasonNumber === seasonNumber && ep.episodeNumber > episodeNumber) ||
+          ep.seasonNumber > seasonNumber),
+    );
+    const firstUnwatched = unwatchedAfter ?? airedEpisodes.find((ep) => !watchedIds.has(ep.id));
+
+    return {
+      nextEpisode: firstUnwatched
+        ? {
+            seasonNumber: firstUnwatched.seasonNumber,
+            episodeNumber: firstUnwatched.episodeNumber,
+          }
+        : null,
+      hasCatalogEpisodes: true,
+    };
+  }
+
   private toPlaybackProgressDto(row: {
     userId: string;
     contentId: number;
@@ -1253,6 +1328,206 @@ export class CinestreamService {
       if (continueWatching.length >= 24) break;
     }
 
+    if (typeof this.prisma.userSeries?.findMany === 'function') {
+      const userSeriesRows = await this.prisma.userSeries.findMany({
+        where: { userId },
+        include: {
+          series: {
+            include: {
+              content: {
+                select: {
+                  id: true,
+                  originalTitle: true,
+                  posterPath: true,
+                  backdropPath: true,
+                  translations: {
+                    where: { language: { in: ['pt-BR', 'pt', 'en-US', 'en'] } },
+                    select: { language: true, title: true },
+                  },
+                },
+              },
+              seasons: {
+                where: { seasonNumber: { gt: 0 } },
+                orderBy: { seasonNumber: 'asc' },
+                include: {
+                  episodes: {
+                    orderBy: { episodeNumber: 'asc' },
+                    select: {
+                      id: true,
+                      episodeNumber: true,
+                      airDate: true,
+                      userProgress: {
+                        where: { userId, watched: true },
+                        select: { episodeId: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const now = new Date();
+      type SeriesSyncState = {
+        status: 'WATCHING' | 'WANT_TO_WATCH' | 'PAUSED' | 'COMPLETED' | 'ABANDONED';
+        watchedEpisodesCount: number;
+        totalAiredEpisodes: number;
+        completionPercent: number;
+        nextEpisode: { seasonNumber: number; episodeNumber: number } | null;
+        title: string;
+        posterPath: string | null;
+        backdropPath: string | null;
+        lastInteractionAt: Date;
+      };
+      const seriesStateMap = new Map<number, SeriesSyncState>();
+
+      for (const us of userSeriesRows) {
+        let watchedCount = 0;
+        let totalAired = 0;
+        let nextEpisode: { seasonNumber: number; episodeNumber: number } | null = null;
+
+        for (const s of us.series?.seasons ?? []) {
+          for (const ep of s.episodes ?? []) {
+            if (ep.airDate && ep.airDate > now) continue;
+            totalAired += 1;
+            const isWatched = (ep.userProgress?.length ?? 0) > 0;
+            if (isWatched) {
+              watchedCount += 1;
+            } else if (!nextEpisode) {
+              nextEpisode = { seasonNumber: s.seasonNumber, episodeNumber: ep.episodeNumber };
+            }
+          }
+        }
+
+        const completionPercent =
+          totalAired > 0 ? Math.round((watchedCount / totalAired) * 100) : 0;
+
+        const c = us.series?.content;
+        const ptTitle =
+          c?.translations?.find((t) => t.language === 'pt-BR')?.title ??
+          c?.translations?.[0]?.title ??
+          c?.originalTitle ??
+          '';
+
+        seriesStateMap.set(us.seriesId, {
+          status: us.status,
+          watchedEpisodesCount: watchedCount,
+          totalAiredEpisodes: totalAired,
+          completionPercent,
+          nextEpisode,
+          title: ptTitle,
+          posterPath: c?.posterPath ?? null,
+          backdropPath: c?.backdropPath ?? null,
+          lastInteractionAt: us.lastInteractionAt,
+        });
+      }
+
+      const reconciled: CinestreamPlaybackProgressItemDto[] = [];
+      const seenSeriesIds = new Set<number>();
+
+      for (const item of continueWatching) {
+        if (item.type !== 'SERIES') {
+          reconciled.push(item);
+          continue;
+        }
+        seenSeriesIds.add(item.contentId);
+        const state = seriesStateMap.get(item.contentId);
+        if (!state) {
+          if (item.completed && item.seasonNumber && item.episodeNumber) {
+            const { nextEpisode } = await this.findNextEpisodeForSeries(
+              item.contentId,
+              item.seasonNumber,
+              item.episodeNumber,
+            );
+            if (nextEpisode) {
+              reconciled.push({
+                ...item,
+                seasonNumber: nextEpisode.seasonNumber,
+                episodeNumber: nextEpisode.episodeNumber,
+                positionSeconds: 0,
+                durationSeconds: 0,
+                completed: false,
+              });
+              continue;
+            }
+          }
+          reconciled.push(item);
+          continue;
+        }
+
+        if (
+          state.status === 'COMPLETED' ||
+          state.status === 'ABANDONED' ||
+          state.status === 'WANT_TO_WATCH'
+        ) {
+          continue;
+        }
+
+        const baseWithMetrics: CinestreamPlaybackProgressItemDto = {
+          ...item,
+          seriesCompletionPercent: state.completionPercent,
+          watchedEpisodesCount: state.watchedEpisodesCount,
+          totalAiredEpisodes: state.totalAiredEpisodes,
+          seriesStatus: state.status,
+        };
+
+        if (state.nextEpisode) {
+          const curS = item.seasonNumber ?? 0;
+          const curE = item.episodeNumber ?? 0;
+          const isBehindNext =
+            item.completed ||
+            curS === 0 ||
+            curS < state.nextEpisode.seasonNumber ||
+            (curS === state.nextEpisode.seasonNumber && curE < state.nextEpisode.episodeNumber);
+          if (isBehindNext) {
+            reconciled.push({
+              ...baseWithMetrics,
+              seasonNumber: state.nextEpisode.seasonNumber,
+              episodeNumber: state.nextEpisode.episodeNumber,
+              positionSeconds: 0,
+              durationSeconds: 0,
+              completed: false,
+            });
+          } else {
+            reconciled.push(baseWithMetrics);
+          }
+        } else {
+          reconciled.push(baseWithMetrics);
+        }
+      }
+
+      for (const [seriesId, state] of seriesStateMap.entries()) {
+        if (seenSeriesIds.has(seriesId)) continue;
+        if (state.status !== 'WATCHING' || !state.nextEpisode || !state.title) continue;
+        reconciled.push({
+          userId,
+          contentId: seriesId,
+          type: 'SERIES',
+          title: state.title,
+          posterPath: state.posterPath,
+          backdropPath: state.backdropPath,
+          seasonNumber: state.nextEpisode.seasonNumber,
+          episodeNumber: state.nextEpisode.episodeNumber,
+          positionSeconds: 0,
+          durationSeconds: 0,
+          completed: false,
+          updatedAt: state.lastInteractionAt.toISOString(),
+          seriesCompletionPercent: state.completionPercent,
+          watchedEpisodesCount: state.watchedEpisodesCount,
+          totalAiredEpisodes: state.totalAiredEpisodes,
+          seriesStatus: state.status,
+        });
+      }
+
+      reconciled.sort(
+        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      );
+
+      return { items, continueWatching: reconciled.slice(0, 24) };
+    }
+
     for (let i = 0; i < continueWatching.length; i += 1) {
       const item = continueWatching[i];
       if (
@@ -1296,6 +1571,9 @@ export class CinestreamService {
 
     const seasonNumber = dto.type === 'SERIES' ? dto.seasonNumber : 0;
     const episodeNumber = dto.type === 'SERIES' ? dto.episodeNumber : 0;
+    const isFinished =
+      Boolean(dto.completed) ||
+      (dto.durationSeconds > 0 && dto.positionSeconds / dto.durationSeconds >= 0.9);
 
     const saved = await this.prisma.cineStreamPlaybackProgress.upsert({
       where: {
@@ -1317,7 +1595,7 @@ export class CinestreamService {
         episodeNumber,
         positionSeconds: dto.positionSeconds,
         durationSeconds: dto.durationSeconds,
-        completed: Boolean(dto.completed),
+        completed: isFinished,
       },
       update: {
         mediaType: dto.type,
@@ -1326,22 +1604,48 @@ export class CinestreamService {
         backdropPath: dto.backdropPath ?? null,
         positionSeconds: dto.positionSeconds,
         durationSeconds: dto.durationSeconds,
-        completed: Boolean(dto.completed),
+        completed: isFinished,
       },
     });
 
-    if (
-      dto.type === 'SERIES' &&
-      Boolean(dto.completed) &&
-      seasonNumber > 0 &&
-      episodeNumber > 0
-    ) {
-      const { nextEpisode, hasCatalogEpisodes } = await this.findNextEpisodeForSeries(
+    const now = new Date();
+    if (dto.type === 'SERIES' && isFinished && seasonNumber > 0 && episodeNumber > 0) {
+      if (this.prisma.episode?.findFirst && this.prisma.userEpisodeProgress?.upsert) {
+        const epRow = await this.prisma.episode.findFirst({
+          where: {
+            episodeNumber,
+            season: {
+              seriesId: dto.contentId,
+              seasonNumber,
+            },
+          },
+          select: { id: true },
+        });
+        if (epRow) {
+          await this.prisma.userEpisodeProgress.upsert({
+            where: {
+              userId_episodeId: { userId, episodeId: epRow.id },
+            },
+            create: {
+              userId,
+              episodeId: epRow.id,
+              watched: true,
+              watchedAt: now,
+            },
+            update: {
+              watched: true,
+              watchedAt: now,
+            },
+          });
+        }
+      }
+
+      const { nextEpisode, hasCatalogEpisodes } = await this.findNextUnwatchedEpisodeForSeries(
+        userId,
         dto.contentId,
         seasonNumber,
         episodeNumber,
       );
-      const now = new Date();
 
       if (nextEpisode) {
         const nextUpdatedAt = new Date(Math.max(now.getTime(), saved.updatedAt.getTime() + 10));
@@ -1441,6 +1745,28 @@ export class CinestreamService {
             },
           });
         }
+      }
+    } else if (
+      dto.type === 'SERIES' &&
+      !isFinished &&
+      dto.positionSeconds > 0 &&
+      this.prisma.userSeries?.findUnique &&
+      this.prisma.userSeries?.create
+    ) {
+      const existingUs = await this.prisma.userSeries.findUnique({
+        where: { userId_seriesId: { userId, seriesId: dto.contentId } },
+        select: { status: true },
+      });
+      if (!existingUs) {
+        await this.prisma.userSeries.create({
+          data: {
+            userId,
+            seriesId: dto.contentId,
+            status: 'WATCHING',
+            statusSource: 'USER',
+            lastInteractionAt: now,
+          },
+        });
       }
     }
 

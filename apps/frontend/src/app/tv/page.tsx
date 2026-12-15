@@ -1050,6 +1050,29 @@ export default function ClaquetTvPage() {
     };
   }, [cardActionsState]);
 
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return undefined;
+    let lastRefreshAt = 0;
+    const refreshFromServer = () => {
+      const now = Date.now();
+      if (now - lastRefreshAt < 2000) return;
+      lastRefreshAt = now;
+      void loadContinueWatching();
+      void loadUserBadges();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshFromServer();
+      }
+    };
+    window.addEventListener('focus', refreshFromServer);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('focus', refreshFromServer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [user, loadContinueWatching, loadUserBadges]);
+
   const handleDirectPlay = useCallback(
     async (
       item: TVCatalogRailItem,
@@ -1176,6 +1199,9 @@ export default function ClaquetTvPage() {
         durationSeconds: cw.durationSeconds,
         seasonNumber: cw.seasonNumber,
         episodeNumber: cw.episodeNumber,
+        seriesCompletionPercent: cw.seriesCompletionPercent,
+        watchedEpisodesCount: cw.watchedEpisodesCount,
+        totalAiredEpisodes: cw.totalAiredEpisodes,
       }));
   }, [continueWatching, section]);
 
@@ -1711,7 +1737,7 @@ export default function ClaquetTvPage() {
             };
 
             if (playerState.type === 'SERIES') {
-              const episodeFinished = safeDur > 0 && safePos / safeDur >= 0.92;
+              const episodeFinished = safeDur > 0 && safePos / safeDur >= 0.9;
               if (episodeFinished) {
                 const nextEp = findNextEpisodeInSeasons(
                   playerState.seasons,
@@ -1722,8 +1748,12 @@ export default function ClaquetTvPage() {
                   ...baseEntry,
                   completed: true,
                 };
-                pendingProgressSyncRef.current =
-                  syncPlaybackProgressToServer(finishedEpisodeEntry);
+                pendingProgressSyncRef.current = syncPlaybackProgressToServer(
+                  finishedEpisodeEntry,
+                ).finally(() => {
+                  void loadContinueWatching();
+                  void loadUserBadges();
+                });
 
                 if (nextEp) {
                   upsertLocalContinueWatching({

@@ -1,6 +1,6 @@
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 
-export const CLAQUET_APP_VERSION = 'v1.7.3';
+export const CLAQUET_APP_VERSION = 'v1.7.4';
 
 export type TVSection = 'home' | 'movies' | 'series' | 'watchlist' | 'search' | 'profile' | 'settings';
 
@@ -151,6 +151,9 @@ export type TVCatalogRailItem = CinestreamCatalogItem & {
   durationSeconds?: number;
   seasonNumber?: number;
   episodeNumber?: number;
+  seriesCompletionPercent?: number;
+  watchedEpisodesCount?: number;
+  totalAiredEpisodes?: number;
   rankNumber?: number;
   inWatchlist?: boolean;
 };

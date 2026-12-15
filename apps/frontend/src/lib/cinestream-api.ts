@@ -212,6 +212,10 @@ export interface CinestreamContinueWatchingEntry {
   durationSeconds: number;
   completed?: boolean;
   updatedAt: string;
+  seriesCompletionPercent?: number;
+  watchedEpisodesCount?: number;
+  totalAiredEpisodes?: number;
+  seriesStatus?: 'WATCHING' | 'WANT_TO_WATCH' | 'PAUSED' | 'COMPLETED' | 'ABANDONED' | null;
 }
 
 const PROGRESS_STORAGE_KEY = 'cinematch:cinestream-progress-v1';
