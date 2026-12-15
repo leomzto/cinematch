@@ -1318,16 +1318,27 @@ export default function ClaquetTvPage() {
                   Sua Watchlist está vazia. Adicione filmes e séries para vê-los aqui e no Claquet.
                 </div>
               ) : (
-                <MediaRail
-                  id="watchlist-full"
-                  title="Títulos Salvos"
-                  items={watchlistItems}
-                  watchlistIds={watchlistIds}
-                  userBadges={userBadges}
-                  isLightTheme={isLight}
-                  onSelectItem={(item) => setDetailItem(item)}
-                  onMoveLeftToSidebar={() => setSidebarExpanded(true)}
-                />
+                <div
+                  data-tv-nav-row="watchlist-grid"
+                  data-tv-nav-wrap="true"
+                  className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3 sm:gap-4"
+                >
+                  {watchlistItems.map((item, idx) => {
+                    const badge = resolveUserBadge(userBadges, item);
+                    return (
+                      <MediaCard
+                        key={`wl-${item.id}-${idx}`}
+                        item={item}
+                        fullWidth
+                        inWatchlist
+                        userBadge={badge}
+                        compact={preferences.cardDensity === 'compact'}
+                        isLightTheme={isLight}
+                        onSelect={(it) => setDetailItem(it)}
+                      />
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}

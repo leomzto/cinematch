@@ -1137,6 +1137,8 @@
 
         if (sec === 'home' || sec === 'movies' || sec === 'series') {
           state.type = sec === 'movies' ? 'MOVIE' : sec === 'series' ? 'SERIES' : 'ALL';
+          var strSec = document.getElementById('streaming-section');
+          if (strSec) strSec.style.display = 'block';
           loadCatalog();
           loadStreamingShelf();
           loadExploreGrid(1, false);
@@ -1683,6 +1685,10 @@
 
       function renderWatchlistOnly() {
         document.getElementById('hero-box').style.display = 'none';
+        var strSec = document.getElementById('streaming-section');
+        var expSec = document.getElementById('explore-section');
+        if (strSec) strSec.style.display = 'none';
+        if (expSec) expSec.style.display = 'none';
         var root = document.getElementById('catalog-root');
         root.innerHTML = '<h1 style="margin:0 0 18px 0;font-size:30px;font-weight:900;">Minha Lista</h1>';
         if (!state.watchlistItems.length) {
@@ -1690,13 +1696,18 @@
           return;
         }
         var grid = document.createElement('div');
-        grid.className = 'row';
-        grid.style.flexWrap = 'wrap';
+        grid.className = 'grid-7';
+        grid.setAttribute('data-nav-row', 'watchlist-grid');
+        grid.setAttribute('data-nav-wrap', 'true');
         for (var i = 0; i < state.watchlistItems.length; i++) {
           var c = state.watchlistItems[i].content || state.watchlistItems[i];
           if (c && c.id) grid.appendChild(makeCard(c, 'poster'));
         }
         root.appendChild(grid);
+        setTimeout(function () {
+          var first = grid.querySelector('.card');
+          if (first) first.focus();
+        }, 30);
       }
 
       /* ---------------- Auth, Watchlist & Continue Watching ---------------- */
