@@ -173,6 +173,7 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
   <script>
     (function () {
       var API_BASE = 'https://cinematch-azure.vercel.app/api/v1';
@@ -196,6 +197,7 @@
         seasonsData: [],
         activeSources: [],
         activeSourceIdx: 0,
+        hlsInstance: null,
         pairTimer: null,
         user: null
       };
@@ -341,23 +343,27 @@
         });
       }
 
-      function renderSeasonsAndEpisodes() {
+      function renderSeasonsAndEpisodes(focusSeasonNum) {
         var seasonsBar = document.getElementById('seasons-bar');
         var episodesBar = document.getElementById('episodes-bar');
         seasonsBar.innerHTML = '';
         episodesBar.innerHTML = '';
 
+        var focusTarget = null;
         for (var i = 0; i < state.seasonsData.length; i++) {
           (function (season) {
             var b = document.createElement('button');
             b.type = 'button';
             b.className = 'btn btn-sm' + (season.seasonNumber === state.selectedSeason ? ' btn-primary' : '');
-            b.textContent = 'T' + season.seasonNumber;
+            b.textContent = 'Temporada ' + season.seasonNumber;
             b.onclick = function () {
               state.selectedSeason = season.seasonNumber;
-              renderSeasonsAndEpisodes();
+              renderSeasonsAndEpisodes(season.seasonNumber);
             };
             seasonsBar.appendChild(b);
+            if (focusSeasonNum && season.seasonNumber === focusSeasonNum) {
+              focusTarget = b;
+            }
           })(state.seasonsData[i]);
         }
 
@@ -371,6 +377,7 @@
         var eps = (currentSeasonObj && currentSeasonObj.episodes) ? currentSeasonObj.episodes : [];
         if (eps.length === 0) {
           episodesBar.innerHTML = '<span style="color:#94a3b8;font-size:14px;">Nenhum episódio listado nesta temporada.</span>';
+          if (focusTarget) focusTarget.focus();
           return;
         }
         for (var k = 0; k < eps.length; k++) {
@@ -378,13 +385,21 @@
             var eb = document.createElement('button');
             eb.type = 'button';
             eb.className = 'btn btn-sm';
-            eb.textContent = 'E' + ep.episodeNumber + (ep.name ? ' · ' + ep.name : '');
+            eb.style.minWidth = '240px';
+            eb.style.maxWidth = '380px';
+            eb.style.justifyContent = 'flex-start';
+            eb.style.overflow = 'hidden';
+            eb.style.textOverflow = 'ellipsis';
+            eb.style.whiteSpace = 'nowrap';
+            var epNum = ep.episodeNumber < 10 ? '0' + ep.episodeNumber : '' + ep.episodeNumber;
+            eb.textContent = 'E' + epNum + (ep.name ? ' · ' + ep.name : '');
             eb.onclick = function () {
               playMedia(state.selectedItem, state.selectedSeason, ep.episodeNumber);
             };
             episodesBar.appendChild(eb);
           })(eps[k]);
         }
+        if (focusTarget) focusTarget.focus();
       }
 
       function openDetail(item) {
@@ -428,7 +443,15 @@
         document.getElementById('detail-overlay').className = 'overlay';
       }
 
+      function destroyHls() {
+        if (state.hlsInstance) {
+          try { state.hlsInstance.destroy(); } catch (e) {}
+          state.hlsInstance = null;
+        }
+      }
+
       function startPlaybackAt(index, label) {
+        destroyHls();
         if (!state.activeSources || index >= state.activeSources.length) {
           document.getElementById('player-title').textContent = 'Nenhuma fonte funcionou para este título.';
           return;
@@ -439,14 +462,36 @@
         var video = document.getElementById('tv-video');
         document.getElementById('player-title').textContent =
           label + ' · ' + (src.providerName || 'Fonte') + ' (' + (index + 1) + '/' + state.activeSources.length + ')';
-        video.onerror = function () {
+
+        var tryNext = function () {
           if (state.activeSourceIdx + 1 < state.activeSources.length) {
             startPlaybackAt(state.activeSourceIdx + 1, label);
+          } else {
+            document.getElementById('player-title').textContent = 'Erro ao reproduzir: nenhuma fonte compatível.';
           }
         };
-        video.src = src.url;
+
+        video.onerror = tryNext;
         player.className = 'player-overlay open';
-        try { video.play(); } catch (e) {}
+
+        var isHls = (src.format === 'HLS') || (src.url && src.url.indexOf('.m3u8') !== -1);
+        if (isHls && window.Hls && window.Hls.isSupported()) {
+          var hls = new window.Hls({ enableWorker: false });
+          state.hlsInstance = hls;
+          hls.on(window.Hls.Events.ERROR, function (ev, errData) {
+            if (errData && errData.fatal) {
+              tryNext();
+            }
+          });
+          hls.loadSource(src.url);
+          hls.attachMedia(video);
+          hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+            try { video.play(); } catch (e) {}
+          });
+        } else {
+          video.src = src.url;
+          try { video.play(); } catch (e) {}
+        }
         document.getElementById('btn-player-toggle').focus();
       }
 
@@ -463,6 +508,7 @@
         ajax('GET', url, null, function (err, data) {
           var rawList = [];
           if (!err && data) {
+            if (data.playableSources && data.playableSources.length) rawList = rawList.concat(data.playableSources);
             if (data.directSources && data.directSources.length) rawList = rawList.concat(data.directSources);
             if (data.streams && data.streams.length) rawList = rawList.concat(data.streams);
           }
@@ -485,6 +531,7 @@
       }
 
       function closePlayer() {
+        destroyHls();
         var video = document.getElementById('tv-video');
         video.onerror = null;
         try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}

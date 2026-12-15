@@ -16,12 +16,14 @@ import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.d
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 
-interface TvPairSession {
+interface TvPairRow {
   code: string;
-  status: 'pending' | 'approved';
-  signInToken?: string;
-  user?: { id: string; displayName: string; email: string };
-  expiresAt: number;
+  status: string;
+  sign_in_token: string | null;
+  user_id: string | null;
+  display_name: string | null;
+  email: string | null;
+  expires_at: Date;
 }
 
 const TV_PAIR_TTL_MS = 5 * 60_000;
@@ -29,38 +31,46 @@ const TV_PAIR_TTL_MS = 5 * 60_000;
 @Controller('auth/tv-pair')
 export class TvPairingController {
   private readonly logger = new Logger(TvPairingController.name);
-  private readonly sessions = new Map<string, TvPairSession>();
+  private tableReady = false;
 
   constructor(private readonly prisma: PrismaService) {}
 
-  private pruneExpired(): void {
-    const now = Date.now();
-    for (const [code, session] of this.sessions.entries()) {
-      if (session.expiresAt <= now) {
-        this.sessions.delete(code);
-      }
-    }
+  private async ensureTable(): Promise<void> {
+    if (this.tableReady) return;
+    await this.prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS tv_pair_sessions (
+        code VARCHAR(6) PRIMARY KEY,
+        status VARCHAR(16) NOT NULL DEFAULT 'pending',
+        sign_in_token TEXT,
+        user_id TEXT,
+        display_name TEXT,
+        email TEXT,
+        expires_at TIMESTAMPTZ NOT NULL
+      )
+    `);
+    this.tableReady = true;
   }
 
-  private generateCode(): string {
-    for (let i = 0; i < 10; i += 1) {
-      const code = String(randomInt(100000, 1000000));
-      if (!this.sessions.has(code)) return code;
-    }
-    return String(randomInt(100000, 1000000));
+  private async pruneExpired(): Promise<void> {
+    await this.ensureTable();
+    await this.prisma.$executeRawUnsafe(
+      `DELETE FROM tv_pair_sessions WHERE expires_at <= NOW()`,
+    );
   }
 
   @Post('start')
   @HttpCode(HttpStatus.OK)
-  startPairing() {
-    this.pruneExpired();
-    const code = this.generateCode();
-    const expiresAt = Date.now() + TV_PAIR_TTL_MS;
-    this.sessions.set(code, {
+  async startPairing() {
+    await this.pruneExpired();
+    const code = String(randomInt(100000, 1000000));
+    const expiresAt = new Date(Date.now() + TV_PAIR_TTL_MS);
+
+    await this.prisma.$executeRawUnsafe(
+      `INSERT INTO tv_pair_sessions (code, status, expires_at) VALUES ($1, 'pending', $2)
+       ON CONFLICT (code) DO UPDATE SET status = 'pending', sign_in_token = NULL, user_id = NULL, display_name = NULL, email = NULL, expires_at = $2`,
       code,
-      status: 'pending',
       expiresAt,
-    });
+    );
 
     const frontendBase =
       process.env.FRONTEND_URL?.trim().replace(/\/+$/, '') ||
@@ -74,28 +84,36 @@ export class TvPairingController {
   }
 
   @Get('status')
-  getStatus(@Query('code') rawCode?: string) {
-    this.pruneExpired();
+  async getStatus(@Query('code') rawCode?: string) {
+    await this.pruneExpired();
     const code = (rawCode ?? '').replace(/\D/g, '').slice(0, 6);
     if (code.length !== 6) {
       return { status: 'expired' as const };
     }
 
-    const session = this.sessions.get(code);
-    if (!session || session.expiresAt <= Date.now()) {
-      this.sessions.delete(code);
+    const rows = await this.prisma.$queryRawUnsafe<TvPairRow[]>(
+      `SELECT code, status, sign_in_token, user_id, display_name, email, expires_at
+       FROM tv_pair_sessions WHERE code = $1 AND expires_at > NOW() LIMIT 1`,
+      code,
+    );
+    const session = rows[0];
+    if (!session) {
       return { status: 'expired' as const };
     }
 
-    if (session.status === 'approved' && session.signInToken) {
-      const token = session.signInToken;
-      const pairedUser = session.user;
-      // Consome o token de uso único imediatamente
-      this.sessions.delete(code);
+    if (session.status === 'approved' && session.sign_in_token) {
+      await this.prisma.$executeRawUnsafe(
+        `DELETE FROM tv_pair_sessions WHERE code = $1`,
+        code,
+      );
       return {
         status: 'approved' as const,
-        signInToken: token,
-        user: pairedUser,
+        signInToken: session.sign_in_token,
+        user: {
+          id: session.user_id || '',
+          displayName: session.display_name || session.email || 'Usuário Claquet',
+          email: session.email || '',
+        },
       };
     }
 
@@ -109,15 +127,17 @@ export class TvPairingController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: { code?: string },
   ) {
-    this.pruneExpired();
+    await this.pruneExpired();
     const code = (body?.code ?? '').replace(/\D/g, '').slice(0, 6);
     if (code.length !== 6) {
       throw new BadRequestException('Informe um código de 6 dígitos válido.');
     }
 
-    const session = this.sessions.get(code);
-    if (!session || session.expiresAt <= Date.now()) {
-      this.sessions.delete(code);
+    const rows = await this.prisma.$queryRawUnsafe<TvPairRow[]>(
+      `SELECT code, status, expires_at FROM tv_pair_sessions WHERE code = $1 AND expires_at > NOW() LIMIT 1`,
+      code,
+    );
+    if (!rows[0]) {
       throw new BadRequestException('Código expirado ou inválido. Gere um novo código na TV.');
     }
 
@@ -161,14 +181,19 @@ export class TvPairingController {
         throw new ServiceUnavailableException('Token de acesso da TV não retornado.');
       }
 
-      session.status = 'approved';
-      session.signInToken = data.token;
-      session.user = {
-        id: userId,
-        displayName: dbUser?.displayName || dbUser?.email || 'Usuário Claquet',
-        email: dbUser?.email || '',
-      };
-      this.sessions.set(code, session);
+      const displayName = dbUser?.displayName || dbUser?.email || 'Usuário Claquet';
+      const email = dbUser?.email || '';
+
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE tv_pair_sessions
+         SET status = 'approved', sign_in_token = $2, user_id = $3, display_name = $4, email = $5
+         WHERE code = $1`,
+        code,
+        data.token,
+        userId,
+        displayName,
+        email,
+      );
 
       return { ok: true, code };
     } catch (err) {
