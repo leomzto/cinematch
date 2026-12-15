@@ -174,6 +174,16 @@
       padding: 3px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.16);
       background: rgba(0,0,0,0.82); color: #fff; font-size: 10px; font-weight: 800;
     }
+    .card-remove-btn {
+      position: absolute; top: 8px; right: 8px; z-index: 12;
+      width: 28px; height: 28px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.28); background: rgba(0,0,0,0.78);
+      color: #fff; display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; padding: 0;
+    }
+    .card-remove-btn:focus, .card-remove-btn:hover {
+      outline: none; background: #e11d48; border-color: #fff; box-shadow: 0 0 0 2px #fff;
+    }
     .btt-pill {
       position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
       z-index: 130; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22);
@@ -1094,7 +1104,64 @@
         card.onfocus = function () { state.lastCardFocus = card; };
         card.onclick = function () { openDetail(item); };
         wrap.appendChild(card);
+        if (variant === 'continue') {
+          var rmBtn = document.createElement('button');
+          rmBtn.type = 'button';
+          rmBtn.className = 'card-remove-btn';
+          rmBtn.title = 'Remover de Continuar Assistindo';
+          rmBtn.setAttribute('aria-label', 'Remover de Continuar Assistindo');
+          rmBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+          rmBtn.onclick = function (ev) {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            removeContinueItem(item.id);
+          };
+          wrap.appendChild(rmBtn);
+        }
         return wrap;
+      }
+
+      function removeContinueItem(contentId) {
+        var nextList = [];
+        for (var i = 0; i < state.continueItems.length; i++) {
+          if (state.continueItems[i].contentId !== contentId) {
+            nextList.push(state.continueItems[i]);
+          }
+        }
+        state.continueItems = nextList;
+        renderContinueWatchingShelf();
+        if (state.tvToken) {
+          ajax('DELETE', API_BASE + '/cinestream/progress/' + contentId, null, function () {});
+        }
+      }
+
+      function renderContinueWatchingShelf() {
+        var root = document.getElementById('shelves-root');
+        if (!root) return;
+        var existing = document.getElementById('cw-shelf');
+        if (state.continueItems.length === 0) {
+          if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+          return;
+        }
+        var cwSec = existing || document.createElement('section');
+        cwSec.id = 'cw-shelf';
+        cwSec.className = 'shelf';
+        cwSec.innerHTML = '<h2 class="shelf-title">Continuar Assistindo</h2>';
+        var cwRail = document.createElement('div');
+        cwRail.className = 'rail';
+        cwRail.setAttribute('data-nav-row', 'rail-cw');
+        for (var c = 0; c < state.continueItems.length; c++) {
+          var cw = state.continueItems[c];
+          if (cw.completed) continue;
+          cwRail.appendChild(makeCard({
+            id: cw.contentId, type: cw.type, title: cw.title,
+            posterPath: cw.posterPath, backdropPath: cw.backdropPath,
+            positionSeconds: cw.positionSeconds, durationSeconds: cw.durationSeconds
+          }, 'continue'));
+        }
+        cwSec.appendChild(cwRail);
+        if (!existing) {
+          root.insertBefore(cwSec, root.firstChild);
+        }
       }
 
       function renderHero(item) {
@@ -1177,25 +1244,7 @@
           renderHero(data.hero || (data.shelves[0] && data.shelves[0].items && data.shelves[0].items[0]));
           root.innerHTML = '';
           state.backdrops = [];
-
-          if (state.continueItems.length > 0) {
-            var cwSec = document.createElement('section');
-            cwSec.className = 'shelf';
-            cwSec.innerHTML = '<h2 class="shelf-title">Continuar Assistindo</h2>';
-            var cwRail = document.createElement('div');
-            cwRail.className = 'rail';
-            cwRail.setAttribute('data-nav-row', 'rail-cw');
-            for (var c = 0; c < state.continueItems.length; c++) {
-              var cw = state.continueItems[c];
-              cwRail.appendChild(makeCard({
-                id: cw.contentId, type: cw.type, title: cw.title,
-                posterPath: cw.posterPath, backdropPath: cw.backdropPath,
-                positionSeconds: cw.positionSeconds, durationSeconds: cw.durationSeconds
-              }, 'continue'));
-            }
-            cwSec.appendChild(cwRail);
-            root.appendChild(cwSec);
-          }
+          renderContinueWatchingShelf();
 
           for (var s = 0; s < data.shelves.length; s++) {
             var shelf = data.shelves[s];
@@ -1537,7 +1586,50 @@
         document.getElementById('progress-thumb').style.left = pct + '%';
       }
 
+      var lastTvProgressAt = 0;
+      function saveCurrentPlaybackProgress(force) {
+        if (!state.currentDetail || !state.tvToken) return;
+        var v = document.getElementById('player-video');
+        var cur = Math.max(0, Math.round((state.optimisticTime !== null ? state.optimisticTime : (v ? v.currentTime : 0)) || 0));
+        var dur = Math.max(0, Math.round((v && isFinite(v.duration) ? v.duration : 0) || 0));
+        if (!force && Date.now() - lastTvProgressAt < 5000) return;
+        lastTvProgressAt = Date.now();
+        var completed = dur > 0 && (cur / dur >= 0.92);
+        var entry = {
+          contentId: state.currentDetail.id,
+          type: state.currentDetail.type,
+          title: state.currentDetail.title,
+          posterPath: state.currentDetail.posterPath || null,
+          backdropPath: state.currentDetail.backdropPath || null,
+          seasonNumber: state.currentDetail.type === 'SERIES' ? state.detailSeasonNum : 0,
+          episodeNumber: state.currentDetail.type === 'SERIES' ? state.detailEpNum : 0,
+          positionSeconds: cur,
+          durationSeconds: dur,
+          completed: completed
+        };
+        var nextList = [];
+        if (!completed) nextList.push(entry);
+        for (var i = 0; i < state.continueItems.length; i++) {
+          if (state.continueItems[i].contentId !== entry.contentId) {
+            nextList.push(state.continueItems[i]);
+          }
+        }
+        state.continueItems = nextList;
+        if (entry.type === 'SERIES' && !completed) {
+          var key = String(entry.contentId);
+          var prevB = state.userBadges[key] || {};
+          if (prevB.seriesStatus !== 'COMPLETED') {
+            prevB.seriesStatus = 'IN_PROGRESS';
+            state.userBadges[key] = prevB;
+            updateAllCardBadgesInDom();
+          }
+        }
+        renderContinueWatchingShelf();
+        ajax('PUT', API_BASE + '/cinestream/progress', entry, function () {});
+      }
+
       function closePlayer() {
+        saveCurrentPlaybackProgress(true);
         var v = document.getElementById('player-video');
         v.pause();
         v.removeAttribute('src');
@@ -2192,10 +2284,14 @@
       };
 
       var videoEl = document.getElementById('player-video');
+      videoEl.onplaying = function () {
+        saveCurrentPlaybackProgress(true);
+      };
       videoEl.ontimeupdate = function () {
         if (state.optimisticTime === null) {
           updateSeekUi(videoEl.currentTime || 0, videoEl.duration || 0);
         }
+        saveCurrentPlaybackProgress(false);
       };
       videoEl.onpause = function () {
         showPlayerHud();

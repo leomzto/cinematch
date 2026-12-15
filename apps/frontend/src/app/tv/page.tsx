@@ -6,6 +6,7 @@ import { AlertTriangle, Loader2, QrCode, RefreshCw, Tv, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { apiRequest } from '@/lib/api';
 import {
+  deleteRemotePlaybackProgress,
   fetchRemotePlaybackProgress,
   getCinestreamCatalog,
   getCinestreamTitleDetail,
@@ -94,6 +95,7 @@ export default function ClaquetTvPage() {
   const [loadingExploreMore, setLoadingExploreMore] = useState(false);
   const exploreSentinelRef = useRef<HTMLDivElement | null>(null);
   const searchLoadMoreRef = useRef<(() => void) | null>(null);
+  const pendingProgressSyncRef = useRef<Promise<unknown> | null>(null);
   const [backToTopProgress, setBackToTopProgress] = useState<number | null>(null);
 
   // Detalhes & Player
@@ -179,6 +181,27 @@ export default function ClaquetTvPage() {
       // ignore
     }
   }, [user]);
+
+  const upsertLocalContinueWatching = useCallback((entry: CinestreamContinueWatchingEntry) => {
+    setContinueWatching((prev) => {
+      const filtered = prev.filter((item) => item.contentId !== entry.contentId);
+      if (entry.completed) return filtered;
+      return [entry, ...filtered];
+    });
+    if (entry.type === 'SERIES' && !entry.completed && entry.contentId) {
+      setUserBadges((prev) => {
+        const key = String(entry.contentId);
+        const existing = prev[key] ?? {};
+        if (existing.seriesStatus === 'COMPLETED') return prev;
+        return { ...prev, [key]: { ...existing, seriesStatus: 'IN_PROGRESS' } };
+      });
+    }
+  }, []);
+
+  const handleRemoveContinueWatching = useCallback(async (item: TVCatalogRailItem) => {
+    setContinueWatching((prev) => prev.filter((cw) => cw.contentId !== item.id));
+    await deleteRemotePlaybackProgress(item.id);
+  }, []);
 
   const loadUserBadges = useCallback(async () => {
     if (!user) {
@@ -817,6 +840,7 @@ export default function ClaquetTvPage() {
                       onFocusCard={(el) => {
                         lastFocusedCardRef.current = el;
                       }}
+                      onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
                       onMoveLeftToSidebar={() => setSidebarExpanded(true)}
                     />
                   )}
@@ -865,6 +889,7 @@ export default function ClaquetTvPage() {
                       onFocusCard={(el) => {
                         lastFocusedCardRef.current = el;
                       }}
+                      onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
                       onMoveLeftToSidebar={() => setSidebarExpanded(true)}
                     />
                   ))}
@@ -1117,8 +1142,11 @@ export default function ClaquetTvPage() {
             void handleDirectPlay(targetItem, seasonNum, epNum, 0);
           }}
           onProgress={(pos, dur) => {
-            if (!user || dur <= 0) return;
-            void syncPlaybackProgressToServer({
+            if (!user) return;
+            const safeDur = Math.max(0, Math.round(dur));
+            const safePos = Math.max(0, Math.round(pos));
+            const completed = safeDur > 0 && safePos / safeDur >= 0.92;
+            const entry: CinestreamContinueWatchingEntry = {
               userId: user.id,
               contentId: playerState.contentId,
               type: playerState.type,
@@ -1127,15 +1155,24 @@ export default function ClaquetTvPage() {
               backdropPath: playerState.backdropPath,
               seasonNumber: playerState.seasonNumber ?? 0,
               episodeNumber: playerState.episodeNumber ?? 0,
-              positionSeconds: Math.round(pos),
-              durationSeconds: Math.round(dur),
-              completed: pos / dur >= 0.92,
+              positionSeconds: safePos,
+              durationSeconds: safeDur,
+              completed,
               updatedAt: new Date().toISOString(),
-            });
+            };
+            upsertLocalContinueWatching(entry);
+            pendingProgressSyncRef.current = syncPlaybackProgressToServer(entry);
           }}
           onClose={() => {
             setPlayerState(null);
-            void loadContinueWatching();
+            const pending = pendingProgressSyncRef.current;
+            if (pending) {
+              void pending.finally(() => {
+                void loadContinueWatching();
+              });
+            } else {
+              void loadContinueWatching();
+            }
           }}
         />
       )}

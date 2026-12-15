@@ -10,6 +10,7 @@ import {
   Star,
   ThumbsDown,
   ThumbsUp,
+  X,
 } from 'lucide-react';
 import {
   getUpcomingReleaseYear,
@@ -30,6 +31,7 @@ interface MediaCardProps {
   isLightTheme?: boolean;
   onFocusCard?: (el: HTMLButtonElement, item: TVCatalogRailItem) => void;
   onKeyDownCard?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
+  onRemoveContinue?: (item: TVCatalogRailItem) => void;
 }
 
 export function MediaCard({
@@ -44,6 +46,7 @@ export function MediaCard({
   isLightTheme = false,
   onFocusCard,
   onKeyDownCard,
+  onRemoveContinue,
 }: MediaCardProps) {
   const isContinue = variant === 'continue';
   const upcomingYear = item.type === 'MOVIE' ? getUpcomingReleaseYear(item) : null;
@@ -210,6 +213,22 @@ export function MediaCard({
           </p>
         </div>
       </button>
+
+      {isContinue && onRemoveContinue && (
+        <button
+          type="button"
+          data-tv-focusable="true"
+          aria-label={`Remover ${item.title} de Continuar Assistindo`}
+          title="Remover de Continuar Assistindo"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemoveContinue(item);
+          }}
+          className="absolute right-2 top-2 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md backdrop-blur transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-white focus:scale-110"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }

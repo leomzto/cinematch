@@ -260,6 +260,20 @@ export function TVPlayerOverlay({
     showHudTemporarily();
   }, [showHudTemporarily]);
 
+  const flushCurrentProgress = useCallback(() => {
+    if (!onProgress) return;
+    const video = videoRef.current;
+    const pos = Math.max(0, video ? video.currentTime : (optimisticTime ?? currentTime));
+    const dur = Math.max(0, video && Number.isFinite(video.duration) ? video.duration : duration);
+    lastSavedProgressAtRef.current = Date.now();
+    onProgress(pos, dur);
+  }, [onProgress, optimisticTime, currentTime, duration]);
+
+  const handleClose = useCallback(() => {
+    flushCurrentProgress();
+    onClose();
+  }, [flushCurrentProgress, onClose]);
+
   // Próximo episódio automático nos últimos 40s
   useEffect(() => {
     if (!nextEpisode || !preferences.autoplayNextEpisode || duration <= 60) {
@@ -316,7 +330,7 @@ export function TVPlayerOverlay({
         } else if (hudVisible) {
           setHudVisible(false);
         } else {
-          onClose();
+          handleClose();
         }
         return;
       }
@@ -415,7 +429,7 @@ export function TVPlayerOverlay({
     togglePlayPause,
     nextEpisode,
     onSelectEpisode,
-    onClose,
+    handleClose,
   ]);
 
   const screensaverItem = screensaverBackdrops.length
@@ -440,12 +454,21 @@ export function TVPlayerOverlay({
         className="h-full w-full object-contain bg-black"
         playsInline
         muted={muted}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true);
+          if (lastSavedProgressAtRef.current === 0) {
+            flushCurrentProgress();
+          }
+        }}
         onPause={() => setPlaying(false)}
         onWaiting={() => setBuffering(true)}
         onCanPlay={() => setBuffering(false)}
         onLoadedMetadata={(e) => {
-          setDuration(e.currentTarget.duration || 0);
+          const d = e.currentTarget.duration || 0;
+          setDuration(d);
+          if (lastSavedProgressAtRef.current === 0) {
+            flushCurrentProgress();
+          }
         }}
         onTimeUpdate={(e) => {
           const t = e.currentTarget.currentTime;
@@ -453,7 +476,7 @@ export function TVPlayerOverlay({
           setCurrentTime(t);
           setDuration(d);
           const now = Date.now();
-          if (onProgress && d > 0 && now - lastSavedProgressAtRef.current >= 10_000) {
+          if (onProgress && d > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
             lastSavedProgressAtRef.current = now;
             onProgress(t, d);
           }
@@ -504,7 +527,7 @@ export function TVPlayerOverlay({
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold"
               >
                 Voltar
@@ -579,7 +602,7 @@ export function TVPlayerOverlay({
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <ArrowLeft className="h-5 w-5" />
