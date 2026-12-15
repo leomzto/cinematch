@@ -1955,6 +1955,13 @@
               patchDetailUserBadge({ inWishlist: true });
               updateDetailWatchlistBtn();
             }
+            if (res.content.userState) {
+              if (res.content.userState.liked === true || res.content.userState.liked === false) {
+                state.detailLiked = res.content.userState.liked;
+              } else {
+                state.detailLiked = null;
+              }
+            }
             if (res.content.userState && res.content.userState.rating) renderPopcorns(res.content.userState.rating);
           }
           var bestTr = res.trailer || pickBestTrailer(res.content && res.content.videos);
@@ -1981,6 +1988,18 @@
         });
       }
 
+      function removeDetailFromWatchlistLocal(d) {
+        if (!d) return;
+        var nf = [];
+        for (var wi = 0; wi < state.watchlistItems.length; wi++) {
+          var r = state.watchlistItems[wi].content || state.watchlistItems[wi];
+          if (!isSameMedia(r, d)) nf.push(state.watchlistItems[wi]);
+        }
+        state.watchlistItems = nf;
+        updateDetailWatchlistBtn();
+        updateAllCardBadgesInDom();
+      }
+
       function renderPopcorns(active) {
         var box = document.getElementById('detail-popcorns');
         box.innerHTML = '';
@@ -1993,9 +2012,13 @@
             b.onclick = function () {
               renderPopcorns(val);
               if (!state.currentDetail) return;
-              patchDetailUserBadge({ rating: val, isWatched: state.currentDetail.type === 'MOVIE' ? true : undefined });
-              ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { isWatched: true, rating: val }, function (e) {
+              var nextLiked = (state.detailLiked === true || state.detailLiked === false) ? state.detailLiked : (val >= 4);
+              state.detailLiked = nextLiked;
+              patchDetailUserBadge({ rating: val, liked: nextLiked, isWatched: true, inWishlist: false });
+              removeDetailFromWatchlistLocal(state.currentDetail);
+              ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { isWatched: true, rating: val, liked: nextLiked, inWishlist: false }, function (e) {
                 document.getElementById('detail-msg').textContent = e ? 'Faça login para avaliar.' : 'Avaliado com ' + val + ' baldes!';
+                if (!e) refreshAuth();
               });
             };
             box.appendChild(b);
@@ -2792,16 +2815,22 @@
 
       document.getElementById('btn-detail-like').onclick = function () {
         if (!state.currentDetail) return;
-        patchDetailUserBadge({ liked: true, isWatched: state.currentDetail.type === 'MOVIE' ? true : undefined });
-        ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { liked: true }, function () {
-          document.getElementById('detail-msg').textContent = 'Marcado como Gostei!';
+        state.detailLiked = true;
+        patchDetailUserBadge({ liked: true, isWatched: true, inWishlist: false });
+        removeDetailFromWatchlistLocal(state.currentDetail);
+        ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { isWatched: true, liked: true, inWishlist: false }, function (e) {
+          document.getElementById('detail-msg').textContent = e ? 'Faça login para salvar.' : 'Marcado como Gostei!';
+          if (!e) refreshAuth();
         });
       };
       document.getElementById('btn-detail-dislike').onclick = function () {
         if (!state.currentDetail) return;
-        patchDetailUserBadge({ liked: false, isWatched: state.currentDetail.type === 'MOVIE' ? true : undefined });
-        ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { liked: false }, function () {
-          document.getElementById('detail-msg').textContent = 'Marcado como Não gostei.';
+        state.detailLiked = false;
+        patchDetailUserBadge({ liked: false, isWatched: true, inWishlist: false });
+        removeDetailFromWatchlistLocal(state.currentDetail);
+        ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { isWatched: true, liked: false, inWishlist: false }, function (e) {
+          document.getElementById('detail-msg').textContent = e ? 'Faça login para salvar.' : 'Marcado como Não gostei.';
+          if (!e) refreshAuth();
         });
       };
 

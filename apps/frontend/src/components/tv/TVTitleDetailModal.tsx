@@ -346,34 +346,74 @@ export function TVTitleDetailModal({
   };
 
   const handleRate = async (nextRating: number) => {
+    const prevRating = rating;
+    const prevLiked = liked;
+    const prevWatchlist = localWatchlist;
+    const nextLiked = liked !== null ? liked : nextRating >= 4;
+
     setRating(nextRating);
+    setLiked(nextLiked);
+    setLocalWatchlist(false);
+    onWatchlistChange(item.id, false);
     onUserStateChange?.(item.id, {
       rating: nextRating,
-      ...(item.type === 'MOVIE' ? { isWatched: true } : {}),
+      liked: nextLiked,
+      isWatched: true,
+      inWishlist: false,
     });
     setSavingLibrary(true);
     try {
       await apiRequest(`/library/${item.id}`, {
         method: 'PUT',
-        body: { isWatched: true, rating: nextRating },
+        body: { isWatched: true, rating: nextRating, liked: nextLiked, inWishlist: false },
       });
+    } catch (err) {
+      setRating(prevRating);
+      setLiked(prevLiked);
+      setLocalWatchlist(prevWatchlist);
+      onWatchlistChange(item.id, prevWatchlist);
+      onUserStateChange?.(item.id, {
+        rating: prevRating,
+        liked: prevLiked,
+        inWishlist: prevWatchlist,
+      });
+      setStreamError(
+        err instanceof Error ? err.message : 'Faça login para avaliar este título.',
+      );
     } finally {
       setSavingLibrary(false);
     }
   };
 
   const handleToggleLike = async (nextLiked: boolean) => {
+    const prevLiked = liked;
+    const prevWatchlist = localWatchlist;
+
     setLiked(nextLiked);
+    setLocalWatchlist(false);
+    onWatchlistChange(item.id, false);
     onUserStateChange?.(item.id, {
       liked: nextLiked,
-      ...(item.type === 'MOVIE' ? { isWatched: true } : {}),
+      isWatched: true,
+      inWishlist: false,
     });
     setSavingLibrary(true);
     try {
       await apiRequest(`/library/${item.id}`, {
         method: 'PUT',
-        body: { liked: nextLiked },
+        body: { isWatched: true, liked: nextLiked, inWishlist: false },
       });
+    } catch (err) {
+      setLiked(prevLiked);
+      setLocalWatchlist(prevWatchlist);
+      onWatchlistChange(item.id, prevWatchlist);
+      onUserStateChange?.(item.id, {
+        liked: prevLiked,
+        inWishlist: prevWatchlist,
+      });
+      setStreamError(
+        err instanceof Error ? err.message : 'Faça login para salvar sua reação.',
+      );
     } finally {
       setSavingLibrary(false);
     }
