@@ -3,10 +3,18 @@
 @source "../../../apps/frontend/src/app/tv";
 
 html,
+body,
+#root {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+html,
 body {
   background-color: #09090b;
   color: #ffffff;
-  overflow-x: hidden;
   scroll-behavior: auto !important;
 }
 
@@ -18,6 +26,13 @@ body {
 
 [data-tv-rail] {
   contain: layout style;
+}
+
+@media (min-width: 768px) {
+  [data-tv-main="true"] {
+    padding: 24px 36px;
+    box-sizing: border-box;
+  }
 }
 
 /* Scrollbar discreta para WebViews de Smart TV */

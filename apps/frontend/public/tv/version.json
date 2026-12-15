@@ -1,19 +1,19 @@
 {
-  "version": "1.7.2",
-  "versionCode": 21,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.2-AndroidTV.apk",
+  "version": "1.7.3",
+  "versionCode": 22,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.3-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "Correção do long-press no Continuar Assistindo e navegação no menu flutuante de ações, maior fluidez D-Pad na TV e correção definitiva do auto-updater na Android TV.",
+  "changelog": "webOS D-Pad/Focus Trap Hold OK/BACK 461, Android TV auto-updater com canRequestPackageInstalls, navegação D-Pad geométrica, viewport/overscan corrigido e fluidez máxima 60fps.",
   "tv": {
-    "version": "1.7.2",
-    "versionCode": 21,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.2-AndroidTV.apk",
+    "version": "1.7.3",
+    "versionCode": 22,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.3-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.7.2",
-    "versionCode": 21,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.7.2-Android-Mobile.apk",
+    "version": "1.7.3",
+    "versionCode": 22,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.7.3-Android-Mobile.apk",
     "mandatory": false
   }
 }

@@ -52,6 +52,12 @@ public class MainActivity extends BridgeActivity {
             webView.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
             webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null);
             WebSettings settings = webView.getSettings();
+            settings.setUseWideViewPort(true);
+            settings.setLoadWithOverviewMode(true);
+            settings.setTextZoom(100);
+            settings.setSupportZoom(false);
+            settings.setBuiltInZoomControls(false);
+            settings.setDisplayZoomControls(false);
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setDomStorageEnabled(true);
             settings.setDatabaseEnabled(true);
@@ -157,20 +163,32 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER && getBridge() != null && getBridge().getWebView() != null) {
-            KeyEvent enterEvent = new KeyEvent(
-                event.getDownTime(),
-                event.getEventTime(),
-                event.getAction(),
-                KeyEvent.KEYCODE_ENTER,
-                event.getRepeatCount(),
-                event.getMetaState(),
-                event.getDeviceId(),
-                event.getScanCode(),
-                event.getFlags(),
-                event.getSource()
-            );
-            return getBridge().getWebView().dispatchKeyEvent(enterEvent);
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            int keyCode = event.getKeyCode();
+            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+                KeyEvent enterEvent = new KeyEvent(
+                    event.getDownTime(),
+                    event.getEventTime(),
+                    event.getAction(),
+                    KeyEvent.KEYCODE_ENTER,
+                    event.getRepeatCount(),
+                    event.getMetaState(),
+                    event.getDeviceId(),
+                    event.getScanCode(),
+                    event.getFlags(),
+                    event.getSource()
+                );
+                return webView.dispatchKeyEvent(enterEvent);
+            }
+            if ("tv".equals(BuildConfig.FLAVOR) && (
+                keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+            )) {
+                return webView.dispatchKeyEvent(event);
+            }
         }
         return super.dispatchKeyEvent(event);
     }

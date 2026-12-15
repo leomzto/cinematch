@@ -143,6 +143,40 @@ export function TVTitleDetailModal({
   });
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      const isBack =
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        e.key === 'GoBack' ||
+        code === 27 ||
+        code === 4 ||
+        code === 461 ||
+        code === 10009;
+      if (!isBack) return;
+
+      if (trailerOpen) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (streamTrailerUrl) {
+        setStreamTrailerUrl(null);
+        if (trailerReturnEl && document.body.contains(trailerReturnEl)) {
+          setTimeout(() => trailerReturnEl.focus(), 30);
+        }
+        return;
+      }
+      if (englishConfirmModal.open) {
+        setEnglishConfirmModal({ open: false, nonPtSources: [] });
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [trailerOpen, streamTrailerUrl, englishConfirmModal.open, trailerReturnEl, onClose]);
+
+  useEffect(() => {
     setLocalWatchlist(inWatchlist);
   }, [inWatchlist]);
 
@@ -427,7 +461,7 @@ export function TVTitleDetailModal({
   return (
     <div
       data-tv-detail-modal="true"
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/80 backdrop-blur-md p-0 md:p-6"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/85 p-0 md:p-6"
     >
       <div
         className={`relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-t-3xl md:rounded-3xl border shadow-2xl ${
@@ -440,7 +474,7 @@ export function TVTitleDetailModal({
           type="button"
           aria-label="Fechar detalhes"
           onClick={onClose}
-          className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur hover:bg-black/80 focus:outline-none focus:ring-2 focus:ring-white"
+          className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-black/70 text-white transition-colors duration-75 hover:bg-black/90 focus:outline-none focus:ring-2 focus:ring-white"
         >
           <X className="h-5 w-5" />
         </button>
@@ -495,7 +529,7 @@ export function TVTitleDetailModal({
                       resumeSeconds,
                     )
                   }
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
                 >
                   {loadingStreams ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -514,7 +548,7 @@ export function TVTitleDetailModal({
                       0,
                     )
                   }
-                  className={`inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+                  className={`inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
                     isLightTheme
                       ? 'border-slate-300 bg-slate-100 text-slate-800'
                       : 'border-white/20 bg-white/10 text-white'
@@ -534,7 +568,7 @@ export function TVTitleDetailModal({
                     0,
                   )
                 }
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
               >
                 {loadingStreams ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -551,7 +585,7 @@ export function TVTitleDetailModal({
               type="button"
               disabled={savingLibrary}
               onClick={() => void handleToggleWatchlist()}
-              className={`inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              className={`inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 localWatchlist
                   ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-400'
                   : isLightTheme
@@ -688,7 +722,7 @@ export function TVTitleDetailModal({
                         setSelectedSeason(s.seasonNumber);
                         setSelectedEpisode(s.episodes[0]?.episodeNumber ?? 1);
                       }}
-                      className={`rounded-xl px-3.5 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         selectedSeason === s.seasonNumber
                           ? 'bg-[#0064FF] text-white'
                           : isLightTheme
@@ -716,7 +750,7 @@ export function TVTitleDetailModal({
                             setSelectedEpisode(ep.episodeNumber);
                             void handlePlayAttempt(activeSeasonObj.seasonNumber, ep.episodeNumber);
                           }}
-                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             active
                               ? 'border-[#0064FF] bg-[#0064FF]/15'
                               : isLightTheme

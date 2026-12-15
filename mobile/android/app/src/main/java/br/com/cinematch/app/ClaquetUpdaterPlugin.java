@@ -3,8 +3,11 @@ package br.com.cinematch.app;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.core.content.FileProvider;
@@ -27,7 +30,7 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "ClaquetUpdater")
 public class ClaquetUpdaterPlugin extends Plugin {
 
-    private static final int MAX_REDIRECTS = 5;
+    private static final int MAX_REDIRECTS = 8;
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
@@ -107,12 +110,15 @@ public class ClaquetUpdaterPlugin extends Plugin {
             try {
                 emitProgress(webView, listener, 0, "downloading", null);
 
-                File updatesDir = new File(appContext.getCacheDir(), "updates");
+                File externalDownloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                File cacheUpdatesDir = new File(appContext.getCacheDir(), "updates");
+                File updatesDir = externalDownloadsDir != null ? externalDownloadsDir : cacheUpdatesDir;
                 if (!updatesDir.exists()) {
                     updatesDir.mkdirs();
                 }
                 cleanupOldApks(appContext.getCacheDir());
-                cleanupOldApks(updatesDir);
+                cleanupOldApks(cacheUpdatesDir);
+                cleanupOldApks(externalDownloadsDir);
 
                 File apkFile = new File(updatesDir, "claquet-update-" + System.currentTimeMillis() + ".apk");
 
@@ -159,6 +165,30 @@ public class ClaquetUpdaterPlugin extends Plugin {
 
                 if (!apkFile.exists() || apkFile.length() <= 0L) {
                     throw new IllegalStateException("Arquivo APK baixado está vazio ou corrompido.");
+                }
+
+                if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    !appContext.getPackageManager().canRequestPackageInstalls()
+                ) {
+                    String permissionMsg =
+                        "Autorize a instalação de apps desconhecidos para o Claquet nas Configurações e toque em Atualizar Agora novamente.";
+                    Intent settingsIntent = new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + appContext.getPackageName())
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    MAIN_HANDLER.post(() -> {
+                        try {
+                            appContext.startActivity(settingsIntent);
+                        } catch (Exception ignored) {
+                            // Alguns aparelhos TV podem não abrir a tela diretamente; exibe a instrução mesmo assim.
+                        }
+                        emitProgress(webView, listener, 0, "error", permissionMsg);
+                        if (call != null) {
+                            call.reject(permissionMsg);
+                        }
+                    });
+                    return;
                 }
 
                 emitProgress(webView, listener, 100, "installing", null);

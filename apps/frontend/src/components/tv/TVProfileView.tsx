@@ -123,7 +123,14 @@ export function TVProfileView({
   useEffect(() => {
     if (!confirmLogout) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Backspace' || e.keyCode === 10009 || e.keyCode === 461) {
+      const code = e.keyCode || e.which;
+      if (
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        e.key === 'GoBack' ||
+        code === 10009 ||
+        code === 461
+      ) {
         e.preventDefault();
         e.stopPropagation();
         setConfirmLogout(false);
@@ -168,7 +175,7 @@ export function TVProfileView({
               type="button"
               autoFocus
               onClick={() => setSubPage('hub')}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
             >
               <ArrowLeft className="h-4 w-4" />
               Voltar ao Perfil
@@ -189,7 +196,7 @@ export function TVProfileView({
                   key={tab.id}
                   type="button"
                   onClick={() => setWatchlistTab(tab.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     watchlistTab === tab.id
                       ? 'bg-[#0064FF] text-white'
                       : isLightTheme
@@ -310,7 +317,7 @@ export function TVProfileView({
         <button
           type="button"
           onClick={() => setConfirmLogout(true)}
-          className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-400 transition hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
+          className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-400 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
         >
           <LogOut className="h-4 w-4" />
           Trocar conta / Sair
@@ -359,7 +366,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('watchlist')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-150 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-75 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
@@ -376,7 +383,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('continue')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-150 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-75 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0064FF]/15 text-[#3b82f6]">
@@ -393,7 +400,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('library')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-150 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-75 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">

@@ -122,6 +122,9 @@ export default function ClaquetTvPage() {
   } | null>(null);
   const cardActionsDialogRef = useRef<HTMLDivElement | null>(null);
   const cardActionsOpenedAtRef = useRef<number>(0);
+  const [cardActionsFocusIdx, setCardActionsFocusIdx] = useState(0);
+  const cardActionsFocusIdxRef = useRef(0);
+  cardActionsFocusIdxRef.current = cardActionsFocusIdx;
   const navHistoryRef = useRef<TVSection[]>(['home']);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
@@ -496,18 +499,24 @@ export default function ClaquetTvPage() {
       playerState ||
       pairModalOpen ||
       directEnglishModal.open ||
-      heroTrailer
+      heroTrailer ||
+      resumePrompt ||
+      updateModalInfo ||
+      exitModalOpen ||
+      cardActionsState
     ) {
       return undefined;
     }
-    const timer = setTimeout(() => {
+    const rafId = requestAnimationFrame(() => {
       const active = document.activeElement as HTMLElement | null;
-      const inMain = Boolean(active?.closest('[data-tv-main="true"]'));
+      const inMain = Boolean(
+        active && active !== document.body && active.closest('[data-tv-main="true"]'),
+      );
       if (!inMain) {
         focusFirstInTVMain('[data-tv-main="true"]');
       }
-    }, 80);
-    return () => clearTimeout(timer);
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [
     introActive,
     section,
@@ -520,6 +529,8 @@ export default function ClaquetTvPage() {
     heroTrailer,
     resumePrompt,
     updateModalInfo,
+    exitModalOpen,
+    cardActionsState,
   ]);
 
   // Recuperação pós-suspensão da TV (visibilitychange, focus e Capacitor appStateChange)
@@ -658,13 +669,18 @@ export default function ClaquetTvPage() {
   }, [pairModalOpen]);
 
   const handleBackAction = useCallback((): 'handled' | 'unhandled' => {
-    if (introActive) return 'handled';
     if (cardActionsState) {
       const ret = cardActionsState.returnFocusEl;
       setCardActionsState(null);
-      if (ret && document.body.contains(ret)) setTimeout(() => ret.focus(), 20);
+      if (ret && document.body.contains(ret)) {
+        ret.focus();
+        requestAnimationFrame(() => {
+          if (document.body.contains(ret)) ret.focus();
+        });
+      }
       return 'handled';
     }
+    if (introActive) return 'handled';
     if (exitModalOpen) {
       setExitModalOpen(false);
       return 'handled';
@@ -741,25 +757,37 @@ export default function ClaquetTvPage() {
     win.__claquetHandleBack = () => handleBackAction();
 
     const onBackKeyDown = (e: KeyboardEvent) => {
-      if (detailItem || playerState || heroTrailer || pairModalOpen) return;
       const code = e.keyCode || e.which;
       const target = e.target as HTMLElement | null;
       const isTextInput =
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       if (isTextInput && e.key === 'Backspace') return;
-      if (e.key === 'Escape' || e.key === 'Backspace' || code === 10009 || code === 461 || code === 4) {
+      const isBackKey =
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        e.key === 'GoBack' ||
+        code === 10009 ||
+        code === 461 ||
+        code === 4;
+      if (!isBackKey) return;
+      if (cardActionsState) {
         e.preventDefault();
         e.stopPropagation();
         handleBackAction();
+        return;
       }
+      if (detailItem || playerState || heroTrailer || pairModalOpen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      handleBackAction();
     };
     window.addEventListener('keydown', onBackKeyDown);
     return () => {
       if (win.__claquetHandleBack) delete win.__claquetHandleBack;
       window.removeEventListener('keydown', onBackKeyDown);
     };
-  }, [handleBackAction, detailItem, playerState, heroTrailer, pairModalOpen]);
+  }, [handleBackAction, cardActionsState, detailItem, playerState, heroTrailer, pairModalOpen]);
 
   useTVGridNavigation({
     enabled:
@@ -917,13 +945,16 @@ export default function ClaquetTvPage() {
   useEffect(() => {
     if (!cardActionsState) return undefined;
 
+    setCardActionsFocusIdx(0);
+    cardActionsFocusIdxRef.current = 0;
+
     let timerId: ReturnType<typeof setTimeout> | null = null;
     const rafId = requestAnimationFrame(() => {
       timerId = setTimeout(() => {
         const firstBtn = cardActionsDialogRef.current?.querySelector<HTMLButtonElement>(
           'button:not([disabled])',
         );
-        firstBtn?.focus();
+        firstBtn?.focus({ preventScroll: true });
       }, 40);
     });
 
@@ -936,32 +967,54 @@ export default function ClaquetTvPage() {
 
       if (e.key === 'ArrowDown' || e.key === 'Down' || code === 40) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         e.stopPropagation();
         if (btns.length > 0) {
-          const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
-          btns[(idx + 1) % btns.length]?.focus();
+          const nextIdx = (cardActionsFocusIdxRef.current + 1) % btns.length;
+          cardActionsFocusIdxRef.current = nextIdx;
+          setCardActionsFocusIdx(nextIdx);
+          btns[nextIdx]?.focus({ preventScroll: true });
         }
         return;
       }
 
       if (e.key === 'ArrowUp' || e.key === 'Up' || code === 38) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         e.stopPropagation();
         if (btns.length > 0) {
-          const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
-          btns[(idx - 1 + btns.length) % btns.length]?.focus();
+          const prevIdx = (cardActionsFocusIdxRef.current - 1 + btns.length) % btns.length;
+          cardActionsFocusIdxRef.current = prevIdx;
+          setCardActionsFocusIdx(prevIdx);
+          btns[prevIdx]?.focus({ preventScroll: true });
         }
+        return;
+      }
+
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'Left' ||
+        code === 37 ||
+        e.key === 'ArrowRight' ||
+        e.key === 'Right' ||
+        code === 39 ||
+        e.key === 'Tab' ||
+        code === 9
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
         return;
       }
 
       if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         e.stopPropagation();
         if (e.repeat || Date.now() - cardActionsOpenedAtRef.current < 250) {
           return;
         }
-        const activeBtn = document.activeElement as HTMLButtonElement | null;
-        const targetBtn = activeBtn && btns.includes(activeBtn) ? activeBtn : btns[0];
+        const targetBtn = btns[cardActionsFocusIdxRef.current] ?? btns[0];
         targetBtn?.click();
         return;
       }
@@ -969,17 +1022,22 @@ export default function ClaquetTvPage() {
       if (
         e.key === 'Escape' ||
         e.key === 'Backspace' ||
+        e.key === 'GoBack' ||
         code === 10009 ||
         code === 461 ||
         code === 27 ||
         code === 4
       ) {
         e.preventDefault();
+        e.stopImmediatePropagation();
         e.stopPropagation();
         const ret = cardActionsState.returnFocusEl;
         setCardActionsState(null);
         if (ret && document.body.contains(ret)) {
-          setTimeout(() => ret.focus(), 20);
+          ret.focus();
+          requestAnimationFrame(() => {
+            if (document.body.contains(ret)) ret.focus();
+          });
         }
       }
     };
@@ -1887,7 +1945,7 @@ export default function ClaquetTvPage() {
 
       {/* Modal Retomada Exata (Continuar Assistindo) */}
       {resumePrompt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
           <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#3b82f6]">
@@ -1981,24 +2039,32 @@ export default function ClaquetTvPage() {
             <button
               type="button"
               autoFocus
+              onFocus={() => setCardActionsFocusIdx(0)}
+              onMouseEnter={() => setCardActionsFocusIdx(0)}
               onClick={() => {
                 const it = cardActionsState.item;
                 setCardActionsState(null);
                 setDetailItem(it);
               }}
-              className="w-full rounded-xl bg-[#0064FF] px-4 py-2.5 text-left text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              className={`w-full rounded-xl bg-[#0064FF] px-4 py-2.5 text-left text-sm font-bold text-white transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                cardActionsFocusIdx === 0 ? 'ring-2 ring-white scale-[1.01]' : ''
+              }`}
             >
               Assistir / Ver Ficha Completa
             </button>
 
             <button
               type="button"
+              onFocus={() => setCardActionsFocusIdx(1)}
+              onMouseEnter={() => setCardActionsFocusIdx(1)}
               onClick={() => {
                 const it = cardActionsState.item;
                 setCardActionsState(null);
                 void handleToggleWatchlist(it);
               }}
-              className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+              className={`w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                cardActionsFocusIdx === 1 ? 'ring-2 ring-white bg-white/20 scale-[1.01]' : ''
+              }`}
             >
               {isItemInWatchlist(cardActionsState.item, watchlistItems, userBadges)
                 ? 'Remover da Watchlist'
@@ -2007,12 +2073,16 @@ export default function ClaquetTvPage() {
 
             <button
               type="button"
+              onFocus={() => setCardActionsFocusIdx(2)}
+              onMouseEnter={() => setCardActionsFocusIdx(2)}
               onClick={() => {
                 const it = cardActionsState.item;
                 setCardActionsState(null);
                 setDetailItem(it);
               }}
-              className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+              className={`w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                cardActionsFocusIdx === 2 ? 'ring-2 ring-white bg-white/20 scale-[1.01]' : ''
+              }`}
             >
               Avaliar (Baldes / Gostei / Não Gostei)
             </button>
@@ -2020,12 +2090,16 @@ export default function ClaquetTvPage() {
             {cardActionsState.isContinue && (
               <button
                 type="button"
+                onFocus={() => setCardActionsFocusIdx(3)}
+                onMouseEnter={() => setCardActionsFocusIdx(3)}
                 onClick={() => {
                   const it = cardActionsState.item;
                   setCardActionsState(null);
                   void handleRemoveContinueWatching(it);
                 }}
-                className="w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-left text-sm font-bold text-rose-300 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
+                className={`w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-left text-sm font-bold text-rose-300 hover:bg-rose-500/25 transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
+                  cardActionsFocusIdx === 3 ? 'ring-2 ring-rose-400 bg-rose-500/30 scale-[1.01]' : ''
+                }`}
               >
                 Remover de Continuar Assistindo
               </button>
@@ -2033,12 +2107,18 @@ export default function ClaquetTvPage() {
 
             <button
               type="button"
+              onFocus={() => setCardActionsFocusIdx(cardActionsState.isContinue ? 4 : 3)}
+              onMouseEnter={() => setCardActionsFocusIdx(cardActionsState.isContinue ? 4 : 3)}
               onClick={() => {
                 const ret = cardActionsState.returnFocusEl;
                 setCardActionsState(null);
                 if (ret && document.body.contains(ret)) setTimeout(() => ret.focus(), 20);
               }}
-              className="w-full rounded-xl border border-white/10 bg-transparent px-4 py-2 text-center text-xs font-semibold text-slate-300 hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white"
+              className={`w-full rounded-xl border border-white/10 bg-transparent px-4 py-2 text-center text-xs font-semibold text-slate-300 hover:bg-white/10 transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                cardActionsFocusIdx === (cardActionsState.isContinue ? 4 : 3)
+                  ? 'ring-2 ring-white bg-white/15 scale-[1.01]'
+                  : ''
+              }`}
             >
               Fechar
             </button>

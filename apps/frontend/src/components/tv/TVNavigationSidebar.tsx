@@ -98,9 +98,12 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
         e.key === 'ArrowRight' ||
         e.key === 'Escape' ||
         e.key === 'Backspace' ||
+        e.key === 'GoBack' ||
         code === 39 ||
         code === 27 ||
-        code === 4
+        code === 4 ||
+        code === 461 ||
+        code === 10009
       ) {
         e.preventDefault();
         onExpandedChange(false);
@@ -128,7 +131,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       onMouseEnter={() => onExpandedChange(true)}
       onMouseLeave={() => onExpandedChange(false)}
       onKeyDown={handleKeyDown}
-      className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r transition-transform duration-150 select-none ${surfaceBg} ${
+      className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r transition-transform duration-75 select-none ${surfaceBg} ${
         expanded ? 'w-[260px] shadow-lg shadow-black/50' : 'w-[80px]'
       }`}
     >
@@ -156,7 +159,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           tabIndex={expanded ? 0 : -1}
           type="button"
           onClick={() => selectAndReturnFocus('profile')}
-          className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+          className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
             activeSection === 'profile'
               ? 'bg-[#0064FF]/20 text-[#3b82f6]'
               : 'hover:bg-white/10'
@@ -201,7 +204,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               tabIndex={expanded ? 0 : -1}
               type="button"
               onClick={() => selectAndReturnFocus(item.id)}
-              className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 active
                   ? expanded
                     ? 'bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30'
@@ -233,7 +236,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           tabIndex={expanded ? 0 : -1}
           type="button"
           onClick={() => selectAndReturnFocus('settings')}
-          className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+          className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
             activeSection === 'settings'
               ? isLightTheme
                 ? 'bg-[#0064FF] text-white'

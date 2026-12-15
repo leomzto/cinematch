@@ -187,9 +187,16 @@ export function TVSearchView({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       if (document.querySelector('[role="dialog"]')) return;
 
+      const code = e.keyCode || e.which;
+      if (e.key === 'GoBack' || e.key === 'Escape' || code === 461 || code === 10009) {
+        return;
+      }
+
       if (e.key === 'Backspace') {
-        e.preventDefault();
-        setQuery((q) => q.slice(0, -1));
+        if (query.length > 0) {
+          e.preventDefault();
+          setQuery((q) => q.slice(0, -1));
+        }
         return;
       }
       if (e.key.length === 1 && /^[a-zA-Z0-9À-ÿ ]$/.test(e.key)) {
@@ -394,7 +401,7 @@ export function TVSearchView({
   };
 
   const filterChipCls = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+    `inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
       active
         ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#60a5fa]'
         : isLightTheme
@@ -402,7 +409,7 @@ export function TVSearchView({
           : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
     }`;
 
-  const kbdKeyCls = `flex h-10 items-center justify-center rounded-lg border text-sm font-bold transition focus:scale-105 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+  const kbdKeyCls = `flex h-10 items-center justify-center rounded-lg border text-sm font-bold transition-transform duration-75 focus:scale-105 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
     isLightTheme
       ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200 focus:bg-[#0064FF] focus:text-white'
       : 'border-white/15 bg-white/[0.08] text-white hover:bg-white/20 focus:bg-[#0064FF] focus:border-white'
@@ -450,7 +457,7 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery((q) => q.slice(0, -1))}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -462,7 +469,7 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery('')}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
           >
             <X className="h-3.5 w-3.5" />
             Limpar
@@ -492,7 +499,7 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery((q) => (q + ' ').slice(0, 64))}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -504,7 +511,7 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery((q) => q.slice(0, -1))}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -541,7 +548,7 @@ export function TVSearchView({
                   key={term}
                   type="button"
                   onClick={() => setQuery(term)}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLightTheme
                       ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-200'
                       : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
@@ -581,7 +588,7 @@ export function TVSearchView({
                   key={tab.id}
                   type="button"
                   onClick={() => setTypeFilter(tab.id)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     typeFilter === tab.id
                       ? 'bg-[#0064FF] text-white'
                       : isLightTheme

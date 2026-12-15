@@ -130,12 +130,36 @@ function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true
   }
 }
 
+function findClosestColumnByX(fromEl: HTMLElement, targetRow: HTMLElement[]): number {
+  if (targetRow.length === 0) return 0;
+  const fromRect = fromEl.getBoundingClientRect();
+  const fromCenterX = fromRect.left + fromRect.width / 2;
+
+  let bestIdx = 0;
+  let bestDist = Infinity;
+
+  for (let i = 0; i < targetRow.length; i++) {
+    const candidate = targetRow[i];
+    if (!candidate || !candidate.isConnected || candidate.offsetParent === null) continue;
+    const rect = candidate.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    const candidateCenterX = rect.left + rect.width / 2;
+    const dist = Math.abs(candidateCenterX - fromCenterX);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+
+  return bestIdx;
+}
+
 function normalizeTVDirection(e: KeyboardEvent): 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | null {
   const code = e.keyCode || e.which;
-  if (e.key === 'ArrowUp' || code === 38) return 'ArrowUp';
-  if (e.key === 'ArrowDown' || code === 40) return 'ArrowDown';
-  if (e.key === 'ArrowLeft' || code === 37) return 'ArrowLeft';
-  if (e.key === 'ArrowRight' || code === 39) return 'ArrowRight';
+  if (e.key === 'ArrowUp' || e.key === 'Up' || code === 38) return 'ArrowUp';
+  if (e.key === 'ArrowDown' || e.key === 'Down' || code === 40) return 'ArrowDown';
+  if (e.key === 'ArrowLeft' || e.key === 'Left' || code === 37) return 'ArrowLeft';
+  if (e.key === 'ArrowRight' || e.key === 'Right' || code === 39) return 'ArrowRight';
   return null;
 }
 
@@ -191,6 +215,17 @@ export function useTVGridNavigation({
 
     const getRoot = (): HTMLElement =>
       document.querySelector<HTMLElement>(containerSelector) ?? document.body;
+
+    let initialFocusRaf: number | null = null;
+    if (!sidebarExpanded) {
+      const root = getRoot();
+      const activeEl = document.activeElement;
+      if (!activeEl || activeEl === document.body || !root.contains(activeEl)) {
+        initialFocusRaf = requestAnimationFrame(() => {
+          focusFirstInTVMain(containerSelector);
+        });
+      }
+    }
 
     const getCachedMatrix = (
       scope: HTMLElement,
@@ -326,6 +361,7 @@ export function useTVGridNavigation({
         (!active || active === document.body || !active.isConnected || active.offsetParent === null)
       ) {
         e.preventDefault();
+        e.stopPropagation();
         focusFirstInTVMain(containerSelector);
         return;
       }
@@ -333,6 +369,7 @@ export function useTVGridNavigation({
       if (sidebarExpanded) {
         if (key === 'ArrowRight') {
           e.preventDefault();
+          e.stopPropagation();
           onCloseSidebar();
           invalidateMatrixCache();
           if (split) {
@@ -359,6 +396,9 @@ export function useTVGridNavigation({
         return;
       }
 
+      e.preventDefault();
+      e.stopPropagation();
+
       if (split) {
         const leftMatrix = getCachedMatrix(split.left, active);
         const rightMatrix = getCachedMatrix(split.right, active);
@@ -383,13 +423,11 @@ export function useTVGridNavigation({
         }
 
         if (activePane === null || rowIdx === -1) {
-          e.preventDefault();
           if (leftMatrix.length > 0) focusCoord(leftMatrix, 0, 0, 'left');
           else if (rightMatrix.length > 0) focusCoord(rightMatrix, 0, 0, 'right');
           return;
         }
 
-        e.preventDefault();
         if (activePane === 'left') {
           if (key === 'ArrowRight') {
             if (colIdx + 1 < leftMatrix[rowIdx].length) {
@@ -407,11 +445,13 @@ export function useTVGridNavigation({
             }
           } else if (key === 'ArrowDown') {
             if (rowIdx + 1 < leftMatrix.length) {
-              focusCoord(leftMatrix, rowIdx + 1, colIdx, 'left', true);
+              const nextCol = findClosestColumnByX(leftMatrix[rowIdx][colIdx], leftMatrix[rowIdx + 1]);
+              focusCoord(leftMatrix, rowIdx + 1, nextCol, 'left', true);
             }
           } else if (key === 'ArrowUp') {
             if (rowIdx > 0) {
-              focusCoord(leftMatrix, rowIdx - 1, colIdx, 'left', true);
+              const prevCol = findClosestColumnByX(leftMatrix[rowIdx][colIdx], leftMatrix[rowIdx - 1]);
+              focusCoord(leftMatrix, rowIdx - 1, prevCol, 'left', true);
             }
           }
         } else {
@@ -429,11 +469,13 @@ export function useTVGridNavigation({
             }
           } else if (key === 'ArrowDown') {
             if (rowIdx + 1 < rightMatrix.length) {
-              focusCoord(rightMatrix, rowIdx + 1, colIdx, 'right', true);
+              const nextCol = findClosestColumnByX(rightMatrix[rowIdx][colIdx], rightMatrix[rowIdx + 1]);
+              focusCoord(rightMatrix, rowIdx + 1, nextCol, 'right', true);
             }
           } else if (key === 'ArrowUp') {
             if (rowIdx > 0) {
-              focusCoord(rightMatrix, rowIdx - 1, colIdx, 'right', true);
+              const prevCol = findClosestColumnByX(rightMatrix[rowIdx][colIdx], rightMatrix[rowIdx - 1]);
+              focusCoord(rightMatrix, rowIdx - 1, prevCol, 'right', true);
             }
           }
         }
@@ -448,12 +490,10 @@ export function useTVGridNavigation({
       const colIdx = pos ? pos.col : -1;
 
       if (rowIdx === -1) {
-        e.preventDefault();
         focusCoord(matrix, 0, 0);
         return;
       }
 
-      e.preventDefault();
       lastCoordRef.current = { row: rowIdx, col: colIdx };
 
       if (key === 'ArrowRight') {
@@ -469,17 +509,19 @@ export function useTVGridNavigation({
         }
       } else if (key === 'ArrowDown') {
         if (rowIdx + 1 < matrix.length) {
-          focusCoord(matrix, rowIdx + 1, colIdx, undefined, true);
+          const nextCol = findClosestColumnByX(matrix[rowIdx][colIdx], matrix[rowIdx + 1]);
+          focusCoord(matrix, rowIdx + 1, nextCol, undefined, true);
         }
       } else if (key === 'ArrowUp') {
         if (rowIdx > 0) {
-          focusCoord(matrix, rowIdx - 1, colIdx, undefined, true);
+          const prevCol = findClosestColumnByX(matrix[rowIdx][colIdx], matrix[rowIdx - 1]);
+          focusCoord(matrix, rowIdx - 1, prevCol, undefined, true);
         }
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowUp') {
+      if (normalizeTVDirection(e) === 'ArrowUp') {
         clearUpHold();
       }
     };
@@ -497,14 +539,17 @@ export function useTVGridNavigation({
       attributeFilter: ['disabled', 'hidden', 'data-tv-nav-row', 'data-tv-split-pane'],
     });
 
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', clearUpHold);
     return () => {
+      if (initialFocusRaf !== null) {
+        cancelAnimationFrame(initialFocusRaf);
+      }
       clearUpHold();
       observer?.disconnect();
       invalidateMatrixCache();
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearUpHold);
     };

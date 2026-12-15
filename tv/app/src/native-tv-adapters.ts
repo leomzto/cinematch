@@ -42,13 +42,36 @@ export function initNativeTvAdapters(): void {
     // ignore non-Tizen
   }
 
-  // LG webOS: suporte nativo ao evento webOSRelaunch
-  document.addEventListener('webOSRelaunch', () => {
+  // Garante foco na janela e no body para recebimento de D-Pad/BACK no webOS
+  const ensureWebOSFocusReady = () => {
     try {
       window.focus();
     } catch {
       // ignore
     }
+    try {
+      if (document.body) {
+        if (!document.body.hasAttribute('tabindex')) {
+          document.body.setAttribute('tabindex', '-1');
+        }
+        const active = document.activeElement;
+        if (!active || active === document.documentElement) {
+          document.body.focus({ preventScroll: true });
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  ensureWebOSFocusReady();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ensureWebOSFocusReady, { once: true });
+  }
+
+  // LG webOS: suporte nativo ao evento webOSRelaunch
+  document.addEventListener('webOSRelaunch', () => {
+    ensureWebOSFocusReady();
   });
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)

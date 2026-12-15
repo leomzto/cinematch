@@ -195,8 +195,10 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
   const updateBtnRef = useRef<HTMLButtonElement | null>(null);
   const laterBtnRef = useRef<HTMLButtonElement | null>(null);
 
+  const isBusy = status === 'downloading' || status === 'installing';
+
   const handleDismiss = useCallback(() => {
-    if (updateInfo.mandatory || status === 'downloading') return;
+    if (updateInfo.mandatory || isBusy) return;
     try {
       window.sessionStorage.setItem(`${DISMISS_STORAGE_PREFIX}${updateInfo.version}`, '1');
     } catch {
@@ -206,11 +208,17 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
     if (returnFocusEl && document.body.contains(returnFocusEl)) {
       window.setTimeout(() => returnFocusEl.focus(), 30);
     }
-  }, [onClose, returnFocusEl, status, updateInfo.mandatory, updateInfo.version]);
+  }, [isBusy, onClose, returnFocusEl, updateInfo.mandatory, updateInfo.version]);
 
   useEffect(() => {
     updateBtnRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (status === 'error') {
+      updateBtnRef.current?.focus();
+    }
+  }, [status]);
 
   useEffect(() => {
     const handleProgress = (evt: UpdateProgressEvent) => {
@@ -266,37 +274,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
     return () => window.clearTimeout(stallTimer);
   }, [status, progress]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const kc = e.keyCode;
-      if (e.key === 'Escape' || e.key === 'Backspace' || kc === 10009 || kc === 461) {
-        if (!updateInfo.mandatory && status !== 'downloading') {
-          e.preventDefault();
-          e.stopPropagation();
-          handleDismiss();
-        }
-        return;
-      }
-      if (e.key === 'ArrowRight' && !updateInfo.mandatory && laterBtnRef.current) {
-        if (document.activeElement === updateBtnRef.current) {
-          e.preventDefault();
-          e.stopPropagation();
-          laterBtnRef.current.focus();
-        }
-      } else if (e.key === 'ArrowLeft' && updateBtnRef.current) {
-        if (document.activeElement === laterBtnRef.current) {
-          e.preventDefault();
-          e.stopPropagation();
-          updateBtnRef.current.focus();
-        }
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [handleDismiss, status, updateInfo.mandatory]);
-
-  const startUpdate = async () => {
+  const startUpdate = useCallback(async () => {
     setStatus('downloading');
     setProgress(0);
     setErrorMessage(null);
@@ -327,9 +305,54 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
 
     setStatus('error');
     setErrorMessage('Atualizador nativo indisponível neste dispositivo.');
-  };
+  }, [updateInfo.apkUrl]);
 
-  const isBusy = status === 'downloading' || status === 'installing';
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const kc = e.keyCode;
+      if (e.key === 'Escape' || e.key === 'Backspace' || kc === 10009 || kc === 461) {
+        if (!updateInfo.mandatory && !isBusy) {
+          e.preventDefault();
+          e.stopPropagation();
+          handleDismiss();
+        }
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'DPadCenter' || kc === 13 || kc === 23) {
+        const active = document.activeElement;
+        if (active === laterBtnRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          handleDismiss();
+        } else if (active === updateBtnRef.current && !isBusy) {
+          e.preventDefault();
+          e.stopPropagation();
+          void startUpdate();
+        } else if (active instanceof HTMLButtonElement && !active.disabled) {
+          e.preventDefault();
+          e.stopPropagation();
+          active.click();
+        }
+        return;
+      }
+      if (e.key === 'ArrowRight' && !updateInfo.mandatory && laterBtnRef.current) {
+        if (document.activeElement === updateBtnRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          laterBtnRef.current.focus();
+        }
+      } else if (e.key === 'ArrowLeft' && updateBtnRef.current) {
+        if (document.activeElement === laterBtnRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          updateBtnRef.current.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [handleDismiss, isBusy, startUpdate, updateInfo.mandatory]);
 
   return (
     <div
@@ -373,7 +396,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
             <div className="mb-2 flex items-center justify-between text-xs font-medium text-zinc-300">
               <span>
                 {status === 'installing'
-                  ? 'Abrindo instalador do Android...'
+                  ? 'Abrindo instalador do sistema...'
                   : 'Baixando pacote de atualização...'}
               </span>
               <span>{progress}%</span>
