@@ -1,0 +1,27 @@
+{
+  "appId": "br.com.claquet.tv",
+  "appName": "Claquet TV+",
+  "webDir": "www",
+  "server": {
+    "cleartext": true,
+    "androidScheme": "https",
+    "allowNavigation": [
+      "cinematch-azure.vercel.app",
+      "*.vercel.app",
+      "*.youtube.com",
+      "*.youtube-nocookie.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#09090B"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "launchAutoHide": false,
+      "backgroundColor": "#09090B",
+      "showSpinner": false
+    }
+  }
+}

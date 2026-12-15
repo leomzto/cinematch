@@ -583,7 +583,13 @@ export default function ClaquetTvPage() {
     if (cap?.getPlatform?.() !== 'android') return;
 
     let cancelled = false;
-    void fetch('/api/app-version?platform=tv', { cache: 'no-store' })
+    const versionUrl =
+      process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
+      window.location.protocol === 'file:' ||
+      window.location.hostname === 'localhost'
+        ? 'https://cinematch-azure.vercel.app/api/app-version?platform=tv'
+        : '/api/app-version?platform=tv';
+    void fetch(versionUrl, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { version?: string; latestVersion?: string; versionCode?: number; changelog?: string; notes?: string; apkUrl?: string } | null) => {
         if (cancelled || !data) return;
@@ -804,7 +810,11 @@ export default function ClaquetTvPage() {
     let cancelled = false;
     const interval = setInterval(async () => {
       try {
-        const res = await apiRequest<{ status: 'pending' | 'approved' | 'expired'; signInToken?: string }>(
+        const res = await apiRequest<{
+          status: 'pending' | 'approved' | 'expired';
+          signInToken?: string;
+          tvSessionToken?: string;
+        }>(
           `/auth/tv-pair/status?code=${encodeURIComponent(pairCode)}`,
         );
         if (cancelled) return;
@@ -813,13 +823,29 @@ export default function ClaquetTvPage() {
           setPairError('Código expirado. Gere um novo código.');
           return;
         }
-        if (res.status === 'approved' && res.signInToken) {
+        if (res.status === 'approved' && (res.signInToken || res.tvSessionToken)) {
           setPairStatus('signing_in');
           clearInterval(interval);
+          if (
+            res.tvSessionToken &&
+            (process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
+              !clerk.client ||
+              window.location.protocol === 'file:' ||
+              window.location.hostname === 'localhost')
+          ) {
+            try {
+              window.localStorage.setItem('claquet_tv_token', res.tvSessionToken);
+              window.dispatchEvent(new Event('claquet-tv-auth-changed'));
+            } catch {
+              // ignore storage errors
+            }
+            setPairModalOpen(false);
+            return;
+          }
           try {
             const signInAttempt = await clerk.client?.signIn.create({
               strategy: 'ticket',
-              ticket: res.signInToken,
+              ticket: res.signInToken!,
             });
             if (signInAttempt?.createdSessionId) {
               await clerk.setActive({ session: signInAttempt.createdSessionId });

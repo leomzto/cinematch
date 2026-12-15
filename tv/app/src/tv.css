@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@source "../../../apps/frontend/src/components/tv";
+@source "../../../apps/frontend/src/app/tv";
+
+html,
+body {
+  background-color: #09090b;
+  color: #ffffff;
+  overflow-x: hidden;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Scrollbar discreta para WebViews de Smart TV */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+}

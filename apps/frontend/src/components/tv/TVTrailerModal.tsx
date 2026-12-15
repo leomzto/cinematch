@@ -27,8 +27,13 @@ export function TVTrailerModal({
   const [muted, setMuted] = useState(false);
 
   const allKeys = Array.from(new Set([videoKey, ...fallbackKeys].filter(Boolean)));
+  const isPackagedOrigin =
+    process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
+    (typeof window !== 'undefined' &&
+      (!window.location.origin.startsWith('http') || window.location.hostname === 'localhost'));
+  const trailerBase = isPackagedOrigin ? 'https://cinematch-azure.vercel.app' : '';
   // Wrapper hospedado (HTML ES5 + YT.Player) com fallback entre chaves: funciona em Web, Android TV, Tizen e webOS.
-  const embedSrc = `/tv/trailer?v=${encodeURIComponent(allKeys[0] ?? videoKey)}&keys=${encodeURIComponent(
+  const embedSrc = `${trailerBase}/tv/trailer?v=${encodeURIComponent(allKeys[0] ?? videoKey)}&keys=${encodeURIComponent(
     allKeys.join(','),
   )}&title=${encodeURIComponent(title)}`;
   const unavailable = false;

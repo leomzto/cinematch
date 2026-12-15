@@ -110,6 +110,12 @@ function isLocalHostname(hostname: string): boolean {
 }
 
 export function getApiBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const proto = window.location.protocol;
+    if (process.env.NEXT_PUBLIC_TV_PACKAGED === '1' || proto === 'file:' || proto === 'capacitor:') {
+      return 'https://cinematch-azure.vercel.app/api/v1';
+    }
+  }
   const configured = getConfiguredApiBaseUrl();
   if (typeof window !== 'undefined') {
     const browserHost = window.location.hostname;
@@ -508,6 +514,16 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       }
       if (!skipAuth && token) {
         h.set('Authorization', `Bearer ${token}`);
+      }
+      if (!skipAuth && typeof window !== 'undefined') {
+        try {
+          const tvToken = window.localStorage.getItem('claquet_tv_token');
+          if (tvToken) {
+            h.set('X-Claquet-Tv-Token', tvToken);
+          }
+        } catch {
+          // ignore storage access errors
+        }
       }
       return h;
     };

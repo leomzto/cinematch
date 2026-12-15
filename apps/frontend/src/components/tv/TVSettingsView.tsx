@@ -153,7 +153,13 @@ export function TVSettingsView({
     setCheckingUpdate(true);
     setUpdateFeedback(null);
     try {
-      const resp = await fetch('/api/app-version?platform=tv', { cache: 'no-store' });
+      const versionUrl =
+        process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
+        (typeof window !== 'undefined' &&
+          (window.location.protocol === 'file:' || window.location.hostname === 'localhost'))
+          ? 'https://cinematch-azure.vercel.app/api/app-version?platform=tv'
+          : '/api/app-version?platform=tv';
+      const resp = await fetch(versionUrl, { cache: 'no-store' });
       const nowIso = new Date().toISOString();
       if (typeof window !== 'undefined') {
         try {

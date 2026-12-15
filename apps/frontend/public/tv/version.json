@@ -1,19 +1,19 @@
 {
-  "version": "1.6.1",
-  "versionCode": 18,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.6.1-AndroidTV.apk",
+  "version": "1.7.0",
+  "versionCode": 19,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.0-AndroidTV.apk",
   "mandatory": false,
   "changelog": "Android TV empacotada localmente, Auto-Updater nativo de APK, 3 novos addons padrão (FenixFlix, SubDL, Streailer), busca instantânea de fontes, seek ultra-rápido, correção do Cast DLNA (716/501) e maior fluidez.",
   "tv": {
-    "version": "1.6.1",
-    "versionCode": 18,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.6.1-AndroidTV.apk",
+    "version": "1.7.0",
+    "versionCode": 19,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.0-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.6.1",
-    "versionCode": 18,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.6.1-Android-Mobile.apk",
+    "version": "1.7.0",
+    "versionCode": 19,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.7.0-Android-Mobile.apk",
     "mandatory": false
   }
 }
