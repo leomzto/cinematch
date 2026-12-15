@@ -136,6 +136,39 @@
     }
     .poster { width: 100%; height: 280px; object-fit: cover; display: block; background: #111827; }
     .card.continue .poster { height: 152px; }
+    .grid-7 {
+      display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 16px; width: 100%;
+    }
+    .grid-7 .card { width: 100%; }
+    .grid-7 .poster { height: auto; aspect-ratio: 2 / 3; }
+    .skeleton-card {
+      width: 100%; aspect-ratio: 2 / 3; border-radius: 14px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.08);
+    }
+    .card-thumb-wrap { position: relative; width: 100%; overflow: hidden; background: #111827; }
+    .card-badges {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+    }
+    .card-rating {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 7px; border-radius: 6px; background: rgba(0,0,0,0.72);
+      color: #fbbf24; font-size: 11px; font-weight: 800;
+    }
+    .card-wl {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 4px; border-radius: 6px; background: rgba(16,185,129,0.92); color: #fff;
+    }
+    .btt-pill {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 130; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(13,20,36,0.95); padding: 10px 20px; color: #fff;
+      display: none; box-shadow: 0 12px 32px rgba(0,0,0,0.7);
+    }
+    .btt-pill.open { display: block; }
+    .btt-track { width: 200px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.2); margin-top: 6px; overflow: hidden; }
+    .btt-fill { height: 100%; width: 0%; background: #0064ff; }
     .cw-bar { height: 5px; background: rgba(255,255,255,0.22); width: 100%; }
     .cw-fill { height: 100%; background: #0064ff; }
     .card-body { padding: 10px 12px; }
@@ -241,42 +274,49 @@
   </style>
 </head>
 <body>
+  <div id="btt-pill" class="btt-pill">
+    <div style="font-size:12px;font-weight:700;">Segure CIMA para voltar ao topo...</div>
+    <div class="btt-track"><div id="btt-fill" class="btt-fill"></div></div>
+  </div>
+
   <!-- Sidebar Retratil -->
   <aside id="sidebar" class="sidebar">
     <div>
       <div class="sb-brand">
-        <div class="sb-logo">C</div>
+        <div class="sb-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+        </div>
         <div class="sb-label">
           <div style="font-size:17px;font-weight:900;">Claquet TV+</div>
-          <div style="font-size:11px;opacity:0.6;text-transform:uppercase;">Smart TV</div>
+          <div style="font-size:11px;opacity:0.6;text-transform:uppercase;">Streaming</div>
         </div>
       </div>
 
       <div class="sb-nav">
         <button id="nav-profile" type="button" class="sb-item" data-nav="profile">
-          <span class="sb-icon">👤</span><span id="sb-profile-label" class="sb-label">Perfil / Entrar</span>
+          <span class="sb-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span id="sb-profile-label" class="sb-label">Perfil / Entrar</span>
         </button>
         <button id="nav-search" type="button" class="sb-item" data-nav="search">
-          <span class="sb-icon">🔍</span><span class="sb-label">Buscar</span>
+          <span class="sb-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="sb-label">Buscar</span>
         </button>
         <button id="nav-home" type="button" class="sb-item active" data-nav="home">
-          <span class="sb-icon">🏠</span><span class="sb-label">Início</span>
+          <span class="sb-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span class="sb-label">Início</span>
         </button>
         <button id="nav-movies" type="button" class="sb-item" data-nav="movies">
-          <span class="sb-icon">🎬</span><span class="sb-label">Filmes</span>
+          <span class="sb-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg></span><span class="sb-label">Filmes</span>
         </button>
         <button id="nav-series" type="button" class="sb-item" data-nav="series">
-          <span class="sb-icon">📺</span><span class="sb-label">Séries</span>
+          <span class="sb-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg></span><span class="sb-label">Séries</span>
         </button>
         <button id="nav-watchlist" type="button" class="sb-item" data-nav="watchlist">
-          <span class="sb-icon">🔖</span><span class="sb-label">Minha Lista</span>
+          <span class="sb-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg></span><span class="sb-label">Minha Lista</span>
         </button>
       </div>
     </div>
 
     <div>
       <button id="nav-settings" type="button" class="sb-item" data-nav="settings">
-        <span class="sb-icon">⚙️</span><span class="sb-label">Configurações</span>
+        <span class="sb-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="sb-label">Configurações</span>
       </button>
     </div>
   </aside>
@@ -299,9 +339,9 @@
           <p id="hero-meta" class="hero-meta"></p>
           <p id="hero-desc" class="hero-desc"></p>
           <div class="row" data-nav-row="hero">
-            <button id="hero-play" type="button" class="btn btn-primary">▶ Assistir</button>
-            <button id="hero-trailer" type="button" class="btn" style="display:none;">🎬 Ver Trailer</button>
-            <button id="hero-details" type="button" class="btn">ℹ Detalhes</button>
+            <button id="hero-play" type="button" class="btn btn-primary"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg> Assistir</button>
+            <button id="hero-trailer" type="button" class="btn" style="display:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 12h18"/></svg> Ver Trailer</button>
+            <button id="hero-details" type="button" class="btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg> Detalhes</button>
             <button id="hero-wl" type="button" class="btn">+ Minha Lista</button>
           </div>
         </div>
@@ -313,6 +353,11 @@
         <h2 class="shelf-title">Em Alta nos Streamings</h2>
         <div id="streaming-bar" class="row" data-nav-row="streaming-bar" style="margin-bottom:14px;"></div>
         <div id="streaming-rail" class="rail" data-nav-row="streaming-rail"></div>
+      </section>
+
+      <section id="explore-section" class="shelf" style="margin-top:24px;display:none;">
+        <h2 class="shelf-title">Explorar Todo o Catálogo</h2>
+        <div id="explore-grid" class="grid-7" data-nav-row="explore-grid" data-nav-wrap="true"></div>
       </section>
     </div>
 
@@ -332,7 +377,7 @@
         <button id="btn-ssort" type="button" class="btn btn-sm">Ordem: Populares</button>
       </div>
       <div id="virtual-kbd" class="kbd-grid" data-nav-row="search-kbd" data-nav-wrap="true"></div>
-      <div id="search-results" class="rail" data-nav-row="search-results" data-nav-wrap="true" style="flex-wrap:wrap;margin-top:22px;"></div>
+      <div id="search-results" class="grid-7" data-nav-row="search-results" data-nav-wrap="true" style="margin-top:22px;"></div>
       <div data-nav-row="search-more" style="margin-top:14px;text-align:center;">
         <button id="btn-search-more" type="button" class="btn btn-sm" style="display:none;">Carregar mais títulos</button>
       </div>
@@ -407,11 +452,11 @@
       <p id="detail-overview" style="color:#e2e8f0;font-size:16px;line-height:1.5;margin:0 0 18px 0;"></p>
 
       <div class="row" data-nav-row="detail-actions" style="margin-bottom:18px;">
-        <button id="btn-detail-play" type="button" class="btn btn-primary">▶ Assistir</button>
-        <button id="btn-detail-trailer" type="button" class="btn" style="display:none;">🎬 Ver Trailer</button>
+        <button id="btn-detail-play" type="button" class="btn btn-primary"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg> Assistir</button>
+        <button id="btn-detail-trailer" type="button" class="btn" style="display:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 12h18"/></svg> Ver Trailer</button>
         <button id="btn-detail-wl" type="button" class="btn">+ Minha Lista</button>
-        <button id="btn-detail-like" type="button" class="btn btn-sm">👍 Gostei</button>
-        <button id="btn-detail-dislike" type="button" class="btn btn-sm">👎 Não gostei</button>
+        <button id="btn-detail-like" type="button" class="btn btn-sm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg> Gostei</button>
+        <button id="btn-detail-dislike" type="button" class="btn btn-sm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg> Não gostei</button>
       </div>
 
       <div style="margin-bottom:18px;">
@@ -488,9 +533,9 @@
     </div>
     <iframe id="trailer-iframe" src="" style="flex:1;width:100%;border:0;background:#000;" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
     <div class="row" data-nav-row="trailer-controls" style="justify-content:center;padding:18px 44px;background:rgba(5,8,17,0.95);">
-      <button id="btn-trailer-play" type="button" class="btn btn-primary btn-sm">⏸ Pausar</button>
-      <button id="btn-trailer-mute" type="button" class="btn btn-sm">🔇 Silenciar</button>
-      <button id="btn-trailer-close" type="button" class="btn btn-danger btn-sm">✕ Fechar / Voltar</button>
+      <button id="btn-trailer-play" type="button" class="btn btn-primary btn-sm">Pausar</button>
+      <button id="btn-trailer-mute" type="button" class="btn btn-sm">Silenciar</button>
+      <button id="btn-trailer-close" type="button" class="btn btn-danger btn-sm">Fechar / Voltar</button>
     </div>
   </div>
 
@@ -628,9 +673,17 @@
         nextEpSeconds: 0,
         searchPage: 1,
         searchTotalPages: 1,
+        searchLoading: false,
+        searchIds: {},
         searchType: 'ALL',
         searchYear: 'all',
         searchSort: 'popularity',
+        explorePage: 1,
+        exploreTotalPages: 1,
+        exploreLoading: false,
+        exploreIds: {},
+        upHoldStart: null,
+        upHoldTimer: null,
         subsEnabled: true
       };
 
@@ -718,6 +771,7 @@
           state.type = sec === 'movies' ? 'MOVIE' : sec === 'series' ? 'SERIES' : 'ALL';
           loadCatalog();
           loadStreamingShelf();
+          loadExploreGrid(1, false);
         } else if (sec === 'watchlist') {
           renderWatchlistOnly();
         } else if (sec === 'profile') {
@@ -744,14 +798,39 @@
         var card = document.createElement('button');
         card.type = 'button';
         card.className = 'card' + (variant === 'continue' ? ' continue' : '');
+        var thumbWrap = document.createElement('div');
+        thumbWrap.className = 'card-thumb-wrap';
         var p = imgUrl(variant === 'continue' ? (item.backdropPath || item.posterPath) : item.posterPath, variant === 'continue' ? 'w500' : 'w342');
         if (p) {
           var img = document.createElement('img');
           img.src = p;
           img.alt = item.title || '';
           img.className = 'poster';
-          card.appendChild(img);
+          thumbWrap.appendChild(img);
         }
+        var badges = document.createElement('div');
+        badges.className = 'card-badges';
+        if (item.tmdbRating && Number(item.tmdbRating) > 0) {
+          var rt = document.createElement('span');
+          rt.className = 'card-rating';
+          rt.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="#fbbf24" stroke="#fbbf24" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' + Number(item.tmdbRating).toFixed(1);
+          badges.appendChild(rt);
+        } else {
+          badges.appendChild(document.createElement('span'));
+        }
+        var inWl = false;
+        for (var w = 0; w < state.watchlistItems.length; w++) {
+          var wi = state.watchlistItems[w].content || state.watchlistItems[w];
+          if (wi && wi.id === item.id) { inWl = true; break; }
+        }
+        if (inWl) {
+          var wb = document.createElement('span');
+          wb.className = 'card-wl';
+          wb.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/><polyline points="9 11 12 14 16 9"/></svg>';
+          badges.appendChild(wb);
+        }
+        thumbWrap.appendChild(badges);
+        card.appendChild(thumbWrap);
         if (variant === 'continue' && item.durationSeconds > 0) {
           var bar = document.createElement('div');
           bar.className = 'cw-bar';
@@ -791,7 +870,7 @@
         document.getElementById('hero-meta').textContent =
           (item.type === 'SERIES' ? 'Série' : 'Filme') +
           (item.releaseYear ? ' · ' + item.releaseYear : '') +
-          (item.tmdbRating ? ' · ★ ' + Number(item.tmdbRating).toFixed(1) : '');
+          (item.tmdbRating ? ' · Nota ' + Number(item.tmdbRating).toFixed(1) : '');
         document.getElementById('hero-desc').textContent = item.overview || '';
       }
 
@@ -829,8 +908,8 @@
         state.trailerMuted = false;
         document.getElementById('trailer-title').textContent = title || 'Trailer';
         document.getElementById('trailer-lang').textContent = 'TRAILER OFICIAL' + (lang ? ' · ' + String(lang).toUpperCase() : '');
-        document.getElementById('btn-trailer-play').textContent = '⏸ Pausar';
-        document.getElementById('btn-trailer-mute').textContent = '🔇 Silenciar';
+        document.getElementById('btn-trailer-play').textContent = 'Pausar';
+        document.getElementById('btn-trailer-mute').textContent = 'Silenciar';
         document.getElementById('trailer-iframe').src =
           'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(key) +
           '?autoplay=1&enablejsapi=1&rel=0&modestbranding=1&controls=1&playsinline=1';
@@ -1019,7 +1098,7 @@
             var b = document.createElement('button');
             b.type = 'button';
             b.className = 'btn btn-sm' + (val <= active ? ' btn-primary' : '');
-            b.textContent = '🍿 ' + val;
+            b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><path d="M18 8h1a2 2 0 0 1 2 2l-2 10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L3 10a2 2 0 0 1 2-2h1"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></svg> ' + val;
             b.onclick = function () {
               renderPopcorns(val);
               if (!state.currentDetail) return;
@@ -1219,29 +1298,88 @@
         kbd.appendChild(bk);
       }
 
+      function addSkeletons(container, count) {
+        for (var i = 0; i < count; i++) {
+          var sk = document.createElement('div');
+          sk.className = 'skeleton-card';
+          container.appendChild(sk);
+        }
+      }
+      function clearSkeletons(container) {
+        var sks = container.querySelectorAll('.skeleton-card');
+        for (var i = 0; i < sks.length; i++) {
+          if (sks[i].parentNode) sks[i].parentNode.removeChild(sks[i]);
+        }
+      }
+
+      function loadExploreGrid(pageNum, append) {
+        if (state.exploreLoading) return;
+        var targetPage = pageNum || 1;
+        var sec = document.getElementById('explore-section');
+        var grid = document.getElementById('explore-grid');
+        if (!append) {
+          state.exploreIds = {};
+          grid.innerHTML = '';
+        } else {
+          addSkeletons(grid, 7);
+        }
+        state.exploreLoading = true;
+        var url = API_BASE + '/search?type=' + encodeURIComponent(state.type) +
+          '&sort=popularity&page=' + targetPage + '&limit=28&saveHistory=false';
+        ajax('GET', url, null, function (err, data) {
+          state.exploreLoading = false;
+          clearSkeletons(grid);
+          if (err || !data || !data.items) return;
+          var list = data.items;
+          var limitVal = data.limit || 28;
+          state.explorePage = data.page || targetPage;
+          state.exploreTotalPages = data.totalPages || Math.max(1, Math.ceil((data.total || list.length) / limitVal));
+          if (list.length > 0) sec.style.display = 'block';
+          for (var i = 0; i < list.length; i++) {
+            var it = list[i];
+            if (!it || !it.id || state.exploreIds[it.id]) continue;
+            state.exploreIds[it.id] = true;
+            grid.appendChild(makeCard(it, 'poster'));
+          }
+        });
+      }
+
       function runSearch(pageNum, append) {
+        if (state.searchLoading && append) return;
         var targetPage = pageNum || 1;
         var q = document.getElementById('search-input').value.trim();
         var box = document.getElementById('search-results');
         var moreBtn = document.getElementById('btn-search-more');
         if (!append) {
+          state.searchIds = {};
           box.innerHTML = '<span style="color:#94a3b8;">Buscando...</span>';
           moreBtn.style.display = 'none';
+        } else {
+          addSkeletons(box, 7);
         }
+        state.searchLoading = true;
         var url = API_BASE + '/search?type=' + encodeURIComponent(state.searchType) +
           '&sort=' + encodeURIComponent(q && state.searchSort === 'popularity' ? 'relevance' : state.searchSort) +
-          '&page=' + targetPage + '&limit=24&saveHistory=' + (q ? 'true' : 'false');
+          '&page=' + targetPage + '&limit=28&saveHistory=' + (q ? 'true' : 'false');
         if (q) url += '&q=' + encodeURIComponent(q);
         if (state.searchYear === '2025') url += '&yearFrom=2025';
         else if (state.searchYear === '2020') url += '&yearFrom=2020';
         else if (state.searchYear === '2010') url += '&yearFrom=2010&yearTo=2019';
 
         ajax('GET', url, null, function (err, data) {
+          state.searchLoading = false;
+          clearSkeletons(box);
           if (!append) box.innerHTML = '';
           var list = (data && data.items) ? data.items : [];
+          var limitVal = (data && data.limit) || 28;
           state.searchPage = (data && data.page) || targetPage;
-          state.searchTotalPages = (data && data.totalPages) || 1;
-          for (var i = 0; i < list.length; i++) box.appendChild(makeCard(list[i], 'poster'));
+          state.searchTotalPages = (data && data.totalPages) || Math.max(1, Math.ceil(((data && data.total) || list.length) / limitVal));
+          for (var i = 0; i < list.length; i++) {
+            var it = list[i];
+            if (!it || !it.id || state.searchIds[it.id]) continue;
+            state.searchIds[it.id] = true;
+            box.appendChild(makeCard(it, 'poster'));
+          }
           if (!append && list.length === 0) box.innerHTML = '<span style="color:#94a3b8;">Nenhum resultado.</span>';
           moreBtn.style.display = (state.searchPage < state.searchTotalPages) ? 'inline-flex' : 'none';
         });
@@ -1368,13 +1506,13 @@
       document.getElementById('btn-trailer-play').onclick = function () {
         var ifr = document.getElementById('trailer-iframe');
         state.trailerPaused = !state.trailerPaused;
-        this.textContent = state.trailerPaused ? '▶ Reproduzir' : '⏸ Pausar';
+        this.textContent = state.trailerPaused ? 'Reproduzir' : 'Pausar';
         try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: state.trailerPaused ? 'pauseVideo' : 'playVideo', args: [] }), '*'); } catch (e) {}
       };
       document.getElementById('btn-trailer-mute').onclick = function () {
         var ifr = document.getElementById('trailer-iframe');
         state.trailerMuted = !state.trailerMuted;
-        this.textContent = state.trailerMuted ? '🔊 Ativar Som' : '🔇 Silenciar';
+        this.textContent = state.trailerMuted ? 'Ativar Som' : 'Silenciar';
         try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: state.trailerMuted ? 'mute' : 'unMute', args: [] }), '*'); } catch (e) {}
       };
       document.getElementById('hero-wl').onclick = function () {
@@ -1659,13 +1797,51 @@
           parent = parent.parentNode;
         }
         if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (matrix.length >= 2 && r >= matrix.length - 2) {
+          if (state.section === 'search' && !state.searchLoading && state.searchPage < state.searchTotalPages) {
+            runSearch(state.searchPage + 1, true);
+          } else if ((state.section === 'home' || state.section === 'movies' || state.section === 'series') && !state.exploreLoading && state.explorePage < state.exploreTotalPages) {
+            loadExploreGrid(state.explorePage + 1, true);
+          }
+        }
       }
+
+      function clearUpHold() {
+        if (state.upHoldTimer) { clearInterval(state.upHoldTimer); state.upHoldTimer = null; }
+        state.upHoldStart = null;
+        document.getElementById('btt-pill').className = 'btt-pill';
+        document.getElementById('btt-fill').style.width = '0%';
+      }
+
+      function startUpHold() {
+        if (state.upHoldStart !== null) return;
+        state.upHoldStart = Date.now();
+        state.upHoldTimer = setInterval(function () {
+          if (state.upHoldStart === null) return;
+          var elapsed = Date.now() - state.upHoldStart;
+          if (elapsed >= 5000) {
+            clearUpHold();
+            window.scrollTo(0, 0);
+            var mat = buildLogicalRows(document.body, true);
+            focusMatrixCoord(mat, 0, 0, true);
+          } else if (elapsed >= 1500) {
+            document.getElementById('btt-pill').className = 'btt-pill open';
+            document.getElementById('btt-fill').style.width = Math.min(100, Math.round(((elapsed - 1500) / 3500) * 100)) + '%';
+          }
+        }, 100);
+      }
+
+      document.addEventListener('keyup', function (e) {
+        var code = e.keyCode || e.which;
+        if (e.key === 'ArrowUp' || code === 38) clearUpHold();
+      });
 
       document.addEventListener('keydown', function (e) {
         var code = e.keyCode || e.which;
         var key = e.key;
         var active = document.activeElement;
         var isBack = (code === 10009 || code === 461 || key === 'Escape' || key === 'Backspace');
+        if (key === 'ArrowUp' || code === 38) startUpHold(); else clearUpHold();
 
         if (document.getElementById('screensaver').className.indexOf('open') !== -1) {
           e.preventDefault();
@@ -1867,6 +2043,7 @@
       refreshAuth();
       loadCatalog();
       loadStreamingShelf();
+      loadExploreGrid(1, false);
       setTimeout(function () {
         var first = document.getElementById('hero-play');
         if (first && first.offsetParent !== null) first.focus();

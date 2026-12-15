@@ -25,6 +25,7 @@ interface TVSearchViewProps {
   isLightTheme?: boolean;
   onSelectItem: (item: CinestreamCatalogItem) => void;
   onMoveLeftToSidebar?: () => void;
+  registerLoadMore?: (fn: (() => void) | null) => void;
 }
 
 interface SearchApiResponse {
@@ -32,7 +33,7 @@ interface SearchApiResponse {
   page: number;
   limit: number;
   total: number;
-  totalPages: number;
+  totalPages?: number;
 }
 
 const VIRTUAL_KEYS = [
@@ -72,6 +73,7 @@ export function TVSearchView({
   isLightTheme = false,
   onSelectItem,
   onMoveLeftToSidebar,
+  registerLoadMore,
 }: TVSearchViewProps) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
@@ -118,15 +120,17 @@ export function TVSearchView({
       if (watchedState !== 'ALL') qs.set('watchedState', watchedState);
       qs.set('sort', query.trim() && sortBy === 'popularity' ? 'relevance' : sortBy);
       qs.set('page', String(targetPage));
-      qs.set('limit', '24');
+      qs.set('limit', '28');
       qs.set('saveHistory', query.trim() ? 'true' : 'false');
 
       try {
         const res = await apiRequest<SearchApiResponse>(`/search?${qs.toString()}`);
         if (reqId !== requestIdRef.current) return;
         const incoming = res.items ?? [];
+        const computedTotalPages =
+          res.totalPages ?? Math.max(1, Math.ceil((res.total ?? incoming.length) / (res.limit || 28)));
         setPage(res.page ?? targetPage);
-        setTotalPages(res.totalPages ?? 1);
+        setTotalPages(computedTotalPages);
         setTotalResults(typeof res.total === 'number' ? res.total : incoming.length);
         setResults((prev) => {
           if (!append) return incoming;
@@ -180,7 +184,18 @@ export function TVSearchView({
     }
   }, [audioFilter, subtitleFilter, preferences, onUpdatePreferences]);
 
-  // Scroll Infinito automático ao descer
+  // Registra callback de loadMore para disparo D-Pad nas últimas 2 linhas
+  useEffect(() => {
+    if (!registerLoadMore) return undefined;
+    registerLoadMore(() => {
+      if (!loading && !loadingMore && page < totalPages) {
+        void fetchSearchPage(page + 1, true);
+      }
+    });
+    return () => registerLoadMore(null);
+  }, [registerLoadMore, loading, loadingMore, page, totalPages, fetchSearchPage]);
+
+  // Scroll Infinito automático ao descer (~420px antes do fim)
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || page >= totalPages || loading || loadingMore) return undefined;
@@ -190,7 +205,7 @@ export function TVSearchView({
           void fetchSearchPage(page + 1, true);
         }
       },
-      { rootMargin: '320px' },
+      { rootMargin: '420px' },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -533,16 +548,28 @@ export function TVSearchView({
             Nenhum título encontrado para os filtros selecionados.
           </div>
         ) : (
-          <div data-tv-nav-row="search-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
+          <div
+            data-tv-nav-row="search-grid"
+            data-tv-nav-wrap="true"
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3 sm:gap-4"
+          >
             {results.map((item, idx) => (
               <MediaCard
                 key={`${item.id}-${idx}`}
                 item={item}
+                fullWidth
                 inWatchlist={watchlistIds.has(item.id)}
                 isLightTheme={isLightTheme}
                 onSelect={onSelectItem}
               />
             ))}
+            {loadingMore &&
+              Array.from({ length: 7 }).map((_, skIdx) => (
+                <div
+                  key={`sk-${skIdx}`}
+                  className="aspect-[2/3] w-full animate-pulse rounded-xl bg-white/10"
+                />
+              ))}
           </div>
         )}
 

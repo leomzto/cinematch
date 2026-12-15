@@ -21,6 +21,7 @@ import {
 } from '@/lib/cinestream-api';
 import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
 import { MobileBottomNav, MobileTopBar } from '@/components/tv/MobileBottomNav';
+import { MediaCard } from '@/components/tv/MediaCard';
 import { MediaRail } from '@/components/tv/MediaRail';
 import { TVHeroBanner } from '@/components/tv/TVHeroBanner';
 import { TVNavigationSidebar } from '@/components/tv/TVNavigationSidebar';
@@ -70,6 +71,15 @@ export default function ClaquetTvPage() {
   const [streamingItems, setStreamingItems] = useState<CinestreamCatalogItem[]>([]);
   const [loadingStreaming, setLoadingStreaming] = useState(false);
   const [catalogPage, setCatalogPage] = useState(1);
+
+  // Explorar Catálogo Infinito Vertical (7 colunas)
+  const [exploreItems, setExploreItems] = useState<CinestreamCatalogItem[]>([]);
+  const [explorePage, setExplorePage] = useState(1);
+  const [exploreTotalPages, setExploreTotalPages] = useState(1);
+  const [loadingExploreMore, setLoadingExploreMore] = useState(false);
+  const exploreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const searchLoadMoreRef = useRef<(() => void) | null>(null);
+  const [backToTopProgress, setBackToTopProgress] = useState<number | null>(null);
 
   // Detalhes & Player
   const [detailItem, setDetailItem] = useState<CinestreamCatalogItem | null>(null);
@@ -216,13 +226,66 @@ export default function ClaquetTvPage() {
     }
   }, []);
 
+  const loadExploreGrid = useCallback(
+    async (targetSection: TVSection, targetPage: number, append: boolean) => {
+      if (targetSection !== 'home' && targetSection !== 'movies' && targetSection !== 'series') {
+        return;
+      }
+      if (append) setLoadingExploreMore(true);
+      const typeParam =
+        targetSection === 'movies' ? 'MOVIE' : targetSection === 'series' ? 'SERIES' : 'ALL';
+      try {
+        const res = await apiRequest<{
+          items: CinestreamCatalogItem[];
+          page: number;
+          limit: number;
+          total: number;
+          totalPages?: number;
+        }>(`/search?type=${typeParam}&sort=popularity&page=${targetPage}&limit=28&saveHistory=false`);
+        const incoming = res.items ?? [];
+        const calcTotalPages =
+          res.totalPages ?? Math.max(1, Math.ceil((res.total ?? incoming.length) / (res.limit || 28)));
+        setExplorePage(res.page ?? targetPage);
+        setExploreTotalPages(calcTotalPages);
+        setExploreItems((prev) => {
+          if (!append) return incoming;
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...incoming.filter((x) => !seen.has(x.id))];
+        });
+      } catch {
+        // ignore
+      } finally {
+        if (append) setLoadingExploreMore(false);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     if (section === 'home' || section === 'movies' || section === 'series') {
       setCatalogPage(1);
+      setExplorePage(1);
       void loadCatalog(section, 1, false);
       void loadStreamingShelf(selectedStreamingId, section);
+      void loadExploreGrid(section, 1, false);
     }
-  }, [section, selectedStreamingId, loadCatalog, loadStreamingShelf]);
+  }, [section, selectedStreamingId, loadCatalog, loadStreamingShelf, loadExploreGrid]);
+
+  useEffect(() => {
+    if (section !== 'home' && section !== 'movies' && section !== 'series') return undefined;
+    const el = exploreSentinelRef.current;
+    if (!el || explorePage >= exploreTotalPages || loadingExploreMore) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loadingExploreMore && explorePage < exploreTotalPages) {
+          void loadExploreGrid(section, explorePage + 1, true);
+        }
+      },
+      { rootMargin: '420px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [section, explorePage, exploreTotalPages, loadingExploreMore, loadExploreGrid]);
 
   useEffect(() => {
     void loadWatchlist();
@@ -242,6 +305,18 @@ export default function ClaquetTvPage() {
     sidebarExpanded,
     onOpenSidebar: () => setSidebarExpanded(true),
     onCloseSidebar: () => setSidebarExpanded(false),
+    onNearBottom: () => {
+      if (section === 'search') {
+        searchLoadMoreRef.current?.();
+      } else if (
+        (section === 'home' || section === 'movies' || section === 'series') &&
+        !loadingExploreMore &&
+        explorePage < exploreTotalPages
+      ) {
+        void loadExploreGrid(section, explorePage + 1, true);
+      }
+    },
+    onBackToTopProgress: setBackToTopProgress,
   });
 
   // Login QR Code / 6 dígitos (preservado)
@@ -486,6 +561,19 @@ export default function ClaquetTvPage() {
       <MobileTopBar activeSection={section} onSelectSection={setSection} isLightTheme={isLight} />
       <MobileBottomNav activeSection={section} onSelectSection={setSection} isLightTheme={isLight} />
 
+      {/* Pílula discreta: Segure CIMA para voltar ao topo */}
+      {backToTopProgress !== null && (
+        <div className="fixed top-5 left-1/2 z-50 -translate-x-1/2 rounded-full border border-white/20 bg-[#0d1424]/95 px-5 py-2.5 text-white shadow-2xl backdrop-blur-xl">
+          <p className="text-xs font-bold">Segure CIMA para voltar ao topo...</p>
+          <div className="mt-1.5 h-1 w-48 overflow-hidden rounded-full bg-white/20">
+            <div
+              className="h-full bg-[#0064FF] transition-all duration-75"
+              style={{ width: `${Math.round(backToTopProgress * 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Conteúdo Principal */}
       <main data-tv-main="true" className="md:pl-[80px] pb-24 md:pb-12">
         <div className="mx-auto max-w-[1760px] px-4 sm:px-6 md:px-16 pt-4 sm:pt-6 space-y-8">
@@ -686,6 +774,47 @@ export default function ClaquetTvPage() {
                       />
                     )}
                   </section>
+
+                  {/* Explorar Todo o Catálogo (Scroll Infinito Vertical 7 Colunas) */}
+                  {exploreItems.length > 0 && (
+                    <section className="space-y-4">
+                      <h2 className="text-base sm:text-lg md:text-xl font-extrabold tracking-tight">
+                        Explorar Todo o Catálogo
+                      </h2>
+                      <div
+                        data-tv-nav-row="explore-grid"
+                        data-tv-nav-wrap="true"
+                        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3 sm:gap-4"
+                      >
+                        {exploreItems.map((item, idx) => (
+                          <MediaCard
+                            key={`explore-${item.id}-${idx}`}
+                            item={item}
+                            fullWidth
+                            inWatchlist={watchlistIds.has(item.id)}
+                            compact={preferences.cardDensity === 'compact'}
+                            isLightTheme={isLight}
+                            onSelect={(it) => setDetailItem(it)}
+                          />
+                        ))}
+                        {loadingExploreMore &&
+                          Array.from({ length: 7 }).map((_, sk) => (
+                            <div
+                              key={`exp-sk-${sk}`}
+                              className="aspect-[2/3] w-full animate-pulse rounded-xl bg-white/10"
+                            />
+                          ))}
+                      </div>
+                      <div ref={exploreSentinelRef} className="flex justify-center py-4">
+                        {loadingExploreMore && (
+                          <span className="inline-flex items-center gap-2 text-xs opacity-75">
+                            <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />
+                            Carregando mais títulos...
+                          </span>
+                        )}
+                      </div>
+                    </section>
+                  )}
                 </>
               )}
             </>
@@ -722,6 +851,9 @@ export default function ClaquetTvPage() {
               isLightTheme={isLight}
               onSelectItem={(item) => setDetailItem(item)}
               onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+              registerLoadMore={(fn) => {
+                searchLoadMoreRef.current = fn;
+              }}
             />
           )}
 

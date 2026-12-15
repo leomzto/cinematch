@@ -7,21 +7,27 @@ interface UseTVGridNavigationOptions {
   sidebarExpanded: boolean;
   onOpenSidebar: () => void;
   onCloseSidebar: () => void;
+  onNearBottom?: () => void;
+  onBackToTopProgress?: (progress: number | null) => void;
   containerSelector?: string;
 }
 
 /**
- * Navegação espacial D-Pad determinística por matriz lógica 2D (rowIndex, colIndex).
- * Evita pulos erráticos causados por getBoundingClientRect() e transform: scale().
+ * Navegação espacial D-Pad determinística por matriz lógica 2D (rowIndex, colIndex)
+ * com disparo de scroll infinito nas últimas 2 linhas e atalho segurar CIMA (5s).
  */
 export function useTVGridNavigation({
   enabled,
   sidebarExpanded,
   onOpenSidebar,
   onCloseSidebar,
+  onNearBottom,
+  onBackToTopProgress,
   containerSelector = '[data-tv-main="true"]',
 }: UseTVGridNavigationOptions) {
   const lastCoordRef = useRef<{ row: number; col: number }>({ row: 0, col: 0 });
+  const upHoldTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const upHoldStartRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -41,7 +47,6 @@ export function useTVGridNavigation({
 
         if (items.length === 0) continue;
 
-        // Se o contêiner usa wrap (grid/flex-wrap), particiona por offsetTop base (tolerância 12px)
         const isWrap = container.dataset.tvNavWrap === 'true';
         if (!isWrap) {
           matrix.push(items);
@@ -80,17 +85,52 @@ export function useTVGridNavigation({
       lastCoordRef.current = { row, col: clampedCol };
       el.focus({ preventScroll: true });
 
-      // Scroll horizontal suave baseado em offsetLeft sem distorção de scale
       const scrollParent = el.closest<HTMLElement>('[data-tv-rail]');
       if (scrollParent) {
         const targetLeft = Math.max(0, el.offsetLeft - Math.round(scrollParent.clientWidth * 0.25));
         scrollParent.scrollTo({ left: targetLeft, behavior: 'smooth' });
       }
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+
+      if (onNearBottom && matrix.length >= 2 && row >= matrix.length - 2) {
+        onNearBottom();
+      }
+    };
+
+    const clearUpHold = () => {
+      if (upHoldTimerRef.current) {
+        clearInterval(upHoldTimerRef.current);
+        upHoldTimerRef.current = null;
+      }
+      upHoldStartRef.current = null;
+      onBackToTopProgress?.(null);
+    };
+
+    const startUpHold = () => {
+      if (upHoldStartRef.current !== null) return;
+      upHoldStartRef.current = Date.now();
+      upHoldTimerRef.current = setInterval(() => {
+        if (upHoldStartRef.current === null) return;
+        const elapsed = Date.now() - upHoldStartRef.current;
+        if (elapsed >= 5000) {
+          clearUpHold();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          const matrix = getLogicalMatrix();
+          if (matrix.length > 0) focusCoord(matrix, 0, 0);
+        } else if (elapsed >= 1500) {
+          onBackToTopProgress?.(Math.min(1, (elapsed - 1500) / 3500));
+        }
+      }, 100);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key;
+      if (key !== 'ArrowUp') {
+        clearUpHold();
+      } else {
+        startUpHold();
+      }
+
       if (key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'ArrowLeft' && key !== 'ArrowRight') {
         return;
       }
@@ -106,7 +146,6 @@ export function useTVGridNavigation({
         }
       }
 
-      // Sidebar aberta: ArrowRight fecha e restaura exatamente a última coordenada (row, col)
       if (sidebarExpanded) {
         if (key === 'ArrowRight') {
           e.preventDefault();
@@ -120,7 +159,6 @@ export function useTVGridNavigation({
         return;
       }
 
-      // Ignora eventos vindos de dentro da sidebar recolhida
       if (active?.closest('[data-tv-sidebar="true"]')) return;
 
       const matrix = getLogicalMatrix();
@@ -170,7 +208,20 @@ export function useTVGridNavigation({
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowUp') {
+        clearUpHold();
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enabled, sidebarExpanded, onOpenSidebar, onCloseSidebar, containerSelector]);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearUpHold);
+    return () => {
+      clearUpHold();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearUpHold);
+    };
+  }, [enabled, sidebarExpanded, onOpenSidebar, onCloseSidebar, onNearBottom, onBackToTopProgress, containerSelector]);
 }

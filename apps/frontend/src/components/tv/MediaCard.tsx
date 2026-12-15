@@ -10,6 +10,7 @@ interface MediaCardProps {
   rank?: number;
   inWatchlist?: boolean;
   compact?: boolean;
+  fullWidth?: boolean;
   isLightTheme?: boolean;
   onFocusCard?: (el: HTMLButtonElement, item: TVCatalogRailItem) => void;
   onKeyDownCard?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
@@ -22,6 +23,7 @@ export function MediaCard({
   rank,
   inWatchlist = false,
   compact = false,
+  fullWidth = false,
   isLightTheme = false,
   onFocusCard,
   onKeyDownCard,
@@ -36,13 +38,15 @@ export function MediaCard({
       ? Math.min(100, Math.max(2, Math.round(((item.progressSeconds ?? 0) / item.durationSeconds) * 100)))
       : 0;
 
-  const widthClass = isContinue
-    ? compact
-      ? 'w-56 sm:w-64'
-      : 'w-64 sm:w-72'
-    : compact
-      ? 'w-32 sm:w-36'
-      : 'w-36 sm:w-44 md:w-48';
+  const widthClass = fullWidth
+    ? 'w-full'
+    : isContinue
+      ? compact
+        ? 'w-56 sm:w-64'
+        : 'w-64 sm:w-72'
+      : compact
+        ? 'w-32 sm:w-36'
+        : 'w-36 sm:w-44 md:w-48';
 
   return (
     <div className={`relative shrink-0 snap-start ${variant === 'top10' ? 'pl-6 sm:pl-8' : ''}`}>
