@@ -3498,11 +3498,22 @@
         ajax('GET', 'https://cinematch-azure.vercel.app/api/app-version?platform=tv', null, function (err, data) {
           state.lastUpdateCheck = new Date().toISOString();
           try { localStorage.setItem('claquet_tv_last_update_check', state.lastUpdateCheck); } catch (e) {}
-          var latest = (!err && data) ? (data.latestVersion || data.version) : null;
-          if (latest && latest !== state.appVersion && data.apkUrl) {
+          var latest = (!err && data) ? String(data.latestVersion || data.version || '').replace(/^v/i, '') : '';
+          var localVer = String(state.appVersion || '').replace(/^v/i, '');
+          var localCode = 0;
+          try {
+            if (window.ClaquetNativeUpdater && window.ClaquetNativeUpdater.getAppInfo) {
+              var infoObj = JSON.parse(window.ClaquetNativeUpdater.getAppInfo());
+              if (infoObj && typeof infoObj.versionCode === 'number') localCode = infoObj.versionCode;
+              if (infoObj && infoObj.versionName) localVer = String(infoObj.versionName).replace(/^v/i, '');
+            }
+          } catch (ie) {}
+          var remoteCode = (data && typeof data.versionCode === 'number') ? data.versionCode : 0;
+          var hasUpdate = (localCode > 0 && remoteCode > 0) ? (remoteCode > localCode) : (latest && latest !== localVer);
+          if (hasUpdate && data && data.apkUrl) {
             state.pendingUpdate = data;
-            document.getElementById('update-modal-title').textContent = 'Claquet TV+ ' + latest;
-            document.getElementById('update-modal-notes').textContent = data.notes || 'Nova versão disponível para instalação.';
+            document.getElementById('update-modal-title').textContent = 'Claquet TV+ v' + latest;
+            document.getElementById('update-modal-notes').textContent = data.changelog || data.notes || 'Nova versão disponível para instalação.';
             document.getElementById('update-progress-wrap').style.display = 'none';
             document.getElementById('update-overlay').className = 'overlay open';
             document.getElementById('btn-update-now').focus();

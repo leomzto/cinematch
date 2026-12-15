@@ -580,18 +580,35 @@ export default function ClaquetTvPage() {
     let cancelled = false;
     void fetch('/api/app-version?platform=tv', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { version?: string; latestVersion?: string; notes?: string; apkUrl?: string } | null) => {
+      .then((data: { version?: string; latestVersion?: string; versionCode?: number; changelog?: string; notes?: string; apkUrl?: string } | null) => {
         if (cancelled || !data) return;
         try {
           window.localStorage.setItem('claquet:tv-last-update-check', new Date().toISOString());
         } catch {
           // ignore
         }
-        const latest = data.latestVersion || data.version;
-        if (latest && latest !== CLAQUET_APP_VERSION && data.apkUrl) {
+        const latest = String(data.latestVersion || data.version || '').replace(/^v/i, '');
+        const current = String(CLAQUET_APP_VERSION).replace(/^v/i, '');
+        const updaterBridge = (window as unknown as {
+          ClaquetNativeUpdater?: { getAppInfo?: () => string };
+        }).ClaquetNativeUpdater;
+        let localCode = 0;
+        if (updaterBridge?.getAppInfo) {
+          try {
+            const parsed = JSON.parse(updaterBridge.getAppInfo()) as { versionCode?: number };
+            localCode = Number(parsed?.versionCode ?? 0);
+          } catch {
+            localCode = 0;
+          }
+        }
+        const hasNewer =
+          localCode > 0 && typeof data.versionCode === 'number'
+            ? data.versionCode > localCode
+            : Boolean(latest && latest !== current);
+        if (hasNewer && data.apkUrl) {
           setUpdateModalInfo({
-            version: latest,
-            notes: data.notes,
+            version: latest.startsWith('v') ? latest : `v${latest}`,
+            notes: data.changelog || data.notes,
             apkUrl: data.apkUrl,
           });
         }
