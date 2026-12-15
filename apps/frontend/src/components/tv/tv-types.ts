@@ -12,6 +12,7 @@ export interface TVPreferences {
   skipIntroSeconds: number;
   cardDensity: 'comfortable' | 'compact';
   animations: boolean;
+  introSplashEnabled: boolean;
 }
 
 export const DEFAULT_TV_PREFERENCES: TVPreferences = {
@@ -24,6 +25,7 @@ export const DEFAULT_TV_PREFERENCES: TVPreferences = {
   skipIntroSeconds: 85,
   cardDensity: 'comfortable',
   animations: true,
+  introSplashEnabled: true,
 };
 
 const TV_PREFS_KEY = 'claquet:tv-preferences-v1';

@@ -11,6 +11,7 @@ import {
   Store,
   Sun,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import {
   importCinestreamAddon,
@@ -433,6 +434,24 @@ export function TVSettingsView({
             className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
           >
             Densidade: {preferences.cardDensity === 'comfortable' ? 'Confortável' : 'Compacta'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onUpdatePreferences({
+                ...preferences,
+                introSplashEnabled: !preferences.introSplashEnabled,
+              })
+            }
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              preferences.introSplashEnabled
+                ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
+                : 'border-white/15 bg-white/10 opacity-75'
+            }`}
+          >
+            <Volume2 className="h-4 w-4" />
+            Som e animação na abertura: {preferences.introSplashEnabled ? 'Ativado' : 'Desativado'}
           </button>
 
           <button

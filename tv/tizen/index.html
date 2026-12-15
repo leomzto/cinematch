@@ -184,6 +184,66 @@
     .card-remove-btn:focus, .card-remove-btn:hover {
       outline: none; background: #e11d48; border-color: #fff; box-shadow: 0 0 0 2px #fff;
     }
+
+    /* Intro Cinematografica Claquet TV+ */
+    .intro-splash {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 200;
+      background: #09090B; display: none; align-items: center; justify-content: center;
+      overflow: hidden; transition: opacity 0.2s ease;
+    }
+    .intro-splash.open { display: flex; }
+    .intro-splash.skipping { opacity: 0; }
+    @-webkit-keyframes clqIntroLogo {
+      0% { opacity: 0; -webkit-transform: scale(0.92); transform: scale(0.92); }
+      28% { opacity: 1; -webkit-transform: scale(1); transform: scale(1); }
+      75% { opacity: 1; -webkit-transform: scale(1); transform: scale(1); }
+      100% { opacity: 0; -webkit-transform: scale(1.06); transform: scale(1.06); }
+    }
+    @keyframes clqIntroLogo {
+      0% { opacity: 0; transform: scale(0.92); }
+      28% { opacity: 1; transform: scale(1); }
+      75% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.06); }
+    }
+    @-webkit-keyframes clqIntroArm {
+      0% { -webkit-transform: rotate(-28deg); transform: rotate(-28deg); }
+      15% { -webkit-transform: rotate(0deg); transform: rotate(0deg); }
+      22% { -webkit-transform: rotate(-11deg); transform: rotate(-11deg); }
+      100% { -webkit-transform: rotate(-11deg); transform: rotate(-11deg); }
+    }
+    @keyframes clqIntroArm {
+      0% { transform: rotate(-28deg); }
+      15% { transform: rotate(0deg); }
+      22% { transform: rotate(-11deg); }
+      100% { transform: rotate(-11deg); }
+    }
+    @-webkit-keyframes clqIntroBeam {
+      0% { opacity: 0; -webkit-transform: scale(0.8); transform: scale(0.8); }
+      45% { opacity: 0.85; -webkit-transform: scale(1.05); transform: scale(1.05); }
+      100% { opacity: 0; -webkit-transform: scale(1.15); transform: scale(1.15); }
+    }
+    @keyframes clqIntroBeam {
+      0% { opacity: 0; transform: scale(0.8); }
+      45% { opacity: 0.85; transform: scale(1.05); transform: scale(1.05); }
+      100% { opacity: 0; transform: scale(1.15); transform: scale(1.15); }
+    }
+    .intro-stage {
+      position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px;
+      -webkit-animation: clqIntroLogo 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: clqIntroLogo 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      will-change: transform, opacity;
+    }
+    .intro-arm {
+      -webkit-transform-origin: 14px 19px; transform-origin: 14px 19px;
+      -webkit-animation: clqIntroArm 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: clqIntroArm 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .intro-beam {
+      position: absolute; width: 420px; height: 420px; border-radius: 999px; pointer-events: none;
+      background: radial-gradient(circle, rgba(0,100,255,0.34) 0%, rgba(104,123,255,0.14) 38%, rgba(9,9,11,0) 72%);
+      -webkit-animation: clqIntroBeam 2.8s ease-out forwards;
+      animation: clqIntroBeam 2.8s ease-out forwards;
+    }
     .btt-pill {
       position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
       z-index: 130; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22);
@@ -338,6 +398,40 @@
   </style>
 </head>
 <body>
+  <div id="intro-splash" class="intro-splash">
+    <div class="intro-beam"></div>
+    <div class="intro-stage">
+      <svg width="112" height="112" viewBox="0 0 64 64" fill="none">
+        <rect width="64" height="64" rx="14" fill="#0B101B" />
+        <defs>
+          <linearGradient id="clqTvIntroMain" x1="8" y1="52" x2="58" y2="14" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#9BA8FF" />
+            <stop offset="52%" stop-color="#687BFF" />
+            <stop offset="100%" stop-color="#4A5BE3" />
+          </linearGradient>
+          <linearGradient id="clqTvIntroTop" x1="10" y1="20" x2="54" y2="8" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#9BA8FF" />
+            <stop offset="100%" stop-color="#5B6EFF" />
+          </linearGradient>
+        </defs>
+        <g transform="translate(2 6) scale(0.94)">
+          <g class="intro-arm">
+            <rect x="10" y="9" width="44" height="9" rx="3" fill="url(#clqTvIntroTop)" />
+            <path d="M18 9L14 18H20L24 9H18Z" fill="#0B101B" fill-opacity="0.72" />
+            <path d="M30 9L26 18H32L36 9H30Z" fill="#0B101B" fill-opacity="0.72" />
+            <path d="M42 9L38 18H44L48 9H42Z" fill="#0B101B" fill-opacity="0.72" />
+          </g>
+          <rect x="10" y="20" width="44" height="25" rx="6" fill="url(#clqTvIntroMain)" />
+          <circle cx="15" cy="18.5" r="2.2" fill="#E6EAFF" />
+          <path d="M28 26.5L39 32.5L28 38.5V26.5Z" fill="#0B101B" fill-opacity="0.88" stroke="#0B101B" stroke-opacity="0.88" stroke-width="1.5" stroke-linejoin="round" />
+        </g>
+      </svg>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-size:36px;font-weight:900;color:#ffffff;letter-spacing:-0.02em;">Claquet</span>
+        <span style="background:#0064ff;color:#ffffff;padding:4px 10px;border-radius:10px;font-size:20px;font-weight:900;letter-spacing:0.06em;">TV+</span>
+      </div>
+    </div>
+  </div>
   <div id="btt-pill" class="btt-pill">
     <div style="font-size:12px;font-weight:700;">Segure CIMA para voltar ao topo...</div>
     <div class="btt-track"><div id="btt-fill" class="btt-fill"></div></div>
@@ -548,8 +642,9 @@
 
       <div class="panel-box">
         <h2 style="margin:0 0 12px 0;font-size:20px;font-weight:800;">Aparência & Sistema</h2>
-        <div class="row">
+        <div class="row" data-nav-row="settings-appearance">
           <button id="btn-toggle-theme" type="button" class="btn btn-sm">Tema: Dark Mode</button>
+          <button id="btn-toggle-intro" type="button" class="btn btn-sm btn-primary">Som e animação na abertura: Ativado</button>
           <button id="btn-clear-cache" type="button" class="btn btn-sm">Limpar Cache Local</button>
         </div>
         <p style="margin:12px 0 0 0;font-size:13px;color:#94a3b8;">Claquet TV+ v1.5.0 • Sincronizado com sua conta Claquet</p>
@@ -2710,6 +2805,106 @@
         }
       });
 
+      function playTvIntroAudioCue() {
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          var ctx = new Ctx();
+          if (ctx.state === 'suspended' && ctx.resume) {
+            try { ctx.resume(); } catch (re) {}
+          }
+          var t = ctx.currentTime + 0.36;
+          var clickOsc = ctx.createOscillator();
+          var clickGain = ctx.createGain();
+          clickOsc.type = 'triangle';
+          clickOsc.frequency.setValueAtTime(1100, t);
+          clickOsc.frequency.exponentialRampToValueAtTime(140, t + 0.08);
+          clickGain.gain.setValueAtTime(0.001, t);
+          clickGain.gain.linearRampToValueAtTime(0.24, t + 0.008);
+          clickGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+          clickOsc.connect(clickGain);
+          clickGain.connect(ctx.destination);
+          clickOsc.start(t);
+          clickOsc.stop(t + 0.12);
+
+          var freqs = [65.41, 98.0, 130.81];
+          for (var i = 0; i < freqs.length; i++) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freqs[i], t);
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.linearRampToValueAtTime(0.085, t + 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.0);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 2.05);
+          }
+          setTimeout(function () {
+            try { if (ctx.close) ctx.close(); } catch (ce) {}
+          }, 2600);
+        } catch (e) {}
+      }
+
+      function initIntroSplash() {
+        var el = document.getElementById('intro-splash');
+        if (!el) return;
+        var enabled = true;
+        var alreadyShown = false;
+        try {
+          if (localStorage.getItem('claquet_tv_intro_enabled') === 'false') enabled = false;
+          if (sessionStorage.getItem('claquet_tv_intro_shown') === '1') alreadyShown = true;
+        } catch (e) {}
+
+        var btnIntro = document.getElementById('btn-toggle-intro');
+        if (btnIntro) {
+          btnIntro.textContent = 'Som e animação na abertura: ' + (enabled ? 'Ativado' : 'Desativado');
+          btnIntro.className = 'btn btn-sm' + (enabled ? ' btn-primary' : '');
+          btnIntro.onclick = function () {
+            var cur = true;
+            try { cur = localStorage.getItem('claquet_tv_intro_enabled') !== 'false'; } catch (e) {}
+            var next = !cur;
+            try { localStorage.setItem('claquet_tv_intro_enabled', next ? 'true' : 'false'); } catch (e) {}
+            btnIntro.textContent = 'Som e animação na abertura: ' + (next ? 'Ativado' : 'Desativado');
+            btnIntro.className = 'btn btn-sm' + (next ? ' btn-primary' : '');
+          };
+        }
+
+        if (!enabled || alreadyShown) return;
+        try { sessionStorage.setItem('claquet_tv_intro_shown', '1'); } catch (e) {}
+
+        el.className = 'intro-splash open';
+        playTvIntroAudioCue();
+        var done = false;
+        function finishIntro() {
+          if (done) return;
+          done = true;
+          el.className = 'intro-splash open skipping';
+          setTimeout(function () {
+            el.className = 'intro-splash';
+            var first = document.getElementById('hero-play');
+            if (first && first.offsetParent !== null) first.focus();
+          }, 200);
+        }
+        el.onclick = finishIntro;
+        var introTimer = setTimeout(function () {
+          if (!done) { done = true; el.className = 'intro-splash'; }
+        }, 2850);
+        var skipHandler = function (ev) {
+          if (done) return;
+          var code = ev.keyCode || ev.which;
+          if (code === 13 || code === 23 || code === 27 || code === 4 || code === 10009 || code === 461 || ev.key === 'Enter' || ev.key === 'Escape' || ev.key === 'Backspace') {
+            ev.preventDefault();
+            clearTimeout(introTimer);
+            finishIntro();
+            document.removeEventListener('keydown', skipHandler, true);
+          }
+        };
+        document.addEventListener('keydown', skipHandler, true);
+      }
+
+      initIntroSplash();
       initVirtualKeyboard();
       updateSearchFilterChips();
       ajax('GET', API_BASE + '/genres', null, function (gErr, gData) {

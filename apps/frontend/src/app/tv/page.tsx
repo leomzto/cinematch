@@ -25,6 +25,7 @@ import { MobileBottomNav, MobileTopBar } from '@/components/tv/MobileBottomNav';
 import { MediaCard } from '@/components/tv/MediaCard';
 import { MediaRail } from '@/components/tv/MediaRail';
 import { TVHeroBanner } from '@/components/tv/TVHeroBanner';
+import { TVIntroSplash } from '@/components/tv/TVIntroSplash';
 import { TVNavigationSidebar } from '@/components/tv/TVNavigationSidebar';
 import { TVPlayerOverlay } from '@/components/tv/TVPlayerOverlay';
 import { TVProfileView } from '@/components/tv/TVProfileView';
@@ -73,6 +74,7 @@ export default function ClaquetTvPage() {
   const lastFocusedCardRef = useRef<HTMLButtonElement | null>(null);
 
   const [preferences, setPreferences] = useState<TVPreferences>(() => loadTVPreferences());
+  const [introActive, setIntroActive] = useState(true);
   const isLight = preferences.theme === 'light';
 
   // Dados de catálogo, Watchlist e Continuar Assistindo
@@ -410,6 +412,7 @@ export default function ClaquetTvPage() {
 
   useEffect(() => {
     if (
+      introActive ||
       loadingCatalog ||
       sidebarExpanded ||
       detailItem ||
@@ -429,6 +432,7 @@ export default function ClaquetTvPage() {
     }, 80);
     return () => clearTimeout(timer);
   }, [
+    introActive,
     section,
     loadingCatalog,
     sidebarExpanded,
@@ -461,7 +465,8 @@ export default function ClaquetTvPage() {
   }, [pairModalOpen]);
 
   useTVGridNavigation({
-    enabled: !detailItem && !playerState && !pairModalOpen && !directEnglishModal.open && !heroTrailer,
+    enabled:
+      !introActive && !detailItem && !playerState && !pairModalOpen && !directEnglishModal.open && !heroTrailer,
     sidebarExpanded,
     onOpenSidebar: () => setSidebarExpanded(true),
     onCloseSidebar: () => setSidebarExpanded(false),
@@ -705,6 +710,11 @@ export default function ClaquetTvPage() {
         isLight ? 'bg-slate-100 text-slate-900' : 'bg-[#050811] text-white'
       }`}
     >
+      <TVIntroSplash
+        enabled={preferences.introSplashEnabled}
+        onFinish={() => setIntroActive(false)}
+      />
+
       {/* Sidebar Retrátil (TV + Desktop) */}
       <TVNavigationSidebar
         activeSection={section}
