@@ -32,8 +32,25 @@ O **Claquet** é um monorepo full-stack pensado para tornar o acompanhamento e a
 - **Recomendações Smart & Perfil de Gosto (`/recomendacoes`, `/perfil/gosto`):** recomendações sem repetição baseadas em notas, gostos, gêneros e histórico, além de onboarding opcional (`/onboarding`).
 - **Claquet Match em Tempo Real (`/coop` & `/coop/[code]`):** salas sincronizadas via Socket.IO para decidir o que assistir em grupo com *matches* e histórico de rodadas.
 - **Coleções Compartilháveis (`/colecoes` & `/compartilhar/colecao/[token]`):** listas manuais ou inteligentes com capa customizável e link público de compartilhamento.
-- **Claquet TV+ Extensível (`/stream` & `/stream/[id]`):** módulo independente de catálogo, add-ons Stremio, transmissão Claquet Cast e reprodução baseado em contrato `StreamingProvider` e links oficiais de disponibilidade (TMDB/Watchmode), sem dependência inversa do núcleo do Claquet.
+- **Claquet TV+ (`/stream`, `/stream/[id]`):** catálogo unificado (TMDB ou add-ons Stremio), filtro por **Serviços de Streaming** (Netflix, Prime Video, Disney+, HBO Max, Apple TV+, Paramount+, Globoplay, Crunchyroll) sem realities/talk shows, player estilo streaming com **verificação automática de fontes em segundo plano**, controle de velocidade e **personalização completa de legendas** (atraso/sincronia, cor, tamanho, fonte, fundo, contorno e posição).
+- **Claquet Cast (Google Cast + DLNA Nativo):** transmissão direta para Smart TVs com descoberta SSDP/UPnP na Wi-Fi via app Android (com proxy HTTP `Range` local para compatibilidade máxima com TVs UPnP 716/501) e mini controlador flutuante persistente.
+- **Claquet TV+ para Smart TVs (`/tv` & `/tv/pair`):** interface *10-foot UI* otimizada para controle remoto (sem baralho de descoberta), com **login simplificado via QR Code / código de 6 dígitos**, Watchlist, avaliações em baldes de pipoca e pacotes prontos para **Android TV (`.apk`)**, **LG webOS (`.ipk`)** e **Samsung Tizen (`.wgt`)**.
+- **App Mobile Android (Capacitor):** rotação paisagem nativa em tela cheia com modo imersivo e suporte a área da câmera/notch, navegação pelo botão Voltar e retorno automático do OAuth Google via Android App Links.
 - **Avaliações Agregadas & Estatísticas (`/conteudo/[id]`, `/estatisticas`):** notas agregadas (TMDB, IMDb, Rotten Tomatoes, Metacritic, Letterboxd via MDBList/Cinemeta) com cache em banco e painéis de atividade.
+
+---
+
+## Downloads (Mobile & Smart TVs)
+
+Os instaladores prontos estão disponíveis em **[GitHub Releases](https://github.com/leomzto/cinematch/releases/latest)**:
+
+| Plataforma | Arquivo / Acesso | Como instalar |
+| :--- | :--- | :--- |
+| **Android (Celular + Android TV / Google TV / Fire TV)** | `Claquet-v*-Android-Mobile-e-TV.apk` | Baixe e instale o `.apk` diretamente no aparelho. |
+| **LG Smart TV (webOS)** | `Claquet-v*-LG-webOS.ipk` | Ative o app **Developer Mode** na TV LG e instale via **webOS Dev Manager** no PC. |
+| **Samsung Smart TV (Tizen)** | `Claquet-v*-Samsung-Tizen.wgt` | Ative o **Developer Mode** (`12345` em Apps) na TV Samsung e envie via **Tizen Studio** (`tv/tizen/`). |
+| **iOS (iPhone / iPad)** | `https://cinematch-azure.vercel.app` | Abra no **Safari** → **Compartilhar** → **Adicionar à Tela de Início** (ou compile o `.ipa` via `.github/workflows/build-ios-ipa.yml`). |
+| **Qualquer Smart TV (Navegador)** | `https://cinematch-azure.vercel.app/tv` | Acesse direto pelo navegador da TV e faça login com **QR Code / 6 dígitos**. |
 
 ---
 
@@ -44,12 +61,14 @@ CineMatch/
 ├── api/
 │   └── index.js                 # Entrypoint Serverless da Vercel -> apps/backend/dist/serverless
 ├── apps/
-│   ├── backend/                 # API REST + WebSocket NestJS 11 (18 módulos)
+│   ├── backend/                 # API REST + WebSocket NestJS 11 (18 módulos + TV Pairing)
 │   │   └── src/modules/         # auth, catalog, cinestream, collections, coop, discovery,
 │   │                            # library, mail, notifications, ratings, recommendations,
 │   │                            # search, series, settings, stats, timeline, trakt, trends-calendar
 │   └── frontend/                # App Web Next.js 16 (App Router, Turbopack, Tailwind CSS 4)
-│       └── src/app/             # Páginas, Proxy (/api/v1), favicon (icon.svg) e estilos globais
+│       └── src/app/             # Páginas (inclui /stream, /tv, /tv/pair), Proxy (/api/v1) e estilos
+├── mobile/                      # App nativo Capacitor Android (DLNA nativo, orientação, App Links)
+├── tv/                          # Pacotes Smart TV: LG webOS (tv/webos/) e Samsung Tizen (tv/tizen/)
 ├── packages/
 │   ├── database/                # Schema Prisma, migrations PostgreSQL e client gerado
 │   └── shared/                  # Constantes, tipos DTO e regras compartilhadas (BR age, 6 baldes)

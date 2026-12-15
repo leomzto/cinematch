@@ -73,6 +73,298 @@ const TV_STREAMING_SERVICES = [
   },
 ];
 
+// CSS3 puro compatível com navegadores antigos de Smart TV (Samsung Tizen 4-7 / LG webOS 4-6)
+const TV_COMPAT_STYLES = `
+  .ctv-root {
+    min-height: 100vh;
+    background: #050811;
+    color: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    box-sizing: border-box;
+    padding-bottom: 48px;
+  }
+  .ctv-root *, .ctv-root *::before, .ctv-root *::after {
+    box-sizing: border-box;
+  }
+  .ctv-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 36px;
+    background: rgba(7, 12, 26, 0.96);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .ctv-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+  .ctv-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .ctv-brand-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: #0064ff;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 24px rgba(0, 100, 255, 0.55);
+  }
+  .ctv-brand-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+  .ctv-brand-sub {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #94a3b8;
+  }
+  .ctv-nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .ctv-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.08);
+    color: #e2e8f0;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+  }
+  .ctv-btn:focus, .ctv-btn:hover {
+    outline: none;
+    border-color: #ffffff;
+    background: rgba(255, 255, 255, 0.2);
+    transform: scale(1.04);
+  }
+  .ctv-btn-primary {
+    background: #0064ff;
+    border-color: #3b82f6;
+    color: #ffffff;
+  }
+  .ctv-btn-primary:focus, .ctv-btn-primary:hover {
+    background: #1d75ff;
+    border-color: #ffffff;
+  }
+  .ctv-btn-emerald {
+    background: #10b981;
+    border-color: #34d399;
+    color: #020617;
+  }
+  .ctv-btn-emerald:focus, .ctv-btn-emerald:hover {
+    background: #34d399;
+    border-color: #ffffff;
+  }
+  .ctv-btn-active {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #020617;
+  }
+  .ctv-btn-active:focus, .ctv-btn-active:hover {
+    background: #e2e8f0;
+    border-color: #0064ff;
+  }
+  .ctv-search-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ctv-input {
+    width: 240px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.09);
+    color: #ffffff;
+    font-size: 15px;
+  }
+  .ctv-input:focus {
+    outline: none;
+    border-color: #0064ff;
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .ctv-main {
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 28px 36px;
+  }
+  .ctv-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  .ctv-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .ctv-streaming-row {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 10px;
+    padding-bottom: 6px;
+  }
+  .ctv-svc-logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    object-fit: cover;
+  }
+  .ctv-shelf {
+    margin-bottom: 36px;
+  }
+  .ctv-shelf-title {
+    margin: 0 0 14px 0;
+    font-size: 22px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+  .ctv-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .ctv-card {
+    width: 185px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 14px;
+    border: 3px solid rgba(255, 255, 255, 0.1);
+    background: #0d152a;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  }
+  .ctv-card:focus, .ctv-card:hover {
+    outline: none;
+    transform: scale(1.07);
+    border-color: #ffffff;
+    box-shadow: 0 0 0 4px #0064ff, 0 18px 36px rgba(0, 0, 0, 0.8);
+    z-index: 5;
+  }
+  .ctv-poster-box {
+    width: 100%;
+    height: 270px;
+    background: #111827;
+    overflow: hidden;
+  }
+  .ctv-poster {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .ctv-card-body {
+    padding: 10px 12px;
+  }
+  .ctv-card-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ctv-card-meta {
+    margin: 4px 0 0 0;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+  .ctv-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, 0.84);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .ctv-modal {
+    width: 100%;
+    max-width: 680px;
+    border-radius: 22px;
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    background: #0b1326;
+    padding: 28px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9);
+  }
+  .ctv-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .ctv-qr-box {
+    display: inline-block;
+    background: #ffffff;
+    padding: 12px;
+    border-radius: 16px;
+    margin: 14px 0;
+  }
+  .ctv-code-box {
+    border-radius: 16px;
+    border: 2px solid rgba(0, 100, 255, 0.5);
+    background: rgba(0, 100, 255, 0.18);
+    padding: 14px;
+    margin: 14px 0;
+    font-family: monospace;
+    font-size: 38px;
+    font-weight: 800;
+    letter-spacing: 0.25em;
+    color: #ffffff;
+  }
+  .ctv-rating-box {
+    margin-top: 18px;
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .ctv-profile-box {
+    max-width: 760px;
+    margin: 24px auto;
+    padding: 32px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #0b1224;
+  }
+`;
+
 function getPosterUrl(path: string | null | undefined): string | null {
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path;
@@ -98,6 +390,14 @@ export default function ClaquetTvPage() {
   const [pairUrl, setPairUrl] = useState<string | null>(null);
   const [pairStatus, setPairStatus] = useState<'idle' | 'loading' | 'waiting' | 'signing_in' | 'error'>('idle');
   const [pairError, setPairError] = useState<string | null>(null);
+
+  // Modal de ações rápidas do título selecionado
+  const [selectedItem, setSelectedItem] = useState<CinestreamCatalogItem | null>(null);
+  const [ratingBuckets, setRatingBuckets] = useState<number>(4);
+  const [likedState, setLikedState] = useState<boolean | null>(null);
+  const [inWatchlist, setInWatchlist] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [savingAction, setSavingAction] = useState(false);
 
   const startTvPairing = useCallback(async () => {
     setPairStatus('loading');
@@ -161,14 +461,6 @@ export default function ClaquetTvPage() {
     };
   }, [pairModalOpen, pairStatus, pairCode, clerk]);
 
-  // Modal de ações rápidas do título selecionado (Assistir, Watchlist, Gostei/Não gostei, Baldes de pipoca)
-  const [selectedItem, setSelectedItem] = useState<CinestreamCatalogItem | null>(null);
-  const [ratingBuckets, setRatingBuckets] = useState<number>(4);
-  const [likedState, setLikedState] = useState<boolean | null>(null);
-  const [inWatchlist, setInWatchlist] = useState(false);
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [savingAction, setSavingAction] = useState(false);
-
   const loadCatalog = useCallback(async () => {
     setLoading(true);
     try {
@@ -202,18 +494,105 @@ export default function ClaquetTvPage() {
     }
   }, [activeTab, loadCatalog]);
 
-  // Suporte à tecla Escape / Backspace do controle remoto para fechar modal
+  // Motor de navegação espacial por controle remoto (Setas + OK + Voltar Tizen 10009 / webOS 461 / Escape)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.key === 'Escape' || e.key === 'Backspace') && selectedItem) {
+      const keyCode = e.keyCode;
+      const isBack =
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        keyCode === 10009 || // Samsung Tizen Return
+        keyCode === 461; // LG webOS Back
+
+      if (isBack) {
         if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+        if (selectedItem) {
+          e.preventDefault();
+          setSelectedItem(null);
+          return;
+        }
+        if (pairModalOpen) {
+          e.preventDefault();
+          setPairModalOpen(false);
+          return;
+        }
+        return;
+      }
+
+      const dir =
+        e.key === 'ArrowUp' || keyCode === 38
+          ? 'up'
+          : e.key === 'ArrowDown' || keyCode === 40
+            ? 'down'
+            : e.key === 'ArrowLeft' || keyCode === 37
+              ? 'left'
+              : e.key === 'ArrowRight' || keyCode === 39
+                ? 'right'
+                : null;
+      if (!dir) return;
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl?.tagName === 'INPUT' && (dir === 'left' || dir === 'right')) {
+        return;
+      }
+
+      const scope: ParentNode =
+        document.querySelector('[role="dialog"]') ?? document.querySelector('.ctv-root') ?? document;
+      const focusables = Array.from(
+        scope.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+
+      if (focusables.length === 0) return;
+
+      if (!activeEl || !focusables.includes(activeEl)) {
         e.preventDefault();
-        setSelectedItem(null);
+        focusables[0].focus();
+        return;
+      }
+
+      const cur = activeEl.getBoundingClientRect();
+      const curCx = cur.left + cur.width / 2;
+      const curCy = cur.top + cur.height / 2;
+
+      let best: HTMLElement | null = null;
+      let bestScore = Infinity;
+
+      for (const candidate of focusables) {
+        if (candidate === activeEl) continue;
+        const r = candidate.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const dx = cx - curCx;
+        const dy = cy - curCy;
+
+        if (dir === 'right' && dx <= 8) continue;
+        if (dir === 'left' && dx >= -8) continue;
+        if (dir === 'down' && dy <= 8) continue;
+        if (dir === 'up' && dy >= -8) continue;
+
+        const primary = dir === 'left' || dir === 'right' ? Math.abs(dx) : Math.abs(dy);
+        const secondary = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
+        const score = primary + secondary * 2.2;
+        if (score < bestScore) {
+          bestScore = score;
+          best = candidate;
+        }
+      }
+
+      if (best) {
+        e.preventDefault();
+        best.focus();
+        if (typeof best.scrollIntoView === 'function') {
+          best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
       }
     };
+
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedItem]);
+  }, [selectedItem, pairModalOpen]);
 
   const handleOpenItem = (item: CinestreamCatalogItem) => {
     setSelectedItem(item);
@@ -270,71 +649,59 @@ export default function ClaquetTvPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050811] text-white selection:bg-[#0064FF] selection:text-white">
-      {/* Top TV Navigation Bar (10-foot UI, D-Pad focus rings) */}
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 bg-[#070c1a]/95 px-6 py-4 backdrop-blur-md lg:px-12">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0064FF] text-white shadow-[0_0_24px_rgba(0,100,255,0.6)]">
-              <Tv className="h-5 w-5" aria-hidden="true" />
+    <div className="ctv-root">
+      <style dangerouslySetInnerHTML={{ __html: TV_COMPAT_STYLES }} />
+
+      {/* Top TV Navigation Bar */}
+      <header className="ctv-header">
+        <div className="ctv-brand-row">
+          <div className="ctv-brand">
+            <span className="ctv-brand-icon">
+              <Tv size={22} aria-hidden="true" />
             </span>
             <div>
-              <p className="text-lg font-extrabold tracking-tight text-white">Claquet TV+</p>
-              <p className="text-[11px] font-medium uppercase tracking-widest text-slate-400">
-                Smart TV Edition
-              </p>
+              <p className="ctv-brand-title">Claquet TV+</p>
+              <p className="ctv-brand-sub">Smart TV Edition</p>
             </div>
           </div>
 
-          <nav aria-label="Menu Smart TV" className="flex items-center gap-2">
+          <nav aria-label="Menu Smart TV" className="ctv-nav">
             <button
               type="button"
               onClick={() => setActiveTab('stream')}
-              className={`rounded-xl px-4 py-2.5 text-sm font-bold transition-all focus:outline-none focus:ring-4 focus:ring-[#0064FF] ${
-                activeTab === 'stream'
-                  ? 'bg-[#0064FF] text-white shadow-lg'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/15'
-              }`}
+              className={`ctv-btn ${activeTab === 'stream' ? 'ctv-btn-primary' : ''}`}
             >
               Catálogo
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('profile')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-all focus:outline-none focus:ring-4 focus:ring-[#0064FF] ${
-                activeTab === 'profile'
-                  ? 'bg-[#0064FF] text-white shadow-lg'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/15'
-              }`}
+              className={`ctv-btn ${activeTab === 'profile' ? 'ctv-btn-primary' : ''}`}
             >
-              <User className="h-4 w-4" aria-hidden="true" />
+              <User size={16} aria-hidden="true" />
               Perfil
             </button>
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="ctv-nav">
           {activeTab === 'stream' ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 setAppliedQuery(searchInput.trim());
               }}
-              className="flex items-center gap-2"
+              className="ctv-search-form"
             >
               <input
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Buscar filme ou série..."
-                className="w-48 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-sm text-white placeholder:text-slate-400 focus:border-[#0064FF] focus:outline-none focus:ring-4 focus:ring-[#0064FF]/50 sm:w-64"
+                className="ctv-input"
               />
-              <button
-                type="submit"
-                aria-label="Buscar"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-[#0064FF] focus:outline-none focus:ring-4 focus:ring-[#0064FF]"
-              >
-                <Search className="h-4 w-4" aria-hidden="true" />
+              <button type="submit" aria-label="Buscar" className="ctv-btn">
+                <Search size={18} aria-hidden="true" />
               </button>
             </form>
           ) : null}
@@ -346,68 +713,67 @@ export default function ClaquetTvPage() {
                 setPairModalOpen(true);
                 void startTvPairing();
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 focus:outline-none focus:ring-4 focus:ring-emerald-300"
+              className="ctv-btn ctv-btn-emerald"
             >
-              <QrCode className="h-4 w-4" aria-hidden="true" />
+              <QrCode size={18} aria-hidden="true" />
               Entrar com QR Code
             </button>
           ) : user ? (
-            <span className="hidden rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 md:inline-block">
+            <span className="ctv-btn" style={{ cursor: 'default' }}>
               {user.displayName || user.email}
             </span>
           ) : null}
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1600px] space-y-8 px-6 py-6 lg:px-12">
+      <main className="ctv-main">
         {activeTab === 'profile' ? (
-          <section className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-white/10 bg-[#0b1224] p-8">
-            <h1 className="text-2xl font-bold text-white">Sua Conta no Claquet TV+</h1>
+          <section className="ctv-profile-box">
+            <h1 style={{ margin: '0 0 12px 0', fontSize: 26, fontWeight: 800 }}>
+              Sua Conta no Claquet TV+
+            </h1>
             {isAuthenticated && user ? (
-              <div className="space-y-5">
-                <p className="text-sm text-slate-300">
-                  Conectado como <strong className="text-white">{user.displayName || user.email}</strong>.
+              <div>
+                <p style={{ color: '#cbd5e1', fontSize: 15, lineHeight: 1.6, marginBottom: 20 }}>
+                  Conectado como <strong style={{ color: '#fff' }}>{user.displayName || user.email}</strong>.
                   Suas avaliações em baldes de pipoca, Gostei/Não gostei e Watchlist ficam
                   sincronizados automaticamente entre a TV, o celular e o PC.
                 </p>
-                <div className="flex flex-wrap gap-3">
-                  <Link
-                    href="/watchlist"
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-4 focus:ring-white"
-                  >
-                    <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
+                <div className="ctv-row">
+                  <Link href="/watchlist" className="ctv-btn ctv-btn-primary">
+                    <BookmarkCheck size={18} aria-hidden="true" />
                     Abrir Watchlist
                   </Link>
-                  <Link
-                    href="/historico"
-                    className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-4 focus:ring-[#0064FF]"
-                  >
-                    <Film className="h-4 w-4" aria-hidden="true" />
+                  <Link href="/historico" className="ctv-btn">
+                    <Film size={18} aria-hidden="true" />
                     Ver Histórico & Avaliações
                   </Link>
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                <p className="text-sm text-slate-300">
+              <div>
+                <p style={{ color: '#cbd5e1', fontSize: 15, marginBottom: 20 }}>
                   Faça login para sincronizar seu Continuar Assistindo, Watchlist e avaliações em
                   baldes de pipoca.
                 </p>
-                <Link
-                  href="/login?redirect_url=/tv"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-6 py-3.5 text-base font-bold text-white focus:outline-none focus:ring-4 focus:ring-white"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPairModalOpen(true);
+                    void startTvPairing();
+                  }}
+                  className="ctv-btn ctv-btn-primary"
                 >
-                  <LogIn className="h-5 w-5" aria-hidden="true" />
-                  Entrar na minha conta Claquet
-                </Link>
+                  <QrCode size={18} aria-hidden="true" />
+                  Entrar com QR Code / 6 dígitos
+                </button>
               </div>
             )}
           </section>
         ) : (
           <>
-            {/* Filtros Tudo / Filmes / Séries + Serviços de Streaming */}
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2.5">
+            <div className="ctv-filters">
+              <div className="ctv-row">
                 {(
                   [
                     { id: 'ALL', label: 'Tudo' },
@@ -419,11 +785,7 @@ export default function ClaquetTvPage() {
                     key={opt.id}
                     type="button"
                     onClick={() => setMediaType(opt.id)}
-                    className={`rounded-xl px-5 py-2.5 text-sm font-bold transition-all focus:outline-none focus:ring-4 focus:ring-white ${
-                      mediaType === opt.id
-                        ? 'bg-white text-slate-950'
-                        : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                    }`}
+                    className={`ctv-btn ${mediaType === opt.id ? 'ctv-btn-active' : ''}`}
                   >
                     {opt.label}
                   </button>
@@ -435,22 +797,18 @@ export default function ClaquetTvPage() {
                       setSearchInput('');
                       setAppliedQuery('');
                     }}
-                    className="rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-xs font-semibold text-slate-200 focus:outline-none focus:ring-4 focus:ring-[#0064FF]"
+                    className="ctv-btn"
                   >
                     Limpar busca: &ldquo;{appliedQuery}&rdquo;
                   </button>
                 ) : null}
               </div>
 
-              <div className="flex items-center gap-2.5 overflow-x-auto pb-2">
+              <div className="ctv-streaming-row">
                 <button
                   type="button"
                   onClick={() => setSelectedStreamingId(undefined)}
-                  className={`shrink-0 rounded-xl border px-4 py-2.5 text-sm font-bold transition-all focus:outline-none focus:ring-4 focus:ring-white ${
-                    !selectedStreamingId
-                      ? 'border-[#0064FF] bg-[#0064FF] text-white'
-                      : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
-                  }`}
+                  className={`ctv-btn ${!selectedStreamingId ? 'ctv-btn-primary' : ''}`}
                 >
                   Todos os serviços
                 </button>
@@ -465,17 +823,9 @@ export default function ClaquetTvPage() {
                           prev === svc.catalogId ? undefined : svc.catalogId,
                         )
                       }
-                      className={`inline-flex shrink-0 items-center gap-2.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition-all focus:outline-none focus:ring-4 focus:ring-white ${
-                        active
-                          ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                          : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/15'
-                      }`}
+                      className={`ctv-btn ${active ? 'ctv-btn-primary' : ''}`}
                     >
-                      <img
-                        src={svc.logoUrl}
-                        alt={svc.name}
-                        className="h-7 w-7 rounded-md object-cover"
-                      />
+                      <img src={svc.logoUrl} alt={svc.name} className="ctv-svc-logo" />
                       <span>{svc.name}</span>
                     </button>
                   );
@@ -483,28 +833,29 @@ export default function ClaquetTvPage() {
               </div>
             </div>
 
-            {/* Prateleiras de catálogo */}
             {loading ? (
-              <div className="grid grid-cols-2 gap-5 sm:grid-cols-4 lg:grid-cols-6">
-                {Array.from({ length: 12 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="aspect-[2/3] animate-pulse rounded-2xl bg-white/10"
-                  />
-                ))}
+              <div style={{ padding: '48px 0', textAlign: 'center', color: '#94a3b8' }}>
+                Carregando catálogo...
               </div>
             ) : shelves.length === 0 ? (
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-10 text-center text-slate-300">
+              <div
+                style={{
+                  padding: 36,
+                  borderRadius: 16,
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  background: 'rgba(255,255,255,0.04)',
+                  textAlign: 'center',
+                  color: '#cbd5e1',
+                }}
+              >
                 Nenhum filme ou série encontrado para este filtro.
               </div>
             ) : (
-              <div className="space-y-10">
+              <div>
                 {shelves.map((shelf) => (
-                  <section key={shelf.id} className="space-y-4">
-                    <h2 className="text-xl font-bold tracking-tight text-white">
-                      {shelf.title}
-                    </h2>
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7">
+                  <section key={shelf.id} className="ctv-shelf">
+                    <h2 className="ctv-shelf-title">{shelf.title}</h2>
+                    <div className="ctv-grid">
                       {shelf.items.map((item) => {
                         const poster = getPosterUrl(item.posterPath);
                         return (
@@ -512,27 +863,34 @@ export default function ClaquetTvPage() {
                             key={`${shelf.id}-${item.id}`}
                             type="button"
                             onClick={() => handleOpenItem(item)}
-                            className="group relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d152a] text-left transition-transform duration-150 hover:scale-105 focus:z-10 focus:scale-105 focus:border-white focus:outline-none focus:ring-4 focus:ring-[#0064FF]"
+                            className="ctv-card"
                           >
-                            <div className="aspect-[2/3] w-full bg-slate-900">
+                            <div className="ctv-poster-box">
                               {poster ? (
                                 <img
                                   src={poster}
                                   alt={item.title}
-                                  className="h-full w-full object-cover"
+                                  className="ctv-poster"
                                   loading="lazy"
                                 />
                               ) : (
-                                <div className="flex h-full w-full items-center justify-center text-xs text-slate-500">
+                                <div
+                                  style={{
+                                    height: '100%',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: '#64748b',
+                                    fontSize: 13,
+                                  }}
+                                >
                                   Sem capa
                                 </div>
                               )}
                             </div>
-                            <div className="p-2.5">
-                              <p className="line-clamp-1 text-sm font-bold text-white">
-                                {item.title}
-                              </p>
-                              <p className="text-xs text-slate-400">
+                            <div className="ctv-card-body">
+                              <p className="ctv-card-title">{item.title}</p>
+                              <p className="ctv-card-meta">
                                 {item.type === 'SERIES' ? 'Série' : 'Filme'}
                                 {item.releaseYear ? ` · ${item.releaseYear}` : ''}
                               </p>
@@ -555,79 +913,75 @@ export default function ClaquetTvPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Entrar na TV com QR Code"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6 backdrop-blur-md"
+          className="ctv-overlay"
           onClick={() => setPairModalOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg space-y-6 rounded-3xl border border-white/15 bg-[#0b1326] p-7 text-center shadow-2xl"
+            className="ctv-modal"
+            style={{ maxWidth: 520, textAlign: 'center' }}
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-extrabold text-white">Entrar na Smart TV</h2>
+            <div className="ctv-modal-head">
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Entrar na Smart TV</h2>
               <button
                 type="button"
                 onClick={() => setPairModalOpen(false)}
                 aria-label="Fechar"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white"
+                className="ctv-btn"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
             {pairStatus === 'loading' || pairStatus === 'signing_in' ? (
-              <div className="flex flex-col items-center gap-3 py-8">
-                <Loader2 className="h-8 w-8 animate-spin text-[#0064FF]" aria-hidden="true" />
-                <p className="text-sm text-slate-300">
+              <div style={{ padding: '32px 0' }}>
+                <Loader2 size={32} aria-hidden="true" />
+                <p style={{ color: '#cbd5e1', marginTop: 12 }}>
                   {pairStatus === 'signing_in'
                     ? 'Conectando sua conta na TV...'
                     : 'Gerando código de pareamento...'}
                 </p>
               </div>
             ) : pairStatus === 'error' ? (
-              <div className="space-y-4 py-4">
-                <p className="text-sm text-red-300">{pairError}</p>
+              <div style={{ padding: '16px 0' }}>
+                <p style={{ color: '#fca5a5', marginBottom: 16 }}>{pairError}</p>
                 <button
                   type="button"
                   onClick={() => void startTvPairing()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-4 focus:ring-white"
+                  className="ctv-btn ctv-btn-primary"
                 >
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <RefreshCw size={16} aria-hidden="true" />
                   Gerar novo código
                 </button>
               </div>
             ) : pairCode && pairUrl ? (
-              <div className="space-y-5">
-                <p className="text-sm text-slate-300">
+              <div>
+                <p style={{ color: '#cbd5e1', fontSize: 14, lineHeight: 1.5 }}>
                   Escaneie o QR Code com seu celular ou acesse{' '}
-                  <strong className="text-white">cinematch-azure.vercel.app/tv/pair</strong> e digite
-                  o código abaixo:
+                  <strong style={{ color: '#fff' }}>cinematch-azure.vercel.app/tv/pair</strong> e
+                  digite o código:
                 </p>
-                <div className="mx-auto inline-block rounded-2xl bg-white p-3 shadow-lg">
+                <div className="ctv-qr-box">
                   <img
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(pairUrl)}`}
                     alt="QR Code para login na Smart TV"
-                    className="h-44 w-44"
+                    style={{ width: 176, height: 176, display: 'block' }}
                   />
                 </div>
-                <div className="rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 py-3">
-                  <p className="font-mono text-4xl font-extrabold tracking-[0.25em] text-white">
-                    {pairCode.slice(0, 3)} {pairCode.slice(3)}
-                  </p>
+                <div className="ctv-code-box">
+                  {pairCode.slice(0, 3)} {pairCode.slice(3)}
                 </div>
-                <div className="flex items-center justify-center gap-3">
+                <div className="ctv-row" style={{ justifyContent: 'center', marginTop: 14 }}>
                   <button
                     type="button"
                     onClick={() => void startTvPairing()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-white"
+                    className="ctv-btn"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <RefreshCw size={15} aria-hidden="true" />
                     Novo código
                   </button>
-                  <Link
-                    href="/login?redirect_url=/tv"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-white"
-                  >
-                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Link href="/login?redirect_url=/tv" className="ctv-btn">
+                    <LogIn size={15} aria-hidden="true" />
                     Entrar com senha
                   </Link>
                 </div>
@@ -643,20 +997,26 @@ export default function ClaquetTvPage() {
           role="dialog"
           aria-modal="true"
           aria-label={selectedItem.title}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-md"
+          className="ctv-overlay"
           onClick={() => setSelectedItem(null)}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl space-y-6 rounded-3xl border border-white/15 bg-[#0b1326] p-7 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-4">
+          <div onClick={(e) => e.stopPropagation()} className="ctv-modal">
+            <div className="ctv-modal-head">
               <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-[#60a5fa]">
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.12em',
+                    color: '#60a5fa',
+                  }}
+                >
                   {selectedItem.type === 'SERIES' ? 'Série' : 'Filme'}
                   {selectedItem.releaseYear ? ` · ${selectedItem.releaseYear}` : ''}
                 </p>
-                <h2 className="mt-1 text-2xl font-extrabold text-white">
+                <h2 style={{ margin: '6px 0 0 0', fontSize: 26, fontWeight: 800 }}>
                   {selectedItem.title}
                 </h2>
               </div>
@@ -664,27 +1024,26 @@ export default function ClaquetTvPage() {
                 type="button"
                 onClick={() => setSelectedItem(null)}
                 aria-label="Fechar"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white"
+                className="ctv-btn"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                <X size={20} aria-hidden="true" />
               </button>
             </div>
 
             {selectedItem.overview ? (
-              <p className="line-clamp-3 text-sm leading-relaxed text-slate-300">
+              <p style={{ color: '#cbd5e1', fontSize: 14, lineHeight: 1.55, marginBottom: 20 }}>
                 {selectedItem.overview}
               </p>
             ) : null}
 
-            {/* Botões principais: Assistir & Watchlist */}
-            <div className="flex flex-wrap gap-3">
+            <div className="ctv-row">
               <button
                 type="button"
                 autoFocus
                 onClick={() => router.push(`/stream/${selectedItem.id}`)}
-                className="inline-flex items-center gap-2.5 rounded-xl bg-[#0064FF] px-6 py-3.5 text-base font-bold text-white shadow-lg hover:bg-[#1a75ff] focus:outline-none focus:ring-4 focus:ring-white"
+                className="ctv-btn ctv-btn-primary"
               >
-                <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                <Play size={18} aria-hidden="true" />
                 Assistir agora
               </button>
 
@@ -693,76 +1052,104 @@ export default function ClaquetTvPage() {
                   type="button"
                   disabled={savingAction}
                   onClick={() => void handleToggleWatchlist()}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3.5 text-sm font-bold text-white hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-[#0064FF]"
+                  className="ctv-btn"
                 >
                   {inWatchlist ? (
-                    <BookmarkCheck className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                    <BookmarkCheck size={18} color="#34d399" aria-hidden="true" />
                   ) : (
-                    <Bookmark className="h-5 w-5" aria-hidden="true" />
+                    <Bookmark size={18} aria-hidden="true" />
                   )}
                   {inWatchlist ? 'Na Watchlist' : 'Adicionar à Watchlist'}
                 </button>
               ) : null}
             </div>
 
-            {/* Avaliação: Baldes de Pipoca + Gostei / Não gostei */}
             {isAuthenticated ? (
-              <div className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              <div className="ctv-rating-box">
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    marginBottom: 14,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      color: '#cbd5e1',
+                    }}
+                  >
                     Avaliar em Baldes de Pipoca
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="ctv-row">
                     {[1, 2, 3, 4, 5].map((n) => (
                       <button
                         key={n}
                         type="button"
                         onClick={() => setRatingBuckets(n)}
                         aria-label={`${n} baldes de pipoca`}
-                        className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-all focus:outline-none focus:ring-4 focus:ring-white ${
+                        className="ctv-btn"
+                        style={
                           n <= ratingBuckets
-                            ? 'border-amber-400 bg-amber-400/20 text-amber-300'
-                            : 'border-white/15 bg-white/5 text-slate-400'
-                        }`}
+                            ? {
+                                borderColor: '#fbbf24',
+                                background: 'rgba(251,191,36,0.22)',
+                                color: '#fcd34d',
+                                padding: '8px 12px',
+                              }
+                            : { padding: '8px 12px' }
+                        }
                       >
-                        <Popcorn className="h-5 w-5" aria-hidden="true" />
+                        <Popcorn size={18} aria-hidden="true" />
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="ctv-row">
                   <button
                     type="button"
                     disabled={savingAction}
                     onClick={() => void handleSaveWatchedRating(true)}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-4 focus:ring-white ${
-                      likedState === true
-                        ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
-                        : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
-                    }`}
+                    className={`ctv-btn ${likedState === true ? 'ctv-btn-emerald' : ''}`}
                   >
-                    <ThumbsUp className="h-4 w-4" aria-hidden="true" />
+                    <ThumbsUp size={16} aria-hidden="true" />
                     Visto · Gostei
                   </button>
                   <button
                     type="button"
                     disabled={savingAction}
                     onClick={() => void handleSaveWatchedRating(false)}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-4 focus:ring-white ${
+                    className="ctv-btn"
+                    style={
                       likedState === false
-                        ? 'border-red-400 bg-red-500/25 text-red-200'
-                        : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
-                    }`}
+                        ? { borderColor: '#f87171', background: 'rgba(239,68,68,0.25)', color: '#fecaca' }
+                        : undefined
+                    }
                   >
-                    <ThumbsDown className="h-4 w-4" aria-hidden="true" />
+                    <ThumbsDown size={16} aria-hidden="true" />
                     Visto · Não gostei
                   </button>
                 </div>
 
                 {actionMessage ? (
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
-                    <Check className="h-4 w-4" aria-hidden="true" />
+                  <p
+                    style={{
+                      marginTop: 12,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: '#6ee7b7',
+                    }}
+                  >
+                    <Check size={16} aria-hidden="true" />
                     {actionMessage}
                   </p>
                 ) : null}
