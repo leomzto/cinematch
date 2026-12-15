@@ -145,6 +145,7 @@ public class ClaquetDlnaPlugin extends Plugin {
         final String mimeType = call.getString("mimeType", inferMimeType(streamUrl));
         final String subtitleUrl = call.getString("subtitleUrl", null);
         final int startPositionSeconds = call.getInt("startPositionSeconds", 0);
+        final int durationSeconds = Math.max(0, call.getInt("durationSeconds", 0));
 
         if (controlUrl == null || controlUrl.isEmpty() || streamUrl == null || streamUrl.isEmpty()) {
             call.reject("controlUrl e streamUrl são obrigatórios.");
@@ -162,14 +163,28 @@ public class ClaquetDlnaPlugin extends Plugin {
                 String targetMime = resolved.mimeType;
 
                 boolean usedLocalProxy = false;
-                boolean setUriSucceeded = trySetUriWithFallbacks(controlUrl, title, targetUrl, targetMime);
+                boolean setUriSucceeded = trySetUriWithFallbacks(
+                    controlUrl,
+                    title,
+                    targetUrl,
+                    targetMime,
+                    durationSeconds,
+                    resolved.contentLength
+                );
 
                 if (!setUriSucceeded) {
                     // Fallback automático para proxy HTTP local na Wi-Fi (resolve UPnP 716 Resource not found e 501 em TVs sem suporte a HTTPS/SNI/headers)
                     String proxyUrl = startOrUpdateLocalProxy(targetUrl, targetMime);
                     if (proxyUrl != null) {
                         usedLocalProxy = true;
-                        setUriSucceeded = trySetUriWithFallbacks(controlUrl, title, proxyUrl, targetMime);
+                        setUriSucceeded = trySetUriWithFallbacks(
+                            controlUrl,
+                            title,
+                            proxyUrl,
+                            targetMime,
+                            durationSeconds,
+                            resolved.contentLength
+                        );
                     }
                 }
 
@@ -258,10 +273,24 @@ public class ClaquetDlnaPlugin extends Plugin {
         });
     }
 
-    private boolean trySetUriWithFallbacks(String controlUrl, String title, String mediaUrl, String mimeType) {
+    private enum DlnaProfileMode {
+        FULL,
+        OP_CI_ONLY,
+        WILDCARD
+    }
+
+    private boolean trySetUriWithFallbacks(
+        String controlUrl,
+        String title,
+        String mediaUrl,
+        String mimeType,
+        int durationSeconds,
+        long contentLength
+    ) {
         String[] metadataAttempts = new String[] {
-            buildDidlLiteMetadata(title, mediaUrl, mimeType, null, true),
-            buildDidlLiteMetadata(title, mediaUrl, "*", null, false),
+            buildDidlLiteMetadata(title, mediaUrl, mimeType, durationSeconds, contentLength, DlnaProfileMode.FULL),
+            buildDidlLiteMetadata(title, mediaUrl, mimeType, durationSeconds, contentLength, DlnaProfileMode.OP_CI_ONLY),
+            buildDidlLiteMetadata(title, mediaUrl, mimeType != null ? mimeType : "*", 0, -1, DlnaProfileMode.WILDCARD),
             ""
         };
         for (String didl : metadataAttempts) {
@@ -277,6 +306,50 @@ public class ClaquetDlnaPlugin extends Plugin {
             }
         }
         return false;
+    }
+
+    @PluginMethod
+    public void setNextUri(PluginCall call) {
+        final String controlUrl = call.getString("controlUrl");
+        final String streamUrl = call.getString("streamUrl");
+        final String title = call.getString("title", "Claquet TV+");
+        final String mimeType = call.getString("mimeType", inferMimeType(streamUrl));
+        final int durationSeconds = Math.max(0, call.getInt("durationSeconds", 0));
+
+        if (controlUrl == null || controlUrl.isEmpty() || streamUrl == null || streamUrl.isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+
+        EXECUTOR.execute(() -> {
+            try {
+                ResolvedStream resolved = resolveRedirectAndMime(streamUrl, mimeType);
+                String targetUrl = resolved.url;
+                String targetMime = resolved.mimeType;
+                String didl = buildDidlLiteMetadata(
+                    title,
+                    targetUrl,
+                    targetMime,
+                    durationSeconds,
+                    resolved.contentLength,
+                    DlnaProfileMode.FULL
+                );
+                String body =
+                    "<InstanceID>0</InstanceID>" +
+                    "<NextURI>" + escapeXml(targetUrl) + "</NextURI>" +
+                    "<NextURIMetaData>" + escapeXml(didl) + "</NextURIMetaData>";
+                sendSoapAction(controlUrl, "SetNextAVTransportURI", body);
+                JSObject res = new JSObject();
+                res.put("ok", true);
+                call.resolve(res);
+            } catch (Exception ignored) {
+                JSObject res = new JSObject();
+                res.put("ok", false);
+                call.resolve(res);
+            }
+        });
     }
 
     private synchronized String startOrUpdateLocalProxy(String targetUrl, String mimeType) {
@@ -373,7 +446,10 @@ public class ClaquetDlnaPlugin extends Plugin {
             respHeaders.append("Content-Type: ").append(contentType).append("\r\n");
             respHeaders.append("Accept-Ranges: bytes\r\n");
             respHeaders.append("transferMode.dlna.org: Streaming\r\n");
-            respHeaders.append("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n");
+            String dlnaOp = (contentType != null && contentType.toLowerCase(Locale.ROOT).contains("mpegurl"))
+                ? "DLNA.ORG_OP=10;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+                : "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+            respHeaders.append("contentFeatures.dlna.org: ").append(dlnaOp).append("\r\n");
             if (contentLength >= 0) {
                 respHeaders.append("Content-Length: ").append(contentLength).append("\r\n");
             }
@@ -431,17 +507,29 @@ public class ClaquetDlnaPlugin extends Plugin {
             return;
         }
         EXECUTOR.execute(() -> {
+            String target = formatHms(positionSeconds);
             try {
-                String body =
+                String relBody =
                     "<InstanceID>0</InstanceID>" +
                     "<Unit>REL_TIME</Unit>" +
-                    "<Target>" + formatHms(positionSeconds) + "</Target>";
-                sendSoapAction(controlUrl, "Seek", body);
+                    "<Target>" + target + "</Target>";
+                sendSoapAction(controlUrl, "Seek", relBody);
                 JSObject res = new JSObject();
                 res.put("ok", true);
                 call.resolve(res);
-            } catch (Exception e) {
-                call.reject("Falha ao avançar/retroceder na TV: " + e.getMessage(), e);
+            } catch (Exception relErr) {
+                try {
+                    String absBody =
+                        "<InstanceID>0</InstanceID>" +
+                        "<Unit>ABS_TIME</Unit>" +
+                        "<Target>" + target + "</Target>";
+                    sendSoapAction(controlUrl, "Seek", absBody);
+                    JSObject res = new JSObject();
+                    res.put("ok", true);
+                    call.resolve(res);
+                } catch (Exception absErr) {
+                    call.reject("Falha ao avançar/retroceder na TV: " + relErr.getMessage(), relErr);
+                }
             }
         });
     }
@@ -454,29 +542,56 @@ public class ClaquetDlnaPlugin extends Plugin {
             return;
         }
         EXECUTOR.execute(() -> {
+            String transportXml = null;
+            String positionXml = null;
+            Exception lastError = null;
+
             try {
-                String transportXml = sendSoapAction(controlUrl, "GetTransportInfo", "<InstanceID>0</InstanceID>");
-                String positionXml = sendSoapAction(controlUrl, "GetPositionInfo", "<InstanceID>0</InstanceID>");
-
-                String transportState = extractTag(transportXml, "CurrentTransportState");
-                if (transportState == null || transportState.isEmpty()) {
-                    transportState = "STOPPED";
-                }
-                String playbackState = mapTransportToPlaybackState(transportState);
-                int positionSeconds = parseHms(extractTag(positionXml, "RelTime"));
-                int durationSeconds = parseHms(extractTag(positionXml, "TrackDuration"));
-                String trackUri = extractTag(positionXml, "TrackURI");
-
-                JSObject res = new JSObject();
-                res.put("transportState", transportState);
-                res.put("playbackState", playbackState);
-                res.put("positionSeconds", positionSeconds);
-                res.put("durationSeconds", durationSeconds);
-                res.put("trackUri", trackUri);
-                call.resolve(res);
+                transportXml = sendSoapAction(controlUrl, "GetTransportInfo", "<InstanceID>0</InstanceID>");
             } catch (Exception e) {
-                call.reject("Falha ao consultar status da TV: " + e.getMessage(), e);
+                lastError = e;
             }
+
+            try {
+                positionXml = sendSoapAction(controlUrl, "GetPositionInfo", "<InstanceID>0</InstanceID>");
+            } catch (Exception e) {
+                lastError = e;
+            }
+
+            if (transportXml == null && positionXml == null) {
+                call.reject(
+                    "Falha ao consultar status da TV: " + (lastError != null ? lastError.getMessage() : "sem resposta"),
+                    lastError
+                );
+                return;
+            }
+
+            String transportState = transportXml != null ? extractTag(transportXml, "CurrentTransportState") : null;
+            if (transportState == null || transportState.isEmpty()) {
+                transportState = "STOPPED";
+            }
+            String playbackState = mapTransportToPlaybackState(transportState);
+
+            int positionSeconds = 0;
+            int durationSeconds = 0;
+            String trackUri = null;
+            if (positionXml != null) {
+                String relTime = extractTag(positionXml, "RelTime");
+                positionSeconds = parseHms(relTime);
+                if (positionSeconds == 0 && (relTime == null || relTime.isEmpty() || relTime.equalsIgnoreCase("NOT_IMPLEMENTED"))) {
+                    positionSeconds = parseHms(extractTag(positionXml, "AbsTime"));
+                }
+                durationSeconds = parseHms(extractTag(positionXml, "TrackDuration"));
+                trackUri = extractTag(positionXml, "TrackURI");
+            }
+
+            JSObject res = new JSObject();
+            res.put("transportState", transportState);
+            res.put("playbackState", playbackState);
+            res.put("positionSeconds", positionSeconds);
+            res.put("durationSeconds", durationSeconds);
+            res.put("trackUri", trackUri);
+            call.resolve(res);
         });
     }
 
@@ -624,15 +739,21 @@ public class ClaquetDlnaPlugin extends Plugin {
     private static class ResolvedStream {
         final String url;
         final String mimeType;
-        ResolvedStream(String url, String mimeType) {
+        final long contentLength;
+        final boolean acceptsRange;
+        ResolvedStream(String url, String mimeType, long contentLength, boolean acceptsRange) {
             this.url = url;
             this.mimeType = mimeType;
+            this.contentLength = contentLength;
+            this.acceptsRange = acceptsRange;
         }
     }
 
     private static ResolvedStream resolveRedirectAndMime(String rawUrl, String fallbackMime) {
         String current = rawUrl;
         String mime = (fallbackMime != null && !fallbackMime.isEmpty()) ? fallbackMime : inferMimeType(rawUrl);
+        long contentLength = -1;
+        boolean acceptsRange = false;
         for (int i = 0; i < 3; i++) {
             HttpURLConnection conn = null;
             try {
@@ -656,6 +777,14 @@ public class ClaquetDlnaPlugin extends Plugin {
                         mime = cleanCt;
                     }
                 }
+                long len = conn.getContentLengthLong();
+                if (len > 0) {
+                    contentLength = len;
+                }
+                String ar = conn.getHeaderField("Accept-Ranges");
+                if (ar != null && ar.toLowerCase(Locale.ROOT).contains("bytes")) {
+                    acceptsRange = true;
+                }
                 break;
             } catch (Exception ignored) {
                 break;
@@ -665,22 +794,42 @@ public class ClaquetDlnaPlugin extends Plugin {
                 }
             }
         }
-        return new ResolvedStream(current, mime);
+        return new ResolvedStream(current, mime, contentLength, acceptsRange);
     }
 
     private static String buildDidlLiteMetadata(
         String title,
         String streamUrl,
         String mimeType,
-        String subtitleUrl,
-        boolean includeDlnaFlags
+        int durationSeconds,
+        long contentLength,
+        DlnaProfileMode mode
     ) {
         String safeTitle = escapeXml(title != null ? title : "Claquet TV+");
         String safeUrl = escapeXml(streamUrl);
-        String safeMime = escapeXml(mimeType != null ? mimeType : "*");
-        String extraInfo = includeDlnaFlags
-            ? "DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
-            : "*";
+        String resolvedMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "*";
+        String safeMime = escapeXml(resolvedMime);
+        boolean isHls = resolvedMime.toLowerCase(Locale.ROOT).contains("mpegurl");
+        String opFlag = isHls ? "DLNA.ORG_OP=10" : "DLNA.ORG_OP=01";
+
+        String extraInfo;
+        if (mode == DlnaProfileMode.FULL) {
+            extraInfo = opFlag + ";DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+        } else if (mode == DlnaProfileMode.OP_CI_ONLY) {
+            extraInfo = opFlag + ";DLNA.ORG_CI=0";
+        } else {
+            extraInfo = "*";
+        }
+
+        StringBuilder resAttrs = new StringBuilder();
+        resAttrs.append("protocolInfo=\"http-get:*:").append(safeMime).append(":").append(extraInfo).append("\"");
+        if (durationSeconds > 0 && mode != DlnaProfileMode.WILDCARD) {
+            resAttrs.append(" duration=\"").append(formatHms(durationSeconds)).append("\"");
+        }
+        if (contentLength > 0 && mode != DlnaProfileMode.WILDCARD) {
+            resAttrs.append(" size=\"").append(contentLength).append("\"");
+        }
+
         StringBuilder sb = new StringBuilder();
         sb.append("<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ")
           .append("xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ")
@@ -688,7 +837,7 @@ public class ClaquetDlnaPlugin extends Plugin {
           .append("<item id=\"0\" parentID=\"-1\" restricted=\"1\">")
           .append("<dc:title>").append(safeTitle).append("</dc:title>")
           .append("<upnp:class>object.item.videoItem</upnp:class>")
-          .append("<res protocolInfo=\"http-get:*:").append(safeMime).append(":").append(extraInfo).append("\">")
+          .append("<res ").append(resAttrs).append(">")
           .append(safeUrl)
           .append("</res>")
           .append("</item></DIDL-Lite>");
@@ -745,6 +894,7 @@ public class ClaquetDlnaPlugin extends Plugin {
         if (upper.contains("PLAYING")) return "PLAYING";
         if (upper.contains("PAUSED")) return "PAUSED";
         if (upper.contains("TRANSITIONING")) return "BUFFERING";
+        if (upper.contains("STOPPED") || upper.contains("NO_MEDIA_PRESENT")) return "STOPPED";
         return "IDLE";
     }
 

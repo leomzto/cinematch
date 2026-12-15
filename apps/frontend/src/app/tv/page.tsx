@@ -39,7 +39,26 @@ import {
   type TVCatalogRailItem,
   type TVPreferences,
   type TVSection,
+  type TVUserTitleBadge,
 } from '@/components/tv/tv-types';
+
+interface LibraryBadgeRow {
+  id?: number;
+  content?: { id?: number };
+  libraryState?: {
+    isWatched?: boolean;
+    liked?: boolean | null;
+    rating?: number | null;
+    effectiveRating?: number | null;
+  };
+}
+
+interface SeriesBadgeResponse {
+  items?: Array<{
+    content?: { id?: number };
+    status?: string;
+  }>;
+}
 
 interface LibraryListResponse {
   items?: Array<
@@ -67,6 +86,7 @@ export default function ClaquetTvPage() {
   const [genres, setGenres] = useState<Array<{ id: number; name: string }>>([]);
   const [continueWatching, setContinueWatching] = useState<CinestreamContinueWatchingEntry[]>([]);
   const [watchlistItems, setWatchlistItems] = useState<CinestreamCatalogItem[]>([]);
+  const [userBadges, setUserBadges] = useState<Record<number, TVUserTitleBadge>>({});
   const [selectedStreamingId, setSelectedStreamingId] = useState<string>('streaming.nfx');
   const [streamingItems, setStreamingItems] = useState<CinestreamCatalogItem[]>([]);
   const [loadingStreaming, setLoadingStreaming] = useState(false);
@@ -145,11 +165,94 @@ export default function ClaquetTvPage() {
     }
     try {
       const res = await fetchRemotePlaybackProgress();
-      setContinueWatching(res.continueWatching ?? res.items ?? []);
+      const list = res.continueWatching ?? res.items ?? [];
+      setContinueWatching(list);
+      setUserBadges((prev) => {
+        const next = { ...prev };
+        for (const entry of list) {
+          if (entry.type === 'SERIES' && entry.contentId) {
+            const existing = next[entry.contentId] ?? {};
+            if (existing.seriesStatus !== 'COMPLETED') {
+              next[entry.contentId] = { ...existing, seriesStatus: 'IN_PROGRESS' };
+            }
+          }
+        }
+        return next;
+      });
     } catch {
       // ignore
     }
   }, [user]);
+
+  const loadUserBadges = useCallback(async () => {
+    if (!user) {
+      setUserBadges({});
+      return;
+    }
+    try {
+      const [watchedRes, ratedRes, seriesRes] = await Promise.all([
+        apiRequest<{ items?: LibraryBadgeRow[] }>('/library?tab=WATCHED&type=ALL&limit=100').catch(() => ({ items: [] })),
+        apiRequest<{ items?: LibraryBadgeRow[] }>('/library?tab=RATED&type=ALL&limit=100').catch(() => ({ items: [] })),
+        apiRequest<SeriesBadgeResponse>('/series').catch(() => ({ items: [] })),
+      ]);
+      const next: Record<number, TVUserTitleBadge> = {};
+      const mergeLibrary = (rows?: LibraryBadgeRow[]) => {
+        for (const row of rows ?? []) {
+          const cid = typeof row.id === 'number' ? row.id : row.content?.id;
+          if (!cid) continue;
+          const ls = row.libraryState;
+          if (!ls) continue;
+          const prev = next[cid] ?? {};
+          next[cid] = {
+            ...prev,
+            isWatched: Boolean(ls.isWatched ?? prev.isWatched),
+            liked: ls.liked !== undefined ? ls.liked : prev.liked,
+            rating: ls.effectiveRating ?? ls.rating ?? prev.rating ?? null,
+          };
+        }
+      };
+      mergeLibrary(watchedRes.items);
+      mergeLibrary(ratedRes.items);
+
+      for (const sRow of seriesRes.items ?? []) {
+        const cid = sRow.content?.id;
+        if (!cid) continue;
+        const prev = next[cid] ?? {};
+        const st = sRow.status;
+        const seriesStatus: TVUserTitleBadge['seriesStatus'] =
+          st === 'COMPLETED' ? 'COMPLETED' : st === 'WATCHING' ? 'IN_PROGRESS' : prev.seriesStatus ?? null;
+        next[cid] = {
+          ...prev,
+          seriesStatus,
+          ...(seriesStatus === 'COMPLETED' ? { isWatched: true } : {}),
+        };
+      }
+
+      setUserBadges((prev) => {
+        const merged = { ...next };
+        for (const [k, v] of Object.entries(prev)) {
+          const id = Number(k);
+          if (!merged[id]) merged[id] = v;
+          else if (v.seriesStatus === 'IN_PROGRESS' && !merged[id].seriesStatus) {
+            merged[id] = { ...merged[id], seriesStatus: 'IN_PROGRESS' };
+          }
+        }
+        return merged;
+      });
+    } catch {
+      // ignore
+    }
+  }, [user]);
+
+  const handleUserBadgeUpdate = useCallback((contentId: number, patch: Partial<TVUserTitleBadge>) => {
+    setUserBadges((prev) => ({
+      ...prev,
+      [contentId]: {
+        ...(prev[contentId] ?? {}),
+        ...patch,
+      },
+    }));
+  }, []);
 
   const loadCatalog = useCallback(
     async (targetSection: TVSection, page = 1, append = false) => {
@@ -290,7 +393,8 @@ export default function ClaquetTvPage() {
   useEffect(() => {
     void loadWatchlist();
     void loadContinueWatching();
-  }, [loadWatchlist, loadContinueWatching]);
+    void loadUserBadges();
+  }, [loadWatchlist, loadContinueWatching, loadUserBadges]);
 
   // Trailer overlay disparado pelo Hero Banner
   const [heroTrailer, setHeroTrailer] = useState<{
@@ -656,6 +760,7 @@ export default function ClaquetTvPage() {
                       items={continueRailItems}
                       variant="continue"
                       watchlistIds={watchlistIds}
+                      userBadges={userBadges}
                       compact={preferences.cardDensity === 'compact'}
                       isLightTheme={isLight}
                       onSelectItem={(item) =>
@@ -688,6 +793,7 @@ export default function ClaquetTvPage() {
                               : true,
                         )}
                         watchlistIds={watchlistIds}
+                        userBadges={userBadges}
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
                         onSelectItem={(item) => setDetailItem(item)}
@@ -708,6 +814,7 @@ export default function ClaquetTvPage() {
                       items={shelf.items}
                       variant={shelf.id === 'top10' ? 'top10' : 'poster'}
                       watchlistIds={watchlistIds}
+                      userBadges={userBadges}
                       compact={preferences.cardDensity === 'compact'}
                       isLightTheme={isLight}
                       onSelectItem={(item) => setDetailItem(item)}
@@ -764,6 +871,7 @@ export default function ClaquetTvPage() {
                         title=""
                         items={streamingItems}
                         watchlistIds={watchlistIds}
+                        userBadges={userBadges}
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
                         onSelectItem={(item) => setDetailItem(item)}
@@ -792,6 +900,7 @@ export default function ClaquetTvPage() {
                             item={item}
                             fullWidth
                             inWatchlist={watchlistIds.has(item.id)}
+                            userBadge={userBadges[item.id]}
                             compact={preferences.cardDensity === 'compact'}
                             isLightTheme={isLight}
                             onSelect={(it) => setDetailItem(it)}
@@ -833,6 +942,7 @@ export default function ClaquetTvPage() {
                   title="Títulos Salvos"
                   items={watchlistItems}
                   watchlistIds={watchlistIds}
+                  userBadges={userBadges}
                   isLightTheme={isLight}
                   onSelectItem={(item) => setDetailItem(item)}
                   onMoveLeftToSidebar={() => setSidebarExpanded(true)}
@@ -845,6 +955,7 @@ export default function ClaquetTvPage() {
             <TVSearchView
               genres={genres}
               watchlistIds={watchlistIds}
+              userBadges={userBadges}
               initialSuggestions={suggestionItems}
               preferences={preferences}
               onUpdatePreferences={handleUpdatePreferences}
@@ -863,6 +974,7 @@ export default function ClaquetTvPage() {
               userEmail={user?.email}
               userAvatarUrl={user?.avatarUrl}
               watchlistItems={watchlistItems}
+              userBadges={userBadges}
               isLightTheme={isLight}
               onSelectItem={(item) => setDetailItem(item)}
               onSignOut={() => void logout()}
@@ -890,6 +1002,7 @@ export default function ClaquetTvPage() {
           inWatchlist={watchlistIds.has(detailItem.id)}
           isLightTheme={isLight}
           onClose={() => setDetailItem(null)}
+          onUserStateChange={handleUserBadgeUpdate}
           onWatchlistChange={(contentId, inList) => {
             if (inList) {
               setWatchlistItems((prev) =>

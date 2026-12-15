@@ -18,7 +18,7 @@ import { Modal } from '@/components/ui/Modal';
 import { useClaquetCast } from '@/context/ClaquetCastContext';
 import type { CinestreamFormat } from '@/lib/cinestream-api';
 import { isNativeCapacitorDlnaAvailable } from '@/lib/claquet-cast/dlna-adapter';
-import type { CastDevice, CastMediaPayload } from '@/lib/claquet-cast/types';
+import type { CastDevice, CastMediaPayload, CastSeasonItem } from '@/lib/claquet-cast/types';
 import {
   buildAndroidDlnaIntentUrl,
   buildVlcUrl,
@@ -35,6 +35,17 @@ export interface CineStreamDlnaModalProps {
   subtitleUrl?: string;
   posterUrl?: string;
   currentTimeSeconds?: number;
+  durationSeconds?: number;
+  castMeta?: {
+    contentId?: number;
+    mediaType?: 'MOVIE' | 'SERIES';
+    posterUrl?: string;
+    posterPath?: string | null;
+    backdropPath?: string | null;
+    seasonNumber?: number;
+    episodeNumber?: number;
+    seasons?: CastSeasonItem[];
+  };
   videoElement?: HTMLVideoElement | null;
   onCastStarted?: () => void;
 }
@@ -48,6 +59,8 @@ export function CineStreamDlnaModal({
   subtitleUrl,
   posterUrl,
   currentTimeSeconds = 0,
+  durationSeconds = 0,
+  castMeta,
   videoElement: _videoElement,
   onCastStarted,
 }: CineStreamDlnaModalProps) {
@@ -80,10 +93,18 @@ export function CineStreamDlnaModal({
       streamUrl,
       format,
       subtitleUrl,
-      posterUrl,
+      posterUrl: posterUrl ?? castMeta?.posterUrl,
       currentTimeSeconds,
+      durationSeconds,
+      contentId: castMeta?.contentId,
+      mediaType: castMeta?.mediaType,
+      posterPath: castMeta?.posterPath,
+      backdropPath: castMeta?.backdropPath,
+      seasonNumber: castMeta?.seasonNumber,
+      episodeNumber: castMeta?.episodeNumber,
+      seasons: castMeta?.seasons,
     }),
-    [title, streamUrl, format, subtitleUrl, posterUrl, currentTimeSeconds],
+    [title, streamUrl, format, subtitleUrl, posterUrl, currentTimeSeconds, durationSeconds, castMeta],
   );
 
   useEffect(() => {

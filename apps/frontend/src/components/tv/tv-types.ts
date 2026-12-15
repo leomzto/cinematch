@@ -98,6 +98,30 @@ export function tmdbImageUrl(path: string | null | undefined, size = 'w500'): st
   return `https://image.tmdb.org/t/p/${size}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
+export interface TVUserTitleBadge {
+  isWatched?: boolean;
+  liked?: boolean | null;
+  rating?: number | null;
+  seriesStatus?: 'IN_PROGRESS' | 'COMPLETED' | null;
+}
+
+export function getUpcomingReleaseYear(item: {
+  releaseDate?: string | null;
+  releaseYear?: number | null;
+}): number | null {
+  if (item.releaseDate) {
+    const parsed = Date.parse(item.releaseDate);
+    if (!Number.isNaN(parsed) && parsed > Date.now()) {
+      return new Date(parsed).getUTCFullYear();
+    }
+    return null;
+  }
+  if (typeof item.releaseYear === 'number' && item.releaseYear > new Date().getFullYear()) {
+    return item.releaseYear;
+  }
+  return null;
+}
+
 export type TVCatalogRailItem = CinestreamCatalogItem & {
   progressSeconds?: number;
   durationSeconds?: number;

@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaCard } from './MediaCard';
-import type { TVCatalogRailItem } from './tv-types';
+import type { TVCatalogRailItem, TVUserTitleBadge } from './tv-types';
 
 interface MediaRailProps {
   id: string;
@@ -12,6 +12,7 @@ interface MediaRailProps {
   items: TVCatalogRailItem[];
   variant?: 'poster' | 'continue' | 'top10';
   watchlistIds: Set<number>;
+  userBadges?: Record<number, TVUserTitleBadge>;
   compact?: boolean;
   isLightTheme?: boolean;
   onSelectItem: (item: TVCatalogRailItem) => void;
@@ -27,6 +28,7 @@ export function MediaRail({
   items,
   variant = 'poster',
   watchlistIds,
+  userBadges,
   compact = false,
   isLightTheme = false,
   onSelectItem,
@@ -123,6 +125,7 @@ export function MediaRail({
             variant={variant}
             rank={variant === 'top10' ? idx + 1 : undefined}
             inWatchlist={watchlistIds.has(item.id) || Boolean(item.inWatchlist)}
+            userBadge={userBadges?.[item.id]}
             compact={compact}
             isLightTheme={isLightTheme}
             onSelect={onSelectItem}

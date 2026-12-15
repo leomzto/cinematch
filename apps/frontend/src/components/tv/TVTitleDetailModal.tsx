@@ -26,7 +26,7 @@ import type { ContentDetailDto } from '@/lib/types';
 import { RatingPopcornSelector } from './RatingPopcornSelector';
 import { TVTrailerModal } from './TVTrailerModal';
 import { useTVGridNavigation } from './useTVGridNavigation';
-import { tmdbImageUrl } from './tv-types';
+import { tmdbImageUrl, type TVUserTitleBadge } from './tv-types';
 
 interface TVTitleDetailModalProps {
   item: CinestreamCatalogItem;
@@ -34,6 +34,7 @@ interface TVTitleDetailModalProps {
   isLightTheme?: boolean;
   onClose: () => void;
   onWatchlistChange: (contentId: number, inWishlist: boolean) => void;
+  onUserStateChange?: (contentId: number, patch: Partial<TVUserTitleBadge>) => void;
   onStartPlayback: (payload: {
     title: string;
     subtitle?: string;
@@ -51,6 +52,7 @@ export function TVTitleDetailModal({
   isLightTheme = false,
   onClose,
   onWatchlistChange,
+  onUserStateChange,
   onStartPlayback,
 }: TVTitleDetailModalProps) {
   const [loading, setLoading] = useState(true);
@@ -199,6 +201,10 @@ export function TVTitleDetailModal({
 
   const handleRate = async (nextRating: number) => {
     setRating(nextRating);
+    onUserStateChange?.(item.id, {
+      rating: nextRating,
+      ...(item.type === 'MOVIE' ? { isWatched: true } : {}),
+    });
     setSavingLibrary(true);
     try {
       await apiRequest(`/library/${item.id}`, {
@@ -212,6 +218,10 @@ export function TVTitleDetailModal({
 
   const handleToggleLike = async (nextLiked: boolean) => {
     setLiked(nextLiked);
+    onUserStateChange?.(item.id, {
+      liked: nextLiked,
+      ...(item.type === 'MOVIE' ? { isWatched: true } : {}),
+    });
     setSavingLibrary(true);
     try {
       await apiRequest(`/library/${item.id}`, {

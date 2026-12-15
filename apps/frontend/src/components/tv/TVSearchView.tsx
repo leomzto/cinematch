@@ -1,24 +1,33 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpDown,
+  Calendar,
+  Captions,
+  Clock,
   Delete,
-  Filter,
-  Keyboard,
+  Film,
   Loader2,
   RotateCcw,
   Search,
+  ShieldCheck,
   Space,
+  Sparkles,
+  Star,
+  Tv,
+  Volume2,
   X,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
-import type { TVPreferences } from './tv-types';
+import type { TVPreferences, TVUserTitleBadge } from './tv-types';
 
 interface TVSearchViewProps {
   genres: Array<{ id: number; name: string }>;
   watchlistIds: Set<number>;
+  userBadges?: Record<number, TVUserTitleBadge>;
   initialSuggestions: CinestreamCatalogItem[];
   preferences?: TVPreferences;
   onUpdatePreferences?: (next: TVPreferences) => void;
@@ -36,14 +45,41 @@ interface SearchApiResponse {
   totalPages?: number;
 }
 
-const VIRTUAL_KEYS = [
-  ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'],
-  ['K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'],
-  ['U', 'V', 'W', 'X', 'Y', 'Z', '0', '1', '2', '3'],
-  ['4', '5', '6', '7', '8', '9'],
-];
+const RECENT_SEARCHES_KEY = 'claquet:tv:recent-searches:v1';
+
+// Grade fixa 6x6 (26 letras + 10 dígitos = 36 teclas)
+const KEYBOARD_6X6 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
+
+const QUICK_SUGGESTIONS = ['Ação', 'Ficção Científica', 'Suspense', 'Animação', 'Comédia', 'Drama'];
+
+const AUDIO_OPTIONS = [
+  { id: 'all', label: 'Qualquer' },
+  { id: 'pt-BR', label: 'PT-BR' },
+  { id: 'en', label: 'Inglês' },
+  { id: 'es', label: 'Espanhol' },
+  { id: 'ja', label: 'Japonês' },
+  { id: 'ko', label: 'Coreano' },
+] as const;
+
+const SUBTITLE_OPTIONS = [
+  { id: 'all', label: 'Qualquer' },
+  { id: 'pt-BR', label: 'PT-BR' },
+  { id: 'en', label: 'Inglês' },
+  { id: 'off', label: 'Sem' },
+] as const;
+
+const YEAR_RANGES = [
+  { id: 'all', label: 'Todos', from: undefined, to: undefined },
+  { id: '2026', label: '2026', from: 2026, to: 2026 },
+  { id: '2025', label: '2025', from: 2025, to: 2025 },
+  { id: '2020-2026', label: '2020–2026', from: 2020, to: 2026 },
+  { id: '2010-2019', label: '2010–2019', from: 2010, to: 2019 },
+  { id: '2000-2009', label: '2000–2009', from: 2000, to: 2009 },
+  { id: 'classic', label: 'Clássicos', from: 1920, to: 1999 },
+] as const;
 
 const STREAMING_PROVIDERS = [
+  { id: 0, name: 'Todos' },
   { id: 8, name: 'Netflix' },
   { id: 119, name: 'Prime Video' },
   { id: 337, name: 'Disney+' },
@@ -54,41 +90,77 @@ const STREAMING_PROVIDERS = [
   { id: 283, name: 'Crunchyroll' },
 ];
 
-const YEAR_RANGES = [
-  { id: 'all', label: 'Todos os anos', from: undefined, to: undefined },
-  { id: '2026', label: '2026', from: 2026, to: 2026 },
-  { id: '2025', label: '2025', from: 2025, to: 2025 },
-  { id: '2020-2026', label: '2020–2026', from: 2020, to: 2026 },
-  { id: '2010-2019', label: '2010–2019', from: 2010, to: 2019 },
-  { id: '2000-2009', label: '2000–2009', from: 2000, to: 2009 },
-  { id: 'classic', label: 'Clássicos (<2000)', from: 1920, to: 1999 },
+const RATING_OPTIONS = [
+  { id: 0, label: 'Qualquer' },
+  { id: 6, label: '6.0+' },
+  { id: 7, label: '7.0+' },
+  { id: 8, label: '8.0+' },
 ] as const;
+
+const AGE_OPTIONS = [
+  { id: -1, label: 'Todas' },
+  { id: 0, label: 'Livre' },
+  { id: 10, label: 'Até 10' },
+  { id: 12, label: 'Até 12' },
+  { id: 14, label: 'Até 14' },
+  { id: 16, label: 'Até 16' },
+  { id: 18, label: 'Até 18' },
+] as const;
+
+const SORT_OPTIONS = [
+  { id: 'popularity', label: 'Populares' },
+  { id: 'relevance', label: 'Relevância' },
+  { id: 'rating', label: 'Melhor nota' },
+  { id: 'releaseDate', label: 'Mais recentes' },
+  { id: 'title', label: 'A–Z' },
+] as const;
+
+function loadRecentSearches(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string').slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearch(term: string): string[] {
+  const clean = term.trim();
+  if (!clean || typeof window === 'undefined') return loadRecentSearches();
+  const next = [clean, ...loadRecentSearches().filter((t) => t.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+  try {
+    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage error
+  }
+  return next;
+}
 
 export function TVSearchView({
   genres,
   watchlistIds,
+  userBadges,
   initialSuggestions,
   preferences,
   onUpdatePreferences,
   isLightTheme = false,
   onSelectItem,
-  onMoveLeftToSidebar,
   registerLoadMore,
 }: TVSearchViewProps) {
   const [query, setQuery] = useState('');
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [selectedGenreId, setSelectedGenreId] = useState<number | undefined>(undefined);
-  const [audioFilter, setAudioFilter] = useState<'all' | 'pt-BR' | 'en' | 'es' | 'ja' | 'ko'>('all');
-  const [subtitleFilter, setSubtitleFilter] = useState<'all' | 'pt-BR' | 'en' | 'off'>('all');
+  const [audioFilter, setAudioFilter] = useState<(typeof AUDIO_OPTIONS)[number]['id']>('all');
+  const [subtitleFilter, setSubtitleFilter] = useState<(typeof SUBTITLE_OPTIONS)[number]['id']>('all');
   const [yearRangeId, setYearRangeId] = useState<string>('all');
-  const [providerId, setProviderId] = useState<number | undefined>(undefined);
-  const [minRating, setMinRating] = useState<number | undefined>(undefined);
-  const [maxBrAge, setMaxBrAge] = useState<number | undefined>(undefined);
-  const [watchedState, setWatchedState] = useState<'ALL' | 'WATCHED' | 'UNWATCHED'>('ALL');
-  const [sortBy, setSortBy] = useState<'relevance' | 'popularity' | 'rating' | 'releaseDate' | 'title'>('popularity');
-
-  const [showFilters, setShowFilters] = useState(true);
-  const [showVirtualKeyboard, setShowVirtualKeyboard] = useState(false);
+  const [providerId, setProviderId] = useState<number>(0);
+  const [minRating, setMinRating] = useState<number>(0);
+  const [maxBrAge, setMaxBrAge] = useState<number>(-1);
+  const [sortBy, setSortBy] = useState<(typeof SORT_OPTIONS)[number]['id']>('popularity');
 
   const [results, setResults] = useState<CinestreamCatalogItem[]>(initialSuggestions);
   const [page, setPage] = useState(1);
@@ -99,6 +171,34 @@ export function TVSearchView({
 
   const requestIdRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const rightPaneRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setRecentSearches(loadRecentSearches());
+  }, []);
+
+  // Suporte opcional a teclado físico no Desktop sem jamais focar <input> (bloqueia IME em TVs)
+  useEffect(() => {
+    const onPhysicalKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (document.querySelector('[role="dialog"]')) return;
+
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        setQuery((q) => q.slice(0, -1));
+        return;
+      }
+      if (e.key.length === 1 && /^[a-zA-Z0-9À-ÿ ]$/.test(e.key)) {
+        // Evita capturar espaço quando botão está focado com intenção de ativação
+        if (e.key === ' ' && target?.tagName === 'BUTTON') return;
+        setQuery((q) => (q + e.key).slice(0, 64));
+      }
+    };
+    window.addEventListener('keydown', onPhysicalKeyDown);
+    return () => window.removeEventListener('keydown', onPhysicalKeyDown);
+  }, []);
 
   const fetchSearchPage = useCallback(
     async (targetPage: number, append: boolean) => {
@@ -114,13 +214,12 @@ export function TVSearchView({
       if (yr?.from) qs.set('yearFrom', String(yr.from));
       if (yr?.to) qs.set('yearTo', String(yr.to));
       if (audioFilter !== 'all' && audioFilter !== 'pt-BR') qs.set('language', audioFilter);
-      if (providerId) qs.set('providerIds', String(providerId));
-      if (minRating) qs.set('minTmdbRating', String(minRating));
-      if (typeof maxBrAge === 'number') qs.set('maxBrAge', String(maxBrAge));
-      if (watchedState !== 'ALL') qs.set('watchedState', watchedState);
+      if (providerId > 0) qs.set('providerIds', String(providerId));
+      if (minRating > 0) qs.set('minTmdbRating', String(minRating));
+      if (maxBrAge >= 0) qs.set('maxBrAge', String(maxBrAge));
       qs.set('sort', query.trim() && sortBy === 'popularity' ? 'relevance' : sortBy);
       qs.set('page', String(targetPage));
-      qs.set('limit', '28');
+      qs.set('limit', '25');
       qs.set('saveHistory', query.trim() ? 'true' : 'false');
 
       try {
@@ -128,7 +227,7 @@ export function TVSearchView({
         if (reqId !== requestIdRef.current) return;
         const incoming = res.items ?? [];
         const computedTotalPages =
-          res.totalPages ?? Math.max(1, Math.ceil((res.total ?? incoming.length) / (res.limit || 28)));
+          res.totalPages ?? Math.max(1, Math.ceil((res.total ?? incoming.length) / (res.limit || 25)));
         setPage(res.page ?? targetPage);
         setTotalPages(computedTotalPages);
         setTotalResults(typeof res.total === 'number' ? res.total : incoming.length);
@@ -157,7 +256,6 @@ export function TVSearchView({
       providerId,
       minRating,
       maxBrAge,
-      watchedState,
       sortBy,
       initialSuggestions,
     ],
@@ -166,7 +264,7 @@ export function TVSearchView({
   useEffect(() => {
     const timer = setTimeout(() => {
       void fetchSearchPage(1, false);
-    }, query.trim() ? 220 : 0);
+    }, query.trim() ? 250 : 0);
     return () => clearTimeout(timer);
   }, [fetchSearchPage, query]);
 
@@ -195,9 +293,10 @@ export function TVSearchView({
     return () => registerLoadMore(null);
   }, [registerLoadMore, loading, loadingMore, page, totalPages, fetchSearchPage]);
 
-  // Scroll Infinito automático ao descer (~420px antes do fim)
+  // Scroll Infinito automático no container da coluna direita
   useEffect(() => {
     const el = sentinelRef.current;
+    const rootEl = rightPaneRef.current;
     if (!el || page >= totalPages || loading || loadingMore) return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -205,7 +304,7 @@ export function TVSearchView({
           void fetchSearchPage(page + 1, true);
         }
       },
-      { rootMargin: '420px' },
+      { root: rootEl, rootMargin: '360px' },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -217,10 +316,9 @@ export function TVSearchView({
     (audioFilter !== 'all' ? 1 : 0) +
     (subtitleFilter !== 'all' ? 1 : 0) +
     (yearRangeId !== 'all' ? 1 : 0) +
-    (providerId ? 1 : 0) +
-    (minRating ? 1 : 0) +
-    (typeof maxBrAge === 'number' ? 1 : 0) +
-    (watchedState !== 'ALL' ? 1 : 0);
+    (providerId > 0 ? 1 : 0) +
+    (minRating > 0 ? 1 : 0) +
+    (maxBrAge >= 0 ? 1 : 0);
 
   const resetAllFilters = () => {
     setTypeFilter('ALL');
@@ -228,150 +326,244 @@ export function TVSearchView({
     setAudioFilter('all');
     setSubtitleFilter('all');
     setYearRangeId('all');
-    setProviderId(undefined);
-    setMinRating(undefined);
-    setMaxBrAge(undefined);
-    setWatchedState('ALL');
+    setProviderId(0);
+    setMinRating(0);
+    setMaxBrAge(-1);
     setSortBy('popularity');
   };
 
-  const selectCls = `rounded-xl border px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-[#0064FF] ${
+  const handleSelectResult = (item: CinestreamCatalogItem) => {
+    if (query.trim()) {
+      setRecentSearches(saveRecentSearch(query));
+    }
+    onSelectItem(item);
+  };
+
+  const genreLabel = useMemo(() => {
+    if (!selectedGenreId) return 'Todos';
+    return genres.find((g) => g.id === selectedGenreId)?.name ?? 'Gênero';
+  }, [selectedGenreId, genres]);
+
+  const audioLabel = AUDIO_OPTIONS.find((o) => o.id === audioFilter)?.label ?? 'Qualquer';
+  const subtitleLabel = SUBTITLE_OPTIONS.find((o) => o.id === subtitleFilter)?.label ?? 'Qualquer';
+  const yearLabel = YEAR_RANGES.find((y) => y.id === yearRangeId)?.label ?? 'Todos';
+  const providerLabel = STREAMING_PROVIDERS.find((p) => p.id === providerId)?.name ?? 'Todos';
+  const ratingLabel = RATING_OPTIONS.find((r) => r.id === minRating)?.label ?? 'Qualquer';
+  const ageLabel = AGE_OPTIONS.find((a) => a.id === maxBrAge)?.label ?? 'Todas';
+  const sortLabel = SORT_OPTIONS.find((s) => s.id === sortBy)?.label ?? 'Populares';
+
+  const cycleAudio = () => {
+    const idx = AUDIO_OPTIONS.findIndex((o) => o.id === audioFilter);
+    setAudioFilter(AUDIO_OPTIONS[(idx + 1) % AUDIO_OPTIONS.length].id);
+  };
+  const cycleSubtitle = () => {
+    const idx = SUBTITLE_OPTIONS.findIndex((o) => o.id === subtitleFilter);
+    setSubtitleFilter(SUBTITLE_OPTIONS[(idx + 1) % SUBTITLE_OPTIONS.length].id);
+  };
+  const cycleYear = () => {
+    const idx = YEAR_RANGES.findIndex((o) => o.id === yearRangeId);
+    setYearRangeId(YEAR_RANGES[(idx + 1) % YEAR_RANGES.length].id);
+  };
+  const cycleGenre = () => {
+    if (genres.length === 0) return;
+    if (!selectedGenreId) {
+      setSelectedGenreId(genres[0].id);
+      return;
+    }
+    const idx = genres.findIndex((g) => g.id === selectedGenreId);
+    if (idx === -1 || idx + 1 >= genres.length) setSelectedGenreId(undefined);
+    else setSelectedGenreId(genres[idx + 1].id);
+  };
+  const cycleProvider = () => {
+    const idx = STREAMING_PROVIDERS.findIndex((p) => p.id === providerId);
+    setProviderId(STREAMING_PROVIDERS[(idx + 1) % STREAMING_PROVIDERS.length].id);
+  };
+  const cycleRating = () => {
+    const idx = RATING_OPTIONS.findIndex((r) => r.id === minRating);
+    setMinRating(RATING_OPTIONS[(idx + 1) % RATING_OPTIONS.length].id);
+  };
+  const cycleAge = () => {
+    const idx = AGE_OPTIONS.findIndex((a) => a.id === maxBrAge);
+    setMaxBrAge(AGE_OPTIONS[(idx + 1) % AGE_OPTIONS.length].id);
+  };
+  const cycleSort = () => {
+    const idx = SORT_OPTIONS.findIndex((s) => s.id === sortBy);
+    setSortBy(SORT_OPTIONS[(idx + 1) % SORT_OPTIONS.length].id);
+  };
+
+  const filterChipCls = (active: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+      active
+        ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#60a5fa]'
+        : isLightTheme
+          ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+          : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
+    }`;
+
+  const kbdKeyCls = `flex h-10 items-center justify-center rounded-lg border text-sm font-bold transition focus:scale-105 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
     isLightTheme
-      ? 'border-slate-300 bg-white text-slate-900'
-      : 'border-white/15 bg-[#0d1424] text-white'
+      ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200 focus:bg-[#0064FF] focus:text-white'
+      : 'border-white/15 bg-white/[0.08] text-white hover:bg-white/20 focus:bg-[#0064FF] focus:border-white'
   }`;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Buscar</h1>
-          <p className="text-xs sm:text-sm opacity-65">
-            Busca instantânea com scroll infinito e filtros por áudio, legenda, ano, gênero e streaming
-          </p>
+    <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
+      {/* COLUNA ESQUERDA (~33%): Visor não-editável (zero IME) + Teclado 6x6 + Sugestões */}
+      <aside
+        data-tv-split-pane="left"
+        className={`w-full shrink-0 space-y-3 rounded-2xl border p-4 lg:w-[34%] xl:w-[32%] ${
+          isLightTheme ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.03]'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <Search className="h-4 w-4 text-[#0064FF]" />
+          <h1 className="text-lg font-black tracking-tight">Buscar</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowFilters((v) => !v)}
-            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-              showFilters
-                ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
-                : isLightTheme
-                  ? 'border-slate-300 bg-white text-slate-700'
-                  : 'border-white/15 bg-white/10 text-white'
-            }`}
-          >
-            <Filter className="h-4 w-4" />
-            Filtros {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
-          </button>
 
-          <button
-            type="button"
-            onClick={() => setShowVirtualKeyboard((v) => !v)}
-            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-              showVirtualKeyboard
-                ? 'border-[#0064FF] bg-[#0064FF] text-white'
-                : isLightTheme
-                  ? 'border-slate-300 bg-white text-slate-700'
-                  : 'border-white/15 bg-white/10 text-white'
-            }`}
-          >
-            <Keyboard className="h-4 w-4" />
-            Teclado TV
-          </button>
-        </div>
-      </div>
-
-      {/* Campo de Busca */}
-      <div data-tv-nav-row="search-input" className="relative flex items-center">
-        <Search className="pointer-events-none absolute left-4 h-5 w-5 opacity-50" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowLeft' && !query) {
-              onMoveLeftToSidebar?.();
-            }
-          }}
-          placeholder="Digite o nome de um filme, série, diretor ou tema..."
-          className={`w-full rounded-2xl border py-3.5 pl-12 pr-12 text-sm sm:text-base font-medium outline-none transition focus:ring-2 focus:ring-[#0064FF] ${
-            isLightTheme
-              ? 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400'
-              : 'border-white/15 bg-white/10 text-white placeholder:text-slate-400'
-          }`}
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label="Limpar busca"
-            onClick={() => setQuery('')}
-            className="absolute right-3 rounded-lg p-1.5 opacity-70 hover:opacity-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-
-      {/* Teclado Virtual D-Pad */}
-      {showVirtualKeyboard && (
+        {/* Visor visual não-editável (nunca abre teclado nativo do sistema / IME) */}
         <div
-          className={`space-y-2 rounded-2xl border p-4 ${
-            isLightTheme ? 'border-slate-200 bg-slate-100' : 'border-white/10 bg-white/5'
+          role="textbox"
+          aria-readonly="true"
+          aria-label="Texto da busca"
+          className={`flex min-h-[46px] items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${
+            isLightTheme
+              ? 'border-slate-300 bg-white text-slate-900'
+              : 'border-white/15 bg-[#0b1222] text-white'
           }`}
         >
-          {VIRTUAL_KEYS.map((row, rIdx) => (
-            <div key={rIdx} className="flex flex-wrap gap-1.5">
-              {row.map((char) => (
+          <span className="truncate">
+            {query ? (
+              <>
+                {query}
+                <span className="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-[#0064FF] align-middle" />
+              </>
+            ) : (
+              <span className="font-normal opacity-50">Selecione as letras abaixo...</span>
+            )}
+          </span>
+        </div>
+
+        {/* Ações rápidas do visor */}
+        <div data-tv-nav-row="search-actions" className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setQuery((q) => q.slice(0, -1))}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              isLightTheme
+                ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-200'
+                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+            }`}
+          >
+            <Delete className="h-3.5 w-3.5" />
+            Apagar
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+          >
+            <X className="h-3.5 w-3.5" />
+            Limpar
+          </button>
+        </div>
+
+        {/* Teclado Alfanumérico 6x6 (A-Z, 0-9) */}
+        <div
+          data-tv-nav-row="search-kbd-grid"
+          data-tv-nav-wrap="true"
+          className="grid grid-cols-6 gap-1.5"
+        >
+          {KEYBOARD_6X6.map((char) => (
+            <button
+              key={char}
+              type="button"
+              onClick={() => setQuery((q) => (q + char).slice(0, 64))}
+              className={kbdKeyCls}
+            >
+              {char}
+            </button>
+          ))}
+        </div>
+
+        {/* Barra inferior: Espaço e Apagar */}
+        <div data-tv-nav-row="search-kbd-bottom" className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setQuery((q) => (q + ' ').slice(0, 64))}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              isLightTheme
+                ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
+                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+            }`}
+          >
+            <Space className="h-4 w-4" />
+            Espaço
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuery((q) => q.slice(0, -1))}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              isLightTheme
+                ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
+                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+            }`}
+          >
+            <Delete className="h-4 w-4" />
+            Apagar
+          </button>
+        </div>
+
+        {/* Sugestões rápidas / Buscas recentes quando vazio */}
+        {!query.trim() && (
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider opacity-65">
+              {recentSearches.length > 0 ? (
+                <>
+                  <Clock className="h-3.5 w-3.5" />
+                  Buscas recentes e sugestões
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Sugestões rápidas
+                </>
+              )}
+            </div>
+            <div
+              data-tv-nav-row="search-suggestions"
+              data-tv-nav-wrap="true"
+              className="flex flex-wrap gap-1.5"
+            >
+              {(recentSearches.length > 0 ? recentSearches : QUICK_SUGGESTIONS).map((term) => (
                 <button
-                  key={char}
+                  key={term}
                   type="button"
-                  onClick={() => setQuery((q) => q + char)}
-                  className={`h-10 min-w-[2.4rem] flex-1 rounded-lg border text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  onClick={() => setQuery(term)}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLightTheme
-                      ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
-                      : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+                      ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-200'
+                      : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
                   }`}
                 >
-                  {char}
+                  {term}
                 </button>
               ))}
             </div>
-          ))}
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setQuery((q) => q + ' ')}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
-            >
-              <Space className="h-4 w-4" />
-              Espaço
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuery((q) => q.slice(0, -1))}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/10 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
-            >
-              <Delete className="h-4 w-4" />
-              Apagar
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="inline-flex items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-bold text-rose-300 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
-            >
-              Limpar
-            </button>
           </div>
-        </div>
-      )}
+        )}
+      </aside>
 
-      {/* Esquema Completo de Filtros */}
-      {showFilters && (
+      {/* COLUNA DIREITA (~66%): Filtros idênticos à Web + Grade 4-5 colunas com scroll isolado */}
+      <section
+        ref={rightPaneRef}
+        data-tv-split-pane="right"
+        data-tv-scroll-container="true"
+        className="min-w-0 flex-1 space-y-4 lg:max-h-[calc(100vh-3.5rem)] lg:overflow-y-auto lg:pr-2"
+      >
+        {/* Barra de Filtros (Todos/Filmes/Séries + 8 filtros SVG) */}
         <div
           className={`space-y-3 rounded-2xl border p-4 ${
-            isLightTheme ? 'border-slate-200 bg-white' : 'border-white/10 bg-white/5'
+            isLightTheme ? 'border-slate-200 bg-white' : 'border-white/10 bg-white/[0.03]'
           }`}
         >
           <div data-tv-nav-row="search-types" className="flex flex-wrap items-center justify-between gap-2">
@@ -404,193 +596,121 @@ export function TVSearchView({
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Limpar filtros
+                Limpar filtros ({activeFilterCount})
               </button>
             )}
           </div>
 
-          <div data-tv-nav-row="search-filters" data-tv-nav-wrap="true" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-2.5">
-            <select
-              aria-label="Áudio disponível"
-              value={audioFilter}
-              onChange={(e) => setAudioFilter(e.target.value as typeof audioFilter)}
-              className={selectCls}
-            >
-              <option value="all">Áudio: Qualquer</option>
-              <option value="pt-BR">Áudio: PT-BR / Dublado</option>
-              <option value="en">Idioma: Inglês (EN)</option>
-              <option value="es">Idioma: Espanhol (ES)</option>
-              <option value="ja">Idioma: Japonês (JA)</option>
-              <option value="ko">Idioma: Coreano (KO)</option>
-            </select>
-
-            <select
-              aria-label="Legenda"
-              value={subtitleFilter}
-              onChange={(e) => setSubtitleFilter(e.target.value as typeof subtitleFilter)}
-              className={selectCls}
-            >
-              <option value="all">Legenda: Qualquer</option>
-              <option value="pt-BR">Legenda: PT-BR</option>
-              <option value="en">Legenda: Inglês</option>
-              <option value="off">Sem legenda</option>
-            </select>
-
-            <select
-              aria-label="Ano ou período"
-              value={yearRangeId}
-              onChange={(e) => setYearRangeId(e.target.value)}
-              className={selectCls}
-            >
-              {YEAR_RANGES.map((y) => (
-                <option key={y.id} value={y.id}>
-                  {y.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Gênero"
-              value={selectedGenreId ?? ''}
-              onChange={(e) =>
-                setSelectedGenreId(e.target.value ? Number(e.target.value) : undefined)
-              }
-              className={selectCls}
-            >
-              <option value="">Todos os gêneros</option>
-              {genres.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Serviço de Streaming"
-              value={providerId ?? ''}
-              onChange={(e) =>
-                setProviderId(e.target.value ? Number(e.target.value) : undefined)
-              }
-              className={selectCls}
-            >
-              <option value="">Streaming: Todos</option>
-              {STREAMING_PROVIDERS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Nota mínima"
-              value={minRating ?? ''}
-              onChange={(e) =>
-                setMinRating(e.target.value ? Number(e.target.value) : undefined)
-              }
-              className={selectCls}
-            >
-              <option value="">Nota: Qualquer</option>
-              <option value="6">Nota 6.0+</option>
-              <option value="7">Nota 7.0+</option>
-              <option value="8">Nota 8.0+</option>
-            </select>
-
-            <select
-              aria-label="Classificação indicativa"
-              value={maxBrAge ?? ''}
-              onChange={(e) =>
-                setMaxBrAge(e.target.value !== '' ? Number(e.target.value) : undefined)
-              }
-              className={selectCls}
-            >
-              <option value="">Idade: Todas</option>
-              <option value="0">Livre</option>
-              <option value="10">Até 10 anos</option>
-              <option value="12">Até 12 anos</option>
-              <option value="14">Até 14 anos</option>
-              <option value="16">Até 16 anos</option>
-              <option value="18">Até 18 anos</option>
-            </select>
-
-            <select
-              aria-label="Ordenação"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-              className={selectCls}
-            >
-              <option value="popularity">Mais populares</option>
-              <option value="relevance">Relevância</option>
-              <option value="rating">Melhor nota</option>
-              <option value="releaseDate">Mais recentes</option>
-              <option value="title">Ordem A–Z</option>
-            </select>
-          </div>
-        </div>
-      )}
-
-      {/* Resultados com Scroll Infinito */}
-      <div>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wider opacity-70">
-            {query.trim()
-              ? `Resultados para "${query.trim()}"`
-              : 'Explorar Catálogo Completo'}
-            {totalResults !== null ? ` (${totalResults})` : ''}
-          </h2>
-          {loading && <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />}
-        </div>
-
-        {results.length === 0 && !loading ? (
-          <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm opacity-70">
-            Nenhum título encontrado para os filtros selecionados.
-          </div>
-        ) : (
           <div
-            data-tv-nav-row="search-grid"
+            data-tv-nav-row="search-filters"
             data-tv-nav-wrap="true"
-            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3 sm:gap-4"
+            className="flex flex-wrap gap-2"
           >
-            {results.map((item, idx) => (
-              <MediaCard
-                key={`${item.id}-${idx}`}
-                item={item}
-                fullWidth
-                inWatchlist={watchlistIds.has(item.id)}
-                isLightTheme={isLightTheme}
-                onSelect={onSelectItem}
-              />
-            ))}
-            {loadingMore &&
-              Array.from({ length: 7 }).map((_, skIdx) => (
-                <div
-                  key={`sk-${skIdx}`}
-                  className="aspect-[2/3] w-full animate-pulse rounded-xl bg-white/10"
+            <button type="button" onClick={cycleAudio} className={filterChipCls(audioFilter !== 'all')}>
+              <Volume2 className="h-3.5 w-3.5" />
+              Áudio: {audioLabel}
+            </button>
+
+            <button type="button" onClick={cycleSubtitle} className={filterChipCls(subtitleFilter !== 'all')}>
+              <Captions className="h-3.5 w-3.5" />
+              Legenda: {subtitleLabel}
+            </button>
+
+            <button type="button" onClick={cycleYear} className={filterChipCls(yearRangeId !== 'all')}>
+              <Calendar className="h-3.5 w-3.5" />
+              Ano: {yearLabel}
+            </button>
+
+            <button type="button" onClick={cycleGenre} className={filterChipCls(Boolean(selectedGenreId))}>
+              <Film className="h-3.5 w-3.5" />
+              Gênero: {genreLabel}
+            </button>
+
+            <button type="button" onClick={cycleProvider} className={filterChipCls(providerId > 0)}>
+              <Tv className="h-3.5 w-3.5" />
+              Streaming: {providerLabel}
+            </button>
+
+            <button type="button" onClick={cycleRating} className={filterChipCls(minRating > 0)}>
+              <Star className="h-3.5 w-3.5" />
+              Nota: {ratingLabel}
+            </button>
+
+            <button type="button" onClick={cycleAge} className={filterChipCls(maxBrAge >= 0)}>
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Idade: {ageLabel}
+            </button>
+
+            <button type="button" onClick={cycleSort} className={filterChipCls(sortBy !== 'popularity')}>
+              <ArrowUpDown className="h-3.5 w-3.5" />
+              Ordem: {sortLabel}
+            </button>
+          </div>
+        </div>
+
+        {/* Cabeçalho e Grade de Resultados */}
+        <div>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider opacity-70 sm:text-sm">
+              {query.trim() ? `Resultados para "${query.trim()}"` : 'Em Alta & Catálogo Completo'}
+              {totalResults !== null ? ` (${totalResults})` : ''}
+            </h2>
+            {loading && <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />}
+          </div>
+
+          {results.length === 0 && !loading ? (
+            <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm opacity-70">
+              Nenhum título encontrado para os filtros selecionados.
+            </div>
+          ) : (
+            <div
+              data-tv-nav-row="search-grid"
+              data-tv-nav-wrap="true"
+              className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5"
+            >
+              {results.map((item, idx) => (
+                <MediaCard
+                  key={`${item.id}-${idx}`}
+                  item={item}
+                  fullWidth
+                  inWatchlist={watchlistIds.has(item.id)}
+                  userBadge={userBadges?.[item.id]}
+                  isLightTheme={isLightTheme}
+                  onSelect={handleSelectResult}
                 />
               ))}
-          </div>
-        )}
-
-        <div ref={sentinelRef} className="mt-8 flex flex-col items-center gap-3">
-          {loadingMore && (
-            <div className="flex items-center gap-2 text-xs font-semibold opacity-75">
-              <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />
-              Carregando mais títulos...
+              {loadingMore &&
+                Array.from({ length: 5 }).map((_, skIdx) => (
+                  <div
+                    key={`sk-${skIdx}`}
+                    className="aspect-[2/3] w-full animate-pulse rounded-xl bg-white/10"
+                  />
+                ))}
             </div>
           )}
-          {!loading && !loadingMore && page < totalPages && (
-            <button
-              type="button"
-              onClick={() => void fetchSearchPage(page + 1, true)}
-              className="rounded-xl border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-bold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
-            >
-              Carregar mais títulos (página {page + 1} de {totalPages})
-            </button>
-          )}
+
+          <div ref={sentinelRef} className="mt-6 flex flex-col items-center gap-3 pb-6">
+            {loadingMore && (
+              <div className="flex items-center gap-2 text-xs font-semibold opacity-75">
+                <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />
+                Carregando mais títulos...
+              </div>
+            )}
+            {!loading && !loadingMore && page < totalPages && (
+              <button
+                type="button"
+                onClick={() => void fetchSearchPage(page + 1, true)}
+                className="rounded-xl border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-bold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+              >
+                Carregar mais títulos (página {page + 1} de {totalPages})
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -605,6 +605,22 @@ export default function CineStreamTitlePage() {
               seasonNumber: currentSeasonObj?.seasonNumber,
               episodeNumber: currentEpisodeObj?.episodeNumber,
             }}
+            castMeta={{
+              contentId: content.id,
+              mediaType: content.type,
+              posterPath: content.posterPath,
+              backdropPath: content.backdropPath,
+              seasonNumber: currentSeasonObj?.seasonNumber,
+              episodeNumber: currentEpisodeObj?.episodeNumber,
+              seasons: seasons.map((s) => ({
+                seasonNumber: s.seasonNumber,
+                episodes: s.episodes.map((ep) => ({
+                  seasonNumber: s.seasonNumber,
+                  episodeNumber: ep.episodeNumber,
+                  name: ep.name,
+                })),
+              })),
+            }}
             onProgress={handleProgress}
             onPlaybackComplete={(dur) => void handlePlaybackComplete(dur)}
             hasNextEpisode={Boolean(nextEpisodeTarget)}

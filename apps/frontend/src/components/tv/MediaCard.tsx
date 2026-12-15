@@ -1,7 +1,22 @@
 'use client';
 
-import { BookmarkCheck, Play, Star } from 'lucide-react';
-import { tmdbImageUrl, type TVCatalogRailItem } from './tv-types';
+import {
+  BookmarkCheck,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  Play,
+  Popcorn,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+} from 'lucide-react';
+import {
+  getUpcomingReleaseYear,
+  tmdbImageUrl,
+  type TVCatalogRailItem,
+  type TVUserTitleBadge,
+} from './tv-types';
 
 interface MediaCardProps {
   item: TVCatalogRailItem;
@@ -9,6 +24,7 @@ interface MediaCardProps {
   variant?: 'poster' | 'continue' | 'top10';
   rank?: number;
   inWatchlist?: boolean;
+  userBadge?: TVUserTitleBadge;
   compact?: boolean;
   fullWidth?: boolean;
   isLightTheme?: boolean;
@@ -22,6 +38,7 @@ export function MediaCard({
   variant = 'poster',
   rank,
   inWatchlist = false,
+  userBadge,
   compact = false,
   fullWidth = false,
   isLightTheme = false,
@@ -29,6 +46,17 @@ export function MediaCard({
   onKeyDownCard,
 }: MediaCardProps) {
   const isContinue = variant === 'continue';
+  const upcomingYear = item.type === 'MOVIE' ? getUpcomingReleaseYear(item) : null;
+  const isCompletedSeries =
+    item.type === 'SERIES' &&
+    (userBadge?.seriesStatus === 'COMPLETED' ||
+      (Boolean(userBadge?.isWatched) && userBadge?.seriesStatus !== 'IN_PROGRESS'));
+  const isInProgressSeries =
+    item.type === 'SERIES' && userBadge?.seriesStatus === 'IN_PROGRESS';
+  const isWatchedMovie = item.type === 'MOVIE' && Boolean(userBadge?.isWatched);
+  const personalRating =
+    typeof userBadge?.rating === 'number' && userBadge.rating > 0 ? userBadge.rating : null;
+  const hasPersonalReaction = typeof userBadge?.liked === 'boolean';
   const imageUrl = isContinue
     ? tmdbImageUrl(item.backdropPath ?? item.posterPath, 'w500')
     : tmdbImageUrl(item.posterPath ?? item.backdropPath, 'w342');
@@ -102,24 +130,66 @@ export function MediaCard({
             </div>
           )}
 
-          <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1">
-            {typeof item.tmdbRating === 'number' && item.tmdbRating > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-bold text-amber-400 backdrop-blur">
-                <Star className="h-3 w-3 fill-amber-400" />
-                {item.tmdbRating.toFixed(1)}
-              </span>
-            ) : (
-              <span />
-            )}
+          <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1">
+            <div className="flex flex-col items-start gap-1">
+              {typeof item.tmdbRating === 'number' && item.tmdbRating > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-bold text-amber-400 backdrop-blur">
+                  <Star className="h-3 w-3 fill-amber-400" />
+                  {item.tmdbRating.toFixed(1)}
+                </span>
+              ) : null}
+              {upcomingYear !== null ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-indigo-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+                  <CalendarClock className="h-2.5 w-2.5" />
+                  EM BREVE - {upcomingYear}
+                </span>
+              ) : isWatchedMovie ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+                  <CheckCircle2 className="h-2.5 w-2.5" />
+                  ASSISTIDO
+                </span>
+              ) : isCompletedSeries ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+                  <CheckCircle2 className="h-2.5 w-2.5" />
+                  CONCLUÍDA
+                </span>
+              ) : isInProgressSeries ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-[#0064FF]/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+                  <Clock className="h-2.5 w-2.5" />
+                  EM PROGRESSO
+                </span>
+              ) : null}
+            </div>
             {inWatchlist && (
               <span
                 title="Na Minha Lista"
-                className="inline-flex items-center justify-center rounded-md bg-emerald-500/90 p-1 text-white shadow"
+                className="inline-flex shrink-0 items-center justify-center rounded-md bg-emerald-500/90 p-1 text-white shadow"
               >
                 <BookmarkCheck className="h-3 w-3" />
               </span>
             )}
           </div>
+
+          {(personalRating !== null || hasPersonalReaction) && (
+            <div
+              className={`absolute left-2 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-black/80 px-1.5 py-0.5 text-[10px] font-extrabold text-white backdrop-blur ${
+                isContinue ? 'bottom-2.5' : 'bottom-2'
+              }`}
+            >
+              {personalRating !== null && (
+                <span className="inline-flex items-center gap-1 text-amber-300">
+                  <Popcorn className="h-3 w-3 text-amber-400" />
+                  {Number.isInteger(personalRating) ? personalRating : personalRating.toFixed(1)}
+                </span>
+              )}
+              {userBadge?.liked === true && (
+                <ThumbsUp className="h-3 w-3 text-emerald-400" aria-label="Gostei" />
+              )}
+              {userBadge?.liked === false && (
+                <ThumbsDown className="h-3 w-3 text-rose-400" aria-label="Não Gostei" />
+              )}
+            </div>
+          )}
 
           {isContinue && (
             <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-white/25">

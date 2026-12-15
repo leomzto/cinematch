@@ -16,6 +16,7 @@ import {
   discoverDlnaDevicesViaApi,
   getDlnaDeviceStatusViaApi,
   prepareCastMediaViaApi,
+  setNextDlnaUriViaApi,
 } from '@/lib/claquet-cast/dlna-adapter';
 import {
   GoogleCastAdapter,
@@ -24,10 +25,13 @@ import {
 } from '@/lib/claquet-cast/google-cast-adapter';
 import type {
   CastDevice,
+  CastEpisodeItem,
   CastMediaPayload,
   CastPreparedMedia,
   CastSessionSnapshot,
 } from '@/lib/claquet-cast/types';
+import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
+import { syncPlaybackProgressToServer, type CinestreamSource } from '@/lib/cinestream-api';
 import { inferStreamMimeType } from '@/lib/dlna-cast';
 
 const CAST_SESSION_STORAGE_KEY = 'claquet:cast-session:v1';
@@ -51,6 +55,9 @@ export interface ClaquetCastContextValue {
   play: () => Promise<void>;
   pause: () => Promise<void>;
   seek: (positionSeconds: number) => Promise<void>;
+  playNextEpisode: () => Promise<boolean>;
+  playEpisode: (seasonNumber: number, episodeNumber: number) => Promise<boolean>;
+  setAutoplayNextEpisode: (enabled: boolean) => void;
   disconnect: (stopPlaybackOnTv?: boolean) => Promise<void>;
   clearError: () => void;
 }
@@ -65,6 +72,8 @@ const INITIAL_SESSION: CastSessionSnapshot = {
   durationSeconds: 0,
   error: null,
   compatibilityWarning: null,
+  autoplayNextEpisode: true,
+  loadingEpisode: false,
 };
 
 const INITIAL_DLNA_SCAN: DlnaScanState = {
@@ -86,9 +95,58 @@ const FALLBACK_CONTEXT: ClaquetCastContextValue = {
   play: async () => {},
   pause: async () => {},
   seek: async () => {},
+  playNextEpisode: async () => false,
+  playEpisode: async () => false,
+  setAutoplayNextEpisode: () => {},
   disconnect: async () => {},
   clearError: () => {},
 };
+
+export function findNextCastEpisode(media: CastMediaPayload | null | undefined): CastEpisodeItem | null {
+  if (!media || media.mediaType !== 'SERIES' || !media.seasons?.length) return null;
+  const currentSeason = media.seasonNumber;
+  const currentEpisode = media.episodeNumber;
+  if (typeof currentSeason !== 'number' || typeof currentEpisode !== 'number') return null;
+
+  const sortedSeasons = [...media.seasons].sort((a, b) => a.seasonNumber - b.seasonNumber);
+  const seasonIdx = sortedSeasons.findIndex((s) => s.seasonNumber === currentSeason);
+  if (seasonIdx === -1) return null;
+
+  const currentSeasonEps = [...sortedSeasons[seasonIdx].episodes].sort(
+    (a, b) => a.episodeNumber - b.episodeNumber,
+  );
+  const nextInSeason = currentSeasonEps.find((ep) => ep.episodeNumber > currentEpisode);
+  if (nextInSeason) return nextInSeason;
+
+  for (let i = seasonIdx + 1; i < sortedSeasons.length; i += 1) {
+    const nextSeasonEps = [...sortedSeasons[i].episodes].sort(
+      (a, b) => a.episodeNumber - b.episodeNumber,
+    );
+    if (nextSeasonEps.length > 0) return nextSeasonEps[0];
+  }
+  return null;
+}
+
+function selectBestTvStream(sources: CinestreamSource[]): CinestreamSource | null {
+  const direct = sources.filter((s) => s.format !== 'IFRAME' && Boolean(s.url));
+  if (direct.length === 0) return null;
+
+  const score = (src: CinestreamSource): number => {
+    let pts = 0;
+    const hasPtTrack = (src.audioTracks ?? []).some((t) => {
+      const code = (t.code ?? '').toLowerCase();
+      return code === 'pt-br' || code === 'pt' || code === 'por';
+    });
+    if (src.hasPtBrAudio || hasPtTrack) pts += 100;
+    if (src.format === 'MP4') pts += 30;
+    else if (src.format === 'HLS') pts += 20;
+    if (src.quality?.includes('1080')) pts += 10;
+    else if (src.quality?.includes('4K') || src.quality?.includes('2160')) pts += 8;
+    return pts;
+  };
+
+  return [...direct].sort((a, b) => score(b) - score(a))[0] ?? null;
+}
 
 const ClaquetCastContext = createContext<ClaquetCastContextValue | null>(null);
 
@@ -134,11 +192,37 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
 
   const googleAdapterRef = useRef<GoogleCastAdapter | null>(null);
   const sessionRef = useRef<CastSessionSnapshot>(INITIAL_SESSION);
+  const lastSyncedPosRef = useRef<{ key: string; pos: number }>({ key: '', pos: -1 });
+  const maxPositionSeenRef = useRef<{ key: string; maxPos: number }>({ key: '', maxPos: 0 });
+  const autoAdvancedKeyRef = useRef<string>('');
+  const playNextEpisodeRef = useRef<() => Promise<boolean>>(async () => false);
 
   useEffect(() => {
     sessionRef.current = session;
     savePersistedCastSession(session);
   }, [session]);
+
+  const syncProgressNow = useCallback((snap: CastSessionSnapshot, completed = false) => {
+    const media = snap.media;
+    if (!media?.contentId) return;
+    const key = `${media.contentId}:${media.seasonNumber ?? 0}:${media.episodeNumber ?? 0}`;
+    const pos = Math.max(0, Math.round(snap.positionSeconds));
+    const dur = Math.max(0, Math.round(snap.durationSeconds || media.durationSeconds || 0));
+    lastSyncedPosRef.current = { key, pos };
+    void syncPlaybackProgressToServer({
+      contentId: media.contentId,
+      type: media.mediaType ?? 'MOVIE',
+      title: media.title,
+      posterPath: media.posterPath ?? null,
+      backdropPath: media.backdropPath ?? null,
+      seasonNumber: media.mediaType === 'SERIES' ? (media.seasonNumber ?? 0) : 0,
+      episodeNumber: media.mediaType === 'SERIES' ? (media.episodeNumber ?? 0) : 0,
+      positionSeconds: pos,
+      durationSeconds: dur,
+      completed,
+      updatedAt: new Date().toISOString(),
+    });
+  }, []);
 
   const prepareMediaSafely = useCallback(
     async (
@@ -263,21 +347,73 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         consecutiveFailures = 0;
 
+        const currentSnap = sessionRef.current;
+        const media = currentSnap.media;
+        const episodeKey = media?.contentId
+          ? `${media.contentId}:${media.seasonNumber ?? 0}:${media.episodeNumber ?? 0}`
+          : '';
+
+        if (maxPositionSeenRef.current.key !== episodeKey) {
+          maxPositionSeenRef.current = { key: episodeKey, maxPos: 0 };
+        }
+        const effectivePos =
+          status.positionSeconds > 0 || status.playbackState === 'STOPPED'
+            ? status.positionSeconds
+            : currentSnap.positionSeconds;
+        const effectiveDur =
+          status.durationSeconds > 0 ? status.durationSeconds : currentSnap.durationSeconds;
+
+        if (effectivePos > maxPositionSeenRef.current.maxPos) {
+          maxPositionSeenRef.current.maxPos = effectivePos;
+        }
+
         setSession((prev) => {
           if (prev.protocol !== 'dlna' || prev.device?.id !== deviceId) return prev;
           return {
             ...prev,
             status: 'connected',
             playbackState: status.playbackState,
-            positionSeconds:
-              status.positionSeconds > 0 || status.playbackState === 'STOPPED'
-                ? status.positionSeconds
-                : prev.positionSeconds,
-            durationSeconds:
-              status.durationSeconds > 0 ? status.durationSeconds : prev.durationSeconds,
+            positionSeconds: effectivePos,
+            durationSeconds: effectiveDur,
             error: null,
           };
         });
+
+        // Sincronizar progresso com "Continuar Assistindo" a cada ~10s
+        if (
+          media?.contentId &&
+          (lastSyncedPosRef.current.key !== episodeKey ||
+            Math.abs(effectivePos - lastSyncedPosRef.current.pos) >= 10)
+        ) {
+          syncProgressNow({
+            ...currentSnap,
+            positionSeconds: effectivePos,
+            durationSeconds: effectiveDur,
+          });
+        }
+
+        // Autoplay do próximo episódio ao fim do episódio atual (STOPPED após >= 94% da duração)
+        if (
+          status.playbackState === 'STOPPED' &&
+          currentSnap.autoplayNextEpisode &&
+          !currentSnap.loadingEpisode &&
+          effectiveDur >= 60 &&
+          maxPositionSeenRef.current.maxPos >= effectiveDur * 0.94 &&
+          episodeKey &&
+          autoAdvancedKeyRef.current !== episodeKey &&
+          findNextCastEpisode(media)
+        ) {
+          autoAdvancedKeyRef.current = episodeKey;
+          syncProgressNow(
+            {
+              ...currentSnap,
+              positionSeconds: effectiveDur,
+              durationSeconds: effectiveDur,
+            },
+            true,
+          );
+          void playNextEpisodeRef.current();
+        }
       } catch {
         if (cancelled) return;
         consecutiveFailures += 1;
@@ -293,12 +429,14 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const interval = setInterval(() => void poll(), 4000);
+    const initialTimer = setTimeout(() => void poll(), 800);
+    const interval = setInterval(() => void poll(), 1800);
     return () => {
       cancelled = true;
+      clearTimeout(initialTimer);
       clearInterval(interval);
     };
-  }, [session.protocol, session.status, session.device?.id]);
+  }, [session.protocol, session.status, session.device?.id, syncProgressNow]);
 
   const scanDlnaDevices = useCallback(async () => {
     setDlnaScan((prev) => ({ ...prev, scanning: true, message: null }));
@@ -358,7 +496,9 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
 
         await adapter.loadMedia(media, effectiveUrl, effectiveMime);
 
-        setSession({
+        setSession((prev) => ({
+          ...INITIAL_SESSION,
+          autoplayNextEpisode: prev.autoplayNextEpisode,
           status: 'connected',
           protocol: 'google_cast',
           device: {
@@ -369,10 +509,10 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
           media: { ...media, streamUrl: effectiveUrl },
           playbackState: 'PLAYING',
           positionSeconds: Math.floor(media.currentTimeSeconds ?? 0),
-          durationSeconds: 0,
+          durationSeconds: Math.floor(media.durationSeconds ?? 0),
           error: null,
           compatibilityWarning: !prepared.compatible ? (prepared.reason ?? null) : (prepared.reason ?? null),
-        });
+        }));
         return true;
       } catch (err) {
         setSession((prev) => ({
@@ -415,6 +555,7 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
           title: media.subtitle ? `${media.title} · ${media.subtitle}` : media.title,
           mimeType: prepared.mimeType,
           subtitleUrl: media.subtitleUrl,
+          durationSeconds: media.durationSeconds,
         });
 
         if (media.currentTimeSeconds && media.currentTimeSeconds > 5) {
@@ -433,7 +574,9 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
           );
         }
 
-        setSession({
+        setSession((prev) => ({
+          ...INITIAL_SESSION,
+          autoplayNextEpisode: prev.autoplayNextEpisode,
           status: 'connected',
           protocol: 'dlna',
           device: {
@@ -445,10 +588,31 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
           media: { ...media, streamUrl: prepared.resolvedUrl },
           playbackState: 'PLAYING',
           positionSeconds: Math.floor(media.currentTimeSeconds ?? 0),
-          durationSeconds: 0,
+          durationSeconds: Math.floor(media.durationSeconds ?? 0),
           error: null,
           compatibilityWarning: warningParts.length > 0 ? warningParts.join(' ') : null,
-        });
+        }));
+
+        // Best-effort: pré-configura SetNextAVTransportURI se for série com próximo episódio
+        const nextEp = findNextCastEpisode(media);
+        if (nextEp && media.contentId) {
+          void getCinestreamAddonStreams(media.contentId, {
+            season: nextEp.seasonNumber,
+            episode: nextEp.episodeNumber,
+          })
+            .then((streamsRes) => {
+              const bestNext = selectBestTvStream(streamsRes.playableSources ?? []);
+              if (!bestNext) return;
+              return setNextDlnaUriViaApi({
+                deviceId: castRes.deviceId,
+                streamUrl: bestNext.url,
+                title: `${media.title} · Temporada ${nextEp.seasonNumber} · Episódio ${nextEp.episodeNumber}: ${nextEp.name}`,
+                mimeType: inferStreamMimeType(bestNext.url, bestNext.format),
+              });
+            })
+            .catch(() => {});
+        }
+
         return true;
       } catch (err) {
         setSession((prev) => ({
@@ -504,8 +668,15 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
       setSession((prev) => ({ ...prev, playbackState: 'PLAYING' }));
       return;
     }
-    await controlDlnaDeviceViaApi({ deviceId: current.device.id, action: 'PLAY' });
     setSession((prev) => ({ ...prev, status: 'connected', playbackState: 'PLAYING', error: null }));
+    try {
+      await controlDlnaDeviceViaApi({ deviceId: current.device.id, action: 'PLAY' });
+    } catch (err) {
+      setSession((prev) => ({
+        ...prev,
+        error: err instanceof Error ? err.message : 'Falha ao retomar reprodução na TV.',
+      }));
+    }
   }, []);
 
   const pause = useCallback(async () => {
@@ -514,41 +685,139 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
     if (current.protocol === 'google_cast') {
       googleAdapterRef.current?.pause();
       setSession((prev) => ({ ...prev, playbackState: 'PAUSED' }));
+      syncProgressNow(current);
       return;
     }
-    await controlDlnaDeviceViaApi({ deviceId: current.device.id, action: 'PAUSE' });
     setSession((prev) => ({ ...prev, status: 'connected', playbackState: 'PAUSED', error: null }));
+    syncProgressNow(current);
+    try {
+      await controlDlnaDeviceViaApi({ deviceId: current.device.id, action: 'PAUSE' });
+    } catch (err) {
+      setSession((prev) => ({
+        ...prev,
+        error: err instanceof Error ? err.message : 'Falha ao pausar reprodução na TV.',
+      }));
+    }
+  }, [syncProgressNow]);
+
+  const seek = useCallback(
+    async (positionSeconds: number) => {
+      const current = sessionRef.current;
+      const target = Math.max(0, Math.floor(positionSeconds));
+      if (!current.device || !current.protocol) return;
+      if (current.protocol === 'google_cast') {
+        googleAdapterRef.current?.seek(target);
+        setSession((prev) => ({ ...prev, positionSeconds: target }));
+        syncProgressNow({ ...current, positionSeconds: target });
+        return;
+      }
+      setSession((prev) => ({ ...prev, status: 'connected', positionSeconds: target, error: null }));
+      syncProgressNow({ ...current, positionSeconds: target });
+      try {
+        await controlDlnaDeviceViaApi({
+          deviceId: current.device.id,
+          action: 'SEEK',
+          positionSeconds: target,
+        });
+      } catch (err) {
+        setSession((prev) => ({
+          ...prev,
+          error: err instanceof Error ? err.message : 'Falha ao avançar/retroceder na TV.',
+        }));
+      }
+    },
+    [syncProgressNow],
+  );
+
+  const playEpisode = useCallback(
+    async (seasonNumber: number, episodeNumber: number): Promise<boolean> => {
+      const current = sessionRef.current;
+      const media = current.media;
+      if (current.status !== 'connected' || !media?.contentId) return false;
+
+      const targetSeason = media.seasons?.find((s) => s.seasonNumber === seasonNumber);
+      const targetEp = targetSeason?.episodes.find((ep) => ep.episodeNumber === episodeNumber);
+      const episodeTitle = targetEp
+        ? `Temporada ${seasonNumber} · Episódio ${episodeNumber}: ${targetEp.name}`
+        : `Temporada ${seasonNumber} · Episódio ${episodeNumber}`;
+
+      setSession((prev) => ({ ...prev, loadingEpisode: true, error: null }));
+      try {
+        const streamsRes = await getCinestreamAddonStreams(media.contentId, {
+          season: seasonNumber,
+          episode: episodeNumber,
+        });
+        const bestSource = selectBestTvStream(streamsRes.playableSources ?? []);
+        if (!bestSource) {
+          setSession((prev) => ({
+            ...prev,
+            loadingEpisode: false,
+            error: `Nenhuma fonte direta compatível encontrada para T${seasonNumber}E${episodeNumber}.`,
+          }));
+          return false;
+        }
+
+        const nextMedia: CastMediaPayload = {
+          ...media,
+          streamUrl: bestSource.url,
+          format: bestSource.format,
+          subtitle: episodeTitle,
+          seasonNumber,
+          episodeNumber,
+          currentTimeSeconds: 0,
+          durationSeconds: 0,
+        };
+        const ok = await loadMediaOnActiveSession(nextMedia);
+        setSession((prev) => ({ ...prev, loadingEpisode: false }));
+        return ok;
+      } catch (err) {
+        setSession((prev) => ({
+          ...prev,
+          loadingEpisode: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : `Falha ao carregar T${seasonNumber}E${episodeNumber} para a TV.`,
+        }));
+        return false;
+      }
+    },
+    [loadMediaOnActiveSession],
+  );
+
+  const playNextEpisode = useCallback(async (): Promise<boolean> => {
+    const nextEp = findNextCastEpisode(sessionRef.current.media);
+    if (!nextEp) return false;
+    return playEpisode(nextEp.seasonNumber, nextEp.episodeNumber);
+  }, [playEpisode]);
+
+  useEffect(() => {
+    playNextEpisodeRef.current = playNextEpisode;
+  }, [playNextEpisode]);
+
+  const setAutoplayNextEpisode = useCallback((enabled: boolean) => {
+    setSession((prev) => ({ ...prev, autoplayNextEpisode: enabled }));
   }, []);
 
-  const seek = useCallback(async (positionSeconds: number) => {
-    const current = sessionRef.current;
-    const target = Math.max(0, Math.floor(positionSeconds));
-    if (!current.device || !current.protocol) return;
-    if (current.protocol === 'google_cast') {
-      googleAdapterRef.current?.seek(target);
-      setSession((prev) => ({ ...prev, positionSeconds: target }));
-      return;
-    }
-    await controlDlnaDeviceViaApi({
-      deviceId: current.device.id,
-      action: 'SEEK',
-      positionSeconds: target,
-    });
-    setSession((prev) => ({ ...prev, status: 'connected', positionSeconds: target, error: null }));
-  }, []);
-
-  const disconnect = useCallback(async (stopPlaybackOnTv = false) => {
-    const current = sessionRef.current;
-    if (current.protocol === 'google_cast') {
-      googleAdapterRef.current?.stop(stopPlaybackOnTv);
-    } else if (current.protocol === 'dlna' && current.device?.id && stopPlaybackOnTv) {
-      await controlDlnaDeviceViaApi({
-        deviceId: current.device.id,
-        action: 'STOP',
-      }).catch(() => {});
-    }
-    setSession(INITIAL_SESSION);
-  }, []);
+  const disconnect = useCallback(
+    async (stopPlaybackOnTv = false) => {
+      const current = sessionRef.current;
+      syncProgressNow(current);
+      if (current.protocol === 'google_cast') {
+        googleAdapterRef.current?.stop(stopPlaybackOnTv);
+      } else if (current.protocol === 'dlna' && current.device?.id && stopPlaybackOnTv) {
+        await controlDlnaDeviceViaApi({
+          deviceId: current.device.id,
+          action: 'STOP',
+        }).catch(() => {});
+      }
+      setSession((prev) => ({
+        ...INITIAL_SESSION,
+        autoplayNextEpisode: prev.autoplayNextEpisode,
+      }));
+    },
+    [syncProgressNow],
+  );
 
   const clearError = useCallback(() => {
     setSession((prev) => ({ ...prev, error: null, compatibilityWarning: null }));
@@ -595,6 +864,10 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
     ms.setActionHandler('seekforward', () =>
       void seek(sessionRef.current.positionSeconds + 10),
     );
+    ms.setActionHandler(
+      'nexttrack',
+      findNextCastEpisode(session.media) ? () => void playNextEpisode() : null,
+    );
     ms.setActionHandler('stop', () => void disconnect(true));
 
     return () => {
@@ -602,9 +875,20 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
       ms.setActionHandler('pause', null);
       ms.setActionHandler('seekbackward', null);
       ms.setActionHandler('seekforward', null);
+      ms.setActionHandler('nexttrack', null);
       ms.setActionHandler('stop', null);
     };
-  }, [session.status, session.media, session.device?.friendlyName, session.playbackState, play, pause, seek, disconnect]);
+  }, [
+    session.status,
+    session.media,
+    session.device?.friendlyName,
+    session.playbackState,
+    play,
+    pause,
+    seek,
+    playNextEpisode,
+    disconnect,
+  ]);
 
   const value = useMemo<ClaquetCastContextValue>(
     () => ({
@@ -618,6 +902,9 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
       play,
       pause,
       seek,
+      playNextEpisode,
+      playEpisode,
+      setAutoplayNextEpisode,
       disconnect,
       clearError,
     }),
@@ -632,6 +919,9 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
       play,
       pause,
       seek,
+      playNextEpisode,
+      playEpisode,
+      setAutoplayNextEpisode,
       disconnect,
       clearError,
     ],

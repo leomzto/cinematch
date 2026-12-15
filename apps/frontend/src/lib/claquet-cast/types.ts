@@ -29,6 +29,17 @@ export interface CastDevice {
   supportedProtocols?: string[];
 }
 
+export interface CastEpisodeItem {
+  seasonNumber: number;
+  episodeNumber: number;
+  name: string;
+}
+
+export interface CastSeasonItem {
+  seasonNumber: number;
+  episodes: CastEpisodeItem[];
+}
+
 export interface CastMediaPayload {
   title: string;
   subtitle?: string;
@@ -37,7 +48,15 @@ export interface CastMediaPayload {
   subtitleUrl?: string;
   posterUrl?: string;
   currentTimeSeconds?: number;
+  durationSeconds?: number;
   requestHeaders?: Record<string, string>;
+  contentId?: number;
+  mediaType?: 'MOVIE' | 'SERIES';
+  posterPath?: string | null;
+  backdropPath?: string | null;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  seasons?: CastSeasonItem[];
 }
 
 export interface CastPreparedMedia {
@@ -62,4 +81,6 @@ export interface CastSessionSnapshot {
   durationSeconds: number;
   error: string | null;
   compatibilityWarning: string | null;
+  autoplayNextEpisode: boolean;
+  loadingEpisode: boolean;
 }

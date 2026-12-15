@@ -160,6 +160,20 @@
       display: inline-flex; align-items: center; justify-content: center;
       padding: 4px; border-radius: 6px; background: rgba(16,185,129,0.92); color: #fff;
     }
+    .card-status-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 6px; border-radius: 6px; font-size: 10px; font-weight: 800;
+      letter-spacing: 0.03em; text-transform: uppercase; color: #fff; margin-top: 4px;
+    }
+    .card-status-upcoming { background: rgba(79,70,229,0.92); }
+    .card-status-done { background: rgba(5,150,105,0.92); }
+    .card-status-progress { background: rgba(0,100,255,0.92); }
+    .card-personal-badge {
+      position: absolute; left: 8px; bottom: 8px; z-index: 3;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(0,0,0,0.82); color: #fff; font-size: 10px; font-weight: 800;
+    }
     .btt-pill {
       position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
       z-index: 130; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22);
@@ -205,8 +219,48 @@
       border: 2px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: #ffffff;
     }
     body.light .search-input { background: #ffffff; color: #0f172a; border-color: rgba(15,23,42,0.2); }
-    .kbd-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-    .kbd-key { min-width: 58px; justify-content: center; }
+    .search-split {
+      display: flex; flex-direction: row; align-items: flex-start; gap: 24px;
+      height: calc(100vh - 64px); overflow: hidden;
+    }
+    .search-left {
+      width: 34%; flex-shrink: 0; border-radius: 18px;
+      border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.03);
+      padding: 18px; display: flex; flex-direction: column; gap: 12px;
+    }
+    body.light .search-left { background: #f8fafc; border-color: rgba(15,23,42,0.12); }
+    .search-right {
+      flex: 1; min-width: 0; height: 100%; overflow-y: auto; padding-right: 10px;
+    }
+    .search-right::-webkit-scrollbar { width: 6px; }
+    .search-right::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 999px; }
+    .search-display {
+      min-height: 48px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16);
+      background: #0b1222; color: #ffffff; padding: 12px 14px;
+      font-size: 17px; font-weight: 700; display: flex; align-items: center;
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    }
+    body.light .search-display { background: #ffffff; color: #0f172a; border-color: rgba(15,23,42,0.18); }
+    .kbd-6x6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+    .kbd-key {
+      height: 44px; padding: 0; border-radius: 10px; justify-content: center;
+      font-size: 16px; font-weight: 800;
+    }
+    .grid-5 {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 16px; width: 100%;
+    }
+    .grid-5 .card { width: 100%; }
+    .grid-5 .poster { height: auto; aspect-ratio: 2 / 3; }
+    .filter-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 12px; border-radius: 12px; font-size: 13px; font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); color: #e2e8f0;
+      cursor: pointer;
+    }
+    body.light .filter-chip { background: #ffffff; color: #0f172a; border-color: rgba(15,23,42,0.16); }
+    .filter-chip.active { border-color: #0064ff; background: rgba(0,100,255,0.22); color: #93c5fd; }
+    .filter-chip:focus { outline: none; border-color: #ffffff; box-shadow: 0 0 0 3px #0064ff; }
     .panel-box {
       border-radius: 18px; border: 1px solid rgba(255,255,255,0.14);
       background: rgba(255,255,255,0.05); padding: 22px; margin-bottom: 20px;
@@ -361,25 +415,77 @@
       </section>
     </div>
 
-    <!-- View Buscar -->
+    <!-- View Buscar (Split-Screen Estilo Netflix TV, Zero IME) -->
     <div id="view-search" class="view-box">
-      <h1 style="margin:0 0 12px 0;font-size:30px;font-weight:900;">Buscar</h1>
-      <div class="row" data-nav-row="search-input" style="margin-bottom:12px;">
-        <input id="search-input" type="text" class="search-input" style="flex:1;" placeholder="Digite o nome do filme ou série..." />
-        <button id="btn-search-go" type="button" class="btn btn-primary">Buscar</button>
-        <button id="btn-search-clear" type="button" class="btn">Limpar</button>
-      </div>
-      <div class="row" data-nav-row="search-filters" style="margin-bottom:10px;">
-        <button type="button" class="btn btn-sm btn-primary" data-stype="ALL">Todos</button>
-        <button type="button" class="btn btn-sm" data-stype="MOVIE">Filmes</button>
-        <button type="button" class="btn btn-sm" data-stype="SERIES">Séries</button>
-        <button id="btn-syear" type="button" class="btn btn-sm">Ano: Todos</button>
-        <button id="btn-ssort" type="button" class="btn btn-sm">Ordem: Populares</button>
-      </div>
-      <div id="virtual-kbd" class="kbd-grid" data-nav-row="search-kbd" data-nav-wrap="true"></div>
-      <div id="search-results" class="grid-7" data-nav-row="search-results" data-nav-wrap="true" style="margin-top:22px;"></div>
-      <div data-nav-row="search-more" style="margin-top:14px;text-align:center;">
-        <button id="btn-search-more" type="button" class="btn btn-sm" style="display:none;">Carregar mais títulos</button>
+      <div class="search-split">
+        <!-- Coluna Esquerda: Visor não-editável + Teclado 6x6 + Sugestões -->
+        <aside id="search-left-pane" class="search-left" data-split-pane="left">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0064ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <h1 style="margin:0;font-size:22px;font-weight:900;">Buscar</h1>
+          </div>
+
+          <div id="search-query-display" class="search-display" role="textbox" aria-readonly="true">
+            <span style="opacity:0.5;font-weight:500;">Selecione as letras abaixo...</span>
+          </div>
+
+          <div class="row" data-nav-row="search-actions" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button id="btn-search-bk" type="button" class="btn btn-sm" style="justify-content:center;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/></svg>
+              Apagar
+            </button>
+            <button id="btn-search-clear" type="button" class="btn btn-sm btn-danger" style="justify-content:center;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              Limpar
+            </button>
+          </div>
+
+          <div id="virtual-kbd" class="kbd-6x6" data-nav-row="search-kbd" data-nav-wrap="true"></div>
+
+          <div class="row" data-nav-row="search-kbd-bottom" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button id="btn-kbd-space" type="button" class="btn btn-sm" style="justify-content:center;">Espaço</button>
+            <button id="btn-kbd-bk2" type="button" class="btn btn-sm" style="justify-content:center;">Apagar</button>
+          </div>
+
+          <div id="search-suggestions-box" style="margin-top:4px;">
+            <div id="search-suggestions-label" style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;opacity:0.65;margin-bottom:8px;">Sugestões rápidas</div>
+            <div id="search-suggestions" class="row" data-nav-row="search-suggestions" data-nav-wrap="true" style="gap:6px;"></div>
+          </div>
+        </aside>
+
+        <!-- Coluna Direita: Filtros idênticos à Web + Grade 5 colunas com scroll isolado -->
+        <section id="search-right-pane" class="search-right" data-split-pane="right">
+          <div class="panel-box" style="padding:16px;margin-bottom:16px;">
+            <div class="row" data-nav-row="search-types" style="justify-content:space-between;margin-bottom:12px;">
+              <div class="row" style="gap:8px;">
+                <button type="button" class="btn btn-sm btn-primary" data-stype="ALL">Todos</button>
+                <button type="button" class="btn btn-sm" data-stype="MOVIE">Filmes</button>
+                <button type="button" class="btn btn-sm" data-stype="SERIES">Séries</button>
+              </div>
+              <button id="btn-search-reset-filters" type="button" class="btn btn-sm" style="display:none;">Limpar filtros</button>
+            </div>
+
+            <div class="row" data-nav-row="search-filters" data-nav-wrap="true" style="gap:8px;">
+              <button id="btn-saudio" type="button" class="filter-chip">Áudio: Qualquer</button>
+              <button id="btn-ssub" type="button" class="filter-chip">Legenda: Qualquer</button>
+              <button id="btn-syear" type="button" class="filter-chip">Ano: Todos</button>
+              <button id="btn-sgenre" type="button" class="filter-chip">Gênero: Todos</button>
+              <button id="btn-sprovider" type="button" class="filter-chip">Streaming: Todos</button>
+              <button id="btn-srating" type="button" class="filter-chip">Nota: Qualquer</button>
+              <button id="btn-sage" type="button" class="filter-chip">Idade: Todas</button>
+              <button id="btn-ssort" type="button" class="filter-chip">Ordem: Populares</button>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h2 id="search-results-heading" style="margin:0;font-size:14px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;opacity:0.75;">Em Alta & Catálogo Completo</h2>
+          </div>
+
+          <div id="search-results" class="grid-5" data-nav-row="search-results" data-nav-wrap="true"></div>
+          <div data-nav-row="search-more" style="margin:18px 0 28px 0;text-align:center;">
+            <button id="btn-search-more" type="button" class="btn btn-sm" style="display:none;">Carregar mais títulos</button>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -648,6 +754,7 @@
         backdrops: [],
         continueItems: [],
         watchlistItems: [],
+        userBadges: {},
         watchlistFilter: 'ALL',
         currentDetail: null,
         detailSeasons: [],
@@ -671,13 +778,34 @@
         pauseOledTimer: null,
         nextEpTimer: null,
         nextEpSeconds: 0,
+        searchQuery: '',
+        searchTimer: null,
         searchPage: 1,
         searchTotalPages: 1,
         searchLoading: false,
         searchIds: {},
         searchType: 'ALL',
+        searchAudio: 'all',
+        searchSub: 'all',
         searchYear: 'all',
+        searchGenreId: 0,
+        searchProviderId: 0,
+        searchMinRating: 0,
+        searchMaxAge: -1,
         searchSort: 'popularity',
+        genres: [
+          { id: 28, name: 'Ação' },
+          { id: 12, name: 'Aventura' },
+          { id: 16, name: 'Animação' },
+          { id: 35, name: 'Comédia' },
+          { id: 80, name: 'Crime' },
+          { id: 18, name: 'Drama' },
+          { id: 14, name: 'Fantasia' },
+          { id: 27, name: 'Terror' },
+          { id: 10749, name: 'Romance' },
+          { id: 878, name: 'Ficção Científica' },
+          { id: 53, name: 'Suspense' }
+        ],
         explorePage: 1,
         exploreTotalPages: 1,
         exploreLoading: false,
@@ -786,38 +914,72 @@
       }
 
       /* ---------------- Cards & Rails ---------------- */
-      function makeCard(item, variant, rank) {
-        var wrap = document.createElement('div');
-        wrap.className = 'card-wrap' + (variant === 'top10' ? ' top10' : '');
-        if (variant === 'top10' && rank) {
-          var num = document.createElement('span');
-          num.className = 'top10-num';
-          num.textContent = String(rank);
-          wrap.appendChild(num);
+      function getUpcomingYear(item) {
+        if (!item) return null;
+        if (item.releaseDate) {
+          var ts = Date.parse(item.releaseDate);
+          if (!isNaN(ts) && ts > Date.now()) return new Date(ts).getUTCFullYear();
+          return null;
         }
-        var card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'card' + (variant === 'continue' ? ' continue' : '');
-        var thumbWrap = document.createElement('div');
-        thumbWrap.className = 'card-thumb-wrap';
-        var p = imgUrl(variant === 'continue' ? (item.backdropPath || item.posterPath) : item.posterPath, variant === 'continue' ? 'w500' : 'w342');
-        if (p) {
-          var img = document.createElement('img');
-          img.src = p;
-          img.alt = item.title || '';
-          img.className = 'poster';
-          thumbWrap.appendChild(img);
+        if (item.releaseYear && Number(item.releaseYear) > new Date().getFullYear()) {
+          return Number(item.releaseYear);
         }
+        return null;
+      }
+
+      function applyBadgesToThumb(thumbWrap, item, variant) {
+        if (!thumbWrap || !item) return;
+        var oldBadges = thumbWrap.querySelector('.card-badges');
+        if (oldBadges && oldBadges.parentNode) oldBadges.parentNode.removeChild(oldBadges);
+        var oldPersonal = thumbWrap.querySelector('.card-personal-badge');
+        if (oldPersonal && oldPersonal.parentNode) oldPersonal.parentNode.removeChild(oldPersonal);
+
+        var ub = state.userBadges[item.id] || {};
+        var upYear = item.type === 'MOVIE' ? getUpcomingYear(item) : null;
+        var isCompletedSeries = item.type === 'SERIES' && (ub.seriesStatus === 'COMPLETED' || (ub.isWatched && ub.seriesStatus !== 'IN_PROGRESS'));
+        var isInProgressSeries = item.type === 'SERIES' && ub.seriesStatus === 'IN_PROGRESS';
+        var isWatchedMovie = item.type === 'MOVIE' && Boolean(ub.isWatched);
+
         var badges = document.createElement('div');
         badges.className = 'card-badges';
+        badges.style.alignItems = 'flex-start';
+
+        var leftCol = document.createElement('div');
+        leftCol.style.display = 'flex';
+        leftCol.style.flexDirection = 'column';
+        leftCol.style.alignItems = 'flex-start';
+
         if (item.tmdbRating && Number(item.tmdbRating) > 0) {
           var rt = document.createElement('span');
           rt.className = 'card-rating';
           rt.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="#fbbf24" stroke="#fbbf24" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' + Number(item.tmdbRating).toFixed(1);
-          badges.appendChild(rt);
-        } else {
-          badges.appendChild(document.createElement('span'));
+          leftCol.appendChild(rt);
         }
+
+        if (upYear !== null) {
+          var stUp = document.createElement('span');
+          stUp.className = 'card-status-badge card-status-upcoming';
+          stUp.textContent = 'EM BREVE - ' + upYear;
+          leftCol.appendChild(stUp);
+        } else if (isWatchedMovie) {
+          var stW = document.createElement('span');
+          stW.className = 'card-status-badge card-status-done';
+          stW.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>ASSISTIDO';
+          leftCol.appendChild(stW);
+        } else if (isCompletedSeries) {
+          var stC = document.createElement('span');
+          stC.className = 'card-status-badge card-status-done';
+          stC.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>CONCLUÍDA';
+          leftCol.appendChild(stC);
+        } else if (isInProgressSeries) {
+          var stP = document.createElement('span');
+          stP.className = 'card-status-badge card-status-progress';
+          stP.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>EM PROGRESSO';
+          leftCol.appendChild(stP);
+        }
+
+        badges.appendChild(leftCol);
+
         var inWl = false;
         for (var w = 0; w < state.watchlistItems.length; w++) {
           var wi = state.watchlistItems[w].content || state.watchlistItems[w];
@@ -830,6 +992,67 @@
           badges.appendChild(wb);
         }
         thumbWrap.appendChild(badges);
+
+        var pRating = (typeof ub.rating === 'number' && ub.rating > 0) ? ub.rating : null;
+        var hasReaction = (ub.liked === true || ub.liked === false);
+        if (pRating !== null || hasReaction) {
+          var pb = document.createElement('div');
+          pb.className = 'card-personal-badge';
+          if (variant === 'continue') pb.style.bottom = '10px';
+          var html = '';
+          if (pRating !== null) {
+            html += '<span style="display:inline-flex;align-items:center;gap:4px;color:#fcd34d;">' +
+              '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a2 2 0 0 0 0-4 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0 0 4"/><path d="M10 22 9 8"/><path d="m14 22 1-14"/><path d="M20 8c.5 0 .9.4.8 1l-2.6 12c-.1.5-.7 1-1.2 1H7c-.6 0-1.1-.4-1.2-1L3.2 9c-.1-.6.3-1 .8-1Z"/></svg>' +
+              (Math.floor(pRating) === pRating ? String(pRating) : Number(pRating).toFixed(1)) +
+              '</span>';
+          }
+          if (ub.liked === true) {
+            html += '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>';
+          } else if (ub.liked === false) {
+            html += '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2.2"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>';
+          }
+          pb.innerHTML = html;
+          thumbWrap.appendChild(pb);
+        }
+      }
+
+      function updateCardBadgesInDom(contentId) {
+        var nodes = document.querySelectorAll('[data-content-id="' + contentId + '"]');
+        for (var i = 0; i < nodes.length; i++) {
+          var cardEl = nodes[i];
+          var thumb = cardEl.querySelector('.card-thumb-wrap');
+          var raw = cardEl._claquetItem;
+          if (thumb && raw) {
+            applyBadgesToThumb(thumb, raw, cardEl.className.indexOf('continue') !== -1 ? 'continue' : 'poster');
+          }
+        }
+      }
+
+      function makeCard(item, variant, rank) {
+        var wrap = document.createElement('div');
+        wrap.className = 'card-wrap' + (variant === 'top10' ? ' top10' : '');
+        if (variant === 'top10' && rank) {
+          var num = document.createElement('span');
+          num.className = 'top10-num';
+          num.textContent = String(rank);
+          wrap.appendChild(num);
+        }
+        var card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'card' + (variant === 'continue' ? ' continue' : '');
+        card.setAttribute('data-content-id', String(item.id));
+        card._claquetItem = item;
+        var thumbWrap = document.createElement('div');
+        thumbWrap.className = 'card-thumb-wrap';
+        var p = imgUrl(variant === 'continue' ? (item.backdropPath || item.posterPath) : item.posterPath, variant === 'continue' ? 'w500' : 'w342');
+        if (p) {
+          var img = document.createElement('img');
+          img.src = p;
+          img.alt = item.title || '';
+          img.className = 'poster';
+          thumbWrap.appendChild(img);
+        }
+        applyBadgesToThumb(thumbWrap, item, variant);
         card.appendChild(thumbWrap);
         if (variant === 'continue' && item.durationSeconds > 0) {
           var bar = document.createElement('div');
@@ -1049,8 +1272,64 @@
             if (!e2 && wl && wl.items) state.watchlistItems = wl.items;
           });
           ajax('GET', API_BASE + '/cinestream/progress', null, function (e3, cw) {
-            if (!e3 && cw) state.continueItems = cw.continueWatching || cw.items || [];
+            if (!e3 && cw) {
+              state.continueItems = cw.continueWatching || cw.items || [];
+              for (var cwi = 0; cwi < state.continueItems.length; cwi++) {
+                var cwe = state.continueItems[cwi];
+                if (cwe && cwe.type === 'SERIES' && cwe.contentId) {
+                  var prevB = state.userBadges[cwe.contentId] || {};
+                  if (prevB.seriesStatus !== 'COMPLETED') {
+                    prevB.seriesStatus = 'IN_PROGRESS';
+                    state.userBadges[cwe.contentId] = prevB;
+                    updateCardBadgesInDom(cwe.contentId);
+                  }
+                }
+              }
+            }
           });
+          loadUserBadges();
+        });
+      }
+
+      function loadUserBadges() {
+        function mergeLibRows(rows) {
+          if (!rows) return;
+          for (var i = 0; i < rows.length; i++) {
+            var r = rows[i];
+            var cid = (r && typeof r.id === 'number') ? r.id : (r && r.content && r.content.id);
+            if (!cid || !r.libraryState) continue;
+            var ls = r.libraryState;
+            var prev = state.userBadges[cid] || {};
+            if (ls.isWatched) prev.isWatched = true;
+            if (ls.liked === true || ls.liked === false) prev.liked = ls.liked;
+            if (ls.effectiveRating || ls.rating) prev.rating = ls.effectiveRating || ls.rating;
+            state.userBadges[cid] = prev;
+            updateCardBadgesInDom(cid);
+          }
+        }
+        ajax('GET', API_BASE + '/library?tab=WATCHED&type=ALL&limit=100', null, function (e1, d1) {
+          if (!e1 && d1 && d1.items) mergeLibRows(d1.items);
+        });
+        ajax('GET', API_BASE + '/library?tab=RATED&type=ALL&limit=100', null, function (e2, d2) {
+          if (!e2 && d2 && d2.items) mergeLibRows(d2.items);
+        });
+        ajax('GET', API_BASE + '/series', null, function (e3, d3) {
+          if (!e3 && d3 && d3.items) {
+            for (var i = 0; i < d3.items.length; i++) {
+              var sr = d3.items[i];
+              var cid = sr && sr.content && sr.content.id;
+              if (!cid) continue;
+              var prev = state.userBadges[cid] || {};
+              if (sr.status === 'COMPLETED') {
+                prev.seriesStatus = 'COMPLETED';
+                prev.isWatched = true;
+              } else if (sr.status === 'WATCHING') {
+                prev.seriesStatus = 'IN_PROGRESS';
+              }
+              state.userBadges[cid] = prev;
+              updateCardBadgesInDom(cid);
+            }
+          }
         });
       }
 
@@ -1102,6 +1381,11 @@
             b.onclick = function () {
               renderPopcorns(val);
               if (!state.currentDetail) return;
+              var ubRate = state.userBadges[state.currentDetail.id] || {};
+              ubRate.rating = val;
+              if (state.currentDetail.type === 'MOVIE') ubRate.isWatched = true;
+              state.userBadges[state.currentDetail.id] = ubRate;
+              updateCardBadgesInDom(state.currentDetail.id);
               ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { isWatched: true, rating: val }, function (e) {
                 document.getElementById('detail-msg').textContent = e ? 'Faça login para avaliar.' : 'Avaliado com ' + val + ' baldes!';
               });
@@ -1272,8 +1556,83 @@
       }
 
       /* ---------------- Search, Profile & Addon Store ---------------- */
+      var RECENT_SEARCHES_KEY = 'claquet_tv_recent_searches';
+      var QUICK_SUGGESTIONS = ['Ação', 'Ficção Científica', 'Suspense', 'Animação', 'Comédia', 'Drama'];
+
+      function updateSearchDisplay() {
+        var disp = document.getElementById('search-query-display');
+        var sugBox = document.getElementById('search-suggestions-box');
+        if (state.searchQuery) {
+          disp.innerHTML = '';
+          disp.textContent = state.searchQuery;
+          if (sugBox) sugBox.style.display = 'none';
+        } else {
+          disp.innerHTML = '<span style="opacity:0.5;font-weight:500;">Selecione as letras abaixo...</span>';
+          if (sugBox) sugBox.style.display = 'block';
+        }
+      }
+
+      function renderSearchSuggestions() {
+        var box = document.getElementById('search-suggestions');
+        var lbl = document.getElementById('search-suggestions-label');
+        if (!box) return;
+        var list = [];
+        try {
+          var raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.length) list = parsed.slice(0, 6);
+          }
+        } catch (e) {}
+        if (lbl) lbl.textContent = list.length ? 'Buscas recentes' : 'Sugestões rápidas';
+        if (!list.length) list = QUICK_SUGGESTIONS;
+        box.innerHTML = '';
+        for (var i = 0; i < list.length; i++) {
+          (function (term) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-sm';
+            b.style.borderRadius = '999px';
+            b.textContent = term;
+            b.onclick = function () {
+              state.searchQuery = term;
+              updateSearchDisplay();
+              runSearch(1, false);
+            };
+            box.appendChild(b);
+          })(list[i]);
+        }
+      }
+
+      function saveRecentSearchTerm(term) {
+        var clean = String(term || '').trim();
+        if (!clean) return;
+        try {
+          var raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+          var prev = raw ? JSON.parse(raw) : [];
+          if (!prev || !prev.length) prev = [];
+          var next = [clean];
+          for (var i = 0; i < prev.length; i++) {
+            if (String(prev[i]).toLowerCase() !== clean.toLowerCase() && next.length < 6) {
+              next.push(prev[i]);
+            }
+          }
+          localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+          renderSearchSuggestions();
+        } catch (e) {}
+      }
+
+      function scheduleSearch() {
+        updateSearchDisplay();
+        if (state.searchTimer) clearTimeout(state.searchTimer);
+        state.searchTimer = setTimeout(function () {
+          runSearch(1, false);
+        }, state.searchQuery.trim() ? 250 : 0);
+      }
+
       function initVirtualKeyboard() {
         var kbd = document.getElementById('virtual-kbd');
+        kbd.innerHTML = '';
         var keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
         for (var i = 0; i < keys.length; i++) {
           (function (ch) {
@@ -1281,21 +1640,17 @@
             b.type = 'button';
             b.className = 'btn btn-sm kbd-key';
             b.textContent = ch;
-            b.onclick = function () { document.getElementById('search-input').value += ch; };
+            b.onclick = function () {
+              if (state.searchQuery.length < 64) {
+                state.searchQuery += ch;
+                scheduleSearch();
+              }
+            };
             kbd.appendChild(b);
           })(keys[i]);
         }
-        var sp = document.createElement('button');
-        sp.type = 'button'; sp.className = 'btn btn-sm'; sp.textContent = 'Espaço';
-        sp.onclick = function () { document.getElementById('search-input').value += ' '; };
-        kbd.appendChild(sp);
-        var bk = document.createElement('button');
-        bk.type = 'button'; bk.className = 'btn btn-sm'; bk.textContent = 'Apagar';
-        bk.onclick = function () {
-          var inp = document.getElementById('search-input');
-          inp.value = inp.value.slice(0, -1);
-        };
-        kbd.appendChild(bk);
+        renderSearchSuggestions();
+        updateSearchDisplay();
       }
 
       function addSkeletons(container, count) {
@@ -1344,43 +1699,99 @@
         });
       }
 
+      function updateSearchFilterChips() {
+        var audioLabels = { all: 'Qualquer', 'pt-BR': 'PT-BR', en: 'Inglês', es: 'Espanhol', ja: 'Japonês', ko: 'Coreano' };
+        var subLabels = { all: 'Qualquer', 'pt-BR': 'PT-BR', en: 'Inglês', off: 'Sem' };
+        var yearLabels = { all: 'Todos', '2026': '2026', '2025': '2025', '2020-2026': '2020–2026', '2010-2019': '2010–2019', '2000-2009': '2000–2009', classic: 'Clássicos' };
+        var provLabels = { 0: 'Todos', 8: 'Netflix', 119: 'Prime Video', 337: 'Disney+', 1899: 'HBO Max', 350: 'Apple TV+', 531: 'Paramount+', 307: 'Globoplay', 283: 'Crunchyroll' };
+        var rateLabels = { 0: 'Qualquer', 6: '6.0+', 7: '7.0+', 8: '8.0+' };
+        var ageLabels = { '-1': 'Todas', 0: 'Livre', 10: 'Até 10', 12: 'Até 12', 14: 'Até 14', 16: 'Até 16', 18: 'Até 18' };
+        var sortLabels = { popularity: 'Populares', relevance: 'Relevância', rating: 'Melhor nota', releaseDate: 'Mais recentes', title: 'A–Z' };
+
+        var genreName = 'Todos';
+        for (var gi = 0; gi < state.genres.length; gi++) {
+          if (state.genres[gi].id === state.searchGenreId) { genreName = state.genres[gi].name; break; }
+        }
+
+        var bAudio = document.getElementById('btn-saudio');
+        var bSub = document.getElementById('btn-ssub');
+        var bYear = document.getElementById('btn-syear');
+        var bGenre = document.getElementById('btn-sgenre');
+        var bProv = document.getElementById('btn-sprovider');
+        var bRate = document.getElementById('btn-srating');
+        var bAge = document.getElementById('btn-sage');
+        var bSort = document.getElementById('btn-ssort');
+        var bReset = document.getElementById('btn-search-reset-filters');
+
+        if (bAudio) { bAudio.textContent = 'Áudio: ' + (audioLabels[state.searchAudio] || 'Qualquer'); bAudio.className = 'filter-chip' + (state.searchAudio !== 'all' ? ' active' : ''); }
+        if (bSub) { bSub.textContent = 'Legenda: ' + (subLabels[state.searchSub] || 'Qualquer'); bSub.className = 'filter-chip' + (state.searchSub !== 'all' ? ' active' : ''); }
+        if (bYear) { bYear.textContent = 'Ano: ' + (yearLabels[state.searchYear] || 'Todos'); bYear.className = 'filter-chip' + (state.searchYear !== 'all' ? ' active' : ''); }
+        if (bGenre) { bGenre.textContent = 'Gênero: ' + genreName; bGenre.className = 'filter-chip' + (state.searchGenreId > 0 ? ' active' : ''); }
+        if (bProv) { bProv.textContent = 'Streaming: ' + (provLabels[state.searchProviderId] || 'Todos'); bProv.className = 'filter-chip' + (state.searchProviderId > 0 ? ' active' : ''); }
+        if (bRate) { bRate.textContent = 'Nota: ' + (rateLabels[state.searchMinRating] || 'Qualquer'); bRate.className = 'filter-chip' + (state.searchMinRating > 0 ? ' active' : ''); }
+        if (bAge) { bAge.textContent = 'Idade: ' + (ageLabels[String(state.searchMaxAge)] || 'Todas'); bAge.className = 'filter-chip' + (state.searchMaxAge >= 0 ? ' active' : ''); }
+        if (bSort) { bSort.textContent = 'Ordem: ' + (sortLabels[state.searchSort] || 'Populares'); bSort.className = 'filter-chip' + (state.searchSort !== 'popularity' ? ' active' : ''); }
+
+        var count = (state.searchType !== 'ALL' ? 1 : 0) + (state.searchAudio !== 'all' ? 1 : 0) + (state.searchSub !== 'all' ? 1 : 0) +
+          (state.searchYear !== 'all' ? 1 : 0) + (state.searchGenreId > 0 ? 1 : 0) + (state.searchProviderId > 0 ? 1 : 0) +
+          (state.searchMinRating > 0 ? 1 : 0) + (state.searchMaxAge >= 0 ? 1 : 0);
+        if (bReset) {
+          bReset.style.display = count > 0 ? 'inline-flex' : 'none';
+          bReset.textContent = 'Limpar filtros (' + count + ')';
+        }
+      }
+
       function runSearch(pageNum, append) {
         if (state.searchLoading && append) return;
         var targetPage = pageNum || 1;
-        var q = document.getElementById('search-input').value.trim();
+        var q = String(state.searchQuery || '').trim();
         var box = document.getElementById('search-results');
         var moreBtn = document.getElementById('btn-search-more');
+        var heading = document.getElementById('search-results-heading');
         if (!append) {
           state.searchIds = {};
           box.innerHTML = '<span style="color:#94a3b8;">Buscando...</span>';
           moreBtn.style.display = 'none';
         } else {
-          addSkeletons(box, 7);
+          addSkeletons(box, 5);
         }
         state.searchLoading = true;
         var url = API_BASE + '/search?type=' + encodeURIComponent(state.searchType) +
           '&sort=' + encodeURIComponent(q && state.searchSort === 'popularity' ? 'relevance' : state.searchSort) +
-          '&page=' + targetPage + '&limit=28&saveHistory=' + (q ? 'true' : 'false');
+          '&page=' + targetPage + '&limit=25&saveHistory=' + (q ? 'true' : 'false');
         if (q) url += '&q=' + encodeURIComponent(q);
-        if (state.searchYear === '2025') url += '&yearFrom=2025';
-        else if (state.searchYear === '2020') url += '&yearFrom=2020';
-        else if (state.searchYear === '2010') url += '&yearFrom=2010&yearTo=2019';
+        if (state.searchGenreId > 0) url += '&genreIds=' + state.searchGenreId;
+        if (state.searchAudio !== 'all' && state.searchAudio !== 'pt-BR') url += '&language=' + encodeURIComponent(state.searchAudio);
+        if (state.searchProviderId > 0) url += '&providerIds=' + state.searchProviderId;
+        if (state.searchMinRating > 0) url += '&minTmdbRating=' + state.searchMinRating;
+        if (state.searchMaxAge >= 0) url += '&maxBrAge=' + state.searchMaxAge;
+        if (state.searchYear === '2026') url += '&yearFrom=2026&yearTo=2026';
+        else if (state.searchYear === '2025') url += '&yearFrom=2025&yearTo=2025';
+        else if (state.searchYear === '2020-2026') url += '&yearFrom=2020&yearTo=2026';
+        else if (state.searchYear === '2010-2019') url += '&yearFrom=2010&yearTo=2019';
+        else if (state.searchYear === '2000-2009') url += '&yearFrom=2000&yearTo=2009';
+        else if (state.searchYear === 'classic') url += '&yearFrom=1920&yearTo=1999';
 
         ajax('GET', url, null, function (err, data) {
           state.searchLoading = false;
           clearSkeletons(box);
           if (!append) box.innerHTML = '';
           var list = (data && data.items) ? data.items : [];
-          var limitVal = (data && data.limit) || 28;
+          var limitVal = (data && data.limit) || 25;
+          var totalCount = (data && typeof data.total === 'number') ? data.total : list.length;
           state.searchPage = (data && data.page) || targetPage;
-          state.searchTotalPages = (data && data.totalPages) || Math.max(1, Math.ceil(((data && data.total) || list.length) / limitVal));
+          state.searchTotalPages = (data && data.totalPages) || Math.max(1, Math.ceil(totalCount / limitVal));
+          if (heading) {
+            heading.textContent = (q ? ('Resultados para "' + q + '"') : 'Em Alta & Catálogo Completo') + ' (' + totalCount + ')';
+          }
+          if (q && list.length > 0 && !append) saveRecentSearchTerm(q);
           for (var i = 0; i < list.length; i++) {
             var it = list[i];
             if (!it || !it.id || state.searchIds[it.id]) continue;
             state.searchIds[it.id] = true;
             box.appendChild(makeCard(it, 'poster'));
           }
-          if (!append && list.length === 0) box.innerHTML = '<span style="color:#94a3b8;">Nenhum resultado.</span>';
+          if (!append && list.length === 0) box.innerHTML = '<span style="color:#94a3b8;">Nenhum resultado encontrado para os filtros selecionados.</span>';
           moreBtn.style.display = (state.searchPage < state.searchTotalPages) ? 'inline-flex' : 'none';
         });
       }
@@ -1537,12 +1948,22 @@
       };
       document.getElementById('btn-detail-like').onclick = function () {
         if (!state.currentDetail) return;
+        var ubL = state.userBadges[state.currentDetail.id] || {};
+        ubL.liked = true;
+        if (state.currentDetail.type === 'MOVIE') ubL.isWatched = true;
+        state.userBadges[state.currentDetail.id] = ubL;
+        updateCardBadgesInDom(state.currentDetail.id);
         ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { liked: true }, function () {
           document.getElementById('detail-msg').textContent = 'Marcado como Gostei!';
         });
       };
       document.getElementById('btn-detail-dislike').onclick = function () {
         if (!state.currentDetail) return;
+        var ubD = state.userBadges[state.currentDetail.id] || {};
+        ubD.liked = false;
+        if (state.currentDetail.type === 'MOVIE') ubD.isWatched = true;
+        state.userBadges[state.currentDetail.id] = ubD;
+        updateCardBadgesInDom(state.currentDetail.id);
         ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { liked: false }, function () {
           document.getElementById('detail-msg').textContent = 'Marcado como Não gostei.';
         });
@@ -1573,10 +1994,40 @@
       document.getElementById('btn-wl-MOVIE').onclick = function () { state.watchlistFilter = 'MOVIE'; renderProfileWatchlist(); };
       document.getElementById('btn-wl-SERIES').onclick = function () { state.watchlistFilter = 'SERIES'; renderProfileWatchlist(); };
 
-      document.getElementById('btn-search-go').onclick = function () { runSearch(1, false); };
+      document.getElementById('btn-search-bk').onclick = function () {
+        state.searchQuery = state.searchQuery.slice(0, -1);
+        scheduleSearch();
+      };
+      document.getElementById('btn-kbd-bk2').onclick = function () {
+        state.searchQuery = state.searchQuery.slice(0, -1);
+        scheduleSearch();
+      };
+      document.getElementById('btn-kbd-space').onclick = function () {
+        if (state.searchQuery.length < 64) {
+          state.searchQuery += ' ';
+          scheduleSearch();
+        }
+      };
       document.getElementById('btn-search-more').onclick = function () { runSearch(state.searchPage + 1, true); };
       document.getElementById('btn-search-clear').onclick = function () {
-        document.getElementById('search-input').value = '';
+        state.searchQuery = '';
+        scheduleSearch();
+      };
+      document.getElementById('btn-search-reset-filters').onclick = function () {
+        state.searchType = 'ALL';
+        state.searchAudio = 'all';
+        state.searchSub = 'all';
+        state.searchYear = 'all';
+        state.searchGenreId = 0;
+        state.searchProviderId = 0;
+        state.searchMinRating = 0;
+        state.searchMaxAge = -1;
+        state.searchSort = 'popularity';
+        var sBtns = document.querySelectorAll('[data-stype]');
+        for (var k = 0; k < sBtns.length; k++) {
+          sBtns[k].className = 'btn btn-sm' + (sBtns[k].getAttribute('data-stype') === 'ALL' ? ' btn-primary' : '');
+        }
+        updateSearchFilterChips();
         runSearch(1, false);
       };
       var stypeBtns = document.querySelectorAll('[data-stype]');
@@ -1587,22 +2038,65 @@
             for (var k = 0; k < stypeBtns.length; k++) {
               stypeBtns[k].className = 'btn btn-sm' + (stypeBtns[k] === btn ? ' btn-primary' : '');
             }
+            updateSearchFilterChips();
             runSearch(1, false);
           };
         })(stypeBtns[sb]);
       }
+      document.getElementById('btn-saudio').onclick = function () {
+        var order = ['all', 'pt-BR', 'en', 'es', 'ja', 'ko'];
+        state.searchAudio = order[(order.indexOf(state.searchAudio) + 1) % order.length];
+        updateSearchFilterChips();
+        runSearch(1, false);
+      };
+      document.getElementById('btn-ssub').onclick = function () {
+        var order = ['all', 'pt-BR', 'en', 'off'];
+        state.searchSub = order[(order.indexOf(state.searchSub) + 1) % order.length];
+        updateSearchFilterChips();
+        runSearch(1, false);
+      };
       document.getElementById('btn-syear').onclick = function () {
-        var order = ['all', '2025', '2020', '2010'];
-        var labels = { all: 'Ano: Todos', '2025': 'Ano: 2025+', '2020': 'Ano: 2020+', '2010': 'Ano: 2010–2019' };
+        var order = ['all', '2026', '2025', '2020-2026', '2010-2019', '2000-2009', 'classic'];
         state.searchYear = order[(order.indexOf(state.searchYear) + 1) % order.length];
-        this.textContent = labels[state.searchYear];
+        updateSearchFilterChips();
+        runSearch(1, false);
+      };
+      document.getElementById('btn-sgenre').onclick = function () {
+        if (state.searchGenreId === 0 && state.genres.length > 0) {
+          state.searchGenreId = state.genres[0].id;
+        } else {
+          var gIdx = -1;
+          for (var gi = 0; gi < state.genres.length; gi++) {
+            if (state.genres[gi].id === state.searchGenreId) { gIdx = gi; break; }
+          }
+          if (gIdx === -1 || gIdx + 1 >= state.genres.length) state.searchGenreId = 0;
+          else state.searchGenreId = state.genres[gIdx + 1].id;
+        }
+        updateSearchFilterChips();
+        runSearch(1, false);
+      };
+      document.getElementById('btn-sprovider').onclick = function () {
+        var order = [0, 8, 119, 337, 1899, 350, 531, 307, 283];
+        state.searchProviderId = order[(order.indexOf(state.searchProviderId) + 1) % order.length];
+        updateSearchFilterChips();
+        runSearch(1, false);
+      };
+      document.getElementById('btn-srating').onclick = function () {
+        var order = [0, 6, 7, 8];
+        state.searchMinRating = order[(order.indexOf(state.searchMinRating) + 1) % order.length];
+        updateSearchFilterChips();
+        runSearch(1, false);
+      };
+      document.getElementById('btn-sage').onclick = function () {
+        var order = [-1, 0, 10, 12, 14, 16, 18];
+        state.searchMaxAge = order[(order.indexOf(state.searchMaxAge) + 1) % order.length];
+        updateSearchFilterChips();
         runSearch(1, false);
       };
       document.getElementById('btn-ssort').onclick = function () {
-        var order = ['popularity', 'rating', 'releaseDate'];
-        var labels = { popularity: 'Ordem: Populares', rating: 'Ordem: Melhor Nota', releaseDate: 'Ordem: Recentes' };
+        var order = ['popularity', 'relevance', 'rating', 'releaseDate', 'title'];
         state.searchSort = order[(order.indexOf(state.searchSort) + 1) % order.length];
-        this.textContent = labels[state.searchSort];
+        updateSearchFilterChips();
         runSearch(1, false);
       };
 
@@ -1777,7 +2271,19 @@
         return matrix;
       }
 
-      function focusMatrixCoord(matrix, row, col, saveCoord) {
+      function ensureElementInScrollPane(el, scrollPane) {
+        if (!el || !scrollPane) return;
+        var elRect = el.getBoundingClientRect();
+        var paneRect = scrollPane.getBoundingClientRect();
+        var margin = 24;
+        if (elRect.top < paneRect.top + margin) {
+          scrollPane.scrollTop = Math.max(0, scrollPane.scrollTop - (paneRect.top + margin - elRect.top));
+        } else if (elRect.bottom > paneRect.bottom - margin) {
+          scrollPane.scrollTop += (elRect.bottom - (paneRect.bottom - margin));
+        }
+      }
+
+      function focusMatrixCoord(matrix, row, col, saveCoord, paneName) {
         if (!matrix || matrix.length === 0) return;
         var r = Math.max(0, Math.min(row, matrix.length - 1));
         var targetRow = matrix[r];
@@ -1785,20 +2291,24 @@
         var c = Math.max(0, Math.min(col, targetRow.length - 1));
         var el = targetRow[c];
         if (!el) return;
-        if (saveCoord) state.lastCoord = { row: r, col: c };
+        if (saveCoord) state.lastCoord = { row: r, col: c, pane: paneName || null };
         el.focus();
-        var parent = el.parentNode;
-        while (parent && parent !== document.body) {
-          if (parent.className && String(parent.className).indexOf('rail') !== -1 && parent.scrollWidth > parent.clientWidth) {
-            var targetLeft = Math.max(0, el.offsetLeft - 64);
-            parent.scrollLeft = targetLeft;
-            break;
+        if (paneName === 'right') {
+          ensureElementInScrollPane(el, document.getElementById('search-right-pane'));
+        } else if (paneName !== 'left') {
+          var parent = el.parentNode;
+          while (parent && parent !== document.body) {
+            if (parent.className && String(parent.className).indexOf('rail') !== -1 && parent.scrollWidth > parent.clientWidth) {
+              var targetLeft = Math.max(0, el.offsetLeft - 64);
+              parent.scrollLeft = targetLeft;
+              break;
+            }
+            parent = parent.parentNode;
           }
-          parent = parent.parentNode;
+          if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
-        if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         if (matrix.length >= 2 && r >= matrix.length - 2) {
-          if (state.section === 'search' && !state.searchLoading && state.searchPage < state.searchTotalPages) {
+          if (state.section === 'search' && (!paneName || paneName === 'right') && !state.searchLoading && state.searchPage < state.searchTotalPages) {
             runSearch(state.searchPage + 1, true);
           } else if ((state.section === 'home' || state.section === 'movies' || state.section === 'series') && !state.exploreLoading && state.explorePage < state.exploreTotalPages) {
             loadExploreGrid(state.explorePage + 1, true);
@@ -2000,6 +2510,70 @@
         }
 
         var scope = openModal || document.body;
+        if (!openModal && state.section === 'search') {
+          var leftPane = document.getElementById('search-left-pane');
+          var rightPane = document.getElementById('search-right-pane');
+          var leftMat = buildLogicalRows(leftPane, false);
+          var rightMat = buildLogicalRows(rightPane, false);
+          var activePane = null;
+          var sRow = -1;
+          var sCol = -1;
+          for (var lr = 0; lr < leftMat.length; lr++) {
+            var lc = leftMat[lr].indexOf(active);
+            if (lc !== -1) { activePane = 'left'; sRow = lr; sCol = lc; break; }
+          }
+          if (!activePane) {
+            for (var rr = 0; rr < rightMat.length; rr++) {
+              var rc = rightMat[rr].indexOf(active);
+              if (rc !== -1) { activePane = 'right'; sRow = rr; sCol = rc; break; }
+            }
+          }
+          if (!activePane || sRow === -1) {
+            e.preventDefault();
+            if (leftMat.length > 0) focusMatrixCoord(leftMat, 0, 0, true, 'left');
+            else if (rightMat.length > 0) focusMatrixCoord(rightMat, 0, 0, true, 'right');
+            return;
+          }
+          e.preventDefault();
+          if (activePane === 'left') {
+            if (dir === 'right') {
+              if (sCol + 1 < leftMat[sRow].length) {
+                focusMatrixCoord(leftMat, sRow, sCol + 1, true, 'left');
+              } else if (rightMat.length > 0) {
+                focusMatrixCoord(rightMat, Math.min(sRow, rightMat.length - 1), 0, true, 'right');
+              }
+            } else if (dir === 'left') {
+              if (sCol > 0) {
+                focusMatrixCoord(leftMat, sRow, sCol - 1, true, 'left');
+              } else {
+                state.lastCoord = { row: sRow, col: sCol, pane: 'left' };
+                expandSidebar(true);
+              }
+            } else if (dir === 'down') {
+              if (sRow + 1 < leftMat.length) focusMatrixCoord(leftMat, sRow + 1, sCol, true, 'left');
+            } else if (dir === 'up') {
+              if (sRow > 0) focusMatrixCoord(leftMat, sRow - 1, sCol, true, 'left');
+            }
+          } else {
+            if (dir === 'left') {
+              if (sCol > 0) {
+                focusMatrixCoord(rightMat, sRow, sCol - 1, true, 'right');
+              } else if (leftMat.length > 0) {
+                var tRow = Math.min(sRow, leftMat.length - 1);
+                var lCol = Math.max(0, leftMat[tRow].length - 1);
+                focusMatrixCoord(leftMat, tRow, lCol, true, 'left');
+              }
+            } else if (dir === 'right') {
+              if (sCol + 1 < rightMat[sRow].length) focusMatrixCoord(rightMat, sRow, sCol + 1, true, 'right');
+            } else if (dir === 'down') {
+              if (sRow + 1 < rightMat.length) focusMatrixCoord(rightMat, sRow + 1, sCol, true, 'right');
+            } else if (dir === 'up') {
+              if (sRow > 0) focusMatrixCoord(rightMat, sRow - 1, sCol, true, 'right');
+            }
+          }
+          return;
+        }
+
         var matrix = buildLogicalRows(scope, !openModal);
         if (matrix.length === 0) return;
 
@@ -2040,6 +2614,13 @@
       });
 
       initVirtualKeyboard();
+      updateSearchFilterChips();
+      ajax('GET', API_BASE + '/genres', null, function (gErr, gData) {
+        if (!gErr && gData && gData.length) {
+          state.genres = gData;
+          updateSearchFilterChips();
+        }
+      });
       refreshAuth();
       loadCatalog();
       loadStreamingShelf();

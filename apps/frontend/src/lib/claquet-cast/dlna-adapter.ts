@@ -30,6 +30,14 @@ interface NativeClaquetDlnaPlugin {
     mimeType?: string;
     subtitleUrl?: string;
     startPositionSeconds?: number;
+    durationSeconds?: number;
+  }): Promise<{ ok: boolean }>;
+  setNextUri?(options: {
+    controlUrl: string;
+    streamUrl: string;
+    title: string;
+    mimeType?: string;
+    durationSeconds?: number;
   }): Promise<{ ok: boolean }>;
   play(options: { controlUrl: string }): Promise<{ ok: boolean }>;
   pause(options: { controlUrl: string }): Promise<{ ok: boolean }>;
@@ -224,6 +232,7 @@ export async function castToDlnaDeviceViaApi(params: {
   title: string;
   mimeType?: string;
   subtitleUrl?: string;
+  durationSeconds?: number;
 }): Promise<{ ok: true; deviceId: string; deviceName: string; state: 'PLAYING' }> {
   const nativePlugin = getNativeDlnaPlugin();
   if (nativePlugin) {
@@ -237,6 +246,9 @@ export async function castToDlnaDeviceViaApi(params: {
       title: params.title,
       ...(params.mimeType ? { mimeType: params.mimeType } : {}),
       ...(params.subtitleUrl ? { subtitleUrl: params.subtitleUrl } : {}),
+      ...(typeof params.durationSeconds === 'number' && params.durationSeconds > 0
+        ? { durationSeconds: Math.round(params.durationSeconds) }
+        : {}),
     });
     return {
       ok: true,
@@ -259,6 +271,35 @@ export async function castToDlnaDeviceViaApi(params: {
       },
     },
   );
+}
+
+export async function setNextDlnaUriViaApi(params: {
+  deviceId: string;
+  streamUrl: string;
+  title: string;
+  mimeType?: string;
+  durationSeconds?: number;
+}): Promise<boolean> {
+  const nativePlugin = getNativeDlnaPlugin();
+  if (!nativePlugin || typeof nativePlugin.setNextUri !== 'function') {
+    return false;
+  }
+  const reg = getNativeDeviceRegistration(params.deviceId);
+  if (!reg) return false;
+  try {
+    const res = await nativePlugin.setNextUri({
+      controlUrl: reg.controlUrl,
+      streamUrl: params.streamUrl,
+      title: params.title,
+      ...(params.mimeType ? { mimeType: params.mimeType } : {}),
+      ...(typeof params.durationSeconds === 'number' && params.durationSeconds > 0
+        ? { durationSeconds: Math.round(params.durationSeconds) }
+        : {}),
+    });
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
 }
 
 export async function controlDlnaDeviceViaApi(params: {

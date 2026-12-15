@@ -32,6 +32,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { useClaquetCast } from '@/context/ClaquetCastContext';
 import type { CinestreamSource } from '@/lib/cinestream-api';
+import type { CastSeasonItem } from '@/lib/claquet-cast/types';
 import {
   convertSrtToVtt,
   findNextAvailableSourceIndex,
@@ -60,6 +61,16 @@ export interface CineStreamPlayerProps {
     type?: 'MOVIE' | 'SERIES';
     seasonNumber?: number;
     episodeNumber?: number;
+  };
+  castMeta?: {
+    contentId?: number;
+    mediaType?: 'MOVIE' | 'SERIES';
+    posterUrl?: string;
+    posterPath?: string | null;
+    backdropPath?: string | null;
+    seasonNumber?: number;
+    episodeNumber?: number;
+    seasons?: CastSeasonItem[];
   };
   allowIframeAutoComplete?: boolean;
   onProgress?: (positionSeconds: number, durationSeconds: number) => void;
@@ -114,6 +125,7 @@ export function CineStreamPlayer({
   audioNotice,
   initialPositionSeconds = 0,
   expectedMedia,
+  castMeta,
   allowIframeAutoComplete = false,
   onProgress,
   onPlaybackComplete,
@@ -1799,6 +1811,8 @@ export function CineStreamPlayer({
             format={activeSource.format}
             subtitleUrl={activeSubtitleHttpUrl}
             currentTimeSeconds={currentTime}
+            durationSeconds={duration}
+            castMeta={castMeta}
             videoElement={videoRef.current}
             onCastStarted={() => {
               videoRef.current?.pause();

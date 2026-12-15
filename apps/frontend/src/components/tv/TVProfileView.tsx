@@ -5,12 +5,14 @@ import { Bookmark, Film, LogOut, Popcorn, Tv, User } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
+import type { TVUserTitleBadge } from './tv-types';
 
 interface TVProfileViewProps {
   userName?: string | null;
   userEmail?: string | null;
   userAvatarUrl?: string | null;
   watchlistItems: CinestreamCatalogItem[];
+  userBadges?: Record<number, TVUserTitleBadge>;
   isLightTheme?: boolean;
   onSelectItem: (item: CinestreamCatalogItem) => void;
   onSignOut: () => void;
@@ -36,6 +38,7 @@ export function TVProfileView({
   userEmail,
   userAvatarUrl,
   watchlistItems,
+  userBadges,
   isLightTheme = false,
   onSelectItem,
   onSignOut,
@@ -146,6 +149,7 @@ export function TVProfileView({
                 key={`recent-${item.id}`}
                 item={item}
                 inWatchlist={watchlistItems.some((w) => w.id === item.id)}
+                userBadge={userBadges?.[item.id]}
                 isLightTheme={isLightTheme}
                 onSelect={onSelectItem}
               />
@@ -195,6 +199,7 @@ export function TVProfileView({
                 key={item.id}
                 item={item}
                 inWatchlist
+                userBadge={userBadges?.[item.id]}
                 isLightTheme={isLightTheme}
                 onSelect={onSelectItem}
               />

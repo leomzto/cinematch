@@ -334,9 +334,34 @@ export function TVPlayerOverlay({
         commitOptimisticSeek((optimisticTime ?? currentTime) - 15);
         return;
       }
-      if (key === 'MediaPlayPause' || key === ' ') {
+      if (key === 'MediaPlayPause' || key === ' ' || keyCode === 10252) {
         e.preventDefault();
         togglePlayPause();
+        return;
+      }
+      if (key === 'MediaPlay' || keyCode === 415) {
+        e.preventDefault();
+        const video = videoRef.current;
+        if (video && video.paused) {
+          void video.play().catch(() => {});
+          setPlaying(true);
+        }
+        showHudTemporarily();
+        return;
+      }
+      if (key === 'MediaPause' || keyCode === 19) {
+        e.preventDefault();
+        const video = videoRef.current;
+        if (video && !video.paused) {
+          video.pause();
+          setPlaying(false);
+        }
+        showHudTemporarily();
+        return;
+      }
+      if (key === 'MediaTrackNext' && nextEpisode && onSelectEpisode) {
+        e.preventDefault();
+        onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
         return;
       }
 
@@ -388,6 +413,8 @@ export function TVPlayerOverlay({
     showHudTemporarily,
     commitOptimisticSeek,
     togglePlayPause,
+    nextEpisode,
+    onSelectEpisode,
     onClose,
   ]);
 
