@@ -68,6 +68,15 @@ export function isAllowedCorsOrigin(
   const normalizedOrigin = origin.trim().replace(/\/+$/, '');
   if (!normalizedOrigin) return false;
 
+  // Packaged Smart TV apps (Samsung Tizen / LG webOS) and Capacitor WebViews
+  if (
+    normalizedOrigin === 'null' ||
+    normalizedOrigin.startsWith('file://') ||
+    normalizedOrigin.startsWith('capacitor://')
+  ) {
+    return true;
+  }
+
   if (allowedOrigins.has(normalizedOrigin)) {
     return true;
   }

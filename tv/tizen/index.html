@@ -242,6 +242,20 @@
     </div>
   </div>
 
+  <!-- Modal de confirmação ao pressionar Voltar no menu principal -->
+  <div class="overlay" id="exit-overlay" role="dialog">
+    <div class="modal" style="max-width:480px;text-align:center;">
+      <h2 style="margin:0 0 10px 0;font-size:24px;font-weight:800;">Deseja sair do Claquet TV+?</h2>
+      <p style="margin:0 0 22px 0;color:#cbd5e1;font-size:15px;">
+        Você pode encerrar o aplicativo agora ou continuar navegando no catálogo.
+      </p>
+      <div class="row" style="justify-content:center;">
+        <button type="button" class="btn btn-danger" id="btn-exit-confirm">Sair do app</button>
+        <button type="button" class="btn btn-primary" id="btn-exit-cancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Player Netflix-style -->
   <div class="player-overlay" id="player-overlay">
     <video id="tv-video" class="player-video" playsinline autoplay></video>
@@ -362,7 +376,11 @@
         var xhr = new XMLHttpRequest();
         xhr.open(method, url, true);
         xhr.setRequestHeader('Accept', 'application/json');
-        if (url.indexOf(API_BASE) === 0 && state.tvToken) {
+        var isUserRoute =
+          url.indexOf(API_BASE + '/cinestream/addons/streams/') === 0 ||
+          url.indexOf(API_BASE + '/watchlist') === 0 ||
+          url.indexOf(API_BASE + '/interactions') === 0;
+        if (isUserRoute && state.tvToken) {
           xhr.setRequestHeader('X-Claquet-Tv-Token', state.tvToken);
         }
         if (body) xhr.setRequestHeader('Content-Type', 'application/json');
@@ -1053,6 +1071,14 @@
           if (document.getElementById('detail-overlay').className.indexOf('open') !== -1) { e.preventDefault(); closeDetail(); return; }
           if (document.getElementById('profile-overlay').className.indexOf('open') !== -1) { e.preventDefault(); closeProfileModal(); return; }
           if (document.getElementById('qr-overlay').className.indexOf('open') !== -1) { e.preventDefault(); closeQrLogin(); return; }
+          if (document.getElementById('exit-overlay').className.indexOf('open') !== -1) {
+            e.preventDefault();
+            document.getElementById('exit-overlay').className = 'overlay';
+            return;
+          }
+          e.preventDefault();
+          document.getElementById('exit-overlay').className = 'overlay open';
+          document.getElementById('btn-exit-confirm').focus();
           return;
         }
 
@@ -1253,6 +1279,24 @@
       document.getElementById('btn-sub-sz-md').onclick = function () { setSubSz('md'); };
       document.getElementById('btn-sub-sz-lg').onclick = function () { setSubSz('lg'); };
       document.getElementById('btn-sub-sz-xl').onclick = function () { setSubSz('xl'); };
+
+      document.getElementById('btn-exit-cancel').onclick = function () {
+        document.getElementById('exit-overlay').className = 'overlay';
+      };
+      document.getElementById('btn-exit-confirm').onclick = function () {
+        try {
+          if (window.tizen && window.tizen.application) {
+            window.tizen.application.getCurrentApplication().exit();
+            return;
+          }
+          if (window.webOS && window.webOS.platformBack) {
+            window.webOS.platformBack();
+            return;
+          }
+        } catch (e) {}
+        try { window.close(); } catch (e) {}
+        try { window.history.back(); } catch (e) {}
+      };
 
       updateAccountButton();
       renderStreamingBar();
