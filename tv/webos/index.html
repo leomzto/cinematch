@@ -298,8 +298,9 @@
           <h1 id="hero-title" class="hero-title"></h1>
           <p id="hero-meta" class="hero-meta"></p>
           <p id="hero-desc" class="hero-desc"></p>
-          <div class="row">
+          <div class="row" data-nav-row="hero">
             <button id="hero-play" type="button" class="btn btn-primary">▶ Assistir</button>
+            <button id="hero-trailer" type="button" class="btn" style="display:none;">🎬 Ver Trailer</button>
             <button id="hero-details" type="button" class="btn">ℹ Detalhes</button>
             <button id="hero-wl" type="button" class="btn">+ Minha Lista</button>
           </div>
@@ -310,29 +311,29 @@
 
       <section id="streaming-section" class="shelf" style="margin-top:16px;">
         <h2 class="shelf-title">Em Alta nos Streamings</h2>
-        <div id="streaming-bar" class="row" style="margin-bottom:14px;"></div>
-        <div id="streaming-rail" class="rail"></div>
+        <div id="streaming-bar" class="row" data-nav-row="streaming-bar" style="margin-bottom:14px;"></div>
+        <div id="streaming-rail" class="rail" data-nav-row="streaming-rail"></div>
       </section>
     </div>
 
     <!-- View Buscar -->
     <div id="view-search" class="view-box">
       <h1 style="margin:0 0 12px 0;font-size:30px;font-weight:900;">Buscar</h1>
-      <div class="row" style="margin-bottom:12px;">
+      <div class="row" data-nav-row="search-input" style="margin-bottom:12px;">
         <input id="search-input" type="text" class="search-input" style="flex:1;" placeholder="Digite o nome do filme ou série..." />
         <button id="btn-search-go" type="button" class="btn btn-primary">Buscar</button>
         <button id="btn-search-clear" type="button" class="btn">Limpar</button>
       </div>
-      <div class="row" style="margin-bottom:10px;">
+      <div class="row" data-nav-row="search-filters" style="margin-bottom:10px;">
         <button type="button" class="btn btn-sm btn-primary" data-stype="ALL">Todos</button>
         <button type="button" class="btn btn-sm" data-stype="MOVIE">Filmes</button>
         <button type="button" class="btn btn-sm" data-stype="SERIES">Séries</button>
         <button id="btn-syear" type="button" class="btn btn-sm">Ano: Todos</button>
         <button id="btn-ssort" type="button" class="btn btn-sm">Ordem: Populares</button>
       </div>
-      <div id="virtual-kbd" class="kbd-grid"></div>
-      <div id="search-results" class="rail" style="flex-wrap:wrap;margin-top:22px;"></div>
-      <div style="margin-top:14px;text-align:center;">
+      <div id="virtual-kbd" class="kbd-grid" data-nav-row="search-kbd" data-nav-wrap="true"></div>
+      <div id="search-results" class="rail" data-nav-row="search-results" data-nav-wrap="true" style="flex-wrap:wrap;margin-top:22px;"></div>
+      <div data-nav-row="search-more" style="margin-top:14px;text-align:center;">
         <button id="btn-search-more" type="button" class="btn btn-sm" style="display:none;">Carregar mais títulos</button>
       </div>
     </div>
@@ -405,8 +406,9 @@
       <p id="detail-meta" style="color:#94a3b8;font-size:14px;margin:0 0 10px 0;"></p>
       <p id="detail-overview" style="color:#e2e8f0;font-size:16px;line-height:1.5;margin:0 0 18px 0;"></p>
 
-      <div class="row" style="margin-bottom:18px;">
+      <div class="row" data-nav-row="detail-actions" style="margin-bottom:18px;">
         <button id="btn-detail-play" type="button" class="btn btn-primary">▶ Assistir</button>
+        <button id="btn-detail-trailer" type="button" class="btn" style="display:none;">🎬 Ver Trailer</button>
         <button id="btn-detail-wl" type="button" class="btn">+ Minha Lista</button>
         <button id="btn-detail-like" type="button" class="btn btn-sm">👍 Gostei</button>
         <button id="btn-detail-dislike" type="button" class="btn btn-sm">👎 Não gostei</button>
@@ -414,12 +416,12 @@
 
       <div style="margin-bottom:18px;">
         <div style="font-size:12px;font-weight:700;color:#94a3b8;text-transform:uppercase;margin-bottom:8px;">Baldes de Pipoca (1 a 6)</div>
-        <div id="detail-popcorns" class="row"></div>
+        <div id="detail-popcorns" class="row" data-nav-row="detail-popcorns"></div>
       </div>
 
       <div id="detail-series-box" style="display:none;">
-        <div id="detail-seasons" class="row" style="margin-bottom:10px;"></div>
-        <div id="detail-episodes" class="episodes-grid"></div>
+        <div id="detail-seasons" class="row" data-nav-row="detail-seasons" style="margin-bottom:10px;"></div>
+        <div id="detail-episodes" class="episodes-grid" data-nav-row="detail-episodes" data-nav-wrap="true"></div>
       </div>
 
       <div id="detail-msg" style="margin-top:12px;font-size:14px;color:#38bdf8;"></div>
@@ -472,6 +474,23 @@
         <button id="btn-exit-cancel" type="button" class="btn btn-primary">Continuar</button>
         <button id="btn-exit-confirm" type="button" class="btn btn-danger">Sair</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Trailer 10-Foot UI -->
+  <div id="trailer-overlay" class="player-overlay" style="z-index:115;">
+    <div style="padding:20px 44px;background:rgba(5,8,17,0.92);display:flex;align-items:center;justify-content:space-between;">
+      <div>
+        <div id="trailer-lang" style="font-size:12px;font-weight:800;color:#3b82f6;text-transform:uppercase;">TRAILER OFICIAL</div>
+        <h2 id="trailer-title" style="margin:4px 0 0 0;font-size:22px;font-weight:900;"></h2>
+      </div>
+      <button id="btn-trailer-top-close" type="button" class="btn btn-sm">Fechar</button>
+    </div>
+    <iframe id="trailer-iframe" src="" style="flex:1;width:100%;border:0;background:#000;" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+    <div class="row" data-nav-row="trailer-controls" style="justify-content:center;padding:18px 44px;background:rgba(5,8,17,0.95);">
+      <button id="btn-trailer-play" type="button" class="btn btn-primary btn-sm">⏸ Pausar</button>
+      <button id="btn-trailer-mute" type="button" class="btn btn-sm">🔇 Silenciar</button>
+      <button id="btn-trailer-close" type="button" class="btn btn-danger btn-sm">✕ Fechar / Voltar</button>
     </div>
   </div>
 
@@ -593,6 +612,12 @@
         sourceIndex: 0,
         pendingEnglishPayload: null,
         lastCardFocus: null,
+        lastCoord: { row: 0, col: 0 },
+        heroTrailerKey: null,
+        detailTrailerKey: null,
+        trailerReturnEl: null,
+        trailerPaused: false,
+        trailerMuted: false,
         pairCode: '',
         pairTimer: null,
         hudTimer: null,
@@ -757,6 +782,9 @@
         var box = document.getElementById('hero-box');
         if (!item) { box.style.display = 'none'; return; }
         state.heroItem = item;
+        state.heroTrailerKey = item.trailerKey || null;
+        var htBtn = document.getElementById('hero-trailer');
+        if (htBtn) htBtn.style.display = state.heroTrailerKey ? 'inline-flex' : 'none';
         box.style.display = 'flex';
         document.getElementById('hero-img').src = imgUrl(item.backdropPath || item.posterPath, 'w1280');
         document.getElementById('hero-title').textContent = item.title || '';
@@ -765,6 +793,57 @@
           (item.releaseYear ? ' · ' + item.releaseYear : '') +
           (item.tmdbRating ? ' · ★ ' + Number(item.tmdbRating).toFixed(1) : '');
         document.getElementById('hero-desc').textContent = item.overview || '';
+      }
+
+      function pickBestTrailer(videos) {
+        if (!videos || !videos.length) return null;
+        var yt = [];
+        for (var i = 0; i < videos.length; i++) {
+          var v = videos[i];
+          if (v && v.key && (!v.site || String(v.site).toLowerCase() === 'youtube')) yt.push(v);
+        }
+        if (!yt.length) return null;
+        var score = function (v) {
+          var lang = String(v.language || '').toLowerCase();
+          var kind = String(v.kind || '').toLowerCase();
+          var isPt = lang === 'pt-br' || lang === 'pt';
+          var isEn = lang === 'en-us' || lang === 'en';
+          var isTr = kind.indexOf('trailer') !== -1;
+          var isTs = kind.indexOf('teaser') !== -1;
+          if (isPt && isTr) return 100;
+          if (isPt && isTs) return 90;
+          if (isPt) return 80;
+          if (isEn && isTr) return 70;
+          if (isEn && isTs) return 60;
+          if (isEn) return 50;
+          return isTr ? 40 : 10;
+        };
+        yt.sort(function (a, b) { return score(b) - score(a); });
+        return yt[0];
+      }
+
+      function openTrailer(key, title, lang, returnEl) {
+        if (!key) return;
+        state.trailerReturnEl = returnEl || document.activeElement;
+        state.trailerPaused = false;
+        state.trailerMuted = false;
+        document.getElementById('trailer-title').textContent = title || 'Trailer';
+        document.getElementById('trailer-lang').textContent = 'TRAILER OFICIAL' + (lang ? ' · ' + String(lang).toUpperCase() : '');
+        document.getElementById('btn-trailer-play').textContent = '⏸ Pausar';
+        document.getElementById('btn-trailer-mute').textContent = '🔇 Silenciar';
+        document.getElementById('trailer-iframe').src =
+          'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(key) +
+          '?autoplay=1&enablejsapi=1&rel=0&modestbranding=1&controls=1&playsinline=1';
+        document.getElementById('trailer-overlay').className = 'player-overlay open';
+        document.getElementById('btn-trailer-play').focus();
+      }
+
+      function closeTrailer() {
+        document.getElementById('trailer-iframe').src = '';
+        document.getElementById('trailer-overlay').className = 'player-overlay';
+        if (state.trailerReturnEl && document.body.contains(state.trailerReturnEl)) {
+          state.trailerReturnEl.focus();
+        }
       }
 
       function loadCatalog() {
@@ -786,6 +865,7 @@
             cwSec.innerHTML = '<h2 class="shelf-title">Continuar Assistindo</h2>';
             var cwRail = document.createElement('div');
             cwRail.className = 'rail';
+            cwRail.setAttribute('data-nav-row', 'rail-cw');
             for (var c = 0; c < state.continueItems.length; c++) {
               var cw = state.continueItems[c];
               cwRail.appendChild(makeCard({
@@ -809,6 +889,7 @@
             sec.appendChild(h2);
             var rail = document.createElement('div');
             rail.className = 'rail';
+            rail.setAttribute('data-nav-row', 'rail-' + s);
             for (var j = 0; j < shelf.items.length; j++) {
               var it = shelf.items[j];
               if (it.backdropPath && state.backdrops.length < 10) state.backdrops.push(it);
@@ -903,6 +984,9 @@
         document.getElementById('detail-overview').textContent = item.overview || '';
         document.getElementById('detail-msg').textContent = '';
         document.getElementById('detail-series-box').style.display = 'none';
+        state.detailTrailerKey = null;
+        var dtBtn = document.getElementById('btn-detail-trailer');
+        if (dtBtn) dtBtn.style.display = 'none';
         renderPopcorns(0);
         document.getElementById('detail-overlay').className = 'overlay open';
         document.getElementById('btn-detail-play').focus();
@@ -912,6 +996,11 @@
           if (res.content) {
             document.getElementById('detail-overview').textContent = res.content.overview || item.overview || '';
             if (res.content.userState && res.content.userState.rating) renderPopcorns(res.content.userState.rating);
+          }
+          var bestTr = res.trailer || pickBestTrailer(res.content && res.content.videos);
+          if (bestTr && bestTr.key) {
+            state.detailTrailerKey = bestTr;
+            if (dtBtn) dtBtn.style.display = 'inline-flex';
           }
           if (res.seasons && res.seasons.length > 0) {
             state.detailSeasons = res.seasons;
@@ -1263,7 +1352,31 @@
       }
 
       document.getElementById('hero-play').onclick = function () { if (state.heroItem) { openDetail(state.heroItem); playCurrentDetail(); } };
+      document.getElementById('hero-trailer').onclick = function () {
+        if (state.heroItem && state.heroTrailerKey) {
+          openTrailer(state.heroTrailerKey, state.heroItem.title, null, this);
+        }
+      };
       document.getElementById('hero-details').onclick = function () { if (state.heroItem) openDetail(state.heroItem); };
+      document.getElementById('btn-detail-trailer').onclick = function () {
+        if (state.detailTrailerKey && state.detailTrailerKey.key) {
+          openTrailer(state.detailTrailerKey.key, state.currentDetail && state.currentDetail.title, state.detailTrailerKey.language, this);
+        }
+      };
+      document.getElementById('btn-trailer-top-close').onclick = closeTrailer;
+      document.getElementById('btn-trailer-close').onclick = closeTrailer;
+      document.getElementById('btn-trailer-play').onclick = function () {
+        var ifr = document.getElementById('trailer-iframe');
+        state.trailerPaused = !state.trailerPaused;
+        this.textContent = state.trailerPaused ? '▶ Reproduzir' : '⏸ Pausar';
+        try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: state.trailerPaused ? 'pauseVideo' : 'playVideo', args: [] }), '*'); } catch (e) {}
+      };
+      document.getElementById('btn-trailer-mute').onclick = function () {
+        var ifr = document.getElementById('trailer-iframe');
+        state.trailerMuted = !state.trailerMuted;
+        this.textContent = state.trailerMuted ? '🔊 Ativar Som' : '🔇 Silenciar';
+        try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: state.trailerMuted ? 'mute' : 'unMute', args: [] }), '*'); } catch (e) {}
+      };
       document.getElementById('hero-wl').onclick = function () {
         if (!state.heroItem) return;
         ajax('PUT', API_BASE + '/library/' + state.heroItem.id, { inWishlist: true }, function () { refreshAuth(); });
@@ -1471,7 +1584,7 @@
         showPlayerHud();
       };
 
-      /* ---------------- Global D-Pad Spatial Navigation & Strict Seekbar Focus ---------------- */
+      /* ---------------- Global D-Pad 2D Matrix Navigation & Strict Seekbar Focus ---------------- */
       function getVisibleFocusables(scopeEl, excludeSidebar) {
         var list = scopeEl.querySelectorAll('button:not([disabled]), input:not([disabled])');
         var sb = document.getElementById('sidebar');
@@ -1485,36 +1598,67 @@
         return out;
       }
 
-      function findSpatialTarget(dir, focusables, active) {
-        var cur = active.getBoundingClientRect();
-        var cx = cur.left + cur.width / 2;
-        var cy = cur.top + cur.height / 2;
-        var best = null;
-        var bestScore = 9999999;
-
-        for (var j = 0; j < focusables.length; j++) {
-          var el = focusables[j];
-          if (el === active) continue;
-          var r = el.getBoundingClientRect();
-          var ex = r.left + r.width / 2;
-          var ey = r.top + r.height / 2;
-          var dx = ex - cx;
-          var dy = ey - cy;
-
-          if (dir === 'right' && dx <= 8) continue;
-          if (dir === 'left' && dx >= -8) continue;
-          if (dir === 'down' && dy <= 8) continue;
-          if (dir === 'up' && dy >= -8) continue;
-
-          var primary = (dir === 'left' || dir === 'right') ? Math.abs(dx) : Math.abs(dy);
-          var secondary = (dir === 'left' || dir === 'right') ? Math.abs(dy) : Math.abs(dx);
-          var score = primary + secondary * 2.2;
-          if (score < bestScore) {
-            bestScore = score;
-            best = el;
+      function buildLogicalRows(scopeEl, excludeSidebar) {
+        var containers = scopeEl.querySelectorAll('[data-nav-row]');
+        var sb = document.getElementById('sidebar');
+        var matrix = [];
+        for (var c = 0; c < containers.length; c++) {
+          var box = containers[c];
+          if (box.offsetParent === null) continue;
+          if (excludeSidebar && sb && sb.contains(box)) continue;
+          var items = getVisibleFocusables(box, excludeSidebar);
+          if (items.length === 0) continue;
+          var isWrap = box.getAttribute('data-nav-wrap') === 'true';
+          if (!isWrap) {
+            matrix.push(items);
+          } else {
+            var sorted = items.slice().sort(function (a, b) {
+              if (Math.abs(a.offsetTop - b.offsetTop) > 12) return a.offsetTop - b.offsetTop;
+              return a.offsetLeft - b.offsetLeft;
+            });
+            var curTop = null;
+            var bucket = [];
+            for (var j = 0; j < sorted.length; j++) {
+              var el = sorted[j];
+              if (curTop === null || Math.abs(el.offsetTop - curTop) <= 12) {
+                if (curTop === null) curTop = el.offsetTop;
+                bucket.push(el);
+              } else {
+                matrix.push(bucket);
+                bucket = [el];
+                curTop = el.offsetTop;
+              }
+            }
+            if (bucket.length > 0) matrix.push(bucket);
           }
         }
-        return best;
+        if (matrix.length === 0) {
+          var fallback = getVisibleFocusables(scopeEl, excludeSidebar);
+          if (fallback.length > 0) matrix.push(fallback);
+        }
+        return matrix;
+      }
+
+      function focusMatrixCoord(matrix, row, col, saveCoord) {
+        if (!matrix || matrix.length === 0) return;
+        var r = Math.max(0, Math.min(row, matrix.length - 1));
+        var targetRow = matrix[r];
+        if (!targetRow || targetRow.length === 0) return;
+        var c = Math.max(0, Math.min(col, targetRow.length - 1));
+        var el = targetRow[c];
+        if (!el) return;
+        if (saveCoord) state.lastCoord = { row: r, col: c };
+        el.focus();
+        var parent = el.parentNode;
+        while (parent && parent !== document.body) {
+          if (parent.className && String(parent.className).indexOf('rail') !== -1 && parent.scrollWidth > parent.clientWidth) {
+            var targetLeft = Math.max(0, el.offsetLeft - 64);
+            parent.scrollLeft = targetLeft;
+            break;
+          }
+          parent = parent.parentNode;
+        }
+        if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
 
       document.addEventListener('keydown', function (e) {
@@ -1529,7 +1673,27 @@
           return;
         }
 
-        // 1. Player aberto: foco estrito na seekbar + spatial nav nos botoes
+        // 0. Trailer overlay aberto
+        if (document.getElementById('trailer-overlay').className.indexOf('open') !== -1) {
+          if (isBack) {
+            e.preventDefault();
+            closeTrailer();
+            return;
+          }
+          var tDir = (key === 'ArrowLeft' || code === 37) ? -1 : (key === 'ArrowRight' || code === 39) ? 1 : 0;
+          if (tDir !== 0) {
+            e.preventDefault();
+            var tBtns = getVisibleFocusables(document.getElementById('trailer-overlay'), false);
+            if (tBtns.length > 0) {
+              var ti = tBtns.indexOf(active);
+              var nextTi = ti === -1 ? 0 : (ti + tDir + tBtns.length) % tBtns.length;
+              tBtns[nextTi].focus();
+            }
+          }
+          return;
+        }
+
+        // 1. Player aberto: foco estrito na seekbar + navegacao linear nos botoes
         var playerOpen = document.getElementById('player-overlay').className.indexOf('open') !== -1;
         if (playerOpen) {
           showPlayerHud();
@@ -1593,21 +1757,21 @@
               document.getElementById('btn-p-play').focus();
               return;
             }
-          }
-
-          var pScope = drawerOpen ? document.getElementById('player-drawer') : document.getElementById('player-overlay');
-          var pFocusables = getVisibleFocusables(pScope, false);
-          if (pFocusables.length === 0) return;
-          if (pFocusables.indexOf(active) === -1) {
-            e.preventDefault();
-            pFocusables[0].focus();
+            var hudBtns = getVisibleFocusables(document.querySelector('.player-hud-bottom'), false);
+            var hFiltered = [];
+            for (var hb = 0; hb < hudBtns.length; hb++) {
+              if (hudBtns[hb].id !== 'btn-seekbar') hFiltered.push(hudBtns[hb]);
+            }
+            var hIdx = hFiltered.indexOf(active);
+            if (dirP === 'left' && hIdx > 0) { e.preventDefault(); hFiltered[hIdx - 1].focus(); }
+            else if (dirP === 'right' && hIdx !== -1 && hIdx + 1 < hFiltered.length) { e.preventDefault(); hFiltered[hIdx + 1].focus(); }
             return;
           }
-          var pBest = findSpatialTarget(dirP, pFocusables, active);
-          if (pBest) {
-            e.preventDefault();
-            pBest.focus();
-          }
+
+          var dBtns = getVisibleFocusables(document.getElementById('player-drawer'), false);
+          var dIdx = dBtns.indexOf(active);
+          if (dirP === 'up' && dIdx > 0) { e.preventDefault(); dBtns[dIdx - 1].focus(); }
+          else if (dirP === 'down' && dIdx + 1 < dBtns.length) { e.preventDefault(); dBtns[dIdx + 1].focus(); }
           return;
         }
 
@@ -1620,9 +1784,12 @@
           if (openModal) {
             if (openModal.id === 'pair-overlay' && state.pairTimer) clearInterval(state.pairTimer);
             openModal.className = 'overlay';
-            if (state.lastCardFocus && document.body.contains(state.lastCardFocus)) state.lastCardFocus.focus();
+            var rMat = buildLogicalRows(document.body, true);
+            focusMatrixCoord(rMat, state.lastCoord.row, state.lastCoord.col, false);
           } else if (sbOpen) {
             expandSidebar(false);
+            var sMat = buildLogicalRows(document.body, true);
+            focusMatrixCoord(sMat, state.lastCoord.row, state.lastCoord.col, false);
           } else {
             document.getElementById('exit-overlay').className = 'overlay open';
             document.getElementById('btn-exit-cancel').focus();
@@ -1630,7 +1797,7 @@
           return;
         }
 
-        // 3. Spatial Navigation no App / Modais / Sidebar
+        // 3. Navegacao Deterministica por Matriz 2D
         var dir = (key === 'ArrowUp' || code === 38) ? 'up' :
                   (key === 'ArrowDown' || code === 40) ? 'down' :
                   (key === 'ArrowLeft' || code === 37) ? 'left' :
@@ -1641,43 +1808,58 @@
           if (dir === 'right') {
             e.preventDefault();
             expandSidebar(false);
+            var restoreMat = buildLogicalRows(document.body, true);
+            focusMatrixCoord(restoreMat, state.lastCoord.row, state.lastCoord.col, false);
             return;
           }
           var sbFocusables = getVisibleFocusables(document.getElementById('sidebar'), false);
           if (sbFocusables.length > 0) {
             var sIdx = sbFocusables.indexOf(active);
-            if (sIdx === -1) {
-              e.preventDefault();
-              sbFocusables[0].focus();
-              return;
-            }
-            var sbBest = findSpatialTarget(dir, sbFocusables, active);
-            if (sbBest) {
-              e.preventDefault();
-              sbBest.focus();
-            }
+            e.preventDefault();
+            if (sIdx === -1) sbFocusables[0].focus();
+            else if (dir === 'down') sbFocusables[(sIdx + 1) % sbFocusables.length].focus();
+            else if (dir === 'up') sbFocusables[(sIdx - 1 + sbFocusables.length) % sbFocusables.length].focus();
           }
           return;
         }
 
         var scope = openModal || document.body;
-        var focusables = getVisibleFocusables(scope, !openModal);
-        if (focusables.length === 0) return;
+        var matrix = buildLogicalRows(scope, !openModal);
+        if (matrix.length === 0) return;
 
-        if (focusables.indexOf(active) === -1) {
+        var rIdx = -1;
+        var cIdx = -1;
+        for (var r = 0; r < matrix.length; r++) {
+          var cFound = matrix[r].indexOf(active);
+          if (cFound !== -1) { rIdx = r; cIdx = cFound; break; }
+        }
+
+        if (rIdx === -1) {
           e.preventDefault();
-          focusables[0].focus();
+          focusMatrixCoord(matrix, 0, 0, !openModal);
           return;
         }
 
-        var best = findSpatialTarget(dir, focusables, active);
-        if (best) {
-          e.preventDefault();
-          best.focus();
-          if (best.scrollIntoView) best.scrollIntoView({ block: 'nearest', inline: 'center' });
-        } else if (dir === 'left' && !openModal) {
-          e.preventDefault();
-          expandSidebar(true);
+        e.preventDefault();
+        if (dir === 'right') {
+          if (cIdx + 1 < matrix[rIdx].length) {
+            focusMatrixCoord(matrix, rIdx, cIdx + 1, !openModal);
+          }
+        } else if (dir === 'left') {
+          if (cIdx > 0) {
+            focusMatrixCoord(matrix, rIdx, cIdx - 1, !openModal);
+          } else if (!openModal) {
+            state.lastCoord = { row: rIdx, col: cIdx };
+            expandSidebar(true);
+          }
+        } else if (dir === 'down') {
+          if (rIdx + 1 < matrix.length) {
+            focusMatrixCoord(matrix, rIdx + 1, cIdx, !openModal);
+          }
+        } else if (dir === 'up') {
+          if (rIdx > 0) {
+            focusMatrixCoord(matrix, rIdx - 1, cIdx, !openModal);
+          }
         }
       });
 

@@ -54,6 +54,64 @@ export interface CinestreamCatalogItemDto {
   hasPtBrSubtitles: boolean;
   hasPtBrAudio: boolean;
   officialLinksCount: number;
+  trailerKey?: string | null;
+}
+
+interface RawVideoCandidate {
+  site?: string | null;
+  key?: string | null;
+  name?: string | null;
+  kind?: string | null;
+  type?: string | null;
+  language?: string | null;
+  iso_639_1?: string | null;
+  iso_3166_1?: string | null;
+}
+
+function pickBestYoutubeTrailer(videos: RawVideoCandidate[]): {
+  key: string;
+  name: string | null;
+  language: string | null;
+  kind: string | null;
+} | null {
+  const yt = videos.filter(
+    (v) => v && v.key && (!v.site || String(v.site).toLowerCase() === 'youtube'),
+  );
+  if (yt.length === 0) return null;
+
+  const scoreVideo = (v: RawVideoCandidate): number => {
+    const lang = String(
+      v.language ?? (v.iso_639_1 && v.iso_3166_1 ? `${v.iso_639_1}-${v.iso_3166_1}` : v.iso_639_1 ?? ''),
+    ).toLowerCase();
+    const kind = String(v.kind ?? v.type ?? '').toLowerCase();
+    const isPt = lang === 'pt-br' || lang === 'pt';
+    const isEn = lang === 'en-us' || lang === 'en';
+    const isTrailer = kind.includes('trailer');
+    const isTeaser = kind.includes('teaser');
+    if (isPt && isTrailer) return 100;
+    if (isPt && isTeaser) return 90;
+    if (isPt) return 80;
+    if (isEn && isTrailer) return 70;
+    if (isEn && isTeaser) return 60;
+    if (isEn) return 50;
+    if (isTrailer) return 40;
+    return 10;
+  };
+
+  const sorted = [...yt].sort((a, b) => scoreVideo(b) - scoreVideo(a));
+  const best = sorted[0];
+  if (!best?.key) return null;
+  const langVal =
+    best.language ??
+    (best.iso_639_1 && best.iso_3166_1
+      ? `${best.iso_639_1}-${best.iso_3166_1}`
+      : best.iso_639_1 ?? null);
+  return {
+    key: String(best.key),
+    name: best.name ?? null,
+    language: langVal ?? null,
+    kind: (best.kind ?? best.type ?? null) as string | null,
+  };
 }
 
 export interface CinestreamCatalogShelfDto {
@@ -706,8 +764,28 @@ export class CinestreamService {
       }
     }
 
+    let enrichedHero = hero;
+    if (hero) {
+      try {
+        const dbVideos = await this.prisma.contentVideo.findMany({
+          where: { contentId: hero.id },
+          take: 10,
+        });
+        let best = pickBestYoutubeTrailer(dbVideos);
+        if (!best && hero.tmdbId > 0) {
+          const tmdbVideos = await this.fetchTmdbVideos(hero.tmdbId, hero.type);
+          best = pickBestYoutubeTrailer(tmdbVideos);
+        }
+        if (best) {
+          enrichedHero = { ...hero, trailerKey: best.key };
+        }
+      } catch {
+        // Ignora falha não-crítica ao buscar trailer do Hero
+      }
+    }
+
     return {
-      hero,
+      hero: enrichedHero,
       shelves,
       searchResults: searchQ ? searchItems : undefined,
       genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
@@ -715,6 +793,27 @@ export class CinestreamService {
       selectedProviderId: selectedProviderHealth?.id ?? (forceTmdbCatalog ? 'tmdb' : null),
       providerErrors: providerSearch.providerErrors,
     };
+  }
+
+  private async fetchTmdbVideos(tmdbId: number, type: StreamingMediaType | ContentType) {
+    const apiKey = process.env.TMDB_API_KEY?.trim();
+    if (!apiKey || tmdbId <= 0) return [];
+    const mediaPath = type === 'SERIES' ? 'tv' : 'movie';
+    const url = `https://api.themoviedb.org/3/${mediaPath}/${tmdbId}/videos?api_key=${encodeURIComponent(
+      apiKey,
+    )}&include_video_language=pt-BR,pt,en-US,en`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4_000);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { results?: RawVideoCandidate[] };
+      return Array.isArray(data.results) ? data.results : [];
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async getTitleDetails(
@@ -847,8 +946,30 @@ export class CinestreamService {
       });
     }
 
+    const existingVideos = Array.isArray((detail as { videos?: RawVideoCandidate[] }).videos)
+      ? ((detail as { videos?: RawVideoCandidate[] }).videos ?? [])
+      : [];
+    let bestTrailer = pickBestYoutubeTrailer(existingVideos);
+    if (!bestTrailer && detail.tmdbId > 0) {
+      const tmdbVideos = await this.fetchTmdbVideos(detail.tmdbId, detail.type);
+      bestTrailer = pickBestYoutubeTrailer(tmdbVideos);
+      if (bestTrailer && existingVideos.length === 0) {
+        (detail as { videos?: unknown[] }).videos = tmdbVideos.map((v) => ({
+          site: v.site ?? 'YouTube',
+          key: v.key ?? '',
+          name: v.name ?? null,
+          kind: v.type ?? v.kind ?? null,
+          language:
+            v.iso_639_1 && v.iso_3166_1
+              ? `${v.iso_639_1}-${v.iso_3166_1}`
+              : (v.iso_639_1 ?? null),
+        }));
+      }
+    }
+
     return {
       content: detail,
+      trailer: bestTrailer,
       seasons,
       sources: sourcesResult,
       providers: this.providerManager.listProviders(),

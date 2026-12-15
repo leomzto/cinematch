@@ -102,6 +102,7 @@ export function MediaRail({
       <div
         ref={scrollerRef}
         data-tv-rail={id}
+        data-tv-nav-row={`rail-${id}`}
         onScroll={(e) => {
           const el = e.currentTarget;
           if (
@@ -126,18 +127,11 @@ export function MediaRail({
             isLightTheme={isLightTheme}
             onSelect={onSelectItem}
             onFocusCard={(el, focusedItem) => {
-              el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
               if (onLoadMore && !loadedMoreRef.current && idx >= items.length - 3) {
                 loadedMoreRef.current = true;
                 onLoadMore();
               }
               onFocusCard?.(el, focusedItem);
-            }}
-            onKeyDownCard={(e) => {
-              if (e.key === 'ArrowLeft' && idx === 0) {
-                e.preventDefault();
-                onMoveLeftToSidebar?.();
-              }
             }}
           />
         ))}

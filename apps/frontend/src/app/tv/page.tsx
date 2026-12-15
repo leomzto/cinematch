@@ -10,12 +10,14 @@ import {
   getCinestreamCatalog,
   getCinestreamTitleDetail,
   partitionSourcesByPtBr,
+  pickBestTrailer,
   syncPlaybackProgressToServer,
   type CinestreamCatalogItem,
   type CinestreamCatalogShelf,
   type CinestreamContinueWatchingEntry,
   type CinestreamSeasonInfo,
   type CinestreamSource,
+  type CinestreamTrailerInfo,
 } from '@/lib/cinestream-api';
 import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
 import { MobileBottomNav, MobileTopBar } from '@/components/tv/MobileBottomNav';
@@ -27,6 +29,8 @@ import { TVProfileView } from '@/components/tv/TVProfileView';
 import { TVSearchView } from '@/components/tv/TVSearchView';
 import { TVSettingsView } from '@/components/tv/TVSettingsView';
 import { TVTitleDetailModal } from '@/components/tv/TVTitleDetailModal';
+import { TVTrailerModal } from '@/components/tv/TVTrailerModal';
+import { useTVGridNavigation } from '@/components/tv/useTVGridNavigation';
 import {
   loadTVPreferences,
   saveTVPreferences,
@@ -224,6 +228,21 @@ export default function ClaquetTvPage() {
     void loadWatchlist();
     void loadContinueWatching();
   }, [loadWatchlist, loadContinueWatching]);
+
+  // Trailer overlay disparado pelo Hero Banner
+  const [heroTrailer, setHeroTrailer] = useState<{
+    videoKey: string;
+    title: string;
+    language?: string | null;
+    returnFocusEl: HTMLElement | null;
+  } | null>(null);
+
+  useTVGridNavigation({
+    enabled: !detailItem && !playerState && !pairModalOpen && !directEnglishModal.open && !heroTrailer,
+    sidebarExpanded,
+    onOpenSidebar: () => setSidebarExpanded(true),
+    onCloseSidebar: () => setSidebarExpanded(false),
+  });
 
   // Login QR Code / 6 dígitos (preservado)
   const startTvPairing = useCallback(async () => {
@@ -468,7 +487,7 @@ export default function ClaquetTvPage() {
       <MobileBottomNav activeSection={section} onSelectSection={setSection} isLightTheme={isLight} />
 
       {/* Conteúdo Principal */}
-      <main className="md:pl-[80px] pb-24 md:pb-12">
+      <main data-tv-main="true" className="md:pl-[80px] pb-24 md:pb-12">
         <div className="mx-auto max-w-[1760px] px-4 sm:px-6 md:px-16 pt-4 sm:pt-6 space-y-8">
           {/* Banner de Login TV se não autenticado */}
           {!user && (
@@ -510,6 +529,31 @@ export default function ClaquetTvPage() {
                     watchlistIds={watchlistIds}
                     isLightTheme={isLight}
                     onPlay={(item) => void handleDirectPlay(item)}
+                    onWatchTrailer={async (item, triggerEl) => {
+                      if (item.trailerKey) {
+                        setHeroTrailer({
+                          videoKey: item.trailerKey,
+                          title: item.title,
+                          returnFocusEl: triggerEl,
+                        });
+                        return;
+                      }
+                      try {
+                        const d = await getCinestreamTitleDetail(item.id);
+                        const best: CinestreamTrailerInfo | null =
+                          d.trailer ?? pickBestTrailer(d.content.videos);
+                        if (best) {
+                          setHeroTrailer({
+                            videoKey: best.key,
+                            title: item.title,
+                            language: best.language,
+                            returnFocusEl: triggerEl,
+                          });
+                        }
+                      } catch {
+                        // ignore
+                      }
+                    }}
                     onDetails={(item) => setDetailItem(item)}
                     onToggleWatchlist={(item) => void handleToggleWatchlist(item)}
                     onMoveLeftToSidebar={() => setSidebarExpanded(true)}
@@ -593,7 +637,7 @@ export default function ClaquetTvPage() {
                       <h2 className="text-base sm:text-lg md:text-xl font-extrabold tracking-tight">
                         Em Alta nos Streamings
                       </h2>
-                      <div className="flex gap-2 overflow-x-auto pb-1">
+                      <div data-tv-nav-row="streaming-bar" className="flex gap-2 overflow-x-auto pb-1">
                         {TV_STREAMING_SERVICES.map((svc) => {
                           const active = svc.catalogId === selectedStreamingId;
                           return (
@@ -942,6 +986,15 @@ export default function ClaquetTvPage() {
             )}
           </div>
         </div>
+      )}
+      {heroTrailer && (
+        <TVTrailerModal
+          videoKey={heroTrailer.videoKey}
+          title={heroTrailer.title}
+          language={heroTrailer.language}
+          returnFocusEl={heroTrailer.returnFocusEl}
+          onClose={() => setHeroTrailer(null)}
+        />
       )}
     </div>
   );

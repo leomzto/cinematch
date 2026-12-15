@@ -7,6 +7,7 @@ import { tmdbImageUrl, type TVCatalogRailItem } from './tv-types';
 interface TVHeroBannerProps {
   items: TVCatalogRailItem[];
   onPlay: (item: TVCatalogRailItem) => void;
+  onWatchTrailer?: (item: TVCatalogRailItem, triggerEl: HTMLElement | null) => void;
   onDetails: (item: TVCatalogRailItem) => void;
   onToggleWatchlist: (item: TVCatalogRailItem) => void;
   watchlistIds: Set<number>;
@@ -17,6 +18,7 @@ interface TVHeroBannerProps {
 export function TVHeroBanner({
   items,
   onPlay,
+  onWatchTrailer,
   onDetails,
   onToggleWatchlist,
   watchlistIds,
@@ -98,7 +100,7 @@ export function TVHeroBanner({
           </p>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div data-tv-nav-row="hero" className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
             data-tv-focusable="true"
@@ -114,6 +116,18 @@ export function TVHeroBanner({
             <Play className="h-4 w-4 sm:h-5 sm:w-5 fill-white" />
             Assistir
           </button>
+
+          {onWatchTrailer && current.trailerKey !== null && (
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={(e) => onWatchTrailer(current, e.currentTarget)}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm sm:text-base font-semibold text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+            >
+              <Play className="h-4 w-4" />
+              Ver Trailer
+            </button>
+          )}
 
           <button
             type="button"

@@ -269,7 +269,7 @@ export function TVSearchView({
       </div>
 
       {/* Campo de Busca */}
-      <div className="relative flex items-center">
+      <div data-tv-nav-row="search-input" className="relative flex items-center">
         <Search className="pointer-events-none absolute left-4 h-5 w-5 opacity-50" />
         <input
           type="text"
@@ -359,7 +359,7 @@ export function TVSearchView({
             isLightTheme ? 'border-slate-200 bg-white' : 'border-white/10 bg-white/5'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div data-tv-nav-row="search-types" className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
@@ -397,7 +397,7 @@ export function TVSearchView({
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-2.5">
+          <div data-tv-nav-row="search-filters" data-tv-nav-wrap="true" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-2.5">
             <select
               aria-label="Áudio disponível"
               value={audioFilter}
@@ -533,7 +533,7 @@ export function TVSearchView({
             Nenhum título encontrado para os filtros selecionados.
           </div>
         ) : (
-          <div className="flex flex-wrap gap-3 sm:gap-4">
+          <div data-tv-nav-row="search-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
             {results.map((item, idx) => (
               <MediaCard
                 key={`${item.id}-${idx}`}

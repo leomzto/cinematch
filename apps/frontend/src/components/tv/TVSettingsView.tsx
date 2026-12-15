@@ -188,7 +188,7 @@ export function TVSettingsView({
         </div>
 
         {/* Instalar por URL de Manifesto */}
-        <form onSubmit={(e) => void handleImportManifest(e)} className="flex flex-col sm:flex-row gap-2">
+        <form data-tv-nav-row="settings-import" onSubmit={(e) => void handleImportManifest(e)} className="flex flex-col sm:flex-row gap-2">
           <input
             type="url"
             value={manifestInput}
@@ -268,7 +268,7 @@ export function TVSettingsView({
             <Loader2 className="h-4 w-4 animate-spin" /> Carregando seus add-ons...
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div data-tv-nav-row="settings-addons" data-tv-nav-wrap="true" className="grid gap-3 sm:grid-cols-2">
             {addons.map((addon) => (
               <div
                 key={addon.id}
@@ -407,7 +407,7 @@ export function TVSettingsView({
       {/* 3. Aparência & Conta */}
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${cardSurface}`}>
         <h2 className="text-lg font-extrabold">Aparência e Conta</h2>
-        <div className="flex flex-wrap items-center gap-3">
+        <div data-tv-nav-row="settings-theme" className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() =>

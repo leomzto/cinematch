@@ -79,6 +79,7 @@ export interface CinestreamCatalogItem {
   hasPtBrSubtitles: boolean;
   hasPtBrAudio: boolean;
   officialLinksCount: number;
+  trailerKey?: string | null;
 }
 
 export interface CinestreamCatalogShelf {
@@ -131,12 +132,52 @@ export interface CinestreamAggregatedSources {
   providerErrors: CinestreamProviderError[];
 }
 
+export interface CinestreamTrailerInfo {
+  key: string;
+  name: string | null;
+  language: string | null;
+  kind: string | null;
+}
+
 export interface CinestreamTitleDetailResponse {
   content: ContentDetailDto;
+  trailer?: CinestreamTrailerInfo | null;
   seasons: CinestreamSeasonInfo[];
   sources: CinestreamAggregatedSources;
   providers: CinestreamProviderHealth[];
   providerErrors: CinestreamProviderError[];
+}
+
+export function pickBestTrailer(
+  videos?: Array<{ site?: string | null; key?: string | null; name?: string | null; kind?: string | null; language?: string | null }>,
+): CinestreamTrailerInfo | null {
+  if (!Array.isArray(videos) || videos.length === 0) return null;
+  const yt = videos.filter((v) => v?.key && (!v.site || v.site.toLowerCase() === 'youtube'));
+  if (yt.length === 0) return null;
+  const score = (v: (typeof yt)[number]): number => {
+    const lang = (v.language ?? '').toLowerCase();
+    const kind = (v.kind ?? '').toLowerCase();
+    const isPt = lang === 'pt-br' || lang === 'pt';
+    const isEn = lang === 'en-us' || lang === 'en';
+    const isTrailer = kind.includes('trailer');
+    const isTeaser = kind.includes('teaser');
+    if (isPt && isTrailer) return 100;
+    if (isPt && isTeaser) return 90;
+    if (isPt) return 80;
+    if (isEn && isTrailer) return 70;
+    if (isEn && isTeaser) return 60;
+    if (isEn) return 50;
+    if (isTrailer) return 40;
+    return 10;
+  };
+  const best = [...yt].sort((a, b) => score(b) - score(a))[0];
+  if (!best?.key) return null;
+  return {
+    key: best.key,
+    name: best.name ?? null,
+    language: best.language ?? null,
+    kind: best.kind ?? null,
+  };
 }
 
 export interface CinestreamContinueWatchingEntry {

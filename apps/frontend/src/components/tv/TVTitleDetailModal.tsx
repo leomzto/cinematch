@@ -15,13 +15,17 @@ import { apiRequest } from '@/lib/api';
 import {
   getCinestreamTitleDetail,
   partitionSourcesByPtBr,
+  pickBestTrailer,
   type CinestreamCatalogItem,
   type CinestreamSeasonInfo,
   type CinestreamSource,
+  type CinestreamTrailerInfo,
 } from '@/lib/cinestream-api';
 import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
 import type { ContentDetailDto } from '@/lib/types';
 import { RatingPopcornSelector } from './RatingPopcornSelector';
+import { TVTrailerModal } from './TVTrailerModal';
+import { useTVGridNavigation } from './useTVGridNavigation';
 import { tmdbImageUrl } from './tv-types';
 
 interface TVTitleDetailModalProps {
@@ -67,6 +71,17 @@ export function TVTitleDetailModal({
   const [liked, setLiked] = useState<boolean | null>(null);
   const [savingLibrary, setSavingLibrary] = useState(false);
   const [localWatchlist, setLocalWatchlist] = useState(inWatchlist);
+  const [apiTrailer, setApiTrailer] = useState<CinestreamTrailerInfo | null>(null);
+  const [trailerOpen, setTrailerOpen] = useState(false);
+  const [trailerReturnEl, setTrailerReturnEl] = useState<HTMLElement | null>(null);
+
+  useTVGridNavigation({
+    enabled: !trailerOpen && !englishConfirmModal.open,
+    sidebarExpanded: false,
+    onOpenSidebar: () => {},
+    onCloseSidebar: () => {},
+    containerSelector: '[data-tv-detail-modal="true"]',
+  });
 
   useEffect(() => {
     setLocalWatchlist(inWatchlist);
@@ -89,6 +104,7 @@ export function TVTitleDetailModal({
         if (typeof res.content.userState?.inWishlist === 'boolean') {
           setLocalWatchlist(res.content.userState.inWishlist);
         }
+        setApiTrailer(res.trailer ?? pickBestTrailer(res.content.videos));
       })
       .catch(() => {
         // fallback para dados básicos do item
@@ -209,16 +225,14 @@ export function TVTitleDetailModal({
 
   const backdrop = tmdbImageUrl(detail?.backdropPath ?? item.backdropPath ?? item.posterPath, 'w1280');
   const activeSeasonObj = seasons.find((s) => s.seasonNumber === selectedSeason) ?? seasons[0];
-  const trailerVideo = detail?.videos?.find((v) => v.site === 'YouTube') ?? detail?.videos?.[0];
-  const trailerUrl = trailerVideo
-    ? trailerVideo.site === 'YouTube'
-      ? `https://www.youtube.com/watch?v=${trailerVideo.key}`
-      : null
-    : null;
+  const resolvedTrailer = apiTrailer ?? pickBestTrailer(detail?.videos);
   const castList = (detail?.credits ?? []).filter((c) => c.role === 'ACTOR');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/80 backdrop-blur-md p-0 md:p-6">
+    <div
+      data-tv-detail-modal="true"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/80 backdrop-blur-md p-0 md:p-6"
+    >
       <div
         className={`relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-t-3xl md:rounded-3xl border shadow-2xl ${
           isLightTheme
@@ -272,7 +286,7 @@ export function TVTitleDetailModal({
           </div>
 
           {/* Ações Principais */}
-          <div className="flex flex-wrap items-center gap-3">
+          <div data-tv-nav-row="detail-actions" className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               disabled={loadingStreams}
@@ -314,20 +328,22 @@ export function TVTitleDetailModal({
               {localWatchlist ? 'Na Minha Lista' : '+ Minha Lista'}
             </button>
 
-            {trailerUrl && (
-              <a
-                href={trailerUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${
+            {resolvedTrailer && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  setTrailerReturnEl(e.currentTarget);
+                  setTrailerOpen(true);
+                }}
+                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-800'
                     : 'border-white/20 bg-white/10 text-white'
                 }`}
               >
                 <Film className="h-4 w-4" />
-                Trailer
-              </a>
+                Ver Trailer
+              </button>
             )}
           </div>
 
@@ -424,7 +440,7 @@ export function TVTitleDetailModal({
             item.type === 'SERIES' &&
             seasons.length > 0 && (
               <div className="space-y-3">
-                <div className="flex flex-wrap gap-2">
+                <div data-tv-nav-row="detail-seasons" className="flex flex-wrap gap-2">
                   {seasons.map((s) => (
                     <button
                       key={s.seasonNumber}
@@ -447,7 +463,7 @@ export function TVTitleDetailModal({
                 </div>
 
                 {activeSeasonObj && (
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div data-tv-nav-row="detail-episodes" data-tv-nav-wrap="true" className="grid gap-2 sm:grid-cols-2">
                     {activeSeasonObj.episodes.map((ep) => {
                       const active = ep.episodeNumber === selectedEpisode;
                       return (
@@ -536,6 +552,15 @@ export function TVTitleDetailModal({
             </div>
           </div>
         </div>
+      )}
+      {trailerOpen && resolvedTrailer && (
+        <TVTrailerModal
+          videoKey={resolvedTrailer.key}
+          title={detail?.title ?? item.title}
+          language={resolvedTrailer.language}
+          returnFocusEl={trailerReturnEl}
+          onClose={() => setTrailerOpen(false)}
+        />
       )}
     </div>
   );
