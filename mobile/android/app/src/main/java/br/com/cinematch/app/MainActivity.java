@@ -77,6 +77,11 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
+        // Edição Android TV abre direto na interface /tv (apenas Claquet TV+ e Perfil)
+        if (BuildConfig.START_URL != null && !BuildConfig.START_URL.isEmpty() && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(BuildConfig.START_URL));
+        }
+
         handleAppLinkIntent(getIntent());
     }
 

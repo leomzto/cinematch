@@ -1,17 +1,486 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Claquet TV+</title>
-    <style>
-      html, body { margin: 0; padding: 0; background: #050811; color: #fff; font-family: sans-serif; height: 100%; display: flex; align-items: center; justify-content: center; }
-    </style>
-    <script>
-      window.location.replace('https://cinematch-azure.vercel.app/tv');
-    </script>
-  </head>
-  <body>
-    <p>Carregando Claquet TV+...</p>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, initial-scale=1.0" />
+  <title>Claquet TV+</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; background: #050811; color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+    .header {
+      position: sticky; top: 0; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 44px; background: rgba(7, 12, 26, 0.97);
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand-badge {
+      width: 46px; height: 46px; border-radius: 12px; background: #0064ff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 900; box-shadow: 0 0 24px rgba(0,100,255,0.6);
+    }
+    .brand-title { font-size: 22px; font-weight: 800; margin: 0; }
+    .brand-sub { font-size: 11px; color: #94a3b8; letter-spacing: 0.14em; text-transform: uppercase; margin: 2px 0 0 0; }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 20px; border-radius: 12px;
+      border: 2px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08);
+      color: #e2e8f0; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    .btn:focus, .btn.focused {
+      outline: none; border-color: #ffffff; background: #0064ff; color: #ffffff;
+      transform: scale(1.06); box-shadow: 0 0 0 4px rgba(0,100,255,0.55);
+    }
+    .btn-active { background: #ffffff; color: #020617; border-color: #ffffff; }
+    .btn-primary { background: #0064ff; color: #ffffff; border-color: #3b82f6; }
+    .btn-green { background: #10b981; color: #020617; border-color: #34d399; }
+    .svc-logo { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
+    .main { padding: 28px 44px 60px 44px; max-width: 1840px; margin: 0 auto; }
+    .filters { display: flex; flex-direction: column; gap: 14px; margin-bottom: 28px; }
+    .shelf { margin-bottom: 38px; }
+    .shelf-title { font-size: 24px; font-weight: 800; margin: 0 0 16px 0; }
+    .grid { display: flex; flex-wrap: wrap; gap: 18px; }
+    .card {
+      width: 196px; padding: 0; border-radius: 14px; overflow: hidden;
+      border: 3px solid rgba(255,255,255,0.1); background: #0d152a;
+      text-align: left; color: #fff; cursor: pointer;
+    }
+    .card:focus, .card.focused {
+      outline: none; border-color: #ffffff; transform: scale(1.08);
+      box-shadow: 0 0 0 4px #0064ff, 0 18px 36px rgba(0,0,0,0.85); z-index: 5;
+    }
+    .poster { width: 100%; height: 286px; object-fit: cover; display: block; background: #111827; }
+    .card-body { padding: 10px 12px; }
+    .card-title { font-size: 15px; font-weight: 700; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-meta { font-size: 12px; color: #94a3b8; margin: 4px 0 0 0; }
+    .status { padding: 48px; text-align: center; font-size: 18px; color: #94a3b8; }
+    .overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 80;
+      background: rgba(0,0,0,0.88); display: none; align-items: center; justify-content: center; padding: 32px;
+    }
+    .overlay.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 720px; border-radius: 22px; padding: 30px;
+      border: 2px solid rgba(255,255,255,0.2); background: #0b1326;
+    }
+    .player-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 100;
+      background: #000; display: none; flex-direction: column;
+    }
+    .player-overlay.open { display: flex; }
+    .player-video { width: 100%; height: 100%; background: #000; object-fit: contain; }
+    .player-bar {
+      position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 36px;
+      background: linear-gradient(to top, rgba(0,0,0,0.95), transparent);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .qr-box { background: #fff; padding: 12px; border-radius: 16px; display: inline-block; margin: 14px 0; }
+    .code-box {
+      font-family: monospace; font-size: 40px; font-weight: 800; letter-spacing: 0.25em;
+      padding: 14px; border-radius: 16px; background: rgba(0,100,255,0.2);
+      border: 2px solid rgba(0,100,255,0.6); margin: 12px 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <div class="brand-badge">▶</div>
+      <div>
+        <p class="brand-title">Claquet TV+</p>
+        <p class="brand-sub">Smart TV Edition</p>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" class="btn btn-active" id="btn-type-ALL" data-type="ALL">Tudo</button>
+      <button type="button" class="btn" id="btn-type-MOVIE" data-type="MOVIE">Filmes</button>
+      <button type="button" class="btn" id="btn-type-SERIES" data-type="SERIES">Séries</button>
+      <button type="button" class="btn btn-green" id="btn-qr-login">Entrar com QR Code</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="filters">
+      <div class="row" id="streaming-bar"></div>
+    </div>
+    <div id="catalog-root">
+      <div class="status">Carregando catálogo do Claquet TV+...</div>
+    </div>
+  </main>
+
+  <!-- Modal de detalhes do título -->
+  <div class="overlay" id="detail-overlay" role="dialog">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;">
+        <div>
+          <p id="detail-meta" style="margin:0;font-size:13px;font-weight:700;color:#60a5fa;text-transform:uppercase;"></p>
+          <h2 id="detail-title" style="margin:6px 0 0 0;font-size:28px;font-weight:800;"></h2>
+        </div>
+        <button type="button" class="btn" id="btn-detail-close">Fechar</button>
+      </div>
+      <p id="detail-overview" style="color:#cbd5e1;font-size:15px;line-height:1.55;margin:16px 0 22px 0;"></p>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-detail-play">▶ Assistir agora</button>
+      </div>
+      <p id="detail-status" style="margin:14px 0 0 0;font-size:14px;color:#fbbf24;"></p>
+    </div>
+  </div>
+
+  <!-- Modal QR Code Login -->
+  <div class="overlay" id="qr-overlay" role="dialog">
+    <div class="modal" style="max-width:540px;text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 style="margin:0;font-size:22px;font-weight:800;">Entrar na Smart TV</h2>
+        <button type="button" class="btn" id="btn-qr-close">Fechar</button>
+      </div>
+      <p style="color:#cbd5e1;font-size:15px;margin:14px 0;">
+        Escaneie o QR Code no celular ou acesse <strong>cinematch-azure.vercel.app/tv/pair</strong>:
+      </p>
+      <div class="qr-box"><img id="qr-img" src="" alt="QR Code" style="width:180px;height:180px;display:block;" /></div>
+      <div class="code-box" id="qr-code">------</div>
+      <p id="qr-status" style="color:#94a3b8;font-size:14px;">Aguardando autorização pelo celular...</p>
+    </div>
+  </div>
+
+  <!-- Player tela cheia -->
+  <div class="player-overlay" id="player-overlay">
+    <video id="tv-video" class="player-video" playsinline controls autoplay></video>
+    <div class="player-bar">
+      <div class="row">
+        <button type="button" class="btn" id="btn-player-back">← Voltar</button>
+        <button type="button" class="btn btn-primary" id="btn-player-toggle">Pausar / Reproduzir</button>
+        <button type="button" class="btn" id="btn-player-rw">-15s</button>
+        <button type="button" class="btn" id="btn-player-ff">+15s</button>
+      </div>
+      <span id="player-title" style="font-size:16px;font-weight:700;color:#e2e8f0;"></span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var API_BASE = 'https://cinematch-azure.vercel.app/api/v1';
+      var STREAMING = [
+        { id: '', name: 'Todos', logo: '' },
+        { id: 'streaming.nfx', name: 'Netflix', logo: 'https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg' },
+        { id: 'streaming.amp', name: 'Prime Video', logo: 'https://image.tmdb.org/t/p/w92/pvske1MyAoymrs5bguRfVqYiM9a.jpg' },
+        { id: 'streaming.dnp', name: 'Disney+', logo: 'https://image.tmdb.org/t/p/w92/97yvRBw1GzX7fXprcF80er19ot.jpg' },
+        { id: 'streaming.hbm', name: 'HBO Max', logo: 'https://image.tmdb.org/t/p/w92/jbe4gVSfRlbPTdESXhEKpornsfu.jpg' },
+        { id: 'streaming.atp', name: 'Apple TV+', logo: 'https://image.tmdb.org/t/p/w92/2E03IAZsX4ZaUqM7tXlctEPMGWS.jpg' },
+        { id: 'streaming.pmp', name: 'Paramount+', logo: 'https://image.tmdb.org/t/p/w92/h5DcR0J2EESLitnhR8xLG1QymTE.jpg' },
+        { id: 'streaming.gop', name: 'Globoplay', logo: 'https://image.tmdb.org/t/p/w92/7rwgEs15tFwyR9NPQ5vpzxTj19Q.jpg' },
+        { id: 'streaming.cru', name: 'Crunchyroll', logo: 'https://image.tmdb.org/t/p/w92/fzN5Jok5Ig1eJ7gyNGoMhnLSCfh.jpg' }
+      ];
+
+      var state = {
+        type: 'ALL',
+        streamingId: '',
+        selectedItem: null,
+        pairTimer: null
+      };
+
+      function ajax(method, url, body, cb) {
+        var xhr = new XMLHttpRequest();
+        xhr.open(method, url, true);
+        xhr.setRequestHeader('Accept', 'application/json');
+        if (body) xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.timeout = 12000;
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState === 4) {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              try { cb(null, JSON.parse(xhr.responseText)); }
+              catch (e) { cb(new Error('JSON inválido')); }
+            } else {
+              cb(new Error('HTTP ' + xhr.status));
+            }
+          }
+        };
+        xhr.ontimeout = function () { cb(new Error('Tempo limite esgotado')); };
+        xhr.onerror = function () { cb(new Error('Erro de rede')); };
+        xhr.send(body ? JSON.stringify(body) : null);
+      }
+
+      function renderStreamingBar() {
+        var bar = document.getElementById('streaming-bar');
+        bar.innerHTML = '';
+        for (var i = 0; i < STREAMING.length; i++) {
+          (function (svc) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn' + (state.streamingId === svc.id ? ' btn-primary' : '');
+            if (svc.logo) {
+              var img = document.createElement('img');
+              img.src = svc.logo;
+              img.alt = svc.name;
+              img.className = 'svc-logo';
+              b.appendChild(img);
+            }
+            var sp = document.createElement('span');
+            sp.textContent = svc.name;
+            b.appendChild(sp);
+            b.onclick = function () {
+              state.streamingId = (state.streamingId === svc.id ? '' : svc.id);
+              renderStreamingBar();
+              loadCatalog();
+            };
+            bar.appendChild(b);
+          })(STREAMING[i]);
+        }
+      }
+
+      function setType(nextType) {
+        state.type = nextType;
+        var types = ['ALL', 'MOVIE', 'SERIES'];
+        for (var i = 0; i < types.length; i++) {
+          var el = document.getElementById('btn-type-' + types[i]);
+          if (el) el.className = 'btn' + (types[i] === nextType ? ' btn-active' : '');
+        }
+        loadCatalog();
+      }
+
+      function posterUrl(path) {
+        if (!path) return '';
+        if (path.indexOf('http') === 0) return path;
+        return 'https://image.tmdb.org/t/p/w342' + (path.charAt(0) === '/' ? path : '/' + path);
+      }
+
+      function loadCatalog() {
+        var root = document.getElementById('catalog-root');
+        root.innerHTML = '<div class="status">Carregando catálogo...</div>';
+        var url = API_BASE + '/cinestream/catalog?source=tmdb&type=' + encodeURIComponent(state.type);
+        if (state.streamingId) url += '&streamingCatalogId=' + encodeURIComponent(state.streamingId);
+
+        ajax('GET', url, null, function (err, data) {
+          if (err || !data || !data.shelves || data.shelves.length === 0) {
+            root.innerHTML = '<div class="status">Não foi possível carregar o catálogo agora. Pressione OK em "Tudo" para tentar novamente.</div>';
+            return;
+          }
+          root.innerHTML = '';
+          for (var s = 0; s < data.shelves.length; s++) {
+            var shelf = data.shelves[s];
+            if (!shelf.items || shelf.items.length === 0) continue;
+            var sec = document.createElement('section');
+            sec.className = 'shelf';
+            var h2 = document.createElement('h2');
+            h2.className = 'shelf-title';
+            h2.textContent = shelf.title;
+            sec.appendChild(h2);
+
+            var grid = document.createElement('div');
+            grid.className = 'grid';
+            for (var j = 0; j < shelf.items.length; j++) {
+              (function (item) {
+                var card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'card';
+                var p = posterUrl(item.posterPath);
+                if (p) {
+                  var img = document.createElement('img');
+                  img.src = p;
+                  img.alt = item.title || '';
+                  img.className = 'poster';
+                  card.appendChild(img);
+                }
+                var body = document.createElement('div');
+                body.className = 'card-body';
+                var t = document.createElement('p');
+                t.className = 'card-title';
+                t.textContent = item.title || 'Sem título';
+                var m = document.createElement('p');
+                m.className = 'card-meta';
+                m.textContent = (item.type === 'SERIES' ? 'Série' : 'Filme') + (item.releaseYear ? ' · ' + item.releaseYear : '');
+                body.appendChild(t);
+                body.appendChild(m);
+                card.appendChild(body);
+                card.onclick = function () { openDetail(item); };
+                grid.appendChild(card);
+              })(shelf.items[j]);
+            }
+            sec.appendChild(grid);
+            root.appendChild(sec);
+          }
+          var firstCard = root.querySelector('.card');
+          if (firstCard) firstCard.focus();
+        });
+      }
+
+      function openDetail(item) {
+        state.selectedItem = item;
+        document.getElementById('detail-meta').textContent =
+          (item.type === 'SERIES' ? 'Série' : 'Filme') + (item.releaseYear ? ' · ' + item.releaseYear : '');
+        document.getElementById('detail-title').textContent = item.title || '';
+        document.getElementById('detail-overview').textContent = item.overview || 'Sem sinopse disponível.';
+        document.getElementById('detail-status').textContent = '';
+        document.getElementById('detail-overlay').className = 'overlay open';
+        document.getElementById('btn-detail-play').focus();
+      }
+
+      function closeDetail() {
+        document.getElementById('detail-overlay').className = 'overlay';
+      }
+
+      function playSelected() {
+        if (!state.selectedItem) return;
+        var statusEl = document.getElementById('detail-status');
+        statusEl.textContent = 'Buscando fontes de reprodução...';
+        var id = state.selectedItem.id;
+        ajax('GET', API_BASE + '/cinestream/titles/' + id, null, function (err, data) {
+          if (err || !data || !data.sources || data.sources.length === 0) {
+            statusEl.textContent = 'Nenhuma fonte direta encontrada para este título.';
+            return;
+          }
+          var chosen = null;
+          for (var i = 0; i < data.sources.length; i++) {
+            if (data.sources[i].format === 'MP4' || data.sources[i].format === 'HLS') {
+              chosen = data.sources[i];
+              break;
+            }
+          }
+          if (!chosen) {
+            statusEl.textContent = 'Nenhuma fonte MP4/HLS compatível com Smart TV encontrada.';
+            return;
+          }
+          closeDetail();
+          var player = document.getElementById('player-overlay');
+          var video = document.getElementById('tv-video');
+          document.getElementById('player-title').textContent = state.selectedItem.title || '';
+          video.src = chosen.url;
+          player.className = 'player-overlay open';
+          try { video.play(); } catch (e) {}
+          document.getElementById('btn-player-toggle').focus();
+        });
+      }
+
+      function closePlayer() {
+        var video = document.getElementById('tv-video');
+        try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
+        document.getElementById('player-overlay').className = 'player-overlay';
+      }
+
+      function openQrLogin() {
+        document.getElementById('qr-overlay').className = 'overlay open';
+        document.getElementById('qr-code').textContent = '......';
+        document.getElementById('qr-status').textContent = 'Gerando código...';
+        document.getElementById('btn-qr-close').focus();
+        ajax('POST', API_BASE + '/auth/tv-pair/start', {}, function (err, data) {
+          if (err || !data || !data.code) {
+            document.getElementById('qr-status').textContent = 'Erro ao gerar código. Tente novamente.';
+            return;
+          }
+          document.getElementById('qr-code').textContent = data.code.slice(0, 3) + ' ' + data.code.slice(3);
+          document.getElementById('qr-img').src =
+            'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(data.pairUrl);
+          document.getElementById('qr-status').textContent = 'Aguardando autorização pelo celular...';
+        });
+      }
+
+      function closeQrLogin() {
+        document.getElementById('qr-overlay').className = 'overlay';
+      }
+
+      // Navegação espacial completa para controle remoto Samsung Tizen / LG webOS
+      document.addEventListener('keydown', function (e) {
+        var k = e.keyCode;
+        var isBack = (k === 10009 || k === 461 || k === 27 || k === 8);
+        if (isBack) {
+          if (document.getElementById('player-overlay').className.indexOf('open') !== -1) {
+            e.preventDefault(); closePlayer(); return;
+          }
+          if (document.getElementById('detail-overlay').className.indexOf('open') !== -1) {
+            e.preventDefault(); closeDetail(); return;
+          }
+          if (document.getElementById('qr-overlay').className.indexOf('open') !== -1) {
+            e.preventDefault(); closeQrLogin(); return;
+          }
+          return;
+        }
+
+        var dir = (k === 38) ? 'up' : (k === 40) ? 'down' : (k === 37) ? 'left' : (k === 39) ? 'right' : null;
+        if (!dir) return;
+
+        var scope = document.querySelector('.player-overlay.open') ||
+                    document.querySelector('.overlay.open') ||
+                    document.body;
+        var list = scope.querySelectorAll('button:not([disabled])');
+        var focusables = [];
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].offsetParent !== null) focusables.push(list[i]);
+        }
+        if (focusables.length === 0) return;
+
+        var active = document.activeElement;
+        var idx = focusables.indexOf(active);
+        if (idx === -1) {
+          e.preventDefault();
+          focusables[0].focus();
+          return;
+        }
+
+        var cur = active.getBoundingClientRect();
+        var cx = cur.left + cur.width / 2;
+        var cy = cur.top + cur.height / 2;
+        var best = null;
+        var bestScore = 9999999;
+
+        for (var j = 0; j < focusables.length; j++) {
+          var el = focusables[j];
+          if (el === active) continue;
+          var r = el.getBoundingClientRect();
+          var ex = r.left + r.width / 2;
+          var ey = r.top + r.height / 2;
+          var dx = ex - cx;
+          var dy = ey - cy;
+
+          if (dir === 'right' && dx <= 8) continue;
+          if (dir === 'left' && dx >= -8) continue;
+          if (dir === 'down' && dy <= 8) continue;
+          if (dir === 'up' && dy >= -8) continue;
+
+          var primary = (dir === 'left' || dir === 'right') ? Math.abs(dx) : Math.abs(dy);
+          var secondary = (dir === 'left' || dir === 'right') ? Math.abs(dy) : Math.abs(dx);
+          var score = primary + secondary * 2.2;
+          if (score < bestScore) {
+            bestScore = score;
+            best = el;
+          }
+        }
+
+        if (best) {
+          e.preventDefault();
+          best.focus();
+          if (best.scrollIntoView) best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      });
+
+      // Bindings iniciais
+      document.getElementById('btn-type-ALL').onclick = function () { setType('ALL'); };
+      document.getElementById('btn-type-MOVIE').onclick = function () { setType('MOVIE'); };
+      document.getElementById('btn-type-SERIES').onclick = function () { setType('SERIES'); };
+      document.getElementById('btn-qr-login').onclick = openQrLogin;
+      document.getElementById('btn-qr-close').onclick = closeQrLogin;
+      document.getElementById('btn-detail-close').onclick = closeDetail;
+      document.getElementById('btn-detail-play').onclick = playSelected;
+      document.getElementById('btn-player-back').onclick = closePlayer;
+      document.getElementById('btn-player-toggle').onclick = function () {
+        var v = document.getElementById('tv-video');
+        if (v.paused) v.play(); else v.pause();
+      };
+      document.getElementById('btn-player-rw').onclick = function () {
+        var v = document.getElementById('tv-video');
+        v.currentTime = Math.max(0, (v.currentTime || 0) - 15);
+      };
+      document.getElementById('btn-player-ff').onclick = function () {
+        var v = document.getElementById('tv-video');
+        v.currentTime = (v.currentTime || 0) + 15;
+      };
+
+      renderStreamingBar();
+      loadCatalog();
+    })();
+  </script>
+</body>
 </html>
