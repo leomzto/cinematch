@@ -1,404 +1,227 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useClerk } from '@clerk/nextjs';
-import {
-  Bookmark,
-  BookmarkCheck,
-  Check,
-  Film,
-  Loader2,
-  LogIn,
-  Play,
-  Popcorn,
-  QrCode,
-  RefreshCw,
-  Search,
-  ThumbsDown,
-  ThumbsUp,
-  Tv,
-  User,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, Loader2, QrCode, RefreshCw, Tv, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { apiRequest } from '@/lib/api';
 import {
+  fetchRemotePlaybackProgress,
   getCinestreamCatalog,
+  getCinestreamTitleDetail,
+  partitionSourcesByPtBr,
+  syncPlaybackProgressToServer,
   type CinestreamCatalogItem,
   type CinestreamCatalogShelf,
+  type CinestreamContinueWatchingEntry,
+  type CinestreamSeasonInfo,
+  type CinestreamSource,
 } from '@/lib/cinestream-api';
-import { apiRequest } from '@/lib/api';
+import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
+import { MobileBottomNav, MobileTopBar } from '@/components/tv/MobileBottomNav';
+import { MediaRail } from '@/components/tv/MediaRail';
+import { TVHeroBanner } from '@/components/tv/TVHeroBanner';
+import { TVNavigationSidebar } from '@/components/tv/TVNavigationSidebar';
+import { TVPlayerOverlay } from '@/components/tv/TVPlayerOverlay';
+import { TVProfileView } from '@/components/tv/TVProfileView';
+import { TVSearchView } from '@/components/tv/TVSearchView';
+import { TVSettingsView } from '@/components/tv/TVSettingsView';
+import { TVTitleDetailModal } from '@/components/tv/TVTitleDetailModal';
+import {
+  loadTVPreferences,
+  saveTVPreferences,
+  TV_STREAMING_SERVICES,
+  type TVCatalogRailItem,
+  type TVPreferences,
+  type TVSection,
+} from '@/components/tv/tv-types';
 
-const TV_STREAMING_SERVICES = [
-  {
-    catalogId: 'streaming.nfx',
-    name: 'Netflix',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg',
-  },
-  {
-    catalogId: 'streaming.amp',
-    name: 'Prime Video',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/pvske1MyAoymrs5bguRfVqYiM9a.jpg',
-  },
-  {
-    catalogId: 'streaming.dnp',
-    name: 'Disney+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/97yvRBw1GzX7fXprcF80er19ot.jpg',
-  },
-  {
-    catalogId: 'streaming.hbm',
-    name: 'HBO Max',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/jbe4gVSfRlbPTdESXhEKpornsfu.jpg',
-  },
-  {
-    catalogId: 'streaming.atp',
-    name: 'Apple TV+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/2E03IAZsX4ZaUqM7tXlctEPMGWS.jpg',
-  },
-  {
-    catalogId: 'streaming.pmp',
-    name: 'Paramount+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/h5DcR0J2EESLitnhR8xLG1QymTE.jpg',
-  },
-  {
-    catalogId: 'streaming.gop',
-    name: 'Globoplay',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/7rwgEs15tFwyR9NPQ5vpzxTj19Q.jpg',
-  },
-  {
-    catalogId: 'streaming.cru',
-    name: 'Crunchyroll',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/fzN5Jok5Ig1eJ7gyNGoMhnLSCfh.jpg',
-  },
-];
-
-// CSS3 puro compatível com navegadores antigos de Smart TV (Samsung Tizen 4-7 / LG webOS 4-6)
-const TV_COMPAT_STYLES = `
-  .ctv-root {
-    min-height: 100vh;
-    background: #050811;
-    color: #ffffff;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    box-sizing: border-box;
-    padding-bottom: 48px;
-  }
-  .ctv-root *, .ctv-root *::before, .ctv-root *::after {
-    box-sizing: border-box;
-  }
-  .ctv-header {
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 18px 36px;
-    background: rgba(7, 12, 26, 0.96);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  }
-  .ctv-brand-row {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-  }
-  .ctv-brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .ctv-brand-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    background: #0064ff;
-    color: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 0 24px rgba(0, 100, 255, 0.55);
-  }
-  .ctv-brand-title {
-    margin: 0;
-    font-size: 20px;
-    font-weight: 800;
-    color: #ffffff;
-  }
-  .ctv-brand-sub {
-    margin: 0;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: #94a3b8;
-  }
-  .ctv-nav {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .ctv-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 10px 18px;
-    border-radius: 12px;
-    border: 2px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.08);
-    color: #e2e8f0;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    text-decoration: none;
-    transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
-  }
-  .ctv-btn:focus, .ctv-btn:hover {
-    outline: none;
-    border-color: #ffffff;
-    background: rgba(255, 255, 255, 0.2);
-    transform: scale(1.04);
-  }
-  .ctv-btn-primary {
-    background: #0064ff;
-    border-color: #3b82f6;
-    color: #ffffff;
-  }
-  .ctv-btn-primary:focus, .ctv-btn-primary:hover {
-    background: #1d75ff;
-    border-color: #ffffff;
-  }
-  .ctv-btn-emerald {
-    background: #10b981;
-    border-color: #34d399;
-    color: #020617;
-  }
-  .ctv-btn-emerald:focus, .ctv-btn-emerald:hover {
-    background: #34d399;
-    border-color: #ffffff;
-  }
-  .ctv-btn-active {
-    background: #ffffff;
-    border-color: #ffffff;
-    color: #020617;
-  }
-  .ctv-btn-active:focus, .ctv-btn-active:hover {
-    background: #e2e8f0;
-    border-color: #0064ff;
-  }
-  .ctv-search-form {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .ctv-input {
-    width: 240px;
-    padding: 10px 14px;
-    border-radius: 12px;
-    border: 2px solid rgba(255, 255, 255, 0.18);
-    background: rgba(255, 255, 255, 0.09);
-    color: #ffffff;
-    font-size: 15px;
-  }
-  .ctv-input:focus {
-    outline: none;
-    border-color: #0064ff;
-    background: rgba(255, 255, 255, 0.16);
-  }
-  .ctv-main {
-    max-width: 1680px;
-    margin: 0 auto;
-    padding: 28px 36px;
-  }
-  .ctv-filters {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    margin-bottom: 28px;
-  }
-  .ctv-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-  }
-  .ctv-streaming-row {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 10px;
-    padding-bottom: 6px;
-  }
-  .ctv-svc-logo {
-    width: 28px;
-    height: 28px;
-    border-radius: 6px;
-    object-fit: cover;
-  }
-  .ctv-shelf {
-    margin-bottom: 36px;
-  }
-  .ctv-shelf-title {
-    margin: 0 0 14px 0;
-    font-size: 22px;
-    font-weight: 800;
-    color: #ffffff;
-  }
-  .ctv-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-  }
-  .ctv-card {
-    width: 185px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border-radius: 14px;
-    border: 3px solid rgba(255, 255, 255, 0.1);
-    background: #0d152a;
-    padding: 0;
-    text-align: left;
-    cursor: pointer;
-    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
-  }
-  .ctv-card:focus, .ctv-card:hover {
-    outline: none;
-    transform: scale(1.07);
-    border-color: #ffffff;
-    box-shadow: 0 0 0 4px #0064ff, 0 18px 36px rgba(0, 0, 0, 0.8);
-    z-index: 5;
-  }
-  .ctv-poster-box {
-    width: 100%;
-    height: 270px;
-    background: #111827;
-    overflow: hidden;
-  }
-  .ctv-poster {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-  .ctv-card-body {
-    padding: 10px 12px;
-  }
-  .ctv-card-title {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 700;
-    color: #ffffff;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ctv-card-meta {
-    margin: 4px 0 0 0;
-    font-size: 12px;
-    color: #94a3b8;
-  }
-  .ctv-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 60;
-    background: rgba(0, 0, 0, 0.84);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-  }
-  .ctv-modal {
-    width: 100%;
-    max-width: 680px;
-    border-radius: 22px;
-    border: 2px solid rgba(255, 255, 255, 0.18);
-    background: #0b1326;
-    padding: 28px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9);
-  }
-  .ctv-modal-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 16px;
-  }
-  .ctv-qr-box {
-    display: inline-block;
-    background: #ffffff;
-    padding: 12px;
-    border-radius: 16px;
-    margin: 14px 0;
-  }
-  .ctv-code-box {
-    border-radius: 16px;
-    border: 2px solid rgba(0, 100, 255, 0.5);
-    background: rgba(0, 100, 255, 0.18);
-    padding: 14px;
-    margin: 14px 0;
-    font-family: monospace;
-    font-size: 38px;
-    font-weight: 800;
-    letter-spacing: 0.25em;
-    color: #ffffff;
-  }
-  .ctv-rating-box {
-    margin-top: 18px;
-    padding: 16px;
-    border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.05);
-  }
-  .ctv-profile-box {
-    max-width: 760px;
-    margin: 24px auto;
-    padding: 32px;
-    border-radius: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: #0b1224;
-  }
-`;
-
-function getPosterUrl(path: string | null | undefined): string | null {
-  if (!path) return null;
-  if (/^https?:\/\//i.test(path)) return path;
-  return `https://image.tmdb.org/t/p/w342${path.startsWith('/') ? path : `/${path}`}`;
+interface LibraryListResponse {
+  items?: Array<{
+    content: CinestreamCatalogItem;
+  }>;
 }
 
 export default function ClaquetTvPage() {
-  const router = useRouter();
+  const { user, logout } = useAuth();
   const clerk = useClerk();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'stream' | 'profile'>('stream');
-  const [mediaType, setMediaType] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
-  const [selectedStreamingId, setSelectedStreamingId] = useState<string | undefined>(undefined);
-  const [searchInput, setSearchInput] = useState('');
-  const [appliedQuery, setAppliedQuery] = useState('');
+  const [section, setSection] = useState<TVSection>('home');
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const lastFocusedCardRef = useRef<HTMLButtonElement | null>(null);
+
+  const [preferences, setPreferences] = useState<TVPreferences>(() => loadTVPreferences());
+  const isLight = preferences.theme === 'light';
+
+  // Dados de catálogo, Watchlist e Continuar Assistindo
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [heroItems, setHeroItems] = useState<TVCatalogRailItem[]>([]);
   const [shelves, setShelves] = useState<CinestreamCatalogShelf[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [genres, setGenres] = useState<Array<{ id: number; name: string }>>([]);
+  const [continueWatching, setContinueWatching] = useState<CinestreamContinueWatchingEntry[]>([]);
+  const [watchlistItems, setWatchlistItems] = useState<CinestreamCatalogItem[]>([]);
+  const [selectedStreamingId, setSelectedStreamingId] = useState<string>('streaming.nfx');
+  const [streamingItems, setStreamingItems] = useState<CinestreamCatalogItem[]>([]);
+  const [loadingStreaming, setLoadingStreaming] = useState(false);
+  const [catalogPage, setCatalogPage] = useState(1);
 
-  // Login simplificado na TV (QR Code + código de 6 dígitos)
+  // Detalhes & Player
+  const [detailItem, setDetailItem] = useState<CinestreamCatalogItem | null>(null);
+  const [playerState, setPlayerState] = useState<{
+    contentId: number;
+    type: 'MOVIE' | 'SERIES';
+    title: string;
+    subtitle?: string;
+    posterPath: string | null;
+    backdropPath: string | null;
+    sources: CinestreamSource[];
+    initialSourceIndex: number;
+    initialPositionSeconds: number;
+    seasons: CinestreamSeasonInfo[];
+    seasonNumber?: number;
+    episodeNumber?: number;
+  } | null>(null);
+
+  // Confirmação PT-BR -> Inglês quando disparado direto do Hero / Continuar Assistindo
+  const [directEnglishModal, setDirectEnglishModal] = useState<{
+    open: boolean;
+    item: CinestreamCatalogItem | null;
+    nonPtSources: CinestreamSource[];
+    seasons: CinestreamSeasonInfo[];
+    seasonNumber?: number;
+    episodeNumber?: number;
+    initialPositionSeconds: number;
+  }>({ open: false, item: null, nonPtSources: [], seasons: [], initialPositionSeconds: 0 });
+  const [loadingDirectPlay, setLoadingDirectPlay] = useState(false);
+
+  // Login QR Code / 6 dígitos
   const [pairModalOpen, setPairModalOpen] = useState(false);
-  const [pairCode, setPairCode] = useState<string | null>(null);
-  const [pairUrl, setPairUrl] = useState<string | null>(null);
+  const [pairCode, setPairCode] = useState('');
+  const [pairUrl, setPairUrl] = useState('');
   const [pairStatus, setPairStatus] = useState<'idle' | 'loading' | 'waiting' | 'signing_in' | 'error'>('idle');
   const [pairError, setPairError] = useState<string | null>(null);
 
-  // Modal de ações rápidas do título selecionado
-  const [selectedItem, setSelectedItem] = useState<CinestreamCatalogItem | null>(null);
-  const [ratingBuckets, setRatingBuckets] = useState<number>(4);
-  const [likedState, setLikedState] = useState<boolean | null>(null);
-  const [inWatchlist, setInWatchlist] = useState(false);
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [savingAction, setSavingAction] = useState(false);
+  const handleUpdatePreferences = useCallback((next: TVPreferences) => {
+    setPreferences(next);
+    saveTVPreferences(next);
+  }, []);
 
+  const loadWatchlist = useCallback(async () => {
+    if (!user) {
+      setWatchlistItems([]);
+      return;
+    }
+    try {
+      const res = await apiRequest<LibraryListResponse>('/library?tab=WISHLIST&type=ALL&limit=50');
+      const items = (res.items ?? []).map((row) => row.content).filter(Boolean);
+      setWatchlistItems(items);
+    } catch {
+      // ignore
+    }
+  }, [user]);
+
+  const loadContinueWatching = useCallback(async () => {
+    if (!user) {
+      setContinueWatching([]);
+      return;
+    }
+    try {
+      const res = await fetchRemotePlaybackProgress();
+      setContinueWatching(res.continueWatching ?? res.items ?? []);
+    } catch {
+      // ignore
+    }
+  }, [user]);
+
+  const loadCatalog = useCallback(
+    async (targetSection: TVSection, page = 1, append = false) => {
+      if (!append) setLoadingCatalog(true);
+      const typeParam =
+        targetSection === 'movies' ? 'MOVIE' : targetSection === 'series' ? 'SERIES' : 'ALL';
+      try {
+        const res = await getCinestreamCatalog({
+          source: 'tmdb',
+          type: typeParam,
+          page,
+          limit: 14,
+        });
+        setGenres(res.genres ?? []);
+
+        if (!append) {
+          const heroPool: TVCatalogRailItem[] = [];
+          if (res.hero) heroPool.push(res.hero);
+          for (const shelf of res.shelves ?? []) {
+            for (const it of shelf.items) {
+              if (heroPool.length < 6 && !heroPool.some((h) => h.id === it.id)) {
+                heroPool.push(it);
+              }
+            }
+          }
+          setHeroItems(heroPool);
+          setShelves(res.shelves ?? []);
+        } else {
+          setShelves((prev) =>
+            prev.map((shelf) => {
+              const incoming = (res.shelves ?? []).find((s) => s.id === shelf.id);
+              if (!incoming) return shelf;
+              const existingIds = new Set(shelf.items.map((x) => x.id));
+              const extra = incoming.items.filter((x) => !existingIds.has(x.id));
+              return extra.length > 0 ? { ...shelf, items: [...shelf.items, ...extra] } : shelf;
+            }),
+          );
+        }
+      } catch {
+        // ignore
+      } finally {
+        if (!append) setLoadingCatalog(false);
+      }
+    },
+    [],
+  );
+
+  const loadStreamingShelf = useCallback(async (streamingId: string, targetSection: TVSection) => {
+    setLoadingStreaming(true);
+    const typeParam =
+      targetSection === 'movies' ? 'MOVIE' : targetSection === 'series' ? 'SERIES' : 'ALL';
+    try {
+      const res = await getCinestreamCatalog({
+        source: 'tmdb',
+        type: typeParam,
+        streamingCatalogId: streamingId,
+        limit: 14,
+      });
+      const seen = new Set<number>();
+      const items: CinestreamCatalogItem[] = [];
+      for (const shelf of res.shelves ?? []) {
+        for (const it of shelf.items) {
+          if (!seen.has(it.id)) {
+            seen.add(it.id);
+            items.push(it);
+          }
+        }
+      }
+      setStreamingItems(items);
+    } catch {
+      setStreamingItems([]);
+    } finally {
+      setLoadingStreaming(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section === 'home' || section === 'movies' || section === 'series') {
+      setCatalogPage(1);
+      void loadCatalog(section, 1, false);
+      void loadStreamingShelf(selectedStreamingId, section);
+    }
+  }, [section, selectedStreamingId, loadCatalog, loadStreamingShelf]);
+
+  useEffect(() => {
+    void loadWatchlist();
+    void loadContinueWatching();
+  }, [loadWatchlist, loadContinueWatching]);
+
+  // Login QR Code / 6 dígitos (preservado)
   const startTvPairing = useCallback(async () => {
     setPairStatus('loading');
     setPairError(null);
@@ -461,703 +284,659 @@ export default function ClaquetTvPage() {
     };
   }, [pairModalOpen, pairStatus, pairCode, clerk]);
 
-  const loadCatalog = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getCinestreamCatalog({
-        type: mediaType,
-        q: appliedQuery || undefined,
-        streamingCatalogId: selectedStreamingId,
-        source: 'tmdb',
-      });
-      if (appliedQuery && res.searchResults?.length) {
-        setShelves([
-          {
-            id: 'tv-search-results',
-            title: `Resultados para "${appliedQuery}"`,
-            items: res.searchResults,
-          },
-        ]);
-      } else {
-        setShelves(res.shelves ?? []);
-      }
-    } catch {
-      setShelves([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [mediaType, appliedQuery, selectedStreamingId]);
+  const watchlistIds = useMemo(
+    () => new Set(watchlistItems.map((i) => i.id)),
+    [watchlistItems],
+  );
 
-  useEffect(() => {
-    if (activeTab === 'stream') {
-      void loadCatalog();
-    }
-  }, [activeTab, loadCatalog]);
-
-  // Motor de navegação espacial por controle remoto (Setas + OK + Voltar Tizen 10009 / webOS 461 / Escape)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const keyCode = e.keyCode;
-      const isBack =
-        e.key === 'Escape' ||
-        e.key === 'Backspace' ||
-        keyCode === 10009 || // Samsung Tizen Return
-        keyCode === 461; // LG webOS Back
-
-      if (isBack) {
-        if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-        if (selectedItem) {
-          e.preventDefault();
-          setSelectedItem(null);
-          return;
-        }
-        if (pairModalOpen) {
-          e.preventDefault();
-          setPairModalOpen(false);
-          return;
-        }
+  const handleToggleWatchlist = useCallback(
+    async (item: CinestreamCatalogItem) => {
+      if (!user) {
+        setPairModalOpen(true);
+        void startTvPairing();
         return;
       }
-
-      const dir =
-        e.key === 'ArrowUp' || keyCode === 38
-          ? 'up'
-          : e.key === 'ArrowDown' || keyCode === 40
-            ? 'down'
-            : e.key === 'ArrowLeft' || keyCode === 37
-              ? 'left'
-              : e.key === 'ArrowRight' || keyCode === 39
-                ? 'right'
-                : null;
-      if (!dir) return;
-
-      const activeEl = document.activeElement as HTMLElement | null;
-      if (activeEl?.tagName === 'INPUT' && (dir === 'left' || dir === 'right')) {
-        return;
-      }
-
-      const scope: ParentNode =
-        document.querySelector('[role="dialog"]') ?? document.querySelector('.ctv-root') ?? document;
-      const focusables = Array.from(
-        scope.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled])',
-        ),
-      ).filter((el) => el.offsetParent !== null);
-
-      if (focusables.length === 0) return;
-
-      if (!activeEl || !focusables.includes(activeEl)) {
-        e.preventDefault();
-        focusables[0].focus();
-        return;
-      }
-
-      const cur = activeEl.getBoundingClientRect();
-      const curCx = cur.left + cur.width / 2;
-      const curCy = cur.top + cur.height / 2;
-
-      let best: HTMLElement | null = null;
-      let bestScore = Infinity;
-
-      for (const candidate of focusables) {
-        if (candidate === activeEl) continue;
-        const r = candidate.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-        const dx = cx - curCx;
-        const dy = cy - curCy;
-
-        if (dir === 'right' && dx <= 8) continue;
-        if (dir === 'left' && dx >= -8) continue;
-        if (dir === 'down' && dy <= 8) continue;
-        if (dir === 'up' && dy >= -8) continue;
-
-        const primary = dir === 'left' || dir === 'right' ? Math.abs(dx) : Math.abs(dy);
-        const secondary = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
-        const score = primary + secondary * 2.2;
-        if (score < bestScore) {
-          bestScore = score;
-          best = candidate;
-        }
-      }
-
-      if (best) {
-        e.preventDefault();
-        best.focus();
-        if (typeof best.scrollIntoView === 'function') {
-          best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        }
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedItem, pairModalOpen]);
-
-  const handleOpenItem = (item: CinestreamCatalogItem) => {
-    setSelectedItem(item);
-    setActionMessage(null);
-    setLikedState(null);
-    setRatingBuckets(4);
-    setInWatchlist(false);
-  };
-
-  const handleToggleWatchlist = async () => {
-    if (!selectedItem || !isAuthenticated) return;
-    setSavingAction(true);
-    setActionMessage(null);
-    try {
-      if (!inWatchlist) {
-        await apiRequest(`/watchlist/${selectedItem.id}`, { method: 'POST' });
-        setInWatchlist(true);
-        setActionMessage('Adicionado à sua Watchlist!');
-      } else {
-        await apiRequest(`/watchlist/${selectedItem.id}`, { method: 'DELETE' });
-        setInWatchlist(false);
-        setActionMessage('Removido da sua Watchlist.');
-      }
-    } catch {
-      setActionMessage('Não foi possível atualizar a Watchlist.');
-    } finally {
-      setSavingAction(false);
-    }
-  };
-
-  const handleSaveWatchedRating = async (liked: boolean) => {
-    if (!selectedItem || !isAuthenticated) return;
-    setSavingAction(true);
-    setActionMessage(null);
-    setLikedState(liked);
-    try {
-      await apiRequest('/interactions', {
-        method: 'POST',
-        body: {
-          contentId: selectedItem.id,
-          status: 'WATCHED',
-          liked,
-          rating: ratingBuckets,
-        },
-      });
-      setActionMessage(
-        `Salvo como visto (${liked ? 'Gostei' : 'Não gostei'} · ${ratingBuckets} 🍿)!`,
+      const next = !watchlistIds.has(item.id);
+      setWatchlistItems((prev) =>
+        next ? [item, ...prev.filter((x) => x.id !== item.id)] : prev.filter((x) => x.id !== item.id),
       );
-    } catch {
-      setActionMessage('Não foi possível salvar sua avaliação.');
-    } finally {
-      setSavingAction(false);
+      try {
+        await apiRequest(`/library/${item.id}`, {
+          method: 'PUT',
+          body: { inWishlist: next },
+        });
+      } catch {
+        void loadWatchlist();
+      }
+    },
+    [user, watchlistIds, startTvPairing, loadWatchlist],
+  );
+
+  const handleDirectPlay = useCallback(
+    async (
+      item: TVCatalogRailItem,
+      overrideSeason?: number,
+      overrideEpisode?: number,
+      initialPos = 0,
+    ) => {
+      setLoadingDirectPlay(true);
+      try {
+        let seasons: CinestreamSeasonInfo[] = [];
+        let seasonNum = overrideSeason ?? item.seasonNumber;
+        let episodeNum = overrideEpisode ?? item.episodeNumber;
+
+        if (item.type === 'SERIES') {
+          const detail = await getCinestreamTitleDetail(item.id);
+          seasons = detail.seasons ?? [];
+          if (!seasonNum) seasonNum = seasons[0]?.seasonNumber ?? 1;
+          if (!episodeNum) episodeNum = seasons[0]?.episodes?.[0]?.episodeNumber ?? 1;
+        }
+
+        const streamsRes = await getCinestreamAddonStreams(item.id, {
+          season: item.type === 'SERIES' ? seasonNum : undefined,
+          episode: item.type === 'SERIES' ? episodeNum : undefined,
+        });
+        const sources = streamsRes.playableSources;
+
+        if (sources.length === 0) {
+          setDetailItem(item);
+          return;
+        }
+
+        const { ptBrSources, nonPtBrSources, hasPtBrAudio } = partitionSourcesByPtBr(sources);
+        if (!hasPtBrAudio && nonPtBrSources.length > 0) {
+          setDirectEnglishModal({
+            open: true,
+            item,
+            nonPtSources: nonPtBrSources,
+            seasons,
+            seasonNumber: seasonNum,
+            episodeNumber: episodeNum,
+            initialPositionSeconds: initialPos,
+          });
+          return;
+        }
+
+        setPlayerState({
+          contentId: item.id,
+          type: item.type,
+          title: item.title,
+          subtitle:
+            item.type === 'SERIES' && seasonNum && episodeNum
+              ? `Temporada ${seasonNum} · Episódio ${episodeNum}`
+              : undefined,
+          posterPath: item.posterPath,
+          backdropPath: item.backdropPath,
+          sources: [...ptBrSources, ...nonPtBrSources],
+          initialSourceIndex: 0,
+          initialPositionSeconds: initialPos,
+          seasons,
+          seasonNumber: seasonNum,
+          episodeNumber: episodeNum,
+        });
+      } catch {
+        setDetailItem(item);
+      } finally {
+        setLoadingDirectPlay(false);
+      }
+    },
+    [],
+  );
+
+  const continueRailItems: TVCatalogRailItem[] = useMemo(() => {
+    const typeFilter = section === 'movies' ? 'MOVIE' : section === 'series' ? 'SERIES' : null;
+    return continueWatching
+      .filter((cw) => !cw.completed && (!typeFilter || cw.type === typeFilter))
+      .map((cw) => ({
+        id: cw.contentId,
+        tmdbId: cw.contentId,
+        type: cw.type,
+        title: cw.title,
+        originalTitle: cw.title,
+        overview: null,
+        releaseYear: null,
+        releaseDate: null,
+        runtimeMinutes: null,
+        posterPath: cw.posterPath,
+        backdropPath: cw.backdropPath,
+        tmdbRating: null,
+        imdbRating: null,
+        effectiveBrAge: null,
+        genres: [],
+        hasDirectPlayback: true,
+        hasPtBrSubtitles: false,
+        hasPtBrAudio: false,
+        officialLinksCount: 0,
+        progressSeconds: cw.positionSeconds,
+        durationSeconds: cw.durationSeconds,
+        seasonNumber: cw.seasonNumber,
+        episodeNumber: cw.episodeNumber,
+      }));
+  }, [continueWatching, section]);
+
+  const suggestionItems = useMemo(() => {
+    const seen = new Set<number>();
+    const list: CinestreamCatalogItem[] = [];
+    for (const s of shelves) {
+      for (const it of s.items) {
+        if (!seen.has(it.id)) {
+          seen.add(it.id);
+          list.push(it);
+        }
+      }
     }
-  };
+    return list.slice(0, 18);
+  }, [shelves]);
+
+  const allBackdrops = useMemo(
+    () => suggestionItems.filter((i) => Boolean(i.backdropPath || i.posterPath)),
+    [suggestionItems],
+  );
+
+  const handleLoadMoreCatalog = useCallback(() => {
+    const nextPage = catalogPage + 1;
+    if (nextPage <= 5) {
+      setCatalogPage(nextPage);
+      void loadCatalog(section, nextPage, true);
+    }
+  }, [catalogPage, section, loadCatalog]);
 
   return (
-    <div className="ctv-root">
-      <style dangerouslySetInnerHTML={{ __html: TV_COMPAT_STYLES }} />
+    <div
+      className={`min-h-screen transition-colors ${
+        isLight ? 'bg-slate-100 text-slate-900' : 'bg-[#050811] text-white'
+      }`}
+    >
+      {/* Sidebar Retrátil (TV + Desktop) */}
+      <TVNavigationSidebar
+        activeSection={section}
+        onSelectSection={setSection}
+        expanded={sidebarExpanded}
+        onExpandedChange={setSidebarExpanded}
+        userName={user?.displayName ?? user?.email}
+        userAvatarUrl={user?.avatarUrl}
+        isLightTheme={isLight}
+        onReturnFocus={() => lastFocusedCardRef.current?.focus()}
+      />
 
-      {/* Top TV Navigation Bar */}
-      <header className="ctv-header">
-        <div className="ctv-brand-row">
-          <div className="ctv-brand">
-            <span className="ctv-brand-icon">
-              <Tv size={22} aria-hidden="true" />
-            </span>
-            <div>
-              <p className="ctv-brand-title">Claquet TV+</p>
-              <p className="ctv-brand-sub">Smart TV Edition</p>
-            </div>
-          </div>
+      {/* Navegação Mobile */}
+      <MobileTopBar activeSection={section} onSelectSection={setSection} isLightTheme={isLight} />
+      <MobileBottomNav activeSection={section} onSelectSection={setSection} isLightTheme={isLight} />
 
-          <nav aria-label="Menu Smart TV" className="ctv-nav">
-            <button
-              type="button"
-              onClick={() => setActiveTab('stream')}
-              className={`ctv-btn ${activeTab === 'stream' ? 'ctv-btn-primary' : ''}`}
-            >
-              Catálogo
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('profile')}
-              className={`ctv-btn ${activeTab === 'profile' ? 'ctv-btn-primary' : ''}`}
-            >
-              <User size={16} aria-hidden="true" />
-              Perfil
-            </button>
-          </nav>
-        </div>
-
-        <div className="ctv-nav">
-          {activeTab === 'stream' ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setAppliedQuery(searchInput.trim());
-              }}
-              className="ctv-search-form"
-            >
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Buscar filme ou série..."
-                className="ctv-input"
-              />
-              <button type="submit" aria-label="Buscar" className="ctv-btn">
-                <Search size={18} aria-hidden="true" />
+      {/* Conteúdo Principal */}
+      <main className="md:pl-[74px] pb-24 md:pb-12">
+        <div className="mx-auto max-w-[1600px] px-4 sm:px-6 md:px-10 pt-4 sm:pt-6 space-y-8">
+          {/* Banner de Login TV se não autenticado */}
+          {!user && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <Tv className="h-5 w-5 text-[#0064FF]" />
+                <p className="text-xs sm:text-sm font-semibold">
+                  Entre com sua conta Claquet para sincronizar Minha Lista, Continuar Assistindo e
+                  Add-ons.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPairModalOpen(true);
+                  void startTvPairing();
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white"
+              >
+                <QrCode className="h-4 w-4" />
+                Entrar com QR Code
               </button>
-            </form>
-          ) : null}
+            </div>
+          )}
 
-          {!authLoading && !isAuthenticated ? (
-            <button
-              type="button"
-              onClick={() => {
-                setPairModalOpen(true);
-                void startTvPairing();
-              }}
-              className="ctv-btn ctv-btn-emerald"
-            >
-              <QrCode size={18} aria-hidden="true" />
-              Entrar com QR Code
-            </button>
-          ) : user ? (
-            <span className="ctv-btn" style={{ cursor: 'default' }}>
-              {user.displayName || user.email}
-            </span>
-          ) : null}
-        </div>
-      </header>
-
-      <main className="ctv-main">
-        {activeTab === 'profile' ? (
-          <section className="ctv-profile-box">
-            <h1 style={{ margin: '0 0 12px 0', fontSize: 26, fontWeight: 800 }}>
-              Sua Conta no Claquet TV+
-            </h1>
-            {isAuthenticated && user ? (
-              <div>
-                <p style={{ color: '#cbd5e1', fontSize: 15, lineHeight: 1.6, marginBottom: 20 }}>
-                  Conectado como <strong style={{ color: '#fff' }}>{user.displayName || user.email}</strong>.
-                  Suas avaliações em baldes de pipoca, Gostei/Não gostei e Watchlist ficam
-                  sincronizados automaticamente entre a TV, o celular e o PC.
-                </p>
-                <div className="ctv-row">
-                  <Link href="/watchlist" className="ctv-btn ctv-btn-primary">
-                    <BookmarkCheck size={18} aria-hidden="true" />
-                    Abrir Watchlist
-                  </Link>
-                  <Link href="/historico" className="ctv-btn">
-                    <Film size={18} aria-hidden="true" />
-                    Ver Histórico & Avaliações
-                  </Link>
+          {(section === 'home' || section === 'movies' || section === 'series') && (
+            <>
+              {loadingCatalog ? (
+                <div className="flex h-80 items-center justify-center rounded-3xl border border-white/10 bg-white/5">
+                  <div className="flex items-center gap-3 text-sm font-semibold opacity-80">
+                    <Loader2 className="h-6 w-6 animate-spin text-[#0064FF]" />
+                    Carregando catálogo Claquet TV+...
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div>
-                <p style={{ color: '#cbd5e1', fontSize: 15, marginBottom: 20 }}>
-                  Faça login para sincronizar seu Continuar Assistindo, Watchlist e avaliações em
-                  baldes de pipoca.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPairModalOpen(true);
-                    void startTvPairing();
-                  }}
-                  className="ctv-btn ctv-btn-primary"
-                >
-                  <QrCode size={18} aria-hidden="true" />
-                  Entrar com QR Code / 6 dígitos
-                </button>
-              </div>
-            )}
-          </section>
-        ) : (
-          <>
-            <div className="ctv-filters">
-              <div className="ctv-row">
-                {(
-                  [
-                    { id: 'ALL', label: 'Tudo' },
-                    { id: 'MOVIE', label: 'Filmes' },
-                    { id: 'SERIES', label: 'Séries' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setMediaType(opt.id)}
-                    className={`ctv-btn ${mediaType === opt.id ? 'ctv-btn-active' : ''}`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-                {appliedQuery ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchInput('');
-                      setAppliedQuery('');
-                    }}
-                    className="ctv-btn"
-                  >
-                    Limpar busca: &ldquo;{appliedQuery}&rdquo;
-                  </button>
-                ) : null}
-              </div>
+              ) : (
+                <>
+                  <TVHeroBanner
+                    items={heroItems}
+                    watchlistIds={watchlistIds}
+                    isLightTheme={isLight}
+                    onPlay={(item) => void handleDirectPlay(item)}
+                    onDetails={(item) => setDetailItem(item)}
+                    onToggleWatchlist={(item) => void handleToggleWatchlist(item)}
+                    onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                  />
 
-              <div className="ctv-streaming-row">
-                <button
-                  type="button"
-                  onClick={() => setSelectedStreamingId(undefined)}
-                  className={`ctv-btn ${!selectedStreamingId ? 'ctv-btn-primary' : ''}`}
-                >
-                  Todos os serviços
-                </button>
-                {TV_STREAMING_SERVICES.map((svc) => {
-                  const active = selectedStreamingId === svc.catalogId;
-                  return (
-                    <button
-                      key={svc.catalogId}
-                      type="button"
-                      onClick={() =>
-                        setSelectedStreamingId((prev) =>
-                          prev === svc.catalogId ? undefined : svc.catalogId,
+                  {/* Continuar Assistindo */}
+                  {continueRailItems.length > 0 && (
+                    <MediaRail
+                      id="continue-watching"
+                      title="Continuar Assistindo"
+                      subtitle="Retome exatamente de onde você parou"
+                      items={continueRailItems}
+                      variant="continue"
+                      watchlistIds={watchlistIds}
+                      compact={preferences.cardDensity === 'compact'}
+                      isLightTheme={isLight}
+                      onSelectItem={(item) =>
+                        void handleDirectPlay(
+                          item,
+                          item.seasonNumber,
+                          item.episodeNumber,
+                          item.progressSeconds ?? 0,
                         )
                       }
-                      className={`ctv-btn ${active ? 'ctv-btn-primary' : ''}`}
-                    >
-                      <img src={svc.logoUrl} alt={svc.name} className="ctv-svc-logo" />
-                      <span>{svc.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                      onFocusCard={(el) => {
+                        lastFocusedCardRef.current = el;
+                      }}
+                      onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                    />
+                  )}
 
-            {loading ? (
-              <div style={{ padding: '48px 0', textAlign: 'center', color: '#94a3b8' }}>
-                Carregando catálogo...
-              </div>
-            ) : shelves.length === 0 ? (
-              <div
-                style={{
-                  padding: 36,
-                  borderRadius: 16,
-                  border: '1px solid rgba(255,255,255,0.12)',
-                  background: 'rgba(255,255,255,0.04)',
-                  textAlign: 'center',
-                  color: '#cbd5e1',
-                }}
-              >
-                Nenhum filme ou série encontrado para este filtro.
-              </div>
-            ) : (
-              <div>
-                {shelves.map((shelf) => (
-                  <section key={shelf.id} className="ctv-shelf">
-                    <h2 className="ctv-shelf-title">{shelf.title}</h2>
-                    <div className="ctv-grid">
-                      {shelf.items.map((item) => {
-                        const poster = getPosterUrl(item.posterPath);
-                        return (
-                          <button
-                            key={`${shelf.id}-${item.id}`}
-                            type="button"
-                            onClick={() => handleOpenItem(item)}
-                            className="ctv-card"
-                          >
-                            <div className="ctv-poster-box">
-                              {poster ? (
-                                <img
-                                  src={poster}
-                                  alt={item.title}
-                                  className="ctv-poster"
-                                  loading="lazy"
-                                />
-                              ) : (
-                                <div
-                                  style={{
-                                    height: '100%',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    color: '#64748b',
-                                    fontSize: 13,
-                                  }}
-                                >
-                                  Sem capa
-                                </div>
-                              )}
-                            </div>
-                            <div className="ctv-card-body">
-                              <p className="ctv-card-title">{item.title}</p>
-                              <p className="ctv-card-meta">
-                                {item.type === 'SERIES' ? 'Série' : 'Filme'}
-                                {item.releaseYear ? ` · ${item.releaseYear}` : ''}
-                              </p>
-                            </div>
-                          </button>
-                        );
-                      })}
+                  {/* Minha Lista (Watchlist sincronizada do banco) */}
+                  {watchlistItems.length > 0 &&
+                    !shelves.some((s) => s.id === 'watchlist') && (
+                      <MediaRail
+                        id="watchlist-sync"
+                        title="Minha Lista"
+                        subtitle="Espelho sincronizado da sua Watchlist no Claquet"
+                        items={watchlistItems.filter((w) =>
+                          section === 'movies'
+                            ? w.type === 'MOVIE'
+                            : section === 'series'
+                              ? w.type === 'SERIES'
+                              : true,
+                        )}
+                        watchlistIds={watchlistIds}
+                        compact={preferences.cardDensity === 'compact'}
+                        isLightTheme={isLight}
+                        onSelectItem={(item) => setDetailItem(item)}
+                        onFocusCard={(el) => {
+                          lastFocusedCardRef.current = el;
+                        }}
+                        onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                      />
+                    )}
+
+                  {/* Trilhos do Catálogo */}
+                  {shelves.map((shelf) => (
+                    <MediaRail
+                      key={shelf.id}
+                      id={shelf.id}
+                      title={shelf.title}
+                      subtitle={shelf.subtitle}
+                      items={shelf.items}
+                      variant={shelf.id === 'top10' ? 'top10' : 'poster'}
+                      watchlistIds={watchlistIds}
+                      compact={preferences.cardDensity === 'compact'}
+                      isLightTheme={isLight}
+                      onSelectItem={(item) => setDetailItem(item)}
+                      onLoadMore={handleLoadMoreCatalog}
+                      onFocusCard={(el) => {
+                        lastFocusedCardRef.current = el;
+                      }}
+                      onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                    />
+                  ))}
+
+                  {/* Em Alta nos Streamings */}
+                  <section className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h2 className="text-base sm:text-lg md:text-xl font-extrabold tracking-tight">
+                        Em Alta nos Streamings
+                      </h2>
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {TV_STREAMING_SERVICES.map((svc) => {
+                          const active = svc.catalogId === selectedStreamingId;
+                          return (
+                            <button
+                              key={svc.catalogId}
+                              type="button"
+                              onClick={() => setSelectedStreamingId(svc.catalogId)}
+                              className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                                active
+                                  ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                                  : isLight
+                                    ? 'border-slate-300 bg-white text-slate-700'
+                                    : 'border-white/15 bg-white/10 text-slate-200'
+                              }`}
+                            >
+                              <img
+                                src={svc.logoUrl}
+                                alt={svc.name}
+                                className="h-4 w-4 rounded object-cover"
+                              />
+                              {svc.name}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
+
+                    {loadingStreaming ? (
+                      <div className="flex items-center gap-2 py-6 text-xs opacity-70">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" /> Carregando
+                        catálogo do streaming...
+                      </div>
+                    ) : (
+                      <MediaRail
+                        id={`streaming-${selectedStreamingId}`}
+                        title=""
+                        items={streamingItems}
+                        watchlistIds={watchlistIds}
+                        compact={preferences.cardDensity === 'compact'}
+                        isLightTheme={isLight}
+                        onSelectItem={(item) => setDetailItem(item)}
+                        onFocusCard={(el) => {
+                          lastFocusedCardRef.current = el;
+                        }}
+                        onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                      />
+                    )}
                   </section>
-                ))}
-              </div>
-            )}
-          </>
-        )}
+                </>
+              )}
+            </>
+          )}
+
+          {section === 'watchlist' && (
+            <div className="space-y-4">
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Minha Lista</h1>
+              {watchlistItems.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm opacity-70">
+                  Sua Watchlist está vazia. Adicione filmes e séries para vê-los aqui e no Claquet.
+                </div>
+              ) : (
+                <MediaRail
+                  id="watchlist-full"
+                  title="Títulos Salvos"
+                  items={watchlistItems}
+                  watchlistIds={watchlistIds}
+                  isLightTheme={isLight}
+                  onSelectItem={(item) => setDetailItem(item)}
+                  onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                />
+              )}
+            </div>
+          )}
+
+          {section === 'search' && (
+            <TVSearchView
+              genres={genres}
+              watchlistIds={watchlistIds}
+              initialSuggestions={suggestionItems}
+              isLightTheme={isLight}
+              onSelectItem={(item) => setDetailItem(item)}
+              onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+            />
+          )}
+
+          {section === 'profile' && (
+            <TVProfileView
+              userName={user?.displayName ?? user?.email}
+              userEmail={user?.email}
+              userAvatarUrl={user?.avatarUrl}
+              watchlistItems={watchlistItems}
+              isLightTheme={isLight}
+              onSelectItem={(item) => setDetailItem(item)}
+              onSignOut={() => void logout()}
+            />
+          )}
+
+          {section === 'settings' && (
+            <TVSettingsView
+              preferences={preferences}
+              onUpdatePreferences={handleUpdatePreferences}
+              onClearLocalCache={() => {
+                if (typeof window !== 'undefined') {
+                  window.localStorage.removeItem('cinematch:cinestream-progress-v1');
+                }
+              }}
+            />
+          )}
+        </div>
       </main>
 
-      {/* Modal de Login por QR Code / Código de 6 dígitos */}
-      {pairModalOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Entrar na TV com QR Code"
-          className="ctv-overlay"
-          onClick={() => setPairModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="ctv-modal"
-            style={{ maxWidth: 520, textAlign: 'center' }}
-          >
-            <div className="ctv-modal-head">
-              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Entrar na Smart TV</h2>
-              <button
-                type="button"
-                onClick={() => setPairModalOpen(false)}
-                aria-label="Fechar"
-                className="ctv-btn"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
+      {/* Modal de Detalhes do Título */}
+      {detailItem && (
+        <TVTitleDetailModal
+          item={detailItem}
+          inWatchlist={watchlistIds.has(detailItem.id)}
+          isLightTheme={isLight}
+          onClose={() => setDetailItem(null)}
+          onWatchlistChange={(contentId, inList) => {
+            if (inList) {
+              setWatchlistItems((prev) =>
+                prev.some((x) => x.id === contentId) ? prev : [detailItem, ...prev],
+              );
+            } else {
+              setWatchlistItems((prev) => prev.filter((x) => x.id !== contentId));
+            }
+          }}
+          onStartPlayback={(payload) => {
+            const currentDetail = detailItem;
+            setDetailItem(null);
+            setPlayerState({
+              contentId: currentDetail.id,
+              type: currentDetail.type,
+              title: payload.title,
+              subtitle: payload.subtitle,
+              posterPath: currentDetail.posterPath,
+              backdropPath: currentDetail.backdropPath,
+              sources: payload.sources,
+              initialSourceIndex: payload.initialSourceIndex,
+              initialPositionSeconds: 0,
+              seasons: payload.seasons,
+              seasonNumber: payload.seasonNumber,
+              episodeNumber: payload.episodeNumber,
+            });
+          }}
+        />
+      )}
 
-            {pairStatus === 'loading' || pairStatus === 'signing_in' ? (
-              <div style={{ padding: '32px 0' }}>
-                <Loader2 size={32} aria-hidden="true" />
-                <p style={{ color: '#cbd5e1', marginTop: 12 }}>
-                  {pairStatus === 'signing_in'
-                    ? 'Conectando sua conta na TV...'
-                    : 'Gerando código de pareamento...'}
-                </p>
-              </div>
-            ) : pairStatus === 'error' ? (
-              <div style={{ padding: '16px 0' }}>
-                <p style={{ color: '#fca5a5', marginBottom: 16 }}>{pairError}</p>
-                <button
-                  type="button"
-                  onClick={() => void startTvPairing()}
-                  className="ctv-btn ctv-btn-primary"
-                >
-                  <RefreshCw size={16} aria-hidden="true" />
-                  Gerar novo código
-                </button>
-              </div>
-            ) : pairCode && pairUrl ? (
-              <div>
-                <p style={{ color: '#cbd5e1', fontSize: 14, lineHeight: 1.5 }}>
-                  Escaneie o QR Code com seu celular ou acesse{' '}
-                  <strong style={{ color: '#fff' }}>cinematch-azure.vercel.app/tv/pair</strong> e
-                  digite o código:
-                </p>
-                <div className="ctv-qr-box">
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(pairUrl)}`}
-                    alt="QR Code para login na Smart TV"
-                    style={{ width: 176, height: 176, display: 'block' }}
-                  />
-                </div>
-                <div className="ctv-code-box">
-                  {pairCode.slice(0, 3)} {pairCode.slice(3)}
-                </div>
-                <div className="ctv-row" style={{ justifyContent: 'center', marginTop: 14 }}>
-                  <button
-                    type="button"
-                    onClick={() => void startTvPairing()}
-                    className="ctv-btn"
-                  >
-                    <RefreshCw size={15} aria-hidden="true" />
-                    Novo código
-                  </button>
-                  <Link href="/login?redirect_url=/tv" className="ctv-btn">
-                    <LogIn size={15} aria-hidden="true" />
-                    Entrar com senha
-                  </Link>
-                </div>
-              </div>
-            ) : null}
+      {/* Player 10-Foot UI */}
+      {playerState && (
+        <TVPlayerOverlay
+          title={playerState.title}
+          subtitle={playerState.subtitle}
+          sources={playerState.sources}
+          initialSourceIndex={playerState.initialSourceIndex}
+          initialPositionSeconds={playerState.initialPositionSeconds}
+          seasons={playerState.seasons}
+          currentSeasonNumber={playerState.seasonNumber}
+          currentEpisodeNumber={playerState.episodeNumber}
+          preferences={preferences}
+          screensaverBackdrops={allBackdrops}
+          onSelectEpisode={(seasonNum, epNum) => {
+            const targetItem: TVCatalogRailItem = {
+              id: playerState.contentId,
+              tmdbId: playerState.contentId,
+              type: 'SERIES',
+              title: playerState.title,
+              originalTitle: playerState.title,
+              overview: null,
+              releaseYear: null,
+              releaseDate: null,
+              runtimeMinutes: null,
+              posterPath: playerState.posterPath,
+              backdropPath: playerState.backdropPath,
+              tmdbRating: null,
+              imdbRating: null,
+              effectiveBrAge: null,
+              genres: [],
+              hasDirectPlayback: true,
+              hasPtBrSubtitles: false,
+              hasPtBrAudio: false,
+              officialLinksCount: 0,
+            };
+            void handleDirectPlay(targetItem, seasonNum, epNum, 0);
+          }}
+          onProgress={(pos, dur) => {
+            if (!user || dur <= 0) return;
+            void syncPlaybackProgressToServer({
+              userId: user.id,
+              contentId: playerState.contentId,
+              type: playerState.type,
+              title: playerState.title,
+              posterPath: playerState.posterPath,
+              backdropPath: playerState.backdropPath,
+              seasonNumber: playerState.seasonNumber ?? 0,
+              episodeNumber: playerState.episodeNumber ?? 0,
+              positionSeconds: Math.round(pos),
+              durationSeconds: Math.round(dur),
+              completed: pos / dur >= 0.92,
+              updatedAt: new Date().toISOString(),
+            });
+          }}
+          onClose={() => {
+            setPlayerState(null);
+            void loadContinueWatching();
+          }}
+        />
+      )}
+
+      {/* Loading overlay ao abrir direto do Hero/Continuar Assistindo */}
+      {loadingDirectPlay && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm">
+          <div className="flex items-center gap-3 rounded-2xl bg-[#0d1424] px-6 py-4 text-white shadow-2xl">
+            <Loader2 className="h-5 w-5 animate-spin text-[#0064FF]" />
+            <span className="text-sm font-bold">Buscando fontes nos seus add-ons...</span>
           </div>
         </div>
-      ) : null}
+      )}
 
-      {/* Modal de Ações Rápidas para Controle Remoto */}
-      {selectedItem ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={selectedItem.title}
-          className="ctv-overlay"
-          onClick={() => setSelectedItem(null)}
-        >
-          <div onClick={(e) => e.stopPropagation()} className="ctv-modal">
-            <div className="ctv-modal-head">
-              <div>
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 12,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.12em',
-                    color: '#60a5fa',
-                  }}
-                >
-                  {selectedItem.type === 'SERIES' ? 'Série' : 'Filme'}
-                  {selectedItem.releaseYear ? ` · ${selectedItem.releaseYear}` : ''}
-                </p>
-                <h2 style={{ margin: '6px 0 0 0', fontSize: 26, fontWeight: 800 }}>
-                  {selectedItem.title}
-                </h2>
-              </div>
+      {/* Confirmação PT-BR -> Inglês para Play Direto */}
+      {directEnglishModal.open && directEnglishModal.item && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#0d1424] p-6 text-white shadow-2xl">
+            <div className="flex items-center gap-3 text-amber-400">
+              <AlertTriangle className="h-6 w-6 shrink-0" />
+              <h3 className="text-lg font-extrabold">Áudio em Português (PT-BR) indisponível</h3>
+            </div>
+            <p className="mt-3 text-sm text-slate-300 leading-relaxed">
+              Não foi encontrado áudio em Português (PT-BR) para{' '}
+              <strong>{directEnglishModal.item.title}</strong>. Deseja buscar e reproduzir fontes com
+              áudio em inglês?
+            </p>
+            <div className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setSelectedItem(null)}
-                aria-label="Fechar"
-                className="ctv-btn"
+                onClick={() =>
+                  setDirectEnglishModal({
+                    open: false,
+                    item: null,
+                    nonPtSources: [],
+                    seasons: [],
+                    initialPositionSeconds: 0,
+                  })
+                }
+                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold"
               >
-                <X size={20} aria-hidden="true" />
+                Cancelar / Voltar
               </button>
-            </div>
-
-            {selectedItem.overview ? (
-              <p style={{ color: '#cbd5e1', fontSize: 14, lineHeight: 1.55, marginBottom: 20 }}>
-                {selectedItem.overview}
-              </p>
-            ) : null}
-
-            <div className="ctv-row">
               <button
                 type="button"
                 autoFocus
-                onClick={() => router.push(`/stream/${selectedItem.id}`)}
-                className="ctv-btn ctv-btn-primary"
+                onClick={() => {
+                  const modal = directEnglishModal;
+                  if (!modal.item) return;
+                  setDirectEnglishModal({
+                    open: false,
+                    item: null,
+                    nonPtSources: [],
+                    seasons: [],
+                    initialPositionSeconds: 0,
+                  });
+                  setPlayerState({
+                    contentId: modal.item.id,
+                    type: modal.item.type,
+                    title: modal.item.title,
+                    subtitle:
+                      modal.item.type === 'SERIES' && modal.seasonNumber && modal.episodeNumber
+                        ? `Temporada ${modal.seasonNumber} · Episódio ${modal.episodeNumber}`
+                        : undefined,
+                    posterPath: modal.item.posterPath,
+                    backdropPath: modal.item.backdropPath,
+                    sources: modal.nonPtSources,
+                    initialSourceIndex: 0,
+                    initialPositionSeconds: modal.initialPositionSeconds,
+                    seasons: modal.seasons,
+                    seasonNumber: modal.seasonNumber,
+                    episodeNumber: modal.episodeNumber,
+                  });
+                }}
+                className="rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white"
               >
-                <Play size={18} aria-hidden="true" />
-                Assistir agora
+                Buscar áudio em inglês
               </button>
-
-              {isAuthenticated ? (
-                <button
-                  type="button"
-                  disabled={savingAction}
-                  onClick={() => void handleToggleWatchlist()}
-                  className="ctv-btn"
-                >
-                  {inWatchlist ? (
-                    <BookmarkCheck size={18} color="#34d399" aria-hidden="true" />
-                  ) : (
-                    <Bookmark size={18} aria-hidden="true" />
-                  )}
-                  {inWatchlist ? 'Na Watchlist' : 'Adicionar à Watchlist'}
-                </button>
-              ) : null}
             </div>
-
-            {isAuthenticated ? (
-              <div className="ctv-rating-box">
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    marginBottom: 14,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      color: '#cbd5e1',
-                    }}
-                  >
-                    Avaliar em Baldes de Pipoca
-                  </span>
-                  <div className="ctv-row">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setRatingBuckets(n)}
-                        aria-label={`${n} baldes de pipoca`}
-                        className="ctv-btn"
-                        style={
-                          n <= ratingBuckets
-                            ? {
-                                borderColor: '#fbbf24',
-                                background: 'rgba(251,191,36,0.22)',
-                                color: '#fcd34d',
-                                padding: '8px 12px',
-                              }
-                            : { padding: '8px 12px' }
-                        }
-                      >
-                        <Popcorn size={18} aria-hidden="true" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="ctv-row">
-                  <button
-                    type="button"
-                    disabled={savingAction}
-                    onClick={() => void handleSaveWatchedRating(true)}
-                    className={`ctv-btn ${likedState === true ? 'ctv-btn-emerald' : ''}`}
-                  >
-                    <ThumbsUp size={16} aria-hidden="true" />
-                    Visto · Gostei
-                  </button>
-                  <button
-                    type="button"
-                    disabled={savingAction}
-                    onClick={() => void handleSaveWatchedRating(false)}
-                    className="ctv-btn"
-                    style={
-                      likedState === false
-                        ? { borderColor: '#f87171', background: 'rgba(239,68,68,0.25)', color: '#fecaca' }
-                        : undefined
-                    }
-                  >
-                    <ThumbsDown size={16} aria-hidden="true" />
-                    Visto · Não gostei
-                  </button>
-                </div>
-
-                {actionMessage ? (
-                  <p
-                    style={{
-                      marginTop: 12,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: '#6ee7b7',
-                    }}
-                  >
-                    <Check size={16} aria-hidden="true" />
-                    {actionMessage}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
           </div>
         </div>
-      ) : null}
+      )}
+
+      {/* Modal Login Simplificado QR Code / 6 dígitos (Preservado) */}
+      {pairModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+          <div className="relative w-full max-w-md rounded-3xl border border-white/15 bg-[#0d1424] p-6 text-center text-white shadow-2xl">
+            <button
+              type="button"
+              aria-label="Fechar login TV"
+              onClick={() => setPairModalOpen(false)}
+              className="absolute right-4 top-4 rounded-full bg-white/10 p-2"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <h2 className="text-xl font-black">Entrar na TV</h2>
+            <p className="mt-1 text-xs text-slate-300">
+              Escaneie o QR Code ou acesse /tv/pair no celular e digite o código:
+            </p>
+
+            {pairStatus === 'loading' && (
+              <div className="py-10 flex justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-[#0064FF]" />
+              </div>
+            )}
+
+            {(pairStatus === 'waiting' || pairStatus === 'signing_in') && pairCode && (
+              <div className="my-5 space-y-4">
+                {pairUrl && (
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                      pairUrl,
+                    )}`}
+                    alt="QR Code Login TV"
+                    className="mx-auto h-44 w-44 rounded-2xl bg-white p-2"
+                  />
+                )}
+                <div className="rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 py-3 text-3xl font-black tracking-[0.35em]">
+                  {pairCode}
+                </div>
+                {pairStatus === 'signing_in' && (
+                  <p className="text-xs font-bold text-emerald-400">Conectando sua conta...</p>
+                )}
+              </div>
+            )}
+
+            {pairStatus === 'error' && (
+              <div className="my-5 space-y-3">
+                <p className="text-sm text-rose-400">{pairError}</p>
+                <button
+                  type="button"
+                  onClick={() => void startTvPairing()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Gerar Novo Código
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,204 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Bookmark, Film, LogOut, Popcorn, Tv, User } from 'lucide-react';
+import { apiRequest } from '@/lib/api';
+import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
+import { MediaCard } from './MediaCard';
+
+interface TVProfileViewProps {
+  userName?: string | null;
+  userEmail?: string | null;
+  userAvatarUrl?: string | null;
+  watchlistItems: CinestreamCatalogItem[];
+  isLightTheme?: boolean;
+  onSelectItem: (item: CinestreamCatalogItem) => void;
+  onSignOut: () => void;
+}
+
+interface LibrarySummary {
+  watchedCount?: number;
+  wishlistCount?: number;
+  ratedCount?: number;
+  favoritesCount?: number;
+}
+
+export function TVProfileView({
+  userName,
+  userEmail,
+  userAvatarUrl,
+  watchlistItems,
+  isLightTheme = false,
+  onSelectItem,
+  onSignOut,
+}: TVProfileViewProps) {
+  const [summary, setSummary] = useState<LibrarySummary | null>(null);
+  const [watchlistTab, setWatchlistTab] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
+  const [confirmLogout, setConfirmLogout] = useState(false);
+
+  useEffect(() => {
+    apiRequest<LibrarySummary>('/library/summary')
+      .then((res) => setSummary(res))
+      .catch(() => {});
+  }, []);
+
+  const filteredWatchlist = watchlistItems.filter((item) => {
+    if (watchlistTab === 'ALL') return true;
+    return item.type === watchlistTab;
+  });
+
+  const cardSurface = isLightTheme
+    ? 'border-slate-200 bg-white text-slate-900'
+    : 'border-white/10 bg-white/5 text-white';
+
+  return (
+    <div className="space-y-6">
+      {/* Cabeçalho Perfil */}
+      <div className={`flex flex-wrap items-center justify-between gap-4 rounded-3xl border p-6 ${cardSurface}`}>
+        <div className="flex items-center gap-4">
+          {userAvatarUrl ? (
+            <img
+              src={userAvatarUrl}
+              alt={userName || 'Usuário'}
+              className="h-16 w-16 rounded-full object-cover ring-2 ring-[#0064FF]"
+            />
+          ) : (
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#0064FF]/20 text-[#0064FF]">
+              <User className="h-8 w-8" />
+            </div>
+          )}
+          <div>
+            <h1 className="text-xl sm:text-2xl font-black">{userName || 'Conta Claquet'}</h1>
+            {userEmail && <p className="text-xs sm:text-sm opacity-65">{userEmail}</p>}
+            <p className="mt-1 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+              Sincronizado com o Claquet
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setConfirmLogout(true)}
+          className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-400 transition hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
+        >
+          <LogOut className="h-4 w-4" />
+          Trocar conta / Sair
+        </button>
+      </div>
+
+      {/* Estatísticas Reais */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className={`rounded-2xl border p-4 ${cardSurface}`}>
+          <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
+            <Film className="h-4 w-4 text-[#0064FF]" />
+            Assistidos
+          </div>
+          <p className="mt-2 text-2xl font-black">{summary?.watchedCount ?? '—'}</p>
+        </div>
+        <div className={`rounded-2xl border p-4 ${cardSurface}`}>
+          <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
+            <Bookmark className="h-4 w-4 text-emerald-400" />
+            Minha Lista
+          </div>
+          <p className="mt-2 text-2xl font-black">
+            {summary?.wishlistCount ?? watchlistItems.length}
+          </p>
+        </div>
+        <div className={`rounded-2xl border p-4 ${cardSurface}`}>
+          <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
+            <Popcorn className="h-4 w-4 text-amber-400" />
+            Avaliações
+          </div>
+          <p className="mt-2 text-2xl font-black">{summary?.ratedCount ?? '—'}</p>
+        </div>
+        <div className={`rounded-2xl border p-4 ${cardSurface}`}>
+          <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
+            <Tv className="h-4 w-4 text-purple-400" />
+            Favoritos
+          </div>
+          <p className="mt-2 text-2xl font-black">{summary?.favoritesCount ?? '—'}</p>
+        </div>
+      </div>
+
+      {/* Watchlist Sincronizada no Perfil */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg sm:text-xl font-extrabold">Minha Lista Sincronizada</h2>
+          <div className="flex items-center gap-2">
+            {(
+              [
+                { id: 'ALL', label: 'Tudo' },
+                { id: 'MOVIE', label: 'Filmes' },
+                { id: 'SERIES', label: 'Séries' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setWatchlistTab(tab.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  watchlistTab === tab.id
+                    ? 'bg-[#0064FF] text-white'
+                    : isLightTheme
+                      ? 'bg-slate-200 text-slate-700'
+                      : 'bg-white/10 text-slate-300'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filteredWatchlist.length === 0 ? (
+          <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+            Nenhum título na sua Watchlist para este filtro.
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-3 sm:gap-4">
+            {filteredWatchlist.map((item) => (
+              <MediaCard
+                key={item.id}
+                item={item}
+                inWatchlist
+                isLightTheme={isLightTheme}
+                onSelect={onSelectItem}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Confirmação de Logout */}
+      {confirmLogout && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl">
+            <h3 className="text-lg font-extrabold">Deseja sair da conta?</h3>
+            <p className="mt-2 text-sm text-slate-300">
+              Você precisará escanear o QR Code ou entrar novamente para acessar sua lista e addons.
+            </p>
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmLogout(false)}
+                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmLogout(false);
+                  onSignOut();
+                }}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white"
+              >
+                Sair da conta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

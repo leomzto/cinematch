@@ -386,11 +386,15 @@ export class CinestreamService {
       },
     } as const;
 
+    const page = Math.max(1, query.page ?? 1);
+    const skipOffset = (page - 1) * query.limit;
+
     const [
       trendingRows,
       popularMoviesRows,
       popularSeriesRows,
       recentRows,
+      actionScifiRows,
       searchRows,
       genresRaw,
       userWatchedGenreWeights,
@@ -399,6 +403,7 @@ export class CinestreamService {
       this.prisma.content.findMany({
         where: baseWhere,
         include: includeSpec,
+        skip: skipOffset,
         take: query.limit,
         orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
       }),
@@ -414,6 +419,7 @@ export class CinestreamService {
                 : { tmdbId: { gt: 0 } }),
             },
             include: includeSpec,
+            skip: skipOffset,
             take: query.limit,
             orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }],
           }),
@@ -429,15 +435,32 @@ export class CinestreamService {
                 : { tmdbId: { gt: 0 } }),
             },
             include: includeSpec,
+            skip: skipOffset,
             take: query.limit,
-            orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }],
+            orderBy: [{ tmdbRating: 'desc' }, { tmdbPopularity: 'desc' }],
           }),
       this.prisma.content.findMany({
-        where: baseWhere,
+        where: {
+          ...baseWhere,
+          releaseDate: { not: null },
+        },
         include: includeSpec,
+        skip: skipOffset,
         take: query.limit,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: [{ releaseDate: 'desc' }, { tmdbPopularity: 'desc' }],
       }),
+      forceTmdbCatalog && !query.genreId
+        ? this.prisma.content.findMany({
+            where: {
+              ...baseWhere,
+              genres: { some: { genreId: { in: [28, 878, 10759] } } },
+            },
+            include: includeSpec,
+            skip: skipOffset,
+            take: query.limit,
+            orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }],
+          })
+        : Promise.resolve([]),
       searchQ
         ? this.prisma.content.findMany({
             where: {
@@ -477,6 +500,7 @@ export class CinestreamService {
               },
             },
             include: includeSpec,
+            skip: skipOffset,
             take: query.limit,
             orderBy: [{ updatedAt: 'desc' }, { tmdbPopularity: 'desc' }],
           })
@@ -547,6 +571,7 @@ export class CinestreamService {
     const popularSeries = mapAndFilter(popularSeriesRows);
     const recommendedItems = mapAndFilter(recommendedRows);
     const recentItems = mapAndFilter(recentRows);
+    const actionScifiItems = mapAndFilter(actionScifiRows);
     const searchItems = mapAndFilter(searchRows);
     const watchlistItems = mapAndFilter(watchlistRows);
 
@@ -562,22 +587,29 @@ export class CinestreamService {
       if (watchlistItems.length > 0) {
         const watchlistSubtitle =
           typeFilter === 'MOVIE'
-            ? 'Filmes salvos para assistir'
+            ? 'Filmes salvos na sua conta Claquet'
             : typeFilter === 'SERIES'
-              ? 'Séries salvas para assistir'
-              : 'Filmes e séries salvos para assistir';
+              ? 'Séries salvas na sua conta Claquet'
+              : 'Filmes e séries salvos na sua conta Claquet';
         shelves.push({
           id: 'watchlist',
-          title: 'Watchlist',
+          title: 'Minha Lista',
           subtitle: watchlistSubtitle,
           items: watchlistItems,
         });
       }
       if (trendingItems.length > 0) {
         shelves.push({
-          id: 'trending',
-          title: 'Tendências',
-          items: trendingItems,
+          id: 'top10',
+          title: page === 1 ? 'Top 10 · Tendências Hoje' : 'Tendências Hoje',
+          items: page === 1 ? trendingItems.slice(0, 10) : trendingItems,
+        });
+      }
+      if (recentItems.length > 0) {
+        shelves.push({
+          id: 'recent',
+          title: 'Lançamentos Recentes',
+          items: recentItems,
         });
       }
       if (!typeFilter) {
@@ -591,7 +623,7 @@ export class CinestreamService {
         if (popularSeries.length > 0) {
           shelves.push({
             id: 'popular-series',
-            title: 'Séries Populares',
+            title: 'Séries Aclamadas',
             items: popularSeries,
           });
         }
@@ -599,7 +631,7 @@ export class CinestreamService {
         if (popularMovies.length > 0) {
           shelves.push({
             id: 'popular-movies',
-            title: 'Populares',
+            title: 'Filmes Populares',
             items: popularMovies,
           });
         }
@@ -607,15 +639,22 @@ export class CinestreamService {
         if (popularSeries.length > 0) {
           shelves.push({
             id: 'popular-series',
-            title: 'Populares',
+            title: 'Séries Aclamadas',
             items: popularSeries,
           });
         }
       }
+      if (actionScifiItems.length > 0) {
+        shelves.push({
+          id: 'action-scifi',
+          title: 'Ação e Ficção Científica',
+          items: actionScifiItems,
+        });
+      }
       if (recommendedItems.length > 0) {
         shelves.push({
           id: 'recommended',
-          title: 'Recomendações',
+          title: 'Recomendados para Você',
           subtitle: 'Seleção personalizada com base no seu perfil de gosto no Claquet',
           items: recommendedItems,
         });

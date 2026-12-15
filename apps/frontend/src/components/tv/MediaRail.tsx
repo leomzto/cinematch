@@ -1,0 +1,147 @@
+'use client';
+
+import { useRef } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { MediaCard } from './MediaCard';
+import type { TVCatalogRailItem } from './tv-types';
+
+interface MediaRailProps {
+  id: string;
+  title: string;
+  subtitle?: string;
+  items: TVCatalogRailItem[];
+  variant?: 'poster' | 'continue' | 'top10';
+  watchlistIds: Set<number>;
+  compact?: boolean;
+  isLightTheme?: boolean;
+  onSelectItem: (item: TVCatalogRailItem) => void;
+  onLoadMore?: () => void;
+  onFocusCard?: (el: HTMLButtonElement, item: TVCatalogRailItem) => void;
+  onMoveLeftToSidebar?: () => void;
+}
+
+export function MediaRail({
+  id,
+  title,
+  subtitle,
+  items,
+  variant = 'poster',
+  watchlistIds,
+  compact = false,
+  isLightTheme = false,
+  onSelectItem,
+  onLoadMore,
+  onFocusCard,
+  onMoveLeftToSidebar,
+}: MediaRailProps) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const loadedMoreRef = useRef(false);
+
+  if (items.length === 0) return null;
+
+  const scrollByAmount = (direction: 'left' | 'right') => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const delta = Math.round(el.clientWidth * 0.78) * (direction === 'left' ? -1 : 1);
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+    if (direction === 'right' && onLoadMore && !loadedMoreRef.current) {
+      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 400) {
+        loadedMoreRef.current = true;
+        onLoadMore();
+      }
+    }
+  };
+
+  return (
+    <section aria-labelledby={`rail-${id}`} className="group/rail relative">
+      <div className="mb-3 flex items-end justify-between gap-4 px-1">
+        <div>
+          <h2
+            id={`rail-${id}`}
+            className={`text-base sm:text-lg md:text-xl font-extrabold tracking-tight ${
+              isLightTheme ? 'text-slate-900' : 'text-white'
+            }`}
+          >
+            {title}
+          </h2>
+          {subtitle && (
+            <p className={`text-xs ${isLightTheme ? 'text-slate-500' : 'text-slate-400'}`}>
+              {subtitle}
+            </p>
+          )}
+        </div>
+
+        <div className="hidden md:flex items-center gap-1.5 opacity-0 transition group-hover/rail:opacity-100">
+          <button
+            type="button"
+            aria-label={`Rolar ${title} para esquerda`}
+            onClick={() => scrollByAmount('left')}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+              isLightTheme
+                ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+            }`}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label={`Rolar ${title} para direita`}
+            onClick={() => scrollByAmount('right')}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+              isLightTheme
+                ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+            }`}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={scrollerRef}
+        data-tv-rail={id}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (
+            onLoadMore &&
+            !loadedMoreRef.current &&
+            el.scrollLeft + el.clientWidth >= el.scrollWidth - 320
+          ) {
+            loadedMoreRef.current = true;
+            onLoadMore();
+          }
+        }}
+        className="flex gap-3 sm:gap-4 overflow-x-auto pb-3 pt-1 px-1 snap-x snap-mandatory scrollbar-none"
+      >
+        {items.map((item, idx) => (
+          <MediaCard
+            key={`${id}-${item.id}-${idx}`}
+            item={item}
+            variant={variant}
+            rank={variant === 'top10' ? idx + 1 : undefined}
+            inWatchlist={watchlistIds.has(item.id) || Boolean(item.inWatchlist)}
+            compact={compact}
+            isLightTheme={isLightTheme}
+            onSelect={onSelectItem}
+            onFocusCard={(el, focusedItem) => {
+              el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+              if (onLoadMore && !loadedMoreRef.current && idx >= items.length - 3) {
+                loadedMoreRef.current = true;
+                onLoadMore();
+              }
+              onFocusCard?.(el, focusedItem);
+            }}
+            onKeyDownCard={(e) => {
+              if (e.key === 'ArrowLeft' && idx === 0) {
+                e.preventDefault();
+                onMoveLeftToSidebar?.();
+              }
+            }}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}

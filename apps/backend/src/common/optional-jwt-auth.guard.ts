@@ -8,8 +8,10 @@ import {
 } from '@nestjs/common';
 import { AuthService } from '../modules/auth/auth.service';
 import { ClerkTokenVerifierService } from '../modules/auth/clerk-token-verifier.service';
+import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedRequest } from './current-user.decorator';
 import { extractBearerToken } from './jwt-auth.guard';
+import { verifyTvSessionToken } from './tv-token.util';
 
 @Injectable()
 export class OptionalJwtAuthGuard implements CanActivate {
@@ -20,12 +22,30 @@ export class OptionalJwtAuthGuard implements CanActivate {
     private readonly tokenVerifier: ClerkTokenVerifierService,
     @Inject(forwardRef(() => AuthService))
     private readonly authService: AuthService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = extractBearerToken(request.headers.authorization);
     if (!token) {
+      const tvHeader = request.headers['x-claquet-tv-token'];
+      const tvToken = Array.isArray(tvHeader) ? tvHeader[0] : tvHeader;
+      const tvUserId = verifyTvSessionToken(tvToken);
+      if (tvUserId) {
+        const dbUser = await this.prisma.user.findUnique({
+          where: { id: tvUserId },
+          select: { id: true, email: true, clerkUserId: true },
+        });
+        if (dbUser) {
+          request.user = {
+            id: dbUser.id,
+            email: dbUser.email,
+            clerkUserId: dbUser.clerkUserId ?? undefined,
+          };
+          return true;
+        }
+      }
       request.user = undefined;
       return true;
     }

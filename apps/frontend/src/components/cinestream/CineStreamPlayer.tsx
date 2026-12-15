@@ -152,6 +152,8 @@ export function CineStreamPlayer({
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [currentTime, setCurrentTime] = useState(initialPositionSeconds);
+  const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
+  const seekDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLandscapeLocked, setIsLandscapeLocked] = useState(false);
@@ -1607,7 +1609,7 @@ export function CineStreamPlayer({
           >
             <div className="group flex items-center gap-3">
               <span className="w-12 text-right font-mono text-[11px] font-medium text-slate-200 drop-shadow">
-                {formatClock(currentTime)}
+                {formatClock(seekPreviewTime ?? currentTime)}
               </span>
               <div className="relative flex flex-1 items-center">
                 <input
@@ -1616,15 +1618,20 @@ export function CineStreamPlayer({
                   min={0}
                   max={duration > 0 ? duration : 100}
                   step={1}
-                  value={duration > 0 ? Math.min(currentTime, duration) : 0}
+                  value={duration > 0 ? Math.min(seekPreviewTime ?? currentTime, duration) : 0}
                   onChange={(e) => {
                     const next = Number(e.target.value);
-                    if (videoRef.current) {
-                      videoRef.current.currentTime = next;
-                    }
-                    setCurrentTime(next);
+                    setSeekPreviewTime(next);
+                    if (seekDebounceRef.current) clearTimeout(seekDebounceRef.current);
+                    seekDebounceRef.current = setTimeout(() => {
+                      if (videoRef.current) {
+                        videoRef.current.currentTime = next;
+                      }
+                      setCurrentTime(next);
+                      setSeekPreviewTime(null);
+                    }, 180);
                   }}
-                  className="h-1.5 w-full cursor-pointer rounded-full accent-[var(--primary)] transition-all group-hover:h-2"
+                  className="h-1.5 w-full cursor-pointer rounded-full accent-[var(--primary)] transition-all group-hover:h-2 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
                 />
               </div>
               <span className="w-12 font-mono text-[11px] font-medium text-slate-300 drop-shadow">

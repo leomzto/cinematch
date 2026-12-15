@@ -392,13 +392,15 @@ describe('CineStream Extensibility & ProviderManager', () => {
     });
     expect(allRes.selectedProviderId).toBe('tmdb');
     expect(allRes.shelves.map((s) => `${s.id}:${s.title}`)).toEqual([
-      'watchlist:Watchlist',
-      'trending:Tendências',
+      'watchlist:Minha Lista',
+      'top10:Top 10 · Tendências Hoje',
+      'recent:Lançamentos Recentes',
       'popular-movies:Filmes Populares',
-      'popular-series:Séries Populares',
-      'recommended:Recomendações',
+      'popular-series:Séries Aclamadas',
+      'action-scifi:Ação e Ficção Científica',
+      'recommended:Recomendados para Você',
     ]);
-    expect(allRes.shelves[0].subtitle).toBe('Filmes e séries salvos para assistir');
+    expect(allRes.shelves[0].subtitle).toBe('Filmes e séries salvos na sua conta Claquet');
 
     const movieRes = await service.getCatalog('user-1', {
       type: 'MOVIE',
@@ -407,12 +409,14 @@ describe('CineStream Extensibility & ProviderManager', () => {
       onlyPtBrSubtitles: false,
     });
     expect(movieRes.shelves.map((s) => `${s.id}:${s.title}`)).toEqual([
-      'watchlist:Watchlist',
-      'trending:Tendências',
-      'popular-movies:Populares',
-      'recommended:Recomendações',
+      'watchlist:Minha Lista',
+      'top10:Top 10 · Tendências Hoje',
+      'recent:Lançamentos Recentes',
+      'popular-movies:Filmes Populares',
+      'action-scifi:Ação e Ficção Científica',
+      'recommended:Recomendados para Você',
     ]);
-    expect(movieRes.shelves[0].subtitle).toBe('Filmes salvos para assistir');
+    expect(movieRes.shelves[0].subtitle).toBe('Filmes salvos na sua conta Claquet');
 
     const seriesRes = await service.getCatalog('user-1', {
       type: 'SERIES',
@@ -421,11 +425,13 @@ describe('CineStream Extensibility & ProviderManager', () => {
       onlyPtBrSubtitles: false,
     });
     expect(seriesRes.shelves.map((s) => `${s.id}:${s.title}`)).toEqual([
-      'watchlist:Watchlist',
-      'trending:Tendências',
-      'popular-series:Populares',
-      'recommended:Recomendações',
+      'watchlist:Minha Lista',
+      'top10:Top 10 · Tendências Hoje',
+      'recent:Lançamentos Recentes',
+      'popular-series:Séries Aclamadas',
+      'action-scifi:Ação e Ficção Científica',
+      'recommended:Recomendados para Você',
     ]);
-    expect(seriesRes.shelves[0].subtitle).toBe('Séries salvas para assistir');
+    expect(seriesRes.shelves[0].subtitle).toBe('Séries salvas na sua conta Claquet');
   });
 });

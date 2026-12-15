@@ -250,11 +250,13 @@ export async function getCinestreamAddonStreams(
               sources.push({
                 providerId: `addon:${req.addonKey}`,
                 providerName: req.addonName,
+                addonName: req.addonName,
                 kind: 'DIRECT_PLAYBACK',
                 format: inferFormat(url),
                 url,
                 ...(quality ? { quality } : {}),
                 label: `${req.addonName} · ${titleText}`,
+                hasPtBrAudio,
                 audioTracks: hasPtBrAudio
                   ? [{ code: 'pt-BR', label: 'Português (Brasil)', isDubbed: true }]
                   : [],

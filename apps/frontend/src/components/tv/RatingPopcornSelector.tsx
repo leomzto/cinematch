@@ -1,0 +1,97 @@
+'use client';
+
+import { Popcorn, ThumbsDown, ThumbsUp } from 'lucide-react';
+
+interface RatingPopcornSelectorProps {
+  rating: number | null;
+  liked: boolean | null;
+  saving?: boolean;
+  onRate: (nextRating: number) => void;
+  onToggleLike: (liked: boolean) => void;
+  isLightTheme?: boolean;
+}
+
+export function RatingPopcornSelector({
+  rating,
+  liked,
+  saving = false,
+  onRate,
+  onToggleLike,
+  isLightTheme = false,
+}: RatingPopcornSelectorProps) {
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-4 rounded-2xl border p-3.5 ${
+        isLightTheme
+          ? 'border-slate-200 bg-slate-50 text-slate-900'
+          : 'border-white/10 bg-white/5 text-white'
+      }`}
+    >
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-bold uppercase tracking-wider opacity-70">
+          Baldes de Pipoca ({rating ? `${rating}/6` : 'Sem nota'})
+        </span>
+        <div className="flex items-center gap-1.5">
+          {[1, 2, 3, 4, 5, 6].map((value) => {
+            const active = (rating ?? 0) >= value;
+            return (
+              <button
+                key={value}
+                type="button"
+                disabled={saving}
+                aria-label={`Avaliar com ${value} baldes de pipoca`}
+                onClick={() => onRate(value)}
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] focus:scale-110 ${
+                  active
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-400'
+                    : isLightTheme
+                      ? 'border-slate-300 bg-white text-slate-400 hover:text-amber-500'
+                      : 'border-white/15 bg-white/5 text-slate-400 hover:text-amber-300'
+                }`}
+              >
+                <Popcorn className="h-4 w-4" />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-bold uppercase tracking-wider opacity-70">Reação</span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onToggleLike(true)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              liked === true
+                ? 'border-emerald-400 bg-emerald-500/20 text-emerald-400'
+                : isLightTheme
+                  ? 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100'
+                  : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
+            }`}
+          >
+            <ThumbsUp className="h-4 w-4" />
+            Gostei
+          </button>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onToggleLike(false)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              liked === false
+                ? 'border-rose-400 bg-rose-500/20 text-rose-400'
+                : isLightTheme
+                  ? 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100'
+                  : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
+            }`}
+          >
+            <ThumbsDown className="h-4 w-4" />
+            Não gostei
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

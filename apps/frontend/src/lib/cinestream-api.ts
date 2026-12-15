@@ -22,16 +22,25 @@ export interface CinestreamSubtitleTrack {
 export interface CinestreamSource {
   providerId: string;
   providerName: string;
+  addonName?: string;
   kind: CinestreamSourceKind;
   format: CinestreamFormat;
   url: string;
   quality?: string;
   label?: string;
+  hasPtBrAudio?: boolean;
   audioTracks: CinestreamAudioTrack[];
   subtitleTracks: CinestreamSubtitleTrack[];
   requiresSubscription?: boolean;
   price?: number | null;
   country?: string;
+}
+
+export interface ClientStreamRequestSpec {
+  addonId: string;
+  addonKey: string;
+  addonName: string;
+  requestUrls: string[];
 }
 
 export interface CinestreamProviderHealth {
@@ -154,6 +163,8 @@ export async function getCinestreamCatalog(params: {
   providerId?: string;
   streamingCatalogId?: string;
   source?: 'providers' | 'tmdb';
+  page?: number;
+  limit?: number;
   onlyPtBrSubtitles?: boolean;
 } = {}): Promise<CinestreamCatalogResponse> {
   const qs = new URLSearchParams();
@@ -163,6 +174,8 @@ export async function getCinestreamCatalog(params: {
   if (params.providerId) qs.set('providerId', params.providerId);
   if (params.streamingCatalogId) qs.set('streamingCatalogId', params.streamingCatalogId);
   if (params.source) qs.set('source', params.source);
+  if (params.page && params.page > 1) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
   if (params.onlyPtBrSubtitles) qs.set('onlyPtBrSubtitles', 'true');
   const suffix = qs.toString();
   return apiRequest<CinestreamCatalogResponse>(`/cinestream/catalog${suffix ? `?${suffix}` : ''}`);
@@ -398,4 +411,40 @@ export async function deleteRemotePlaybackProgress(contentId: number): Promise<b
   } catch {
     return false;
   }
+}
+
+export function isSourcePtBrAudio(source: CinestreamSource): boolean {
+  if (source.hasPtBrAudio) return true;
+  if (
+    source.audioTracks?.some(
+      (t) =>
+        t.isDubbed ||
+        /pt[-_]?br|^pt$|por|portugu[eê]s|dublado/i.test(`${t.code} ${t.label}`),
+    )
+  ) {
+    return true;
+  }
+  const text = `${source.label ?? ''} ${source.providerName ?? ''}`.toLowerCase();
+  return /\b(dublado|pt[-_]?br|portugu[eê]s|dual\s*[aá]udio|dub)\b/i.test(text);
+}
+
+export function partitionSourcesByPtBr(sources: CinestreamSource[]): {
+  ptBrSources: CinestreamSource[];
+  nonPtBrSources: CinestreamSource[];
+  hasPtBrAudio: boolean;
+} {
+  const ptBrSources: CinestreamSource[] = [];
+  const nonPtBrSources: CinestreamSource[] = [];
+  for (const s of sources) {
+    if (isSourcePtBrAudio(s)) {
+      ptBrSources.push(s);
+    } else {
+      nonPtBrSources.push(s);
+    }
+  }
+  return {
+    ptBrSources,
+    nonPtBrSources,
+    hasPtBrAudio: ptBrSources.length > 0,
+  };
 }

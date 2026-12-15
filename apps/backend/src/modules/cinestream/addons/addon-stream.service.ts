@@ -104,11 +104,13 @@ export class AddonStreamService {
     playableSources: Array<{
       providerId: string;
       providerName: string;
+      addonName: string;
       kind: 'DIRECT_PLAYBACK';
       format: 'HLS' | 'DASH' | 'MP4' | 'IFRAME';
       url: string;
       quality?: string;
       label: string;
+      hasPtBrAudio: boolean;
       audioTracks: Array<{ code: string; label: string; isDubbed: boolean }>;
       subtitleTracks: Array<{
         code: string;
@@ -319,11 +321,13 @@ export class AddonStreamService {
         return {
           providerId: `addon:${stream.addonKey}`,
           providerName: stream.addonName,
+          addonName: stream.addonName,
           kind: 'DIRECT_PLAYBACK' as const,
           format: stream.format as 'HLS' | 'DASH' | 'MP4' | 'IFRAME',
           url: stream.url,
           ...(stream.quality ? { quality: stream.quality } : {}),
           label: `${stream.addonName} · ${stream.title}`,
+          hasPtBrAudio: stream.audioTracks.some((a) => a.confirmedPtBr),
           audioTracks: stream.audioTracks.map((a) => ({
             code: a.code,
             label: a.label,
