@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { AuthService } from '../modules/auth/auth.service';
 import { ClerkTokenVerifierService } from '../modules/auth/clerk-token-verifier.service';
-import { verifyTvSessionToken } from '../modules/auth/tv-pairing.controller';
+import { verifyTvSessionToken } from './tv-token.util';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedRequest } from './current-user.decorator';
 

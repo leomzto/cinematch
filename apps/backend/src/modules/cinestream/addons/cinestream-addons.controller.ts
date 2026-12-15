@@ -17,7 +17,7 @@ import { CurrentUser, type AuthenticatedUser } from '../../../common/current-use
 import { JwtAuthGuard } from '../../../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../../common/optional-jwt-auth.guard';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
-import { verifyTvSessionToken } from '../../auth/tv-pairing.controller';
+import { verifyTvSessionToken } from '../../../common/tv-token.util';
 import { cinestreamTitleParamsSchema } from '../cinestream.dto';
 import { AddonCatalogService } from './addon-catalog.service';
 import { AddonManagerService } from './addon-manager.service';
