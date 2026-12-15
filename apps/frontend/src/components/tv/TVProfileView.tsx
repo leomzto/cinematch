@@ -5,14 +5,14 @@ import { Bookmark, Film, LogOut, Popcorn, Tv, User } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
-import type { TVUserTitleBadge } from './tv-types';
+import { resolveUserBadge, type TVUserBadgesMap } from './tv-types';
 
 interface TVProfileViewProps {
   userName?: string | null;
   userEmail?: string | null;
   userAvatarUrl?: string | null;
   watchlistItems: CinestreamCatalogItem[];
-  userBadges?: Record<number, TVUserTitleBadge>;
+  userBadges?: TVUserBadgesMap;
   isLightTheme?: boolean;
   onSelectItem: (item: CinestreamCatalogItem) => void;
   onSignOut: () => void;
@@ -147,16 +147,19 @@ export function TVProfileView({
         <div className="space-y-3">
           <h2 className="text-lg sm:text-xl font-extrabold">Assistidos Recentemente</h2>
           <div data-tv-nav-row="profile-recent" className="flex gap-3 sm:gap-4 overflow-x-auto pb-2">
-            {recentWatched.map((item) => (
-              <MediaCard
-                key={`recent-${item.id}`}
-                item={item}
-                inWatchlist={watchlistItems.some((w) => w.id === item.id)}
-                userBadge={userBadges?.[item.id]}
-                isLightTheme={isLightTheme}
-                onSelect={onSelectItem}
-              />
-            ))}
+            {recentWatched.map((item) => {
+              const badge = resolveUserBadge(userBadges, item);
+              return (
+                <MediaCard
+                  key={`recent-${item.id}`}
+                  item={item}
+                  inWatchlist={watchlistItems.some((w) => w.id === item.id) || Boolean(badge?.inWishlist)}
+                  userBadge={badge}
+                  isLightTheme={isLightTheme}
+                  onSelect={onSelectItem}
+                />
+              );
+            })}
           </div>
         </div>
       )}
@@ -202,7 +205,7 @@ export function TVProfileView({
                 key={item.id}
                 item={item}
                 inWatchlist
-                userBadge={userBadges?.[item.id]}
+                userBadge={resolveUserBadge(userBadges, item)}
                 isLightTheme={isLightTheme}
                 onSelect={onSelectItem}
               />

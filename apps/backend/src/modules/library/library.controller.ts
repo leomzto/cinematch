@@ -55,6 +55,11 @@ export class LibraryController {
     return this.libraryService.getLibrarySummary(user.id);
   }
 
+  @Get('badges')
+  async badges(@CurrentUser() user: AuthenticatedUser) {
+    return this.libraryService.getLibraryBadges(user.id);
+  }
+
   @Post('import')
   async importFile(
     @CurrentUser() user: AuthenticatedUser,

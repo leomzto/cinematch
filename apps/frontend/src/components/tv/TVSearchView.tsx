@@ -22,12 +22,12 @@ import {
 import { apiRequest } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
-import type { TVPreferences, TVUserTitleBadge } from './tv-types';
+import { resolveUserBadge, type TVPreferences, type TVUserBadgesMap } from './tv-types';
 
 interface TVSearchViewProps {
   genres: Array<{ id: number; name: string }>;
   watchlistIds: Set<number>;
-  userBadges?: Record<number, TVUserTitleBadge>;
+  userBadges?: TVUserBadgesMap;
   initialSuggestions: CinestreamCatalogItem[];
   preferences?: TVPreferences;
   onUpdatePreferences?: (next: TVPreferences) => void;
@@ -671,17 +671,20 @@ export function TVSearchView({
               data-tv-nav-wrap="true"
               className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5"
             >
-              {results.map((item, idx) => (
-                <MediaCard
-                  key={`${item.id}-${idx}`}
-                  item={item}
-                  fullWidth
-                  inWatchlist={watchlistIds.has(item.id)}
-                  userBadge={userBadges?.[item.id]}
-                  isLightTheme={isLightTheme}
-                  onSelect={handleSelectResult}
-                />
-              ))}
+              {results.map((item, idx) => {
+                const badge = resolveUserBadge(userBadges, item);
+                return (
+                  <MediaCard
+                    key={`${item.id}-${idx}`}
+                    item={item}
+                    fullWidth
+                    inWatchlist={watchlistIds.has(item.id) || Boolean(badge?.inWishlist)}
+                    userBadge={badge}
+                    isLightTheme={isLightTheme}
+                    onSelect={handleSelectResult}
+                  />
+                );
+              })}
               {loadingMore &&
                 Array.from({ length: 5 }).map((_, skIdx) => (
                   <div

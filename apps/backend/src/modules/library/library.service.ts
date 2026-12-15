@@ -1015,6 +1015,105 @@ export class LibraryService {
       };
   }
 
+  async getLibraryBadges(userId: string) {
+    const [userContents, sessions, userSeries] = await Promise.all([
+      this.prisma.userContent.findMany({
+        where: { userId },
+        select: {
+          contentId: true,
+          isWatched: true,
+          inWishlist: true,
+          liked: true,
+          rating: true,
+          content: {
+            select: {
+              tmdbId: true,
+              type: true,
+            },
+          },
+        },
+      }),
+      this.prisma.watchSession.findMany({
+        where: { userId },
+        select: {
+          contentId: true,
+          rating: true,
+          content: {
+            select: {
+              tmdbId: true,
+              type: true,
+            },
+          },
+        },
+      }),
+      this.prisma.userSeries.findMany({
+        where: { userId },
+        select: {
+          seriesId: true,
+          status: true,
+        },
+      }),
+    ]);
+
+    const ucByContent = new Map(userContents.map((uc) => [uc.contentId, uc]));
+    const sessionsByContent = new Map<
+      number,
+      { ratings: Array<number | null>; tmdbId: number | null; type: 'MOVIE' | 'SERIES' }
+    >();
+    for (const s of sessions) {
+      const existing = sessionsByContent.get(s.contentId) ?? {
+        ratings: [],
+        tmdbId: s.content.tmdbId,
+        type: s.content.type,
+      };
+      existing.ratings.push(s.rating);
+      sessionsByContent.set(s.contentId, existing);
+    }
+
+    const seriesStatusByContent = new Map<number, 'IN_PROGRESS' | 'COMPLETED'>();
+    for (const us of userSeries) {
+      if (us.status === 'COMPLETED') {
+        seriesStatusByContent.set(us.seriesId, 'COMPLETED');
+      } else if (us.status === 'WATCHING' || us.status === 'PAUSED') {
+        seriesStatusByContent.set(us.seriesId, 'IN_PROGRESS');
+      }
+    }
+
+    const allIds = new Set<number>([
+      ...ucByContent.keys(),
+      ...sessionsByContent.keys(),
+      ...seriesStatusByContent.keys(),
+    ]);
+
+    const items = Array.from(allIds).map((contentId) => {
+      const uc = ucByContent.get(contentId);
+      const sess = sessionsByContent.get(contentId);
+      const seriesStatus = seriesStatusByContent.get(contentId) ?? null;
+      const type: 'MOVIE' | 'SERIES' =
+        uc?.content.type ?? sess?.type ?? (seriesStatus ? 'SERIES' : 'MOVIE');
+      const tmdbId = uc?.content.tmdbId ?? sess?.tmdbId ?? null;
+      const sessionRatings = sess?.ratings ?? [];
+      const { effectiveRating } = computeEffectiveRating(uc?.rating ?? null, sessionRatings);
+      const hasAnySession = sessionRatings.length > 0;
+      const isWatched = Boolean(
+        uc?.isWatched || (type === 'MOVIE' && hasAnySession) || seriesStatus === 'COMPLETED',
+      );
+
+      return {
+        contentId,
+        tmdbId,
+        type,
+        isWatched,
+        inWishlist: Boolean(uc?.inWishlist),
+        liked: uc?.liked ?? null,
+        rating: effectiveRating ?? null,
+        seriesStatus,
+      };
+    });
+
+    return { items };
+  }
+
   async getLibrarySummary(userId: string) {
     const [
       watched,

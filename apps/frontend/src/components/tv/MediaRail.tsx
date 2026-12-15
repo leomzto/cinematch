@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaCard } from './MediaCard';
-import type { TVCatalogRailItem, TVUserTitleBadge } from './tv-types';
+import { resolveUserBadge, type TVCatalogRailItem, type TVUserBadgesMap } from './tv-types';
 
 interface MediaRailProps {
   id: string;
@@ -12,7 +12,7 @@ interface MediaRailProps {
   items: TVCatalogRailItem[];
   variant?: 'poster' | 'continue' | 'top10';
   watchlistIds: Set<number>;
-  userBadges?: Record<number, TVUserTitleBadge>;
+  userBadges?: TVUserBadgesMap;
   compact?: boolean;
   isLightTheme?: boolean;
   onSelectItem: (item: TVCatalogRailItem) => void;
@@ -118,26 +118,29 @@ export function MediaRail({
         }}
         className="flex gap-3 sm:gap-4 overflow-x-auto pb-3 pt-1 px-1 snap-x snap-mandatory scrollbar-none"
       >
-        {items.map((item, idx) => (
-          <MediaCard
-            key={`${id}-${item.id}-${idx}`}
-            item={item}
-            variant={variant}
-            rank={variant === 'top10' ? idx + 1 : undefined}
-            inWatchlist={watchlistIds.has(item.id) || Boolean(item.inWatchlist)}
-            userBadge={userBadges?.[item.id]}
-            compact={compact}
-            isLightTheme={isLightTheme}
-            onSelect={onSelectItem}
-            onFocusCard={(el, focusedItem) => {
-              if (onLoadMore && !loadedMoreRef.current && idx >= items.length - 3) {
-                loadedMoreRef.current = true;
-                onLoadMore();
-              }
-              onFocusCard?.(el, focusedItem);
-            }}
-          />
-        ))}
+        {items.map((item, idx) => {
+          const badge = resolveUserBadge(userBadges, item);
+          return (
+            <MediaCard
+              key={`${id}-${item.id}-${idx}`}
+              item={item}
+              variant={variant}
+              rank={variant === 'top10' ? idx + 1 : undefined}
+              inWatchlist={watchlistIds.has(item.id) || Boolean(item.inWatchlist) || Boolean(badge?.inWishlist)}
+              userBadge={badge}
+              compact={compact}
+              isLightTheme={isLightTheme}
+              onSelect={onSelectItem}
+              onFocusCard={(el, focusedItem) => {
+                if (onLoadMore && !loadedMoreRef.current && idx >= items.length - 3) {
+                  loadedMoreRef.current = true;
+                  onLoadMore();
+                }
+                onFocusCard?.(el, focusedItem);
+              }}
+            />
+          );
+        })}
       </div>
     </section>
   );

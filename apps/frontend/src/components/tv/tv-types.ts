@@ -100,9 +100,25 @@ export function tmdbImageUrl(path: string | null | undefined, size = 'w500'): st
 
 export interface TVUserTitleBadge {
   isWatched?: boolean;
+  inWishlist?: boolean;
   liked?: boolean | null;
   rating?: number | null;
   seriesStatus?: 'IN_PROGRESS' | 'COMPLETED' | null;
+}
+
+export type TVUserBadgesMap = Record<string, TVUserTitleBadge>;
+
+export function resolveUserBadge(
+  map: TVUserBadgesMap | undefined,
+  item: { id: number; tmdbId?: number | null; type: 'MOVIE' | 'SERIES' },
+): TVUserTitleBadge | undefined {
+  if (!map) return undefined;
+  const byId = map[String(item.id)];
+  if (byId) return byId;
+  if (item.tmdbId) {
+    return map[`tmdb:${item.type}:${item.tmdbId}`];
+  }
+  return undefined;
 }
 
 export function getUpcomingReleaseYear(item: {

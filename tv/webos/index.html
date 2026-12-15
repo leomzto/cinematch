@@ -927,6 +927,11 @@
         return null;
       }
 
+      function resolveTvUserBadge(item) {
+        if (!item) return {};
+        return state.userBadges[String(item.id)] || (item.tmdbId ? state.userBadges['tmdb:' + item.type + ':' + item.tmdbId] : null) || {};
+      }
+
       function applyBadgesToThumb(thumbWrap, item, variant) {
         if (!thumbWrap || !item) return;
         var oldBadges = thumbWrap.querySelector('.card-badges');
@@ -934,7 +939,7 @@
         var oldPersonal = thumbWrap.querySelector('.card-personal-badge');
         if (oldPersonal && oldPersonal.parentNode) oldPersonal.parentNode.removeChild(oldPersonal);
 
-        var ub = state.userBadges[item.id] || {};
+        var ub = resolveTvUserBadge(item);
         var upYear = item.type === 'MOVIE' ? getUpcomingYear(item) : null;
         var isCompletedSeries = item.type === 'SERIES' && (ub.seriesStatus === 'COMPLETED' || (ub.isWatched && ub.seriesStatus !== 'IN_PROGRESS'));
         var isInProgressSeries = item.type === 'SERIES' && ub.seriesStatus === 'IN_PROGRESS';
@@ -980,8 +985,8 @@
 
         badges.appendChild(leftCol);
 
-        var inWl = false;
-        for (var w = 0; w < state.watchlistItems.length; w++) {
+        var inWl = Boolean(ub.inWishlist);
+        for (var w = 0; !inWl && w < state.watchlistItems.length; w++) {
           var wi = state.watchlistItems[w].content || state.watchlistItems[w];
           if (wi && wi.id === item.id) { inWl = true; break; }
         }
@@ -1013,6 +1018,18 @@
           }
           pb.innerHTML = html;
           thumbWrap.appendChild(pb);
+        }
+      }
+
+      function updateAllCardBadgesInDom() {
+        var nodes = document.querySelectorAll('[data-content-id]');
+        for (var i = 0; i < nodes.length; i++) {
+          var cardEl = nodes[i];
+          var thumb = cardEl.querySelector('.card-thumb-wrap');
+          var raw = cardEl._claquetItem;
+          if (thumb && raw) {
+            applyBadgesToThumb(thumb, raw, cardEl.className.indexOf('continue') !== -1 ? 'continue' : 'poster');
+          }
         }
       }
 
@@ -1277,14 +1294,15 @@
               for (var cwi = 0; cwi < state.continueItems.length; cwi++) {
                 var cwe = state.continueItems[cwi];
                 if (cwe && cwe.type === 'SERIES' && cwe.contentId) {
-                  var prevB = state.userBadges[cwe.contentId] || {};
+                  var cKey = String(cwe.contentId);
+                  var prevB = state.userBadges[cKey] || {};
                   if (prevB.seriesStatus !== 'COMPLETED') {
                     prevB.seriesStatus = 'IN_PROGRESS';
-                    state.userBadges[cwe.contentId] = prevB;
-                    updateCardBadgesInDom(cwe.contentId);
+                    state.userBadges[cKey] = prevB;
                   }
                 }
               }
+              updateAllCardBadgesInDom();
             }
           });
           loadUserBadges();
@@ -1292,44 +1310,23 @@
       }
 
       function loadUserBadges() {
-        function mergeLibRows(rows) {
-          if (!rows) return;
-          for (var i = 0; i < rows.length; i++) {
-            var r = rows[i];
-            var cid = (r && typeof r.id === 'number') ? r.id : (r && r.content && r.content.id);
-            if (!cid || !r.libraryState) continue;
-            var ls = r.libraryState;
-            var prev = state.userBadges[cid] || {};
-            if (ls.isWatched) prev.isWatched = true;
-            if (ls.liked === true || ls.liked === false) prev.liked = ls.liked;
-            if (ls.effectiveRating || ls.rating) prev.rating = ls.effectiveRating || ls.rating;
-            state.userBadges[cid] = prev;
-            updateCardBadgesInDom(cid);
-          }
-        }
-        ajax('GET', API_BASE + '/library?tab=WATCHED&type=ALL&limit=100', null, function (e1, d1) {
-          if (!e1 && d1 && d1.items) mergeLibRows(d1.items);
-        });
-        ajax('GET', API_BASE + '/library?tab=RATED&type=ALL&limit=100', null, function (e2, d2) {
-          if (!e2 && d2 && d2.items) mergeLibRows(d2.items);
-        });
-        ajax('GET', API_BASE + '/series', null, function (e3, d3) {
-          if (!e3 && d3 && d3.items) {
-            for (var i = 0; i < d3.items.length; i++) {
-              var sr = d3.items[i];
-              var cid = sr && sr.content && sr.content.id;
-              if (!cid) continue;
-              var prev = state.userBadges[cid] || {};
-              if (sr.status === 'COMPLETED') {
-                prev.seriesStatus = 'COMPLETED';
-                prev.isWatched = true;
-              } else if (sr.status === 'WATCHING') {
-                prev.seriesStatus = 'IN_PROGRESS';
-              }
-              state.userBadges[cid] = prev;
-              updateCardBadgesInDom(cid);
+        ajax('GET', API_BASE + '/library/badges', null, function (err, res) {
+          if (err || !res || !res.items) return;
+          for (var i = 0; i < res.items.length; i++) {
+            var r = res.items[i];
+            var badge = {
+              isWatched: Boolean(r.isWatched),
+              inWishlist: Boolean(r.inWishlist),
+              liked: r.liked,
+              rating: r.rating,
+              seriesStatus: r.seriesStatus || null
+            };
+            state.userBadges[String(r.contentId)] = badge;
+            if (r.tmdbId) {
+              state.userBadges['tmdb:' + r.type + ':' + r.tmdbId] = badge;
             }
           }
+          updateAllCardBadgesInDom();
         });
       }
 
@@ -1381,11 +1378,7 @@
             b.onclick = function () {
               renderPopcorns(val);
               if (!state.currentDetail) return;
-              var ubRate = state.userBadges[state.currentDetail.id] || {};
-              ubRate.rating = val;
-              if (state.currentDetail.type === 'MOVIE') ubRate.isWatched = true;
-              state.userBadges[state.currentDetail.id] = ubRate;
-              updateCardBadgesInDom(state.currentDetail.id);
+              patchDetailUserBadge({ rating: val, isWatched: state.currentDetail.type === 'MOVIE' ? true : undefined });
               ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { isWatched: true, rating: val }, function (e) {
                 document.getElementById('detail-msg').textContent = e ? 'Faça login para avaliar.' : 'Avaliado com ' + val + ' baldes!';
               });
@@ -1946,24 +1939,32 @@
           refreshAuth();
         });
       };
+      function patchDetailUserBadge(patch) {
+        var d = state.currentDetail;
+        if (!d) return;
+        var keys = [String(d.id)];
+        if (d.tmdbId) keys.push('tmdb:' + d.type + ':' + d.tmdbId);
+        for (var i = 0; i < keys.length; i++) {
+          var k = keys[i];
+          var cur = state.userBadges[k] || {};
+          if (patch.rating !== undefined) cur.rating = patch.rating;
+          if (patch.liked !== undefined) cur.liked = patch.liked;
+          if (patch.isWatched !== undefined) cur.isWatched = patch.isWatched;
+          state.userBadges[k] = cur;
+        }
+        updateAllCardBadgesInDom();
+      }
+
       document.getElementById('btn-detail-like').onclick = function () {
         if (!state.currentDetail) return;
-        var ubL = state.userBadges[state.currentDetail.id] || {};
-        ubL.liked = true;
-        if (state.currentDetail.type === 'MOVIE') ubL.isWatched = true;
-        state.userBadges[state.currentDetail.id] = ubL;
-        updateCardBadgesInDom(state.currentDetail.id);
+        patchDetailUserBadge({ liked: true, isWatched: state.currentDetail.type === 'MOVIE' ? true : undefined });
         ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { liked: true }, function () {
           document.getElementById('detail-msg').textContent = 'Marcado como Gostei!';
         });
       };
       document.getElementById('btn-detail-dislike').onclick = function () {
         if (!state.currentDetail) return;
-        var ubD = state.userBadges[state.currentDetail.id] || {};
-        ubD.liked = false;
-        if (state.currentDetail.type === 'MOVIE') ubD.isWatched = true;
-        state.userBadges[state.currentDetail.id] = ubD;
-        updateCardBadgesInDom(state.currentDetail.id);
+        patchDetailUserBadge({ liked: false, isWatched: state.currentDetail.type === 'MOVIE' ? true : undefined });
         ajax('PUT', API_BASE + '/library/' + state.currentDetail.id, { liked: false }, function () {
           document.getElementById('detail-msg').textContent = 'Marcado como Não gostei.';
         });

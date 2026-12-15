@@ -34,30 +34,25 @@ import { TVTrailerModal } from '@/components/tv/TVTrailerModal';
 import { focusFirstInTVMain, useTVGridNavigation } from '@/components/tv/useTVGridNavigation';
 import {
   loadTVPreferences,
+  resolveUserBadge,
   saveTVPreferences,
   TV_STREAMING_SERVICES,
   type TVCatalogRailItem,
   type TVPreferences,
   type TVSection,
+  type TVUserBadgesMap,
   type TVUserTitleBadge,
 } from '@/components/tv/tv-types';
 
-interface LibraryBadgeRow {
-  id?: number;
-  content?: { id?: number };
-  libraryState?: {
-    isWatched?: boolean;
-    liked?: boolean | null;
-    rating?: number | null;
-    effectiveRating?: number | null;
-  };
-}
-
-interface SeriesBadgeResponse {
-  items?: Array<{
-    content?: { id?: number };
-    status?: string;
-  }>;
+interface LibraryBadgeItem {
+  contentId: number;
+  tmdbId: number | null;
+  type: 'MOVIE' | 'SERIES';
+  isWatched: boolean;
+  inWishlist: boolean;
+  liked: boolean | null;
+  rating: number | null;
+  seriesStatus: 'IN_PROGRESS' | 'COMPLETED' | null;
 }
 
 interface LibraryListResponse {
@@ -86,7 +81,7 @@ export default function ClaquetTvPage() {
   const [genres, setGenres] = useState<Array<{ id: number; name: string }>>([]);
   const [continueWatching, setContinueWatching] = useState<CinestreamContinueWatchingEntry[]>([]);
   const [watchlistItems, setWatchlistItems] = useState<CinestreamCatalogItem[]>([]);
-  const [userBadges, setUserBadges] = useState<Record<number, TVUserTitleBadge>>({});
+  const [userBadges, setUserBadges] = useState<TVUserBadgesMap>({});
   const [selectedStreamingId, setSelectedStreamingId] = useState<string>('streaming.nfx');
   const [streamingItems, setStreamingItems] = useState<CinestreamCatalogItem[]>([]);
   const [loadingStreaming, setLoadingStreaming] = useState(false);
@@ -168,12 +163,13 @@ export default function ClaquetTvPage() {
       const list = res.continueWatching ?? res.items ?? [];
       setContinueWatching(list);
       setUserBadges((prev) => {
-        const next = { ...prev };
+        const next: TVUserBadgesMap = { ...prev };
         for (const entry of list) {
           if (entry.type === 'SERIES' && entry.contentId) {
-            const existing = next[entry.contentId] ?? {};
+            const key = String(entry.contentId);
+            const existing = next[key] ?? {};
             if (existing.seriesStatus !== 'COMPLETED') {
-              next[entry.contentId] = { ...existing, seriesStatus: 'IN_PROGRESS' };
+              next[key] = { ...existing, seriesStatus: 'IN_PROGRESS' };
             }
           }
         }
@@ -190,51 +186,29 @@ export default function ClaquetTvPage() {
       return;
     }
     try {
-      const [watchedRes, ratedRes, seriesRes] = await Promise.all([
-        apiRequest<{ items?: LibraryBadgeRow[] }>('/library?tab=WATCHED&type=ALL&limit=100').catch(() => ({ items: [] })),
-        apiRequest<{ items?: LibraryBadgeRow[] }>('/library?tab=RATED&type=ALL&limit=100').catch(() => ({ items: [] })),
-        apiRequest<SeriesBadgeResponse>('/series').catch(() => ({ items: [] })),
-      ]);
-      const next: Record<number, TVUserTitleBadge> = {};
-      const mergeLibrary = (rows?: LibraryBadgeRow[]) => {
-        for (const row of rows ?? []) {
-          const cid = typeof row.id === 'number' ? row.id : row.content?.id;
-          if (!cid) continue;
-          const ls = row.libraryState;
-          if (!ls) continue;
-          const prev = next[cid] ?? {};
-          next[cid] = {
-            ...prev,
-            isWatched: Boolean(ls.isWatched ?? prev.isWatched),
-            liked: ls.liked !== undefined ? ls.liked : prev.liked,
-            rating: ls.effectiveRating ?? ls.rating ?? prev.rating ?? null,
-          };
-        }
-      };
-      mergeLibrary(watchedRes.items);
-      mergeLibrary(ratedRes.items);
-
-      for (const sRow of seriesRes.items ?? []) {
-        const cid = sRow.content?.id;
-        if (!cid) continue;
-        const prev = next[cid] ?? {};
-        const st = sRow.status;
-        const seriesStatus: TVUserTitleBadge['seriesStatus'] =
-          st === 'COMPLETED' ? 'COMPLETED' : st === 'WATCHING' ? 'IN_PROGRESS' : prev.seriesStatus ?? null;
-        next[cid] = {
-          ...prev,
-          seriesStatus,
-          ...(seriesStatus === 'COMPLETED' ? { isWatched: true } : {}),
+      const res = await apiRequest<{ items?: LibraryBadgeItem[] }>('/library/badges');
+      const next: TVUserBadgesMap = {};
+      for (const row of res.items ?? []) {
+        const badge: TVUserTitleBadge = {
+          isWatched: row.isWatched,
+          inWishlist: row.inWishlist,
+          liked: row.liked,
+          rating: row.rating,
+          seriesStatus: row.seriesStatus,
         };
+        next[String(row.contentId)] = badge;
+        if (row.tmdbId) {
+          next[`tmdb:${row.type}:${row.tmdbId}`] = badge;
+        }
       }
 
       setUserBadges((prev) => {
-        const merged = { ...next };
+        const merged: TVUserBadgesMap = { ...next };
         for (const [k, v] of Object.entries(prev)) {
-          const id = Number(k);
-          if (!merged[id]) merged[id] = v;
-          else if (v.seriesStatus === 'IN_PROGRESS' && !merged[id].seriesStatus) {
-            merged[id] = { ...merged[id], seriesStatus: 'IN_PROGRESS' };
+          if (!merged[k]) {
+            merged[k] = v;
+          } else if (v.seriesStatus === 'IN_PROGRESS' && !merged[k].seriesStatus) {
+            merged[k] = { ...merged[k], seriesStatus: 'IN_PROGRESS' };
           }
         }
         return merged;
@@ -244,15 +218,22 @@ export default function ClaquetTvPage() {
     }
   }, [user]);
 
-  const handleUserBadgeUpdate = useCallback((contentId: number, patch: Partial<TVUserTitleBadge>) => {
-    setUserBadges((prev) => ({
-      ...prev,
-      [contentId]: {
-        ...(prev[contentId] ?? {}),
-        ...patch,
-      },
-    }));
-  }, []);
+  const handleUserBadgeUpdate = useCallback(
+    (contentId: number, patch: Partial<TVUserTitleBadge>) => {
+      setUserBadges((prev) => {
+        const next: TVUserBadgesMap = { ...prev };
+        const key = String(contentId);
+        const updated: TVUserTitleBadge = { ...(next[key] ?? {}), ...patch };
+        next[key] = updated;
+        if (detailItem && detailItem.id === contentId && detailItem.tmdbId) {
+          const tKey = `tmdb:${detailItem.type}:${detailItem.tmdbId}`;
+          next[tKey] = { ...(next[tKey] ?? {}), ...patch };
+        }
+        return next;
+      });
+    },
+    [detailItem],
+  );
 
   const loadCatalog = useCallback(
     async (targetSection: TVSection, page = 1, append = false) => {
@@ -956,18 +937,21 @@ export default function ClaquetTvPage() {
                         data-tv-nav-wrap="true"
                         className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3 sm:gap-4"
                       >
-                        {exploreItems.map((item, idx) => (
-                          <MediaCard
-                            key={`explore-${item.id}-${idx}`}
-                            item={item}
-                            fullWidth
-                            inWatchlist={watchlistIds.has(item.id)}
-                            userBadge={userBadges[item.id]}
-                            compact={preferences.cardDensity === 'compact'}
-                            isLightTheme={isLight}
-                            onSelect={(it) => setDetailItem(it)}
-                          />
-                        ))}
+                        {exploreItems.map((item, idx) => {
+                          const badge = resolveUserBadge(userBadges, item);
+                          return (
+                            <MediaCard
+                              key={`explore-${item.id}-${idx}`}
+                              item={item}
+                              fullWidth
+                              inWatchlist={watchlistIds.has(item.id) || Boolean(badge?.inWishlist)}
+                              userBadge={badge}
+                              compact={preferences.cardDensity === 'compact'}
+                              isLightTheme={isLight}
+                              onSelect={(it) => setDetailItem(it)}
+                            />
+                          );
+                        })}
                         {loadingExploreMore &&
                           Array.from({ length: 7 }).map((_, sk) => (
                             <div
