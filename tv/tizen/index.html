@@ -199,12 +199,15 @@
         activeSourceIdx: 0,
         hlsInstance: null,
         pairTimer: null,
-        user: null
+        user: null,
+        tvToken: ''
       };
 
       try {
         var savedUser = window.localStorage.getItem('claquet_tv_user');
         if (savedUser) state.user = JSON.parse(savedUser);
+        var savedToken = window.localStorage.getItem('claquet_tv_token');
+        if (savedToken) state.tvToken = savedToken;
       } catch (e) {}
 
       function updateAccountButton() {
@@ -222,6 +225,9 @@
         var xhr = new XMLHttpRequest();
         xhr.open(method, url, true);
         xhr.setRequestHeader('Accept', 'application/json');
+        if (url.indexOf(API_BASE) === 0 && state.tvToken) {
+          xhr.setRequestHeader('X-Claquet-Tv-Token', state.tvToken);
+        }
         if (body) xhr.setRequestHeader('Content-Type', 'application/json');
         xhr.timeout = 14000;
         xhr.onreadystatechange = function () {
@@ -515,18 +521,59 @@
           var playable = [];
           for (var i = 0; i < rawList.length; i++) {
             var s = rawList[i];
-            if (s && s.url && (s.format === 'MP4' || s.format === 'HLS' || s.url.indexOf('.mp4') !== -1 || s.url.indexOf('.m3u8') !== -1)) {
+            if (s && s.url && /^https?:\/\//i.test(s.url) && (s.format === 'MP4' || s.format === 'HLS' || s.url.indexOf('.mp4') !== -1 || s.url.indexOf('.m3u8') !== -1)) {
               playable.push(s);
             }
           }
-          if (playable.length === 0) {
-            statusEl.textContent = 'Nenhuma fonte MP4/HLS encontrada nos add-ons para este título.';
+
+          var clientReqs = (!err && data && data.clientStreamRequests && data.clientStreamRequests.length)
+            ? data.clientStreamRequests.slice(0, 3)
+            : [];
+
+          var finishPlay = function (sourcesList) {
+            if (sourcesList.length === 0) {
+              statusEl.textContent = !state.tvToken
+                ? 'Nenhuma fonte pública disponível. Faça login com QR Code no topo para usar seus add-ons.'
+                : 'Nenhuma fonte MP4/HLS encontrada nos add-ons para este título.';
+              return;
+            }
+            state.activeSources = sourcesList;
+            closeDetail();
+            var label = (item.title || '') + (item.type === 'SERIES' ? ' · T' + (season || 1) + 'E' + (episode || 1) : '');
+            startPlaybackAt(0, label);
+          };
+
+          if (playable.length === 0 && clientReqs.length > 0) {
+            statusEl.textContent = 'Consultando add-ons direto pela TV...';
+            var pending = clientReqs.length;
+            var collected = [];
+            for (var c = 0; c < clientReqs.length; c++) {
+              (function (req) {
+                ajax('GET', req.streamUrl, null, function (cErr, cData) {
+                  if (!cErr && cData && cData.streams && cData.streams.length) {
+                    for (var m = 0; m < cData.streams.length; m++) {
+                      var cs = cData.streams[m];
+                      if (cs && cs.url && /^https?:\/\//i.test(cs.url) && cs.url.indexOf('magnet:') !== 0) {
+                        var fmt = cs.url.indexOf('.m3u8') !== -1 ? 'HLS' : 'MP4';
+                        collected.push({
+                          providerName: req.addonName || 'Add-on',
+                          format: fmt,
+                          url: cs.url
+                        });
+                      }
+                    }
+                  }
+                  pending -= 1;
+                  if (pending === 0) {
+                    finishPlay(collected);
+                  }
+                });
+              })(clientReqs[c]);
+            }
             return;
           }
-          state.activeSources = playable;
-          closeDetail();
-          var label = (item.title || '') + (item.type === 'SERIES' ? ' · T' + (season || 1) + 'E' + (episode || 1) : '');
-          startPlaybackAt(0, label);
+
+          finishPlay(playable);
         });
       }
 
@@ -548,7 +595,11 @@
       function openQrLogin() {
         if (state.user) {
           state.user = null;
-          try { window.localStorage.removeItem('claquet_tv_user'); } catch (e) {}
+          state.tvToken = '';
+          try {
+            window.localStorage.removeItem('claquet_tv_user');
+            window.localStorage.removeItem('claquet_tv_token');
+          } catch (e) {}
           updateAccountButton();
           return;
         }
@@ -578,7 +629,13 @@
               } else if (pData.status === 'approved') {
                 stopPairPolling();
                 state.user = pData.user || { displayName: 'Conectado' };
-                try { window.localStorage.setItem('claquet_tv_user', JSON.stringify(state.user)); } catch (e) {}
+                state.tvToken = pData.tvSessionToken || '';
+                try {
+                  window.localStorage.setItem('claquet_tv_user', JSON.stringify(state.user));
+                  if (state.tvToken) {
+                    window.localStorage.setItem('claquet_tv_token', state.tvToken);
+                  }
+                } catch (e) {}
                 updateAccountButton();
                 closeQrLogin();
               }
