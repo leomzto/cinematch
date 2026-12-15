@@ -122,7 +122,7 @@ export function TVNavigationSidebar({
       {/* Topo: Logo + Perfil */}
       <div className="flex flex-col gap-3 pt-5 px-3">
         <div className="flex items-center gap-3 px-2 pb-2">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0064FF] text-white shadow-lg shadow-[#0064FF]/40">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-[#0064FF] text-white shadow-lg shadow-[#0064FF]/40">
             <Clapperboard className="h-5 w-5" />
           </div>
           {expanded && (

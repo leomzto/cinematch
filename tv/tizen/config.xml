@@ -7,5 +7,7 @@
   <name>Claquet TV+</name>
   <tizen:privilege name="http://tizen.org/privilege/internet" />
   <tizen:profile name="tv-samsung" />
+  <tizen:content-security-policy>default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-src * https://www.youtube.com https://www.youtube-nocookie.com https://cinematch-azure.vercel.app; media-src * blob: data: https://*.googlevideo.com;</tizen:content-security-policy>
+  <tizen:allow-navigation>*</tizen:allow-navigation>
   <access origin="*" subdomains="true" />
 </widget>

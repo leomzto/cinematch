@@ -31,7 +31,7 @@
     body.light .sidebar.expanded { background: #ffffff; }
     .sb-brand { display: flex; align-items: center; gap: 12px; padding: 4px 6px 14px 6px; }
     .sb-logo {
-      width: 44px; height: 44px; min-width: 44px; border-radius: 12px;
+      width: 44px; height: 44px; min-width: 44px; border-radius: 0px;
       background: #0064ff; color: #fff; font-weight: 900; font-size: 20px;
       display: flex; align-items: center; justify-content: center;
       box-shadow: 0 0 20px rgba(0,100,255,0.55);
@@ -402,7 +402,6 @@
     <div class="intro-beam"></div>
     <div class="intro-stage">
       <svg width="112" height="112" viewBox="0 0 64 64" fill="none">
-        <rect width="64" height="64" rx="14" fill="#0B101B" />
         <defs>
           <linearGradient id="clqTvIntroMain" x1="8" y1="52" x2="58" y2="14" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stop-color="#9BA8FF" />
@@ -428,7 +427,7 @@
       </svg>
       <div style="display:flex;align-items:center;gap:10px;">
         <span style="font-size:36px;font-weight:900;color:#ffffff;letter-spacing:-0.02em;">Claquet</span>
-        <span style="background:#0064ff;color:#ffffff;padding:4px 10px;border-radius:10px;font-size:20px;font-weight:900;letter-spacing:0.06em;">TV+</span>
+        <span style="background:#0064ff;color:#ffffff;padding:4px 10px;border-radius:0px;font-size:20px;font-weight:900;letter-spacing:0.06em;">TV+</span>
       </div>
     </div>
   </div>
@@ -1303,7 +1302,7 @@
         return yt[0];
       }
 
-      function openTrailer(key, title, lang, returnEl) {
+      function openTrailer(key, title, lang, returnEl, extraKeys) {
         if (!key) return;
         state.trailerReturnEl = returnEl || document.activeElement;
         state.trailerPaused = false;
@@ -1312,9 +1311,11 @@
         document.getElementById('trailer-lang').textContent = 'TRAILER OFICIAL' + (lang ? ' · ' + String(lang).toUpperCase() : '');
         document.getElementById('btn-trailer-play').textContent = 'Pausar';
         document.getElementById('btn-trailer-mute').textContent = 'Silenciar';
+        var keysParam = (extraKeys && extraKeys.length) ? extraKeys.join(',') : key;
         document.getElementById('trailer-iframe').src =
-          'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(key) +
-          '?autoplay=1&enablejsapi=1&rel=0&modestbranding=1&controls=1&playsinline=1';
+          'https://cinematch-azure.vercel.app/tv/trailer?v=' + encodeURIComponent(key) +
+          '&keys=' + encodeURIComponent(keysParam) +
+          '&title=' + encodeURIComponent(title || 'Trailer');
         document.getElementById('trailer-overlay').className = 'player-overlay open';
         document.getElementById('btn-trailer-play').focus();
       }
@@ -1483,7 +1484,7 @@
         document.getElementById('detail-overview').textContent = item.overview || '';
         document.getElementById('detail-msg').textContent = '';
         document.getElementById('detail-series-box').style.display = 'none';
-        state.detailTrailerKey = null;
+        state.detailTrailerKeys = [];
         var dtBtn = document.getElementById('btn-detail-trailer');
         if (dtBtn) dtBtn.style.display = 'none';
         renderPopcorns(0);
@@ -1497,6 +1498,16 @@
             if (res.content.userState && res.content.userState.rating) renderPopcorns(res.content.userState.rating);
           }
           var bestTr = res.trailer || pickBestTrailer(res.content && res.content.videos);
+          var allYtKeys = [];
+          if (bestTr && bestTr.key) allYtKeys.push(bestTr.key);
+          var vids = (res.content && res.content.videos) || [];
+          for (var vi = 0; vi < vids.length; vi++) {
+            var vk = vids[vi] && vids[vi].key;
+            if (vk && allYtKeys.indexOf(vk) === -1 && (!vids[vi].site || String(vids[vi].site).toLowerCase() === 'youtube')) {
+              allYtKeys.push(vk);
+            }
+          }
+          state.detailTrailerKeys = allYtKeys;
           if (bestTr && bestTr.key) {
             state.detailTrailerKey = bestTr;
             if (dtBtn) dtBtn.style.display = 'inline-flex';
@@ -2089,7 +2100,7 @@
       document.getElementById('hero-details').onclick = function () { if (state.heroItem) openDetail(state.heroItem); };
       document.getElementById('btn-detail-trailer').onclick = function () {
         if (state.detailTrailerKey && state.detailTrailerKey.key) {
-          openTrailer(state.detailTrailerKey.key, state.currentDetail && state.currentDetail.title, state.detailTrailerKey.language, this);
+          openTrailer(state.detailTrailerKey.key, state.currentDetail && state.currentDetail.title, state.detailTrailerKey.language, this, state.detailTrailerKeys);
         }
       };
       document.getElementById('btn-trailer-top-close').onclick = closeTrailer;

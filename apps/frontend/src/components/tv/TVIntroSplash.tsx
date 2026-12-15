@@ -223,7 +223,6 @@ export function TVIntroSplash({ enabled, onFinish }: TVIntroSplashProps) {
           aria-hidden="true"
           className="drop-shadow-[0_18px_42px_rgba(0,100,255,0.45)]"
         >
-          <rect width="64" height="64" rx="14" fill="#0B101B" />
           <defs>
             <linearGradient id="clqIntroMain" x1="8" y1="52" x2="58" y2="14" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#9BA8FF" />
@@ -260,7 +259,7 @@ export function TVIntroSplash({ enabled, onFinish }: TVIntroSplashProps) {
           <span className="text-3xl sm:text-4xl font-black tracking-tight text-white">
             Claquet
           </span>
-          <span className="rounded-lg bg-[#0064FF] px-2.5 py-0.5 text-lg sm:text-xl font-black tracking-wider text-white shadow-lg shadow-[#0064FF]/40">
+          <span className="rounded-none bg-[#0064FF] px-2.5 py-0.5 text-lg sm:text-xl font-black tracking-wider text-white shadow-lg shadow-[#0064FF]/40">
             TV+
           </span>
         </div>
