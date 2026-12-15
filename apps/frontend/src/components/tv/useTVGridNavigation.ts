@@ -77,6 +77,35 @@ function ensureElementVisibleInContainer(el: HTMLElement) {
   el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
 }
 
+function normalizeTVDirection(e: KeyboardEvent): 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | null {
+  const code = e.keyCode || e.which;
+  if (e.key === 'ArrowUp' || code === 38) return 'ArrowUp';
+  if (e.key === 'ArrowDown' || code === 40) return 'ArrowDown';
+  if (e.key === 'ArrowLeft' || code === 37) return 'ArrowLeft';
+  if (e.key === 'ArrowRight' || code === 39) return 'ArrowRight';
+  return null;
+}
+
+export function focusFirstInTVMain(containerSelector = '[data-tv-main="true"]'): boolean {
+  if (typeof document === 'undefined') return false;
+  const root = document.querySelector<HTMLElement>(containerSelector) ?? document.body;
+  const left = root.querySelector<HTMLElement>('[data-tv-split-pane="left"]');
+  const right = root.querySelector<HTMLElement>('[data-tv-split-pane="right"]');
+  if (left && right && left.offsetParent !== null && right.offsetParent !== null) {
+    const leftMat = buildMatrixForScope(left);
+    if (leftMat[0]?.[0]) {
+      leftMat[0][0].focus({ preventScroll: true });
+      return true;
+    }
+  }
+  const mat = buildMatrixForScope(root);
+  if (mat[0]?.[0]) {
+    mat[0][0].focus({ preventScroll: true });
+    return true;
+  }
+  return false;
+}
+
 /**
  * Navegação espacial D-Pad determinística por matriz lógica 2D (rowIndex, colIndex),
  * suporte a Split-Screen (painel esquerdo + painel direito com scroll isolado),
@@ -176,18 +205,27 @@ export function useTVGridNavigation({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const key = e.key;
+      const code = e.keyCode || e.which;
+      const active = document.activeElement as HTMLElement | null;
+
+      // Suporte explícito a DPAD_CENTER (keyCode 23) na Android TV
+      if ((e.key === 'DPadCenter' || (e.key === 'Unidentified' && code === 23)) && active) {
+        e.preventDefault();
+        active.click();
+        return;
+      }
+
+      const key = normalizeTVDirection(e);
       if (key !== 'ArrowUp') {
         clearUpHold();
       } else {
         startUpHold();
       }
 
-      if (key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'ArrowLeft' && key !== 'ArrowRight') {
+      if (!key) {
         return;
       }
 
-      const active = document.activeElement as HTMLElement | null;
       const root = getRoot();
       const split = getSplitPanes(root);
 
@@ -213,7 +251,7 @@ export function useTVGridNavigation({
         return;
       }
 
-      if (active?.closest('[data-tv-sidebar="true"]')) return;
+      if (sidebarExpanded && active?.closest('[data-tv-sidebar="true"]')) return;
 
       if (split) {
         const leftMatrix = buildMatrixForScope(split.left);

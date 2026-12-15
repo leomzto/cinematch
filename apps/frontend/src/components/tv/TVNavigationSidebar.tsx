@@ -52,28 +52,52 @@ export function TVNavigationSidebar({
     }
   }, [expanded, activeSection]);
 
+  const selectAndReturnFocus = useCallback(
+    (sec: TVSection) => {
+      onSelectSection(sec);
+      onExpandedChange(false);
+      if (onReturnFocus) {
+        setTimeout(() => {
+          onReturnFocus();
+        }, 60);
+      }
+    },
+    [onSelectSection, onExpandedChange, onReturnFocus],
+  );
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLElement>) => {
       const order: TVSection[] = ['profile', 'search', 'home', 'movies', 'series', 'watchlist', 'settings'];
       const currentElement = document.activeElement as HTMLButtonElement | null;
       const currentId = currentElement?.dataset?.tvNav as TVSection | undefined;
       const idx = currentId ? order.indexOf(currentId) : -1;
+      const code = e.keyCode || e.which;
 
-      if (e.key === 'ArrowDown') {
+      if (e.key === 'ArrowDown' || code === 40) {
         e.preventDefault();
-        const next = order[(idx + 1) % order.length];
+        const next = order[(idx + 1 + order.length) % order.length];
         itemRefs.current[next]?.focus();
-      } else if (e.key === 'ArrowUp') {
+      } else if (e.key === 'ArrowUp' || code === 38) {
         e.preventDefault();
         const prev = order[(idx - 1 + order.length) % order.length];
         itemRefs.current[prev]?.focus();
-      } else if (e.key === 'ArrowRight' || e.key === 'Escape' || e.key === 'Backspace') {
+      } else if (
+        e.key === 'ArrowRight' ||
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        code === 39 ||
+        code === 27 ||
+        code === 4
+      ) {
         e.preventDefault();
         onExpandedChange(false);
         onReturnFocus?.();
+      } else if ((e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) && currentId) {
+        e.preventDefault();
+        selectAndReturnFocus(currentId);
       }
     },
-    [onExpandedChange, onReturnFocus],
+    [onExpandedChange, onReturnFocus, selectAndReturnFocus],
   );
 
   const surfaceBg = isLightTheme
@@ -116,11 +140,9 @@ export function TVNavigationSidebar({
             itemRefs.current['profile'] = el;
           }}
           data-tv-nav="profile"
+          tabIndex={expanded ? 0 : -1}
           type="button"
-          onClick={() => {
-            onSelectSection('profile');
-            onExpandedChange(false);
-          }}
+          onClick={() => selectAndReturnFocus('profile')}
           className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
             activeSection === 'profile'
               ? 'bg-[#0064FF]/20 text-[#3b82f6]'
@@ -162,11 +184,9 @@ export function TVNavigationSidebar({
                 itemRefs.current[item.id] = el;
               }}
               data-tv-nav={item.id}
+              tabIndex={expanded ? 0 : -1}
               type="button"
-              onClick={() => {
-                onSelectSection(item.id);
-                onExpandedChange(false);
-              }}
+              onClick={() => selectAndReturnFocus(item.id)}
               className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 active
                   ? expanded
@@ -196,11 +216,9 @@ export function TVNavigationSidebar({
             itemRefs.current['settings'] = el;
           }}
           data-tv-nav="settings"
+          tabIndex={expanded ? 0 : -1}
           type="button"
-          onClick={() => {
-            onSelectSection('settings');
-            onExpandedChange(false);
-          }}
+          onClick={() => selectAndReturnFocus('settings')}
           className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
             activeSection === 'settings'
               ? isLightTheme

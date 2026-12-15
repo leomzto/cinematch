@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
@@ -34,12 +35,16 @@ public class MainActivity extends BridgeActivity {
         }
         getWindow().getDecorView().setBackgroundColor(Color.BLACK);
 
-        // Configura WebView para mídia/streaming fluido
+        // Configura WebView para mídia/streaming fluido e foco D-Pad na Android TV
         if (getBridge() != null && getBridge().getWebView() != null) {
-            WebSettings settings = getBridge().getWebView().getSettings();
+            WebView webView = getBridge().getWebView();
+            WebSettings settings = webView.getSettings();
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setDomStorageEnabled(true);
             settings.setDatabaseEnabled(true);
+            webView.setFocusable(true);
+            webView.setFocusableInTouchMode(true);
+            webView.requestFocus();
         }
 
         // Intercepta o botão/gesto Voltar do Android para navegar no histórico do app em vez de fechá-lo
@@ -89,6 +94,29 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         CookieManager.getInstance().flush();
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().requestFocus();
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER && getBridge() != null && getBridge().getWebView() != null) {
+            KeyEvent enterEvent = new KeyEvent(
+                event.getDownTime(),
+                event.getEventTime(),
+                event.getAction(),
+                KeyEvent.KEYCODE_ENTER,
+                event.getRepeatCount(),
+                event.getMetaState(),
+                event.getDeviceId(),
+                event.getScanCode(),
+                event.getFlags(),
+                event.getSource()
+            );
+            return getBridge().getWebView().dispatchKeyEvent(enterEvent);
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override

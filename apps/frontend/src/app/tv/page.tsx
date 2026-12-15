@@ -31,7 +31,7 @@ import { TVSearchView } from '@/components/tv/TVSearchView';
 import { TVSettingsView } from '@/components/tv/TVSettingsView';
 import { TVTitleDetailModal } from '@/components/tv/TVTitleDetailModal';
 import { TVTrailerModal } from '@/components/tv/TVTrailerModal';
-import { useTVGridNavigation } from '@/components/tv/useTVGridNavigation';
+import { focusFirstInTVMain, useTVGridNavigation } from '@/components/tv/useTVGridNavigation';
 import {
   loadTVPreferences,
   saveTVPreferences,
@@ -404,6 +404,58 @@ export default function ClaquetTvPage() {
     returnFocusEl: HTMLElement | null;
   } | null>(null);
 
+  useEffect(() => {
+    if (
+      loadingCatalog ||
+      sidebarExpanded ||
+      detailItem ||
+      playerState ||
+      pairModalOpen ||
+      directEnglishModal.open ||
+      heroTrailer
+    ) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      const active = document.activeElement as HTMLElement | null;
+      const inMain = Boolean(active?.closest('[data-tv-main="true"]'));
+      if (!inMain) {
+        focusFirstInTVMain('[data-tv-main="true"]');
+      }
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [
+    section,
+    loadingCatalog,
+    sidebarExpanded,
+    detailItem,
+    playerState,
+    pairModalOpen,
+    directEnglishModal.open,
+    heroTrailer,
+  ]);
+
+  useEffect(() => {
+    if (!pairModalOpen) return undefined;
+    const closeTimer = setTimeout(() => {
+      const btn = document.getElementById('tv-pair-close-btn');
+      btn?.focus();
+    }, 60);
+    const onKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      if (e.key === 'Escape' || e.key === 'Backspace' || code === 27 || code === 4) {
+        e.preventDefault();
+        setPairModalOpen(false);
+        setTimeout(() => focusFirstInTVMain('[data-tv-main="true"]'), 40);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(closeTimer);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [pairModalOpen]);
+
   useTVGridNavigation({
     enabled: !detailItem && !playerState && !pairModalOpen && !directEnglishModal.open && !heroTrailer,
     sidebarExpanded,
@@ -658,7 +710,14 @@ export default function ClaquetTvPage() {
         userName={user?.displayName ?? user?.email}
         userAvatarUrl={user?.avatarUrl}
         isLightTheme={isLight}
-        onReturnFocus={() => lastFocusedCardRef.current?.focus()}
+        onReturnFocus={() => {
+          const el = lastFocusedCardRef.current;
+          if (el && el.isConnected && el.offsetParent !== null) {
+            el.focus();
+            return;
+          }
+          focusFirstInTVMain('[data-tv-main="true"]');
+        }}
       />
 
       {/* Navegação Mobile */}
@@ -683,7 +742,10 @@ export default function ClaquetTvPage() {
         <div className="mx-auto max-w-[1760px] px-4 sm:px-6 md:px-16 pt-4 sm:pt-6 space-y-8">
           {/* Banner de Login TV se não autenticado */}
           {!user && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 px-4 py-3">
+            <div
+              data-tv-nav-row="guest-login"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 px-4 py-3"
+            >
               <div className="flex items-center gap-3">
                 <Tv className="h-5 w-5 text-[#0064FF]" />
                 <p className="text-xs sm:text-sm font-semibold">
@@ -697,7 +759,7 @@ export default function ClaquetTvPage() {
                   setPairModalOpen(true);
                   void startTvPairing();
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white transition focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
               >
                 <QrCode className="h-4 w-4" />
                 Entrar com QR Code
@@ -1178,10 +1240,14 @@ export default function ClaquetTvPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
           <div className="relative w-full max-w-md rounded-3xl border border-white/15 bg-[#0d1424] p-6 text-center text-white shadow-2xl">
             <button
+              id="tv-pair-close-btn"
               type="button"
               aria-label="Fechar login TV"
-              onClick={() => setPairModalOpen(false)}
-              className="absolute right-4 top-4 rounded-full bg-white/10 p-2"
+              onClick={() => {
+                setPairModalOpen(false);
+                setTimeout(() => focusFirstInTVMain('[data-tv-main="true"]'), 40);
+              }}
+              className="absolute right-4 top-4 rounded-full bg-white/10 p-2 focus:outline-none focus:ring-2 focus:ring-white"
             >
               <X className="h-4 w-4" />
             </button>

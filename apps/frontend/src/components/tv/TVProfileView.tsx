@@ -75,7 +75,10 @@ export function TVProfileView({
   return (
     <div className="space-y-6">
       {/* Cabeçalho Perfil */}
-      <div className={`flex flex-wrap items-center justify-between gap-4 rounded-3xl border p-6 ${cardSurface}`}>
+      <div
+        data-tv-nav-row="profile-header"
+        className={`flex flex-wrap items-center justify-between gap-4 rounded-3xl border p-6 ${cardSurface}`}
+      >
         <div className="flex items-center gap-4">
           {userAvatarUrl ? (
             <img
@@ -143,7 +146,7 @@ export function TVProfileView({
       {recentWatched.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-lg sm:text-xl font-extrabold">Assistidos Recentemente</h2>
-          <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2">
+          <div data-tv-nav-row="profile-recent" className="flex gap-3 sm:gap-4 overflow-x-auto pb-2">
             {recentWatched.map((item) => (
               <MediaCard
                 key={`recent-${item.id}`}
@@ -162,7 +165,7 @@ export function TVProfileView({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg sm:text-xl font-extrabold">Minha Lista Sincronizada</h2>
-          <div className="flex items-center gap-2">
+          <div data-tv-nav-row="profile-wl-tabs" className="flex items-center gap-2">
             {(
               [
                 { id: 'ALL', label: 'Tudo' },
@@ -174,7 +177,7 @@ export function TVProfileView({
                 key={tab.id}
                 type="button"
                 onClick={() => setWatchlistTab(tab.id)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   watchlistTab === tab.id
                     ? 'bg-[#0064FF] text-white'
                     : isLightTheme
@@ -193,7 +196,7 @@ export function TVProfileView({
             Nenhum título na sua Watchlist para este filtro.
           </div>
         ) : (
-          <div className="flex flex-wrap gap-3 sm:gap-4">
+          <div data-tv-nav-row="profile-wl-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
             {filteredWatchlist.map((item) => (
               <MediaCard
                 key={item.id}
