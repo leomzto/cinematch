@@ -72,7 +72,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 if (error != null) {
                     payload.put("error", error);
                 }
-                notifyListeners("updateProgress", payload);
+                MAIN_HANDLER.post(() -> notifyListeners("updateProgress", payload));
             },
             call
         );
@@ -95,7 +95,9 @@ public class ClaquetUpdaterPlugin extends Plugin {
             return;
         }
         if (!IS_DOWNLOADING.compareAndSet(false, true)) {
-            if (call != null) call.reject("Download de atualização já está em andamento.");
+            String msg = "Download de atualização já está em andamento.";
+            emitProgress(webView, listener, 0, "error", msg);
+            if (call != null) call.reject(msg);
             return;
         }
 
@@ -129,6 +131,10 @@ public class ClaquetUpdaterPlugin extends Plugin {
                     InputStream in = new BufferedInputStream(connection.getInputStream());
                     FileOutputStream out = new FileOutputStream(apkFile)
                 ) {
+                    lastEmittedProgress = 1;
+                    lastEmitAtMs = System.currentTimeMillis();
+                    emitProgress(webView, listener, 1, "downloading", null);
+
                     byte[] buffer = new byte[16384];
                     int bytesRead;
                     while ((bytesRead = in.read(buffer)) != -1) {
@@ -136,12 +142,12 @@ public class ClaquetUpdaterPlugin extends Plugin {
                         downloaded += bytesRead;
 
                         int progress = contentLength > 0
-                            ? (int) Math.min(100L, (downloaded * 100L) / contentLength)
-                            : 0;
+                            ? (int) Math.max(1L, Math.min(100L, (downloaded * 100L) / contentLength))
+                            : (int) Math.min(95L, Math.max(1L, downloaded / (40L * 1024L)));
                         long now = System.currentTimeMillis();
                         if (
                             progress != lastEmittedProgress &&
-                            (progress - lastEmittedProgress >= 2 || now - lastEmitAtMs >= 150L || progress == 100)
+                            (progress - lastEmittedProgress >= 1 || now - lastEmitAtMs >= 100L || progress == 100)
                         ) {
                             lastEmittedProgress = progress;
                             lastEmitAtMs = now;
@@ -211,6 +217,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setRequestProperty("User-Agent", "ClaquetUpdater/" + BuildConfig.VERSION_NAME);
             conn.setRequestProperty("Accept", "application/vnd.android.package-archive,application/octet-stream,*/*");
+            conn.setRequestProperty("Accept-Encoding", "identity");
 
             int code = conn.getResponseCode();
             if (

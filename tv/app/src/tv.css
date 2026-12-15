@@ -7,10 +7,17 @@ body {
   background-color: #09090b;
   color: #ffffff;
   overflow-x: hidden;
+  scroll-behavior: auto !important;
 }
 
 * {
   -webkit-tap-highlight-color: transparent;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-tv-rail] {
+  contain: layout style;
 }
 
 /* Scrollbar discreta para WebViews de Smart TV */

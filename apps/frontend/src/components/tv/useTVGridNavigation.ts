@@ -12,7 +12,7 @@ interface UseTVGridNavigationOptions {
   containerSelector?: string;
 }
 
-const MATRIX_CACHE_TTL_MS = 80;
+const MATRIX_CACHE_TTL_MS = 400;
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -79,7 +79,7 @@ function tvScrollBehavior(): ScrollBehavior {
   return /Android|Tizen|Web0S|webOS|SMART-TV|SmartTV/i.test(navigator.userAgent) ? 'auto' : 'smooth';
 }
 
-function ensureElementVisibleInContainer(el: HTMLElement) {
+function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true) {
   const behavior = tvScrollBehavior();
   const margin = 24;
 
@@ -94,6 +94,8 @@ function ensureElementVisibleInContainer(el: HTMLElement) {
       }
     }
   }
+
+  if (!movedVertically) return;
 
   const scrollBox = el.closest<HTMLElement>('[data-tv-scroll-container="true"]');
   if (scrollBox) {
@@ -228,6 +230,7 @@ export function useTVGridNavigation({
       row: number,
       col: number,
       pane?: 'left' | 'right',
+      movedVertically = true,
     ) => {
       const targetRow = matrix[row];
       if (!targetRow || targetRow.length === 0) return;
@@ -236,7 +239,7 @@ export function useTVGridNavigation({
       if (!el || !el.isConnected) return;
       lastCoordRef.current = { row, col: clampedCol, pane };
       el.focus({ preventScroll: true });
-      ensureElementVisibleInContainer(el);
+      ensureElementVisibleInContainer(el, movedVertically);
 
       if (
         onNearBottom &&
@@ -390,47 +393,47 @@ export function useTVGridNavigation({
         if (activePane === 'left') {
           if (key === 'ArrowRight') {
             if (colIdx + 1 < leftMatrix[rowIdx].length) {
-              focusCoord(leftMatrix, rowIdx, colIdx + 1, 'left');
+              focusCoord(leftMatrix, rowIdx, colIdx + 1, 'left', false);
             } else if (rightMatrix.length > 0) {
               const targetRow = Math.min(rowIdx, rightMatrix.length - 1);
-              focusCoord(rightMatrix, targetRow, 0, 'right');
+              focusCoord(rightMatrix, targetRow, 0, 'right', targetRow !== rowIdx);
             }
           } else if (key === 'ArrowLeft') {
             if (colIdx > 0) {
-              focusCoord(leftMatrix, rowIdx, colIdx - 1, 'left');
+              focusCoord(leftMatrix, rowIdx, colIdx - 1, 'left', false);
             } else {
               lastCoordRef.current = { row: rowIdx, col: colIdx, pane: 'left' };
               onOpenSidebar();
             }
           } else if (key === 'ArrowDown') {
             if (rowIdx + 1 < leftMatrix.length) {
-              focusCoord(leftMatrix, rowIdx + 1, colIdx, 'left');
+              focusCoord(leftMatrix, rowIdx + 1, colIdx, 'left', true);
             }
           } else if (key === 'ArrowUp') {
             if (rowIdx > 0) {
-              focusCoord(leftMatrix, rowIdx - 1, colIdx, 'left');
+              focusCoord(leftMatrix, rowIdx - 1, colIdx, 'left', true);
             }
           }
         } else {
           if (key === 'ArrowLeft') {
             if (colIdx > 0) {
-              focusCoord(rightMatrix, rowIdx, colIdx - 1, 'right');
+              focusCoord(rightMatrix, rowIdx, colIdx - 1, 'right', false);
             } else if (leftMatrix.length > 0) {
               const targetRow = Math.min(rowIdx, leftMatrix.length - 1);
               const lastCol = Math.max(0, leftMatrix[targetRow].length - 1);
-              focusCoord(leftMatrix, targetRow, lastCol, 'left');
+              focusCoord(leftMatrix, targetRow, lastCol, 'left', targetRow !== rowIdx);
             }
           } else if (key === 'ArrowRight') {
             if (colIdx + 1 < rightMatrix[rowIdx].length) {
-              focusCoord(rightMatrix, rowIdx, colIdx + 1, 'right');
+              focusCoord(rightMatrix, rowIdx, colIdx + 1, 'right', false);
             }
           } else if (key === 'ArrowDown') {
             if (rowIdx + 1 < rightMatrix.length) {
-              focusCoord(rightMatrix, rowIdx + 1, colIdx, 'right');
+              focusCoord(rightMatrix, rowIdx + 1, colIdx, 'right', true);
             }
           } else if (key === 'ArrowUp') {
             if (rowIdx > 0) {
-              focusCoord(rightMatrix, rowIdx - 1, colIdx, 'right');
+              focusCoord(rightMatrix, rowIdx - 1, colIdx, 'right', true);
             }
           }
         }
@@ -456,21 +459,21 @@ export function useTVGridNavigation({
       if (key === 'ArrowRight') {
         const nextCol = colIdx + 1;
         if (nextCol < matrix[rowIdx].length) {
-          focusCoord(matrix, rowIdx, nextCol);
+          focusCoord(matrix, rowIdx, nextCol, undefined, false);
         }
       } else if (key === 'ArrowLeft') {
         if (colIdx > 0) {
-          focusCoord(matrix, rowIdx, colIdx - 1);
+          focusCoord(matrix, rowIdx, colIdx - 1, undefined, false);
         } else {
           onOpenSidebar();
         }
       } else if (key === 'ArrowDown') {
         if (rowIdx + 1 < matrix.length) {
-          focusCoord(matrix, rowIdx + 1, colIdx);
+          focusCoord(matrix, rowIdx + 1, colIdx, undefined, true);
         }
       } else if (key === 'ArrowUp') {
         if (rowIdx > 0) {
-          focusCoord(matrix, rowIdx - 1, colIdx);
+          focusCoord(matrix, rowIdx - 1, colIdx, undefined, true);
         }
       }
     };

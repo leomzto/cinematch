@@ -256,6 +256,17 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
   }, []);
 
   useEffect(() => {
+    if (status !== 'downloading' || progress > 0) return;
+
+    const stallTimer = window.setTimeout(() => {
+      setStatus('error');
+      setErrorMessage('O download não iniciou. Verifique a conexão e tente novamente.');
+    }, 20000);
+
+    return () => window.clearTimeout(stallTimer);
+  }, [status, progress]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const kc = e.keyCode;
       if (e.key === 'Escape' || e.key === 'Backspace' || kc === 10009 || kc === 461) {

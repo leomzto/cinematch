@@ -1,19 +1,19 @@
 {
-  "version": "1.7.1",
-  "versionCode": 20,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.1-AndroidTV.apk",
+  "version": "1.7.2",
+  "versionCode": 21,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.2-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "Conclusão de episódio de série avança para 0% do próximo episódio mantendo EM PROGRESSO (CONCLUÍDA apenas no último episódio) e correção do auto-updater na Android TV.",
+  "changelog": "Correção do long-press no Continuar Assistindo e navegação no menu flutuante de ações, maior fluidez D-Pad na TV e correção definitiva do auto-updater na Android TV.",
   "tv": {
-    "version": "1.7.1",
-    "versionCode": 20,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.1-AndroidTV.apk",
+    "version": "1.7.2",
+    "versionCode": 21,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.2-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.7.1",
-    "versionCode": 20,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.7.1-Android-Mobile.apk",
+    "version": "1.7.2",
+    "versionCode": 21,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.7.2-Android-Mobile.apk",
     "mandatory": false
   }
 }

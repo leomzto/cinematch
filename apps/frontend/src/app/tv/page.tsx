@@ -120,6 +120,8 @@ export default function ClaquetTvPage() {
     isContinue: boolean;
     returnFocusEl: HTMLElement | null;
   } | null>(null);
+  const cardActionsDialogRef = useRef<HTMLDivElement | null>(null);
+  const cardActionsOpenedAtRef = useRef<number>(0);
   const navHistoryRef = useRef<TVSection[]>(['home']);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
@@ -899,9 +901,10 @@ export default function ClaquetTvPage() {
     [user, watchlistIds, startTvPairing, loadWatchlist],
   );
 
-  const openCardActions = useCallback(
+  const handleOpenCardActions = useCallback(
     (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => {
       const inCw = continueWatching.some((cw) => !cw.completed && cw.contentId === item.id);
+      cardActionsOpenedAtRef.current = Date.now();
       setCardActionsState({
         item,
         isContinue: inCw,
@@ -910,6 +913,84 @@ export default function ClaquetTvPage() {
     },
     [continueWatching],
   );
+
+  useEffect(() => {
+    if (!cardActionsState) return undefined;
+
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const rafId = requestAnimationFrame(() => {
+      timerId = setTimeout(() => {
+        const firstBtn = cardActionsDialogRef.current?.querySelector<HTMLButtonElement>(
+          'button:not([disabled])',
+        );
+        firstBtn?.focus();
+      }, 40);
+    });
+
+    const handleCardActionsKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      const btns = Array.from(
+        cardActionsDialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ??
+          [],
+      );
+
+      if (e.key === 'ArrowDown' || e.key === 'Down' || code === 40) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (btns.length > 0) {
+          const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+          btns[(idx + 1) % btns.length]?.focus();
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowUp' || e.key === 'Up' || code === 38) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (btns.length > 0) {
+          const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+          btns[(idx - 1 + btns.length) % btns.length]?.focus();
+        }
+        return;
+      }
+
+      if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat || Date.now() - cardActionsOpenedAtRef.current < 250) {
+          return;
+        }
+        const activeBtn = document.activeElement as HTMLButtonElement | null;
+        const targetBtn = activeBtn && btns.includes(activeBtn) ? activeBtn : btns[0];
+        targetBtn?.click();
+        return;
+      }
+
+      if (
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        code === 10009 ||
+        code === 461 ||
+        code === 27 ||
+        code === 4
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const ret = cardActionsState.returnFocusEl;
+        setCardActionsState(null);
+        if (ret && document.body.contains(ret)) {
+          setTimeout(() => ret.focus(), 20);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleCardActionsKeyDown, true);
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (timerId) clearTimeout(timerId);
+      window.removeEventListener('keydown', handleCardActionsKeyDown, true);
+    };
+  }, [cardActionsState]);
 
   const handleDirectPlay = useCallback(
     async (
@@ -990,6 +1071,23 @@ export default function ClaquetTvPage() {
       }
     },
     [preferences.preferredAudio, preferences.preferredAudioMode],
+  );
+
+  const handleSelectContinueItem = useCallback(
+    (item: TVCatalogRailItem) => {
+      const pos = item.progressSeconds ?? 0;
+      if (pos > 10) {
+        setResumePrompt({
+          item,
+          seasonNumber: item.seasonNumber,
+          episodeNumber: item.episodeNumber,
+          positionSeconds: pos,
+        });
+      } else {
+        void handleDirectPlay(item, item.seasonNumber, item.episodeNumber, 0);
+      }
+    },
+    [handleDirectPlay],
   );
 
   const continueRailItems: TVCatalogRailItem[] = useMemo(() => {
@@ -1186,24 +1284,12 @@ export default function ClaquetTvPage() {
                       userBadges={userBadges}
                       compact={preferences.cardDensity === 'compact'}
                       isLightTheme={isLight}
-                      onSelectItem={(item) => {
-                        const pos = item.progressSeconds ?? 0;
-                        if (pos > 10) {
-                          setResumePrompt({
-                            item,
-                            seasonNumber: item.seasonNumber,
-                            episodeNumber: item.episodeNumber,
-                            positionSeconds: pos,
-                          });
-                        } else {
-                          void handleDirectPlay(item, item.seasonNumber, item.episodeNumber, 0);
-                        }
-                      }}
+                      onSelectItem={handleSelectContinueItem}
                       onFocusCard={(el) => {
                         lastFocusedCardRef.current = el;
                       }}
                       onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
-                      onOpenActions={openCardActions}
+                      onOpenActions={handleOpenCardActions}
                       onMoveLeftToSidebar={() => setSidebarExpanded(true)}
                     />
                   )}
@@ -1227,7 +1313,7 @@ export default function ClaquetTvPage() {
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
                         onSelectItem={(item) => setDetailItem(item)}
-                        onOpenActions={openCardActions}
+                        onOpenActions={handleOpenCardActions}
                         onFocusCard={(el) => {
                           lastFocusedCardRef.current = el;
                         }}
@@ -1254,7 +1340,7 @@ export default function ClaquetTvPage() {
                         lastFocusedCardRef.current = el;
                       }}
                       onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
-                      onOpenActions={openCardActions}
+                      onOpenActions={handleOpenCardActions}
                       onMoveLeftToSidebar={() => setSidebarExpanded(true)}
                     />
                   ))}
@@ -1308,7 +1394,7 @@ export default function ClaquetTvPage() {
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
                         onSelectItem={(item) => setDetailItem(item)}
-                        onOpenActions={openCardActions}
+                        onOpenActions={handleOpenCardActions}
                         onFocusCard={(el) => {
                           lastFocusedCardRef.current = el;
                         }}
@@ -1340,7 +1426,7 @@ export default function ClaquetTvPage() {
                               compact={preferences.cardDensity === 'compact'}
                               isLightTheme={isLight}
                               onSelect={(it) => setDetailItem(it)}
-                              onOpenActions={openCardActions}
+                              onOpenActions={handleOpenCardActions}
                             />
                           );
                         })}
@@ -1392,7 +1478,7 @@ export default function ClaquetTvPage() {
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
                         onSelect={(it) => setDetailItem(it)}
-                        onOpenActions={openCardActions}
+                        onOpenActions={handleOpenCardActions}
                       />
                     );
                   })}
@@ -1411,7 +1497,7 @@ export default function ClaquetTvPage() {
               onUpdatePreferences={handleUpdatePreferences}
               isLightTheme={isLight}
               onSelectItem={(item) => setDetailItem(item)}
-              onOpenActions={openCardActions}
+              onOpenActions={handleOpenCardActions}
               onMoveLeftToSidebar={() => setSidebarExpanded(true)}
               registerLoadMore={(fn) => {
                 searchLoadMoreRef.current = fn;
@@ -1427,7 +1513,7 @@ export default function ClaquetTvPage() {
               watchlistItems={watchlistItems}
               continueItems={continueRailItems}
               onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
-              onOpenActions={openCardActions}
+              onOpenActions={handleOpenCardActions}
               userBadges={userBadges}
               isLightTheme={isLight}
               subPage={profileSubPage}
@@ -1881,20 +1967,8 @@ export default function ClaquetTvPage() {
           className="fixed inset-0 z-[82] flex items-center justify-center bg-black/80 p-4"
         >
           <div
+            ref={cardActionsDialogRef}
             onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              const btns = Array.from(
-                e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
-              );
-              const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
-              if (e.key === 'ArrowDown' && btns.length > 0) {
-                e.preventDefault();
-                btns[(idx + 1) % btns.length]?.focus();
-              } else if (e.key === 'ArrowUp' && btns.length > 0) {
-                e.preventDefault();
-                btns[(idx - 1 + btns.length) % btns.length]?.focus();
-              }
-            }}
             className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-5 text-white shadow-2xl space-y-2.5"
           >
             <div className="mb-3">

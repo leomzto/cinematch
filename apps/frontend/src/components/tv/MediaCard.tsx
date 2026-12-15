@@ -69,7 +69,7 @@ function MediaCardImpl({
       longPressTimerRef.current = null;
       longPressTriggeredRef.current = true;
       onOpenActions(item, targetEl);
-    }, 600);
+    }, 500);
   };
   const isContinue = variant === 'continue';
   const upcomingYear = item.type === 'MOVIE' ? getUpcomingReleaseYear(item) : null;
@@ -142,23 +142,27 @@ function MediaCardImpl({
         onKeyDown={(e) => {
           const code = e.keyCode || e.which;
           if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+            e.preventDefault();
+            e.stopPropagation();
             if (!e.repeat && !longPressTimerRef.current) {
               longPressTriggeredRef.current = false;
               triggerLongPressActions(e.currentTarget);
             }
+            return;
           }
           onKeyDownCard?.(e);
         }}
         onKeyUp={(e) => {
           const code = e.keyCode || e.which;
           if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+            e.preventDefault();
+            e.stopPropagation();
             clearLongPress();
             if (longPressTriggeredRef.current) {
-              e.preventDefault();
-              setTimeout(() => {
-                longPressTriggeredRef.current = false;
-              }, 80);
+              longPressTriggeredRef.current = false;
+              return;
             }
+            onSelect(item);
           }
         }}
         onClick={(e) => {
@@ -169,7 +173,7 @@ function MediaCardImpl({
           }
           onSelect(item);
         }}
-        className={`group relative flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.04] hover:scale-[1.03] ${widthClass} ${
+        className={`group relative flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-transform duration-100 focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.04] hover:scale-[1.03] ${widthClass} ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900 shadow-sm hover:shadow-xl'
             : 'border-white/10 bg-[#0d1424] text-white hover:border-white/30'
@@ -206,7 +210,7 @@ function MediaCardImpl({
           <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1">
             <div className="flex flex-col items-start gap-1">
               {typeof item.tmdbRating === 'number' && item.tmdbRating > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-bold text-amber-400 backdrop-blur">
+                <span className="inline-flex items-center gap-1 rounded-md bg-black/85 px-1.5 py-0.5 text-[11px] font-bold text-amber-400">
                   <Star className="h-3 w-3 fill-amber-400" />
                   {item.tmdbRating.toFixed(1)}
                 </span>
@@ -245,7 +249,7 @@ function MediaCardImpl({
 
           {(personalRating !== null || hasPersonalReaction) && (
             <div
-              className={`absolute left-2 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-black/80 px-1.5 py-0.5 text-[10px] font-extrabold text-white backdrop-blur ${
+              className={`absolute left-2 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-black/85 px-1.5 py-0.5 text-[10px] font-extrabold text-white ${
                 isContinue ? 'bottom-2.5' : 'bottom-2'
               }`}
             >
