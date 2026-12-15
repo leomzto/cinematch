@@ -5,11 +5,12 @@ import { AuthService } from './auth.service';
 import { ClerkTokenVerifierService } from './clerk-token-verifier.service';
 import { ClerkWebhookController } from './clerk-webhook.controller';
 import { ClerkWebhookService } from './clerk-webhook.service';
+import { TvPairingController } from './tv-pairing.controller';
 
 @Global()
 @Module({
   imports: [forwardRef(() => CoopModule)],
-  controllers: [AuthController, ClerkWebhookController],
+  controllers: [AuthController, ClerkWebhookController, TvPairingController],
   providers: [
     ClerkTokenVerifierService,
     AuthService,

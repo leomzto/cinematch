@@ -3,14 +3,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useClerk } from '@clerk/nextjs';
 import {
   Bookmark,
   BookmarkCheck,
   Check,
   Film,
+  Loader2,
   LogIn,
   Play,
   Popcorn,
+  QrCode,
+  RefreshCw,
   Search,
   ThumbsDown,
   ThumbsUp,
@@ -77,6 +81,7 @@ function getPosterUrl(path: string | null | undefined): string | null {
 
 export default function ClaquetTvPage() {
   const router = useRouter();
+  const clerk = useClerk();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   const [activeTab, setActiveTab] = useState<'stream' | 'profile'>('stream');
@@ -86,6 +91,75 @@ export default function ClaquetTvPage() {
   const [appliedQuery, setAppliedQuery] = useState('');
   const [shelves, setShelves] = useState<CinestreamCatalogShelf[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Login simplificado na TV (QR Code + código de 6 dígitos)
+  const [pairModalOpen, setPairModalOpen] = useState(false);
+  const [pairCode, setPairCode] = useState<string | null>(null);
+  const [pairUrl, setPairUrl] = useState<string | null>(null);
+  const [pairStatus, setPairStatus] = useState<'idle' | 'loading' | 'waiting' | 'signing_in' | 'error'>('idle');
+  const [pairError, setPairError] = useState<string | null>(null);
+
+  const startTvPairing = useCallback(async () => {
+    setPairStatus('loading');
+    setPairError(null);
+    try {
+      const res = await apiRequest<{ code: string; pairUrl: string; expiresInSeconds: number }>(
+        '/auth/tv-pair/start',
+        { method: 'POST' },
+      );
+      setPairCode(res.code);
+      setPairUrl(res.pairUrl);
+      setPairStatus('waiting');
+    } catch {
+      setPairStatus('error');
+      setPairError('Não foi possível gerar o código agora. Tente novamente.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!pairModalOpen || pairStatus !== 'waiting' || !pairCode) return undefined;
+    let cancelled = false;
+    const interval = setInterval(async () => {
+      try {
+        const res = await apiRequest<{ status: 'pending' | 'approved' | 'expired'; signInToken?: string }>(
+          `/auth/tv-pair/status?code=${encodeURIComponent(pairCode)}`,
+        );
+        if (cancelled) return;
+        if (res.status === 'expired') {
+          setPairStatus('error');
+          setPairError('Código expirado. Gere um novo código.');
+          return;
+        }
+        if (res.status === 'approved' && res.signInToken) {
+          setPairStatus('signing_in');
+          clearInterval(interval);
+          try {
+            const signInAttempt = await clerk.client?.signIn.create({
+              strategy: 'ticket',
+              ticket: res.signInToken,
+            });
+            if (signInAttempt?.createdSessionId) {
+              await clerk.setActive({ session: signInAttempt.createdSessionId });
+              setPairModalOpen(false);
+              window.location.reload();
+            } else {
+              setPairStatus('error');
+              setPairError('Sessão não pôde ser ativada. Tente novamente.');
+            }
+          } catch {
+            setPairStatus('error');
+            setPairError('Erro ao concluir login na TV. Tente novamente.');
+          }
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    }, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [pairModalOpen, pairStatus, pairCode, clerk]);
 
   // Modal de ações rápidas do título selecionado (Assistir, Watchlist, Gostei/Não gostei, Baldes de pipoca)
   const [selectedItem, setSelectedItem] = useState<CinestreamCatalogItem | null>(null);
@@ -266,13 +340,17 @@ export default function ClaquetTvPage() {
           ) : null}
 
           {!authLoading && !isAuthenticated ? (
-            <Link
-              href="/login?redirect_url=/tv"
+            <button
+              type="button"
+              onClick={() => {
+                setPairModalOpen(true);
+                void startTvPairing();
+              }}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 focus:outline-none focus:ring-4 focus:ring-emerald-300"
             >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
-              Entrar
-            </Link>
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+              Entrar com QR Code
+            </button>
           ) : user ? (
             <span className="hidden rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 md:inline-block">
               {user.displayName || user.email}
@@ -470,6 +548,94 @@ export default function ClaquetTvPage() {
           </>
         )}
       </main>
+
+      {/* Modal de Login por QR Code / Código de 6 dígitos */}
+      {pairModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Entrar na TV com QR Code"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6 backdrop-blur-md"
+          onClick={() => setPairModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg space-y-6 rounded-3xl border border-white/15 bg-[#0b1326] p-7 text-center shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-extrabold text-white">Entrar na Smart TV</h2>
+              <button
+                type="button"
+                onClick={() => setPairModalOpen(false)}
+                aria-label="Fechar"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {pairStatus === 'loading' || pairStatus === 'signing_in' ? (
+              <div className="flex flex-col items-center gap-3 py-8">
+                <Loader2 className="h-8 w-8 animate-spin text-[#0064FF]" aria-hidden="true" />
+                <p className="text-sm text-slate-300">
+                  {pairStatus === 'signing_in'
+                    ? 'Conectando sua conta na TV...'
+                    : 'Gerando código de pareamento...'}
+                </p>
+              </div>
+            ) : pairStatus === 'error' ? (
+              <div className="space-y-4 py-4">
+                <p className="text-sm text-red-300">{pairError}</p>
+                <button
+                  type="button"
+                  onClick={() => void startTvPairing()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-4 focus:ring-white"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  Gerar novo código
+                </button>
+              </div>
+            ) : pairCode && pairUrl ? (
+              <div className="space-y-5">
+                <p className="text-sm text-slate-300">
+                  Escaneie o QR Code com seu celular ou acesse{' '}
+                  <strong className="text-white">cinematch-azure.vercel.app/tv/pair</strong> e digite
+                  o código abaixo:
+                </p>
+                <div className="mx-auto inline-block rounded-2xl bg-white p-3 shadow-lg">
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(pairUrl)}`}
+                    alt="QR Code para login na Smart TV"
+                    className="h-44 w-44"
+                  />
+                </div>
+                <div className="rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 py-3">
+                  <p className="font-mono text-4xl font-extrabold tracking-[0.25em] text-white">
+                    {pairCode.slice(0, 3)} {pairCode.slice(3)}
+                  </p>
+                </div>
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void startTvPairing()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-white"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Novo código
+                  </button>
+                  <Link
+                    href="/login?redirect_url=/tv"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-white"
+                  >
+                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                    Entrar com senha
+                  </Link>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {/* Modal de Ações Rápidas para Controle Remoto */}
       {selectedItem ? (
