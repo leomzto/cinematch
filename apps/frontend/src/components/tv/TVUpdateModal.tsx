@@ -1,0 +1,418 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDownToLine, RefreshCw, Sparkles, X } from 'lucide-react';
+
+export type UpdatePlatform = 'tv' | 'mobile';
+
+export interface AppUpdateInfo {
+  platform: UpdatePlatform;
+  currentVersion: string;
+  currentVersionCode: number;
+  version: string;
+  versionCode: number;
+  apkUrl: string;
+  mandatory: boolean;
+  changelog: string;
+}
+
+interface NativeAppInfo {
+  versionName: string;
+  versionCode: number;
+  flavor?: string;
+}
+
+interface UpdateProgressEvent {
+  progress?: number;
+  status?: 'downloading' | 'installing' | 'error';
+  error?: string;
+}
+
+interface ClaquetUpdaterCapacitorPlugin {
+  getAppInfo(): Promise<NativeAppInfo>;
+  downloadAndInstall(options: { apkUrl: string }): Promise<{ started?: boolean }>;
+  addListener?(
+    eventName: 'updateProgress',
+    listenerFunc: (event: UpdateProgressEvent) => void,
+  ): Promise<{ remove: () => Promise<void> }> | { remove: () => void };
+}
+
+interface ClaquetNativeUpdaterBridge {
+  getAppInfo(): string;
+  downloadAndInstall(apkUrl: string): void;
+}
+
+declare global {
+  interface Window {
+    Capacitor?: {
+      Plugins?: {
+        ClaquetUpdater?: ClaquetUpdaterCapacitorPlugin;
+      };
+    };
+    ClaquetNativeUpdater?: ClaquetNativeUpdaterBridge;
+    __claquetUpdateProgress?: (event: UpdateProgressEvent) => void;
+  }
+}
+
+const DISMISS_STORAGE_PREFIX = 'claquet_update_dismissed_';
+const REMOTE_API_BASE = 'https://cinematch-azure.vercel.app';
+
+function compareSemver(a: string, b: string): number {
+  const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+async function getNativeAppInfo(): Promise<NativeAppInfo | null> {
+  if (typeof window === 'undefined') return null;
+
+  const capPlugin = window.Capacitor?.Plugins?.ClaquetUpdater;
+  if (capPlugin?.getAppInfo) {
+    try {
+      return await capPlugin.getAppInfo();
+    } catch {
+      // fallback to JsBridge
+    }
+  }
+
+  const jsBridge = window.ClaquetNativeUpdater;
+  if (jsBridge?.getAppInfo) {
+    try {
+      const raw = jsBridge.getAppInfo();
+      return JSON.parse(raw) as NativeAppInfo;
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+export async function checkAndroidAppUpdate(
+  platform: UpdatePlatform,
+  manual = false,
+): Promise<AppUpdateInfo | null> {
+  if (typeof window === 'undefined') return null;
+
+  const appInfo = await getNativeAppInfo();
+  if (!appInfo) return null;
+
+  const isLocalOrigin =
+    window.location.protocol === 'file:' || window.location.protocol === 'capacitor:';
+  const endpoint = isLocalOrigin
+    ? `${REMOTE_API_BASE}/api/app-version?platform=${platform}`
+    : `/api/app-version?platform=${platform}`;
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 4000);
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as {
+      version?: string;
+      versionCode?: number;
+      apkUrl?: string;
+      mandatory?: boolean;
+      changelog?: string;
+      tv?: { version?: string; versionCode?: number; apkUrl?: string; mandatory?: boolean };
+      mobile?: { version?: string; versionCode?: number; apkUrl?: string; mandatory?: boolean };
+    };
+
+    const target = data[platform] ?? data;
+    const latestVersion = target.version || data.version || '';
+    const latestVersionCode = Number(target.versionCode ?? data.versionCode ?? 0);
+    const apkUrl = target.apkUrl || data.apkUrl || '';
+    const mandatory = Boolean(target.mandatory ?? data.mandatory ?? false);
+    const changelog = data.changelog || '';
+
+    if (!latestVersion || !apkUrl) return null;
+
+    const currentCode = Number(appInfo.versionCode || 0);
+    const currentVersion = appInfo.versionName || '0.0.0';
+
+    const hasNewerCode = latestVersionCode > 0 && currentCode > 0 && latestVersionCode > currentCode;
+    const hasNewerSemver =
+      (latestVersionCode <= 0 || currentCode <= 0 || latestVersionCode === currentCode) &&
+      compareSemver(latestVersion, currentVersion) > 0;
+
+    if (!hasNewerCode && !hasNewerSemver) {
+      return null;
+    }
+
+    if (!manual && !mandatory) {
+      try {
+        if (window.sessionStorage.getItem(`${DISMISS_STORAGE_PREFIX}${latestVersion}`) === '1') {
+          return null;
+        }
+      } catch {
+        // ignore sessionStorage restrictions
+      }
+    }
+
+    return {
+      platform,
+      currentVersion,
+      currentVersionCode: currentCode,
+      version: latestVersion,
+      versionCode: latestVersionCode,
+      apkUrl,
+      mandatory,
+      changelog,
+    };
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+interface TVUpdateModalProps {
+  updateInfo: AppUpdateInfo;
+  returnFocusEl?: HTMLElement | null;
+  onClose: () => void;
+}
+
+export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateModalProps) {
+  const [status, setStatus] = useState<'idle' | 'downloading' | 'installing' | 'error'>('idle');
+  const [progress, setProgress] = useState(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const updateBtnRef = useRef<HTMLButtonElement | null>(null);
+  const laterBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleDismiss = useCallback(() => {
+    if (updateInfo.mandatory || status === 'downloading') return;
+    try {
+      window.sessionStorage.setItem(`${DISMISS_STORAGE_PREFIX}${updateInfo.version}`, '1');
+    } catch {
+      // ignore
+    }
+    onClose();
+    if (returnFocusEl && document.body.contains(returnFocusEl)) {
+      window.setTimeout(() => returnFocusEl.focus(), 30);
+    }
+  }, [onClose, returnFocusEl, status, updateInfo.mandatory, updateInfo.version]);
+
+  useEffect(() => {
+    updateBtnRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const handleProgress = (evt: UpdateProgressEvent) => {
+      if (typeof evt.progress === 'number') {
+        setProgress(Math.max(0, Math.min(100, Math.round(evt.progress))));
+      }
+      if (evt.status === 'downloading') {
+        setStatus('downloading');
+        setErrorMessage(null);
+      } else if (evt.status === 'installing') {
+        setStatus('installing');
+        setProgress(100);
+        setErrorMessage(null);
+      } else if (evt.status === 'error') {
+        setStatus('error');
+        setErrorMessage(evt.error || 'Falha ao baixar a atualização.');
+      }
+    };
+
+    window.__claquetUpdateProgress = handleProgress;
+
+    let removeListener: (() => void) | undefined;
+    const capPlugin = window.Capacitor?.Plugins?.ClaquetUpdater;
+    if (capPlugin?.addListener) {
+      const handle = capPlugin.addListener('updateProgress', handleProgress);
+      Promise.resolve(handle)
+        .then((sub) => {
+          removeListener = () => {
+            void sub?.remove?.();
+          };
+        })
+        .catch(() => {
+          // ignore
+        });
+    }
+
+    return () => {
+      if (window.__claquetUpdateProgress === handleProgress) {
+        delete window.__claquetUpdateProgress;
+      }
+      removeListener?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const kc = e.keyCode;
+      if (e.key === 'Escape' || e.key === 'Backspace' || kc === 10009 || kc === 461) {
+        if (!updateInfo.mandatory && status !== 'downloading') {
+          e.preventDefault();
+          e.stopPropagation();
+          handleDismiss();
+        }
+        return;
+      }
+      if (e.key === 'ArrowRight' && !updateInfo.mandatory && laterBtnRef.current) {
+        if (document.activeElement === updateBtnRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          laterBtnRef.current.focus();
+        }
+      } else if (e.key === 'ArrowLeft' && updateBtnRef.current) {
+        if (document.activeElement === laterBtnRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          updateBtnRef.current.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [handleDismiss, status, updateInfo.mandatory]);
+
+  const startUpdate = async () => {
+    setStatus('downloading');
+    setProgress(0);
+    setErrorMessage(null);
+
+    const capPlugin = window.Capacitor?.Plugins?.ClaquetUpdater;
+    if (capPlugin?.downloadAndInstall) {
+      try {
+        await capPlugin.downloadAndInstall({ apkUrl: updateInfo.apkUrl });
+        return;
+      } catch (err) {
+        setStatus('error');
+        setErrorMessage(err instanceof Error ? err.message : 'Erro ao iniciar atualização.');
+        return;
+      }
+    }
+
+    const jsBridge = window.ClaquetNativeUpdater;
+    if (jsBridge?.downloadAndInstall) {
+      try {
+        jsBridge.downloadAndInstall(updateInfo.apkUrl);
+        return;
+      } catch (err) {
+        setStatus('error');
+        setErrorMessage(err instanceof Error ? err.message : 'Erro ao iniciar atualização.');
+        return;
+      }
+    }
+
+    setStatus('error');
+    setErrorMessage('Atualizador nativo indisponível neste dispositivo.');
+  };
+
+  const isBusy = status === 'downloading' || status === 'installing';
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Nova Versão Disponível"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md sm:p-8"
+    >
+      <div className="relative w-full max-w-xl rounded-2xl border border-white/15 bg-[#09090B] p-6 text-white shadow-2xl sm:p-8">
+        {!updateInfo.mandatory && !isBusy && (
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Fechar"
+            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/70 transition hover:bg-white/15 hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+
+        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-500/35 bg-blue-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-blue-300">
+          <Sparkles className="h-3.5 w-3.5" />
+          Nova Versão Disponível
+        </div>
+
+        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+          Claquet {updateInfo.platform === 'tv' ? 'TV+' : 'Mobile'} v{updateInfo.version}
+        </h2>
+        <p className="mt-1 text-sm font-medium text-zinc-400">
+          v{updateInfo.currentVersion} → v{updateInfo.version}
+        </p>
+
+        {updateInfo.changelog && (
+          <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm leading-relaxed text-zinc-200">
+            {updateInfo.changelog}
+          </div>
+        )}
+
+        {isBusy && (
+          <div className="mt-5">
+            <div className="mb-2 flex items-center justify-between text-xs font-medium text-zinc-300">
+              <span>
+                {status === 'installing'
+                  ? 'Abrindo instalador do Android...'
+                  : 'Baixando pacote de atualização...'}
+              </span>
+              <span>{progress}%</span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-blue-500 transition-all duration-200"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {status === 'error' && errorMessage && (
+          <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+            {errorMessage}
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <button
+            ref={updateBtnRef}
+            type="button"
+            disabled={isBusy}
+            onClick={() => void startUpdate()}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-white disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+          >
+            {status === 'error' ? (
+              <>
+                <RefreshCw className="h-4 w-4" />
+                Tentar Novamente
+              </>
+            ) : (
+              <>
+                <ArrowDownToLine className="h-4 w-4" />
+                {isBusy ? 'Atualizando...' : 'Atualizar Agora'}
+              </>
+            )}
+          </button>
+
+          {!updateInfo.mandatory && !isBusy && (
+            <button
+              ref={laterBtnRef}
+              type="button"
+              onClick={handleDismiss}
+              className="inline-flex flex-1 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-200 transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white sm:flex-none"
+            >
+              Mais Tarde
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

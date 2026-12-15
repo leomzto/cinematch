@@ -14,8 +14,10 @@ import {
 import { apiRequest } from '@/lib/api';
 import {
   getCinestreamTitleDetail,
+  getSavedPlaybackProgress,
   partitionSourcesByPtBr,
   pickBestTrailer,
+  listTrailerKeys,
   type CinestreamCatalogItem,
   type CinestreamSeasonInfo,
   type CinestreamSource,
@@ -26,12 +28,62 @@ import type { ContentDetailDto } from '@/lib/types';
 import { RatingPopcornSelector } from './RatingPopcornSelector';
 import { TVTrailerModal } from './TVTrailerModal';
 import { useTVGridNavigation } from './useTVGridNavigation';
-import { tmdbImageUrl, type TVUserTitleBadge } from './tv-types';
+import {
+  formatTVDurationHms,
+  recordTVDiagnosticError,
+  tmdbImageUrl,
+  type TVPreferences,
+  type TVUserTitleBadge,
+} from './tv-types';
+
+const streamPrefetchCache = new Map<string, CinestreamSource[]>();
+
+function getQualityScore(source: CinestreamSource, preferredQuality?: TVPreferences['defaultQuality']): number {
+  const label = `${source.quality ?? ''} ${source.label ?? ''} ${source.providerId ?? ''}`.toLowerCase();
+  const is4k = label.includes('2160') || label.includes('4k') || label.includes('uhd');
+  const is1080 = label.includes('1080') || label.includes('fhd');
+  const is720 = label.includes('720') || label.includes('hd');
+  if (preferredQuality === '4K') return is4k ? 3 : is1080 ? 2 : is720 ? 1 : 0;
+  if (preferredQuality === '720p') return is720 ? 3 : is1080 ? 2 : is4k ? 1 : 0;
+  return is1080 ? 3 : is4k ? 2 : is720 ? 1 : 0;
+}
+
+function orderSourcesByPreferences(
+  sources: CinestreamSource[],
+  prefs?: TVPreferences,
+): CinestreamSource[] {
+  const { ptBrSources, nonPtBrSources } = partitionSourcesByPtBr(sources);
+  const preferOriginal =
+    prefs?.preferredAudioMode === 'legendado' || prefs?.preferredAudio === 'en';
+  const sortGroup = (group: CinestreamSource[]) =>
+    [...group].sort(
+      (a, b) => getQualityScore(b, prefs?.defaultQuality) - getQualityScore(a, prefs?.defaultQuality),
+    );
+  return preferOriginal
+    ? [...sortGroup(nonPtBrSources), ...sortGroup(ptBrSources)]
+    : [...sortGroup(ptBrSources), ...sortGroup(nonPtBrSources)];
+}
+
+interface StreailerEntry {
+  kind?: 'stream' | 'youtube';
+  url?: string;
+  key?: string;
+  title?: string;
+  language?: string | null;
+}
 
 interface TVTitleDetailModalProps {
   item: CinestreamCatalogItem;
   inWatchlist: boolean;
   isLightTheme?: boolean;
+  preferences?: TVPreferences;
+  savedProgress?: {
+    positionSeconds: number;
+    durationSeconds: number;
+    seasonNumber?: number;
+    episodeNumber?: number;
+    completed?: boolean;
+  } | null;
   onClose: () => void;
   onWatchlistChange: (contentId: number, inWishlist: boolean) => void;
   onUserStateChange?: (contentId: number, patch: Partial<TVUserTitleBadge>) => void;
@@ -40,6 +92,7 @@ interface TVTitleDetailModalProps {
     subtitle?: string;
     sources: CinestreamSource[];
     initialSourceIndex: number;
+    initialPositionSeconds?: number;
     seasons: CinestreamSeasonInfo[];
     seasonNumber?: number;
     episodeNumber?: number;
@@ -50,6 +103,8 @@ export function TVTitleDetailModal({
   item,
   inWatchlist,
   isLightTheme = false,
+  preferences,
+  savedProgress,
   onClose,
   onWatchlistChange,
   onUserStateChange,
@@ -75,10 +130,12 @@ export function TVTitleDetailModal({
   const [localWatchlist, setLocalWatchlist] = useState(inWatchlist);
   const [apiTrailer, setApiTrailer] = useState<CinestreamTrailerInfo | null>(null);
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const [streamTrailerUrl, setStreamTrailerUrl] = useState<string | null>(null);
+  const [loadingTrailer, setLoadingTrailer] = useState(false);
   const [trailerReturnEl, setTrailerReturnEl] = useState<HTMLElement | null>(null);
 
   useTVGridNavigation({
-    enabled: !trailerOpen && !englishConfirmModal.open,
+    enabled: !trailerOpen && !streamTrailerUrl && !englishConfirmModal.open,
     sidebarExpanded: false,
     onOpenSidebar: () => {},
     onCloseSidebar: () => {},
@@ -119,8 +176,35 @@ export function TVTitleDetailModal({
     };
   }, [item.id]);
 
+  const prefetchStreams = useCallback(
+    (seasonNum?: number, episodeNum?: number) => {
+      const cacheKey = `${item.id}:${seasonNum ?? 0}:${episodeNum ?? 0}`;
+      if (streamPrefetchCache.has(cacheKey)) return;
+      void getCinestreamAddonStreams(item.id, {
+        season: item.type === 'SERIES' ? seasonNum : undefined,
+        episode: item.type === 'SERIES' ? episodeNum : undefined,
+      })
+        .then((res) => {
+          if (res.playableSources.length > 0) {
+            streamPrefetchCache.set(cacheKey, res.playableSources);
+          }
+        })
+        .catch(() => {
+          // silent background prefetch
+        });
+    },
+    [item.id, item.type],
+  );
+
   const fetchStreams = useCallback(
     async (seasonNum?: number, episodeNum?: number) => {
+      const cacheKey = `${item.id}:${seasonNum ?? 0}:${episodeNum ?? 0}`;
+      const cached = streamPrefetchCache.get(cacheKey);
+      if (cached && cached.length > 0) {
+        setSources(cached);
+        setStreamError(null);
+        return cached;
+      }
       setLoadingStreams(true);
       setStreamError(null);
       try {
@@ -128,9 +212,16 @@ export function TVTitleDetailModal({
           season: item.type === 'SERIES' ? seasonNum : undefined,
           episode: item.type === 'SERIES' ? episodeNum : undefined,
         });
+        if (res.playableSources.length > 0) {
+          streamPrefetchCache.set(cacheKey, res.playableSources);
+        }
         setSources(res.playableSources);
         return res.playableSources;
-      } catch {
+      } catch (err) {
+        recordTVDiagnosticError(
+          'streams',
+          err instanceof Error ? err.message : 'Falha ao consultar add-ons',
+        );
         setStreamError('Não foi possível consultar os add-ons instalados.');
         return [];
       } finally {
@@ -148,7 +239,24 @@ export function TVTitleDetailModal({
     }
   }, [item.type, seasons.length, selectedSeason, selectedEpisode, fetchStreams]);
 
-  const handlePlayAttempt = async (seasonNum?: number, episodeNum?: number) => {
+  const localSaved = getSavedPlaybackProgress(
+    item.id,
+    item.type === 'SERIES' ? selectedSeason : 0,
+    item.type === 'SERIES' ? selectedEpisode : 0,
+  );
+  const effectiveProgress =
+    savedProgress && !savedProgress.completed && savedProgress.positionSeconds > 10
+      ? savedProgress
+      : localSaved && !localSaved.completed && localSaved.positionSeconds > 10
+        ? localSaved
+        : null;
+  const resumeSeconds = effectiveProgress?.positionSeconds ?? 0;
+
+  const handlePlayAttempt = async (
+    seasonNum?: number,
+    episodeNum?: number,
+    startPositionSeconds = 0,
+  ) => {
     const list =
       sources.length > 0 ? sources : await fetchStreams(seasonNum, episodeNum);
     if (list.length === 0) {
@@ -156,18 +264,20 @@ export function TVTitleDetailModal({
       return;
     }
 
-    const { ptBrSources, nonPtBrSources, hasPtBrAudio } = partitionSourcesByPtBr(list);
-    if (!hasPtBrAudio && nonPtBrSources.length > 0) {
+    const preferOriginal =
+      preferences?.preferredAudioMode === 'legendado' || preferences?.preferredAudio === 'en';
+    const { nonPtBrSources, hasPtBrAudio } = partitionSourcesByPtBr(list);
+    if (!preferOriginal && !hasPtBrAudio && nonPtBrSources.length > 0) {
       setEnglishConfirmModal({
         open: true,
-        nonPtSources: nonPtBrSources,
+        nonPtSources: orderSourcesByPreferences(nonPtBrSources, preferences),
         seasonNumber: seasonNum,
         episodeNumber: episodeNum,
       });
       return;
     }
 
-    const ordered = [...ptBrSources, ...nonPtBrSources];
+    const ordered = orderSourcesByPreferences(list, preferences);
     onStartPlayback({
       title: detail?.title ?? item.title,
       subtitle:
@@ -176,10 +286,41 @@ export function TVTitleDetailModal({
           : undefined,
       sources: ordered,
       initialSourceIndex: 0,
+      initialPositionSeconds: startPositionSeconds,
       seasons,
       seasonNumber: seasonNum,
       episodeNumber: episodeNum,
     });
+  };
+
+  const handleOpenTrailer = async (triggerEl: HTMLElement) => {
+    setTrailerReturnEl(triggerEl);
+    setLoadingTrailer(true);
+    try {
+      const res = await apiRequest<{ trailers?: StreailerEntry[] }>(
+        `/cinestream/titles/${item.id}/trailers`,
+      );
+      const list = res.trailers ?? [];
+      const streamEntry = list.find((t) => t.kind === 'stream' && t.url);
+      if (streamEntry?.url) {
+        setStreamTrailerUrl(streamEntry.url);
+        return;
+      }
+      const ytEntry = list.find((t) => t.kind === 'youtube' && t.key);
+      if (ytEntry?.key) {
+        setApiTrailer({
+          key: ytEntry.key,
+          name: ytEntry.title ?? detail?.title ?? item.title,
+          language: ytEntry.language ?? null,
+          kind: 'Trailer',
+        });
+      }
+    } catch {
+      // Fallback para trailer TMDB já carregado
+    } finally {
+      setLoadingTrailer(false);
+    }
+    setTrailerOpen(true);
   };
 
   const handleToggleWatchlist = async () => {
@@ -297,26 +438,69 @@ export function TVTitleDetailModal({
 
           {/* Ações Principais */}
           <div data-tv-nav-row="detail-actions" className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={loadingStreams}
-              onClick={() =>
-                void handlePlayAttempt(
-                  item.type === 'SERIES' ? selectedSeason : undefined,
-                  item.type === 'SERIES' ? selectedEpisode : undefined,
-                )
-              }
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
-            >
-              {loadingStreams ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Play className="h-4 w-4 fill-white" />
-              )}
-              {item.type === 'SERIES'
-                ? `Assistir T${selectedSeason} · E${selectedEpisode}`
-                : 'Assistir Agora'}
-            </button>
+            {resumeSeconds > 10 ? (
+              <>
+                <button
+                  type="button"
+                  disabled={loadingStreams}
+                  onClick={() =>
+                    void handlePlayAttempt(
+                      item.type === 'SERIES' ? selectedSeason : undefined,
+                      item.type === 'SERIES' ? selectedEpisode : undefined,
+                      resumeSeconds,
+                    )
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                >
+                  {loadingStreams ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Play className="h-4 w-4 fill-white" />
+                  )}
+                  Continuar de {formatTVDurationHms(resumeSeconds)}
+                </button>
+                <button
+                  type="button"
+                  disabled={loadingStreams}
+                  onClick={() =>
+                    void handlePlayAttempt(
+                      item.type === 'SERIES' ? selectedSeason : undefined,
+                      item.type === 'SERIES' ? selectedEpisode : undefined,
+                      0,
+                    )
+                  }
+                  className={`inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+                    isLightTheme
+                      ? 'border-slate-300 bg-slate-100 text-slate-800'
+                      : 'border-white/20 bg-white/10 text-white'
+                  }`}
+                >
+                  Assistir do Início
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={loadingStreams}
+                onClick={() =>
+                  void handlePlayAttempt(
+                    item.type === 'SERIES' ? selectedSeason : undefined,
+                    item.type === 'SERIES' ? selectedEpisode : undefined,
+                    0,
+                  )
+                }
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+              >
+                {loadingStreams ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Play className="h-4 w-4 fill-white" />
+                )}
+                {item.type === 'SERIES'
+                  ? `Assistir T${selectedSeason} · E${selectedEpisode}`
+                  : 'Assistir Agora'}
+              </button>
+            )}
 
             <button
               type="button"
@@ -338,23 +522,23 @@ export function TVTitleDetailModal({
               {localWatchlist ? 'Na Minha Lista' : '+ Minha Lista'}
             </button>
 
-            {resolvedTrailer && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  setTrailerReturnEl(e.currentTarget);
-                  setTrailerOpen(true);
-                }}
-                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                  isLightTheme
-                    ? 'border-slate-300 bg-slate-100 text-slate-800'
-                    : 'border-white/20 bg-white/10 text-white'
-                }`}
-              >
+            <button
+              type="button"
+              disabled={loadingTrailer}
+              onClick={(e) => void handleOpenTrailer(e.currentTarget)}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+                isLightTheme
+                  ? 'border-slate-300 bg-slate-100 text-slate-800'
+                  : 'border-white/20 bg-white/10 text-white'
+              }`}
+            >
+              {loadingTrailer ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
                 <Film className="h-4 w-4" />
-                Ver Trailer
-              </button>
-            )}
+              )}
+              Ver Trailer
+            </button>
           </div>
 
           {streamError && (
@@ -480,6 +664,9 @@ export function TVTitleDetailModal({
                         <button
                           key={ep.episodeNumber}
                           type="button"
+                          onFocus={() =>
+                            prefetchStreams(activeSeasonObj.seasonNumber, ep.episodeNumber)
+                          }
                           onClick={() => {
                             setSelectedEpisode(ep.episodeNumber);
                             void handlePlayAttempt(activeSeasonObj.seasonNumber, ep.episodeNumber);
@@ -563,9 +750,49 @@ export function TVTitleDetailModal({
           </div>
         </div>
       )}
+      {streamTrailerUrl && (
+        <div className="fixed inset-0 z-[70] flex flex-col bg-black/95 text-white">
+          <div className="flex items-center justify-between px-6 py-4 bg-black/70">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#3b82f6]">
+                Trailer Oficial (Streailer)
+              </p>
+              <h3 className="text-lg font-extrabold">{detail?.title ?? item.title}</h3>
+            </div>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                setStreamTrailerUrl(null);
+                if (trailerReturnEl && document.body.contains(trailerReturnEl)) {
+                  setTimeout(() => trailerReturnEl.focus(), 30);
+                }
+              }}
+              className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white"
+            >
+              Fechar Trailer
+            </button>
+          </div>
+          <video
+            src={streamTrailerUrl}
+            controls
+            autoPlay
+            playsInline
+            className="flex-1 w-full bg-black object-contain"
+            onError={() => {
+              recordTVDiagnosticError('trailer', 'Falha no stream de trailer; usando fallback TMDB.');
+              setStreamTrailerUrl(null);
+              if (resolvedTrailer) {
+                setTrailerOpen(true);
+              }
+            }}
+          />
+        </div>
+      )}
       {trailerOpen && resolvedTrailer && (
         <TVTrailerModal
           videoKey={resolvedTrailer.key}
+          fallbackKeys={listTrailerKeys(detail?.videos)}
           title={detail?.title ?? item.title}
           language={resolvedTrailer.language}
           returnFocusEl={trailerReturnEl}

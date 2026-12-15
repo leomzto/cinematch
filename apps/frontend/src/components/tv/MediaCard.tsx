@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import {
   BookmarkCheck,
   CalendarClock,
@@ -34,7 +35,9 @@ interface MediaCardProps {
   onRemoveContinue?: (item: TVCatalogRailItem) => void;
 }
 
-export function MediaCard({
+export const MediaCard = memo(MediaCardImpl);
+
+function MediaCardImpl({
   item,
   onSelect,
   variant = 'poster',

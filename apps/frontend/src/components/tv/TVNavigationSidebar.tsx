@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import {
   Bookmark,
   Clapperboard,
@@ -32,7 +32,7 @@ const NAV_ITEMS: Array<{ id: TVSection; label: string; icon: typeof Home }> = [
   { id: 'watchlist', label: 'Minha Lista', icon: Bookmark },
 ];
 
-export function TVNavigationSidebar({
+export const TVNavigationSidebar = memo(function TVNavigationSidebar({
   activeSection,
   onSelectSection,
   expanded,
@@ -44,6 +44,15 @@ export function TVNavigationSidebar({
 }: TVNavigationSidebarProps) {
   const sidebarRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const returnFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (returnFocusTimerRef.current) {
+        clearTimeout(returnFocusTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (expanded) {
@@ -56,8 +65,12 @@ export function TVNavigationSidebar({
     (sec: TVSection) => {
       onSelectSection(sec);
       onExpandedChange(false);
+      if (returnFocusTimerRef.current) {
+        clearTimeout(returnFocusTimerRef.current);
+      }
       if (onReturnFocus) {
-        setTimeout(() => {
+        returnFocusTimerRef.current = setTimeout(() => {
+          returnFocusTimerRef.current = null;
           onReturnFocus();
         }, 60);
       }
@@ -102,11 +115,11 @@ export function TVNavigationSidebar({
 
   const surfaceBg = isLightTheme
     ? expanded
-      ? 'bg-gradient-to-r from-white via-white/95 to-white/80 text-slate-900 border-slate-200/80'
-      : 'bg-white/85 text-slate-900 border-slate-200/80'
+      ? 'bg-gradient-to-r from-white via-white/95 to-white/90 text-slate-900 border-slate-200/80'
+      : 'bg-white/92 text-slate-900 border-slate-200/80'
     : expanded
-      ? 'bg-[#070b14]/96 text-white border-white/12'
-      : 'bg-[#070b14]/90 text-white border-white/10';
+      ? 'bg-[#070B14]/96 text-white border-white/12'
+      : 'bg-[#070B14]/92 text-white border-white/10';
 
   return (
     <aside
@@ -115,14 +128,14 @@ export function TVNavigationSidebar({
       onMouseEnter={() => onExpandedChange(true)}
       onMouseLeave={() => onExpandedChange(false)}
       onKeyDown={handleKeyDown}
-      className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r backdrop-blur-xl transition-all duration-200 select-none ${surfaceBg} ${
-        expanded ? 'w-[260px] shadow-2xl shadow-black/60' : 'w-[80px]'
+      className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r transition-transform duration-150 select-none ${surfaceBg} ${
+        expanded ? 'w-[260px] shadow-lg shadow-black/50' : 'w-[80px]'
       }`}
     >
       {/* Topo: Logo + Perfil */}
       <div className="flex flex-col gap-3 pt-5 px-3">
         <div className="flex items-center gap-3 px-2 pb-2">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-[#0064FF] text-white shadow-lg shadow-[#0064FF]/40">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30">
             <Clapperboard className="h-5 w-5" />
           </div>
           {expanded && (
@@ -143,7 +156,7 @@ export function TVNavigationSidebar({
           tabIndex={expanded ? 0 : -1}
           type="button"
           onClick={() => selectAndReturnFocus('profile')}
-          className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+          className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
             activeSection === 'profile'
               ? 'bg-[#0064FF]/20 text-[#3b82f6]'
               : 'hover:bg-white/10'
@@ -156,6 +169,7 @@ export function TVNavigationSidebar({
             <img
               src={userAvatarUrl}
               alt={userName || 'Perfil'}
+              decoding="async"
               className="h-8 w-8 shrink-0 rounded-full object-cover ring-2 ring-white/20"
             />
           ) : (
@@ -187,12 +201,12 @@ export function TVNavigationSidebar({
               tabIndex={expanded ? 0 : -1}
               type="button"
               onClick={() => selectAndReturnFocus(item.id)}
-              className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 active
                   ? expanded
-                    ? 'bg-[#0064FF] text-white shadow-lg shadow-[#0064FF]/40'
+                    ? 'bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30'
                     : isLightTheme
-                      ? 'bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30'
+                      ? 'bg-[#0064FF] text-white shadow-sm shadow-[#0064FF]/25'
                       : 'bg-white/15 text-white shadow-sm'
                   : isLightTheme
                     ? 'text-slate-700 hover:bg-slate-200/70'
@@ -219,7 +233,7 @@ export function TVNavigationSidebar({
           tabIndex={expanded ? 0 : -1}
           type="button"
           onClick={() => selectAndReturnFocus('settings')}
-          className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+          className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
             activeSection === 'settings'
               ? isLightTheme
                 ? 'bg-[#0064FF] text-white'
@@ -238,4 +252,4 @@ export function TVNavigationSidebar({
       </div>
     </aside>
   );
-}
+});

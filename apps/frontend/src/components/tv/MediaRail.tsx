@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { memo, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaCard } from './MediaCard';
 import { resolveUserBadge, type TVCatalogRailItem, type TVUserBadgesMap } from './tv-types';
@@ -22,7 +22,7 @@ interface MediaRailProps {
   onRemoveContinueItem?: (item: TVCatalogRailItem) => void;
 }
 
-export function MediaRail({
+export const MediaRail = memo(function MediaRail({
   id,
   title,
   subtitle,
@@ -75,12 +75,12 @@ export function MediaRail({
           )}
         </div>
 
-        <div className="hidden md:flex items-center gap-1.5 opacity-0 transition group-hover/rail:opacity-100">
+        <div className="hidden md:flex items-center gap-1.5 opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">
           <button
             type="button"
             aria-label={`Rolar ${title} para esquerda`}
             onClick={() => scrollByAmount('left')}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+            className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform duration-150 active:scale-95 ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -92,7 +92,7 @@ export function MediaRail({
             type="button"
             aria-label={`Rolar ${title} para direita`}
             onClick={() => scrollByAmount('right')}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+            className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform duration-150 active:scale-95 ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -147,4 +147,4 @@ export function MediaRail({
       </div>
     </section>
   );
-}
+});

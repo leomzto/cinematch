@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type {
   NormalizedAddonSubtitle,
   StremioSubtitle,
@@ -10,6 +10,34 @@ import { StremioCompatibilityService } from './stremio-compatibility.service';
 
 const SUBTITLES_CACHE_TTL_MS = 10 * 60_000;
 const SUBTITLE_PROXY_CACHE_TTL_MS = 30 * 60_000;
+const SUBTITLE_FETCH_TIMEOUT_MS = 3500;
+
+function getSubtitlePriorityScore(sub: NormalizedAddonSubtitle): number {
+  const code = (sub.code || '').toLowerCase();
+  const raw = (sub.rawLang || '').toLowerCase();
+  const label = (sub.label || '').toLowerCase();
+  if (sub.confirmedPtBr || code === 'pt-br' || raw === 'pob' || raw === 'pt-br' || raw === 'pb') {
+    return 3;
+  }
+  if (
+    code === 'pt' ||
+    code.startsWith('pt-') ||
+    raw === 'por' ||
+    raw === 'pt' ||
+    label.includes('portugu')
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
+function sortSubtitlesPrioritizingPtBr(
+  subtitles: NormalizedAddonSubtitle[],
+): NormalizedAddonSubtitle[] {
+  return [...subtitles].sort(
+    (a, b) => getSubtitlePriorityScore(b) - getSubtitlePriorityScore(a),
+  );
+}
 
 function cleanSubtitleCuePayload(text: string): string {
   return text
@@ -60,6 +88,8 @@ function normalizeSubtitleTextToVtt(rawText: string): string {
 
 @Injectable()
 export class AddonSubtitleService {
+  private readonly logger = new Logger(AddonSubtitleService.name);
+
   constructor(
     private readonly stremio: StremioCompatibilityService,
     private readonly security: AddonSecurityService,
@@ -96,24 +126,58 @@ export class AddonSubtitleService {
     if (cached) return cached;
 
     let rawSubs: StremioSubtitle[] = [];
-    if (addon.protocol === 'CINESTREAM_NATIVE' && addon.nativeHandler?.getSubtitles) {
-      rawSubs = await addon.nativeHandler.getSubtitles(
-        { type: stremioType, id: requestId },
-        { userId, country: 'BR' },
+    try {
+      if (addon.protocol === 'CINESTREAM_NATIVE' && addon.nativeHandler?.getSubtitles) {
+        rawSubs = await addon.nativeHandler.getSubtitles(
+          { type: stremioType, id: requestId },
+          { userId, country: 'BR' },
+        );
+      } else if (addon.manifestUrl) {
+        const url = this.stremio.buildResourceUrl(
+          addon.manifestUrl,
+          'subtitles',
+          stremioType,
+          requestId,
+        );
+        const data = await this.security.fetchJsonSafely<{ subtitles?: StremioSubtitle[] }>(
+          url,
+          SUBTITLE_FETCH_TIMEOUT_MS,
+        );
+        rawSubs = Array.isArray(data?.subtitles) ? data.subtitles : [];
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Falha ou timeout ao buscar legendas em ${addon.addonKey} (${requestId}): ${
+          err instanceof Error ? err.message : 'erro desconhecido'
+        }`,
       );
-    } else if (addon.manifestUrl) {
-      const url = this.stremio.buildResourceUrl(
-        addon.manifestUrl,
-        'subtitles',
-        stremioType,
-        requestId,
-      );
-      const data = await this.security.fetchJsonSafely<{ subtitles?: StremioSubtitle[] }>(url);
-      rawSubs = Array.isArray(data?.subtitles) ? data.subtitles : [];
+      return [];
     }
 
-    const normalized = this.stremio.normalizeSubtitles(addon.addonKey, addon.name, rawSubs);
+    const normalized = sortSubtitlesPrioritizingPtBr(
+      this.stremio.normalizeSubtitles(addon.addonKey, addon.name, rawSubs),
+    );
     this.cache.set(addon.id, 'subtitles', cacheKey, normalized, SUBTITLES_CACHE_TTL_MS);
     return normalized;
+  }
+
+  async fetchSubtitlesFromAddons(
+    addons: ResolvedActiveAddon[],
+    stremioType: 'movie' | 'series',
+    requestId: string,
+    userId: string | null,
+  ): Promise<NormalizedAddonSubtitle[]> {
+    const settled = await Promise.allSettled(
+      addons.map((addon) =>
+        this.fetchSubtitlesFromAddon(addon, stremioType, requestId, userId),
+      ),
+    );
+    const merged: NormalizedAddonSubtitle[] = [];
+    for (const result of settled) {
+      if (result.status === 'fulfilled' && Array.isArray(result.value)) {
+        merged.push(...result.value);
+      }
+    }
+    return sortSubtitlesPrioritizingPtBr(merged);
   }
 }

@@ -23,19 +23,41 @@ import {
   type CinestreamAddonView,
   type DirectoryAddonSummary,
 } from '@/lib/cinestream-addons-api';
-import type { TVPreferences } from './tv-types';
+import {
+  CLAQUET_APP_VERSION,
+  getTVDiagnosticErrors,
+  type TVDiagnosticErrorEntry,
+  type TVPreferences,
+} from './tv-types';
 
 interface TVSettingsViewProps {
   preferences: TVPreferences;
   onUpdatePreferences: (next: TVPreferences) => void;
   onClearLocalCache: () => void;
+  onUpdateAvailable?: (info: { version: string; notes?: string; apkUrl?: string }) => void;
   platformLabel?: string;
+}
+
+interface AddonLatencyInfo {
+  name: string;
+  status: 'online' | 'offline' | 'checking';
+  latencyMs: number | null;
+}
+
+interface DlnaDiagnosticsInfo {
+  lastDeviceName?: string | null;
+  lastStatus?: string;
+  lastError?: string | null;
+  lastUpnpCode?: number;
+  lastLanIp?: string | null;
+  lastUsedProxy?: boolean;
 }
 
 export function TVSettingsView({
   preferences,
   onUpdatePreferences,
   onClearLocalCache,
+  onUpdateAvailable,
   platformLabel = 'Claquet TV+ Web / TV',
 }: TVSettingsViewProps) {
   const [addons, setAddons] = useState<CinestreamAddonView[]>([]);
@@ -51,13 +73,127 @@ export function TVSettingsView({
   const [installingSlug, setInstallingSlug] = useState<string | null>(null);
   const [cacheClearedMsg, setCacheClearedMsg] = useState(false);
 
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+  const [lastUpdateCheck, setLastUpdateCheck] = useState<string | null>(null);
+  const [addonLatencies, setAddonLatencies] = useState<AddonLatencyInfo[]>([
+    { name: 'FenixFlix', status: 'checking', latencyMs: null },
+    { name: 'SubDL', status: 'checking', latencyMs: null },
+    { name: 'Streailer', status: 'checking', latencyMs: null },
+  ]);
+  const [dlnaDiag, setDlnaDiag] = useState<DlnaDiagnosticsInfo | null>(null);
+  const [recentErrors, setRecentErrors] = useState<TVDiagnosticErrorEntry[]>([]);
+
   const isLight = preferences.theme === 'light';
+
+  const loadDiagnostics = useCallback(async (loadedAddons?: CinestreamAddonView[]) => {
+    setRecentErrors(getTVDiagnosticErrors());
+    if (typeof window !== 'undefined') {
+      try {
+        setLastUpdateCheck(window.localStorage.getItem('claquet:tv-last-update-check'));
+      } catch {
+        // ignore
+      }
+      const cap = (window as unknown as {
+        Capacitor?: {
+          Plugins?: {
+            ClaquetDlna?: {
+              getDiagnostics?: () => Promise<DlnaDiagnosticsInfo>;
+            };
+          };
+        };
+      }).Capacitor;
+      if (cap?.Plugins?.ClaquetDlna?.getDiagnostics) {
+        try {
+          const diag = await cap.Plugins.ClaquetDlna.getDiagnostics();
+          setDlnaDiag(diag);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const targets = ['FenixFlix', 'SubDL', 'Streailer'];
+    const sourceList = loadedAddons ?? addons;
+    const results = await Promise.all(
+      targets.map(async (targetName): Promise<AddonLatencyInfo> => {
+        const match = sourceList.find((a) =>
+          a.name.toLowerCase().includes(targetName.toLowerCase()),
+        );
+        const manifestUrl = (match as { manifestUrl?: string } | undefined)?.manifestUrl;
+        if (!manifestUrl) {
+          return {
+            name: targetName,
+            status: match?.enabledForUser ? 'online' : 'offline',
+            latencyMs: null,
+          };
+        }
+        const started = performance.now();
+        try {
+          const resp = await fetch(manifestUrl, { method: 'GET', cache: 'no-store' });
+          const elapsed = Math.round(performance.now() - started);
+          return {
+            name: targetName,
+            status: resp.ok ? 'online' : 'offline',
+            latencyMs: elapsed,
+          };
+        } catch {
+          return {
+            name: targetName,
+            status: match?.enabledForUser ? 'online' : 'offline',
+            latencyMs: null,
+          };
+        }
+      }),
+    );
+    setAddonLatencies(results);
+  }, [addons]);
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdate(true);
+    setUpdateFeedback(null);
+    try {
+      const resp = await fetch('/api/app-version?platform=tv', { cache: 'no-store' });
+      const nowIso = new Date().toISOString();
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('claquet:tv-last-update-check', nowIso);
+        } catch {
+          // ignore
+        }
+      }
+      setLastUpdateCheck(nowIso);
+      if (!resp.ok) {
+        setUpdateFeedback('Não foi possível verificar atualizações agora.');
+        return;
+      }
+      const data = (await resp.json()) as {
+        version?: string;
+        latestVersion?: string;
+        notes?: string;
+        apkUrl?: string;
+      };
+      const latest = data.latestVersion || data.version;
+      if (latest && latest !== CLAQUET_APP_VERSION && data.apkUrl && onUpdateAvailable) {
+        onUpdateAvailable({ version: latest, notes: data.notes, apkUrl: data.apkUrl });
+        setUpdateFeedback(`Nova versão ${latest} disponível.`);
+      } else {
+        setUpdateFeedback('App já está na versão mais recente.');
+      }
+    } catch {
+      setUpdateFeedback('App já está na versão mais recente.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const loadAddons = useCallback(async () => {
     setLoadingAddons(true);
     try {
       const res = await listCinestreamAddons();
-      setAddons(res.items ?? []);
+      const items = res.items ?? [];
+      setAddons(items);
+      void loadDiagnostics(items);
     } catch {
       // ignore
     } finally {
@@ -347,19 +483,21 @@ export function TVSettingsView({
           <label className="space-y-1.5 text-xs font-semibold">
             <span className="opacity-70">Áudio Preferido</span>
             <select
-              value={preferences.preferredAudio}
-              onChange={(e) =>
+              value={preferences.preferredAudioMode ?? (preferences.preferredAudio === 'en' ? 'legendado' : 'dublado')}
+              onChange={(e) => {
+                const mode = e.target.value as 'dublado' | 'legendado';
                 onUpdatePreferences({
                   ...preferences,
-                  preferredAudio: e.target.value as TVPreferences['preferredAudio'],
-                })
-              }
+                  preferredAudioMode: mode,
+                  preferredAudio: mode === 'legendado' ? 'en' : 'pt-BR',
+                });
+              }}
               className={`w-full rounded-xl border p-2.5 text-sm font-semibold ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >
-              <option value="pt-BR">Português (PT-BR) Prioritário</option>
-              <option value="en">Inglês / Original</option>
+              <option value="dublado">Dublado (PT-BR Prioritário)</option>
+              <option value="legendado">Legendado (Áudio Original)</option>
             </select>
           </label>
 
@@ -382,6 +520,61 @@ export function TVSettingsView({
               <option value="off">Desativadas</option>
             </select>
           </label>
+
+          <label className="space-y-1.5 text-xs font-semibold">
+            <span className="opacity-70">Tamanho da Legenda</span>
+            <select
+              value={preferences.subtitleSize ?? 'md'}
+              onChange={(e) =>
+                onUpdatePreferences({
+                  ...preferences,
+                  subtitleSize: e.target.value as 'sm' | 'md' | 'lg',
+                })
+              }
+              className={`w-full rounded-xl border p-2.5 text-sm font-semibold ${
+                isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
+              }`}
+            >
+              <option value="sm">Pequena</option>
+              <option value="md">Média</option>
+              <option value="lg">Grande</option>
+            </select>
+          </label>
+
+          <div className="space-y-1.5 text-xs font-semibold">
+            <span className="opacity-70 block">Sincronia de Legenda</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdatePreferences({
+                    ...preferences,
+                    subtitleOffsetSec: Number(((preferences.subtitleOffsetSec ?? 0) - 0.5).toFixed(1)),
+                  })
+                }
+                className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
+              >
+                -0.5s
+              </button>
+              <span className="min-w-[56px] text-center text-sm font-extrabold">
+                {(preferences.subtitleOffsetSec ?? 0) > 0
+                  ? `+${(preferences.subtitleOffsetSec ?? 0).toFixed(1)}s`
+                  : `${(preferences.subtitleOffsetSec ?? 0).toFixed(1)}s`}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdatePreferences({
+                    ...preferences,
+                    subtitleOffsetSec: Number(((preferences.subtitleOffsetSec ?? 0) + 0.5).toFixed(1)),
+                  })
+                }
+                className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
+              >
+                +0.5s
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -456,6 +649,16 @@ export function TVSettingsView({
 
           <button
             type="button"
+            disabled={checkingUpdate}
+            onClick={() => void handleCheckUpdates()}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2.5 text-xs font-bold text-[#3b82f6] disabled:opacity-60"
+          >
+            {checkingUpdate ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            Verificar Atualizações
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               onClearLocalCache();
               setCacheClearedMsg(true);
@@ -467,14 +670,94 @@ export function TVSettingsView({
             Limpar cache local
           </button>
         </div>
+        {updateFeedback && (
+          <p className="text-xs font-semibold text-[#3b82f6]">{updateFeedback}</p>
+        )}
         {cacheClearedMsg && (
           <p className="text-xs font-semibold text-emerald-400">
             Cache local limpo com sucesso!
           </p>
         )}
         <p className="text-xs opacity-55">
-          Plataforma: {platformLabel} • Versão Claquet TV+ 1.5.0
+          Plataforma: {platformLabel} • Versão Claquet TV+ {CLAQUET_APP_VERSION}
         </p>
+      </section>
+
+      {/* 4. Diagnóstico Técnico */}
+      <section className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${cardSurface}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-extrabold">Diagnóstico Técnico</h2>
+            <p className="text-[11px] opacity-60">
+              Versão {CLAQUET_APP_VERSION} • Add-ons padrão, Cast DLNA e erros recentes
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadDiagnostics()}
+            className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold"
+          >
+            Atualizar
+          </button>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          {addonLatencies.map((item) => (
+            <div
+              key={item.name}
+              className={`rounded-xl border px-3 py-2 text-xs ${
+                isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-black/25'
+              }`}
+            >
+              <div className="flex items-center justify-between font-bold">
+                <span>{item.name}</span>
+                <span
+                  className={
+                    item.status === 'online'
+                      ? 'text-emerald-400'
+                      : item.status === 'checking'
+                        ? 'text-amber-400'
+                        : 'text-rose-400'
+                  }
+                >
+                  {item.status === 'online'
+                    ? item.latencyMs !== null
+                      ? `${item.latencyMs}ms`
+                      : 'Ativo'
+                    : item.status === 'checking'
+                      ? '...'
+                      : 'Offline'}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-2 text-[11px] opacity-75 sm:grid-cols-2">
+          <div>
+            <span className="font-bold">Cast DLNA:</span>{' '}
+            {dlnaDiag
+              ? `${dlnaDiag.lastStatus || 'idle'}${dlnaDiag.lastDeviceName ? ` (${dlnaDiag.lastDeviceName})` : ''}${dlnaDiag.lastError ? ` — ${dlnaDiag.lastError}` : ''}`
+              : 'Sem sessão DLNA recente'}
+          </div>
+          <div>
+            <span className="font-bold">Última checagem de update:</span>{' '}
+            {lastUpdateCheck ? new Date(lastUpdateCheck).toLocaleString('pt-BR') : 'Não realizada'}
+          </div>
+        </div>
+
+        {recentErrors.length > 0 ? (
+          <div className="space-y-1 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-[11px]">
+            <p className="font-bold text-rose-300">Últimos erros recentes ({recentErrors.length}):</p>
+            {recentErrors.slice(0, 4).map((err) => (
+              <p key={err.id} className="truncate opacity-85">
+                [{err.source}] {err.message}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[11px] opacity-55">Nenhum erro recente registrado.</p>
+        )}
       </section>
     </div>
   );

@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { CLAQUET_APP_VERSION } from './tv-types';
+
 const INTRO_SESSION_KEY = 'claquet:tv-intro-shown:v1';
 
 interface TVIntroSplashProps {
   enabled: boolean;
   onFinish?: () => void;
+  version?: string;
 }
 
 function playSynthesizedClaquetCue(): void {
@@ -63,7 +66,7 @@ function playSynthesizedClaquetCue(): void {
   }
 }
 
-export function TVIntroSplash({ enabled, onFinish }: TVIntroSplashProps) {
+export function TVIntroSplash({ enabled, onFinish, version = CLAQUET_APP_VERSION }: TVIntroSplashProps) {
   const [visible, setVisible] = useState(false);
   const [skipping, setSkipping] = useState(false);
   const finishedRef = useRef(false);
@@ -207,6 +210,10 @@ export function TVIntroSplash({ enabled, onFinish }: TVIntroSplashProps) {
           will-change: transform, opacity;
         }
       `}</style>
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-7 flex justify-center">
+        <span className="text-xs font-semibold tracking-[0.18em] text-white/45">{version}</span>
+      </div>
 
       {/* Luz sutil de projetor de cinema */}
       <div

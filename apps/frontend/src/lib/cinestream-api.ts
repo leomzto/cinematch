@@ -180,6 +180,25 @@ export function pickBestTrailer(
   };
 }
 
+/** Todas as chaves YouTube (sem duplicatas), ordenadas por prioridade PT-BR/trailer, para fallback. */
+export function listTrailerKeys(
+  videos?: Array<{ site?: string | null; key?: string | null; kind?: string | null; language?: string | null }>,
+): string[] {
+  if (!Array.isArray(videos)) return [];
+  const rank = (v: { kind?: string | null; language?: string | null }): number => {
+    const lang = (v.language ?? '').toLowerCase();
+    const kind = (v.kind ?? '').toLowerCase();
+    const pt = lang === 'pt-br' || lang === 'pt' ? 2 : lang.startsWith('en') ? 1 : 0;
+    const k = kind.includes('trailer') ? 2 : kind.includes('teaser') ? 1 : 0;
+    return pt * 10 + k;
+  };
+  const yt = videos.filter(
+    (v): v is typeof v & { key: string } => Boolean(v?.key) && (!v.site || v.site.toLowerCase() === 'youtube'),
+  );
+  const sorted = [...yt].sort((a, b) => rank(b) - rank(a));
+  return Array.from(new Set(sorted.map((v) => v.key)));
+}
+
 export interface CinestreamContinueWatchingEntry {
   userId?: string | null;
   contentId: number;

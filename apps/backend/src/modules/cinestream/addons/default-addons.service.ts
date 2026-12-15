@@ -20,6 +20,7 @@ const LEGACY_UNCONFIGURED_GLOBAL_ADDON_KEYS = [
   'global:com.penguplay',
   'global:org.flickystream.addon',
   'global:com.bxstreams',
+  'global:tmdb-addon',
 ];
 
 const GLOBAL_DEFAULT_ADDONS: GlobalAddonSeedSpec[] = [
@@ -28,21 +29,30 @@ const GLOBAL_DEFAULT_ADDONS: GlobalAddonSeedSpec[] = [
     manifestId: 'com.fenixflix',
     defaultName: 'FenixFlix',
     defaultDescription:
-      'Add-on padrão global compatível com Stremio para catálogos e streams em Português do FenixFlix.',
+      'Add-on padrão global compatível com Stremio para streams em Português (4K/1080p/720p/SD, dublado e legendado) do FenixFlix.',
     envVar: 'CINESTREAM_FENIXFLIX_MANIFEST_URL',
     defaultManifestUrl:
-      'https://fenixflix.fenixhub.online/qualities=4k,1080p,720p,sd%7Caudio=dublado%7Ccatalogs=populares_movie,populares_series,recentes_movie,sazonal_movie,recentes_series,episodios_novos%7Cfallback=1/manifest.json',
+      'https://fenixflix.fenixhub.online/qualities=4k,1080p,720p,sd%7Caudio=dublado,legendado%7Ccatalogs=none%7Cfallback=1/manifest.json',
   },
   {
-    addonKey: 'global:tmdb-addon',
-    manifestId: 'tmdb-addon',
-    defaultName: 'The Movie Database Addon',
+    addonKey: 'global:subdl.ptbr',
+    manifestId: 'subdl.ptbr',
+    defaultName: 'SubDL',
     defaultDescription:
-      'Add-on padrão global de catálogo TMDB com lançamentos, tendências e catálogos por serviço de streaming (Netflix, Prime Video, Disney+, HBO Max, Apple TV+, Paramount+, Globoplay e Crunchyroll).',
-    envVar: 'CINESTREAM_TMDB_ADDON_MANIFEST_URL',
-    fallbackLogoUrl: 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/logo.png',
+      'Add-on padrão global compatível com Stremio para legendas em Português (PT-BR) via SubDL.',
+    envVar: 'CINESTREAM_SUBDL_MANIFEST_URL',
     defaultManifestUrl:
-      'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/N4IgTgDgJgRgsgUygSwIYBUCeEEGcQBcoEA9rgC4JiHlgCuCANCADYkDmJhAZqi7kxAxUAYwDWUMCQg8+AgL7Ny00hSq4xCTIRAglKspTC4AwiQB23ZO0LFDVLDh2qjAWigJedFuT0gKmCwIOgC2JB5g5n7kABZ0ITDmqMgsAEKoUOwIAApkyOTIFjrKEK5g1jG+SnEJSSnpmQgAysgAXsEE-iF8LNE1iclpLHTUBLz8CIog5CGwAIIQyADSWjrcAAwwACwAzLAIABxQIjAAbCKnp7uHZ7tbAKz3AIz36wCcW34QUgBuyB4ASVmMABUGK9GCzBi-wQAFFFrhwgh0P06vxwQw-CxUOZ2HRUFlnORXKkAEp+ChgBCoELIXGEADaIEsAA8-DEYCE-FBzDJmKhyHyQBAQkKRPQ-JwhTSZABdZgiAV8Dj4AgM0D-YrAgB02MoFGi2A6IDCf0hzJpxoAMgK8OQAASkhBBVACfDMXAxEgAdwB5gAEiQQh1aAxFBqwZ0ZrBdbaDUojToBOU8H4ksGdDb9Q6nS63RSvb6A0GQxDwyBNVGdbQEOYUPSE05OqbkOb08b0FS63SbB7C37AxmCKHJowI1qYzXuw3ponOsnW+6LUOQJ3a-Xe-5+8WhyPy5XptXpIamyaSGa05adLkIN5UNQ+z6ByWaGWxxXI4fJ8fG8aF6nmHba9pDvB8tyfHdSzDd8D2jGBtUwakwPIOczwvQCr06ABNJCCwgwcoNHccqxjRD7xPP8qEXS8Vxw8jHyLAjX2g4iv3g7FcXxQlf1Cc9Wxo60cTxAlzU9fCX2HN9WLg2NOJEiikyogDl0EuTuPAxiJL3GDP0palaVxbVWQU5s+LbTCQAAOQQchuBYZA2QY59dykj8kxrGkeyM7hHNnU9-yXIDOms2z7N8sTNJcli3PnDyDPYbUZRMtD+IwldsnKYN7QANRhLgnMg5iiJi-w4q8kUhRQ08W3M9L7xpEg6HMcgAGo8Miwj910srDI5LkeNM9CVJ0f1UgAeXtOBUHC7cmMk6KDz0zzDKSgb-CUwKLIy5Astyjx8o05zOp09yqWWhKKuSgKBOveqwia1r2qOoqutO-SvL6q6NpuzpRomqaZvEqLisWnqEp5SrUJqn6QAAEWQXBzC0NqCrm7TWKW+LtQhr6U02ld4cR5GnsK+aQe6s6sYFSHqrMmGFggIJ7XQbKUcO0n0ZKzGvOp3HqLS40GaZlm2Yi56yde2LKa8qVkuhgWdAAcTYGBpGxbRUa01zQelwzZbW66Fc6ZWSFVxnUA19m0e1in3sM8U6DlumjZAEx6HMEQYkwKQWF6TXgcl0rdYSh2+eUoLXfdz3vZIX2SetsN5RARUKDMB7CBeBi5iyUkBR7P1FdrKlVWmCE-FrVAYCCbOEFzgp6U6cYBHamu657AB1fIYiBWA24bkAm9E2hkBEcgnXYQpzAAMRSIw1jkc0UAn8g+FzakBBnnwqFkCZ5CAA/manifest.json',
+      'https://subdl.strem.top/c3ViZGxfS2FDbUpVTmRBMElyMjY1TElyZUZRRUh5UG9CSm5LMWJobFdpNEhLOTV1by9CUl9QVC9oaUluY2x1ZGUv/manifest.json',
+  },
+  {
+    addonKey: 'global:streailer.ptbr',
+    manifestId: 'streailer.ptbr',
+    defaultName: 'Streailer',
+    defaultDescription:
+      'Add-on padrão global compatível com Stremio para trailers e recaps em Português (PT-BR) via Streailer.',
+    envVar: 'CINESTREAM_STREAILER_MANIFEST_URL',
+    defaultManifestUrl:
+      'https://streailer.elfhosted.com/%7B%22language%22%3A%22pt-BR%22%2C%22playerTarget%22%3A%22internal%22%2C%22externalLink%22%3Afalse%2C%22showRecap%22%3Atrue%2C%22onlyRecaps%22%3Afalse%7D/manifest.json',
   },
 ];
 
@@ -119,13 +129,17 @@ export class DefaultAddonsService implements OnModuleInit {
         if (targetUrl) {
           try {
             const parsedUrl = await this.security.validateExternalUrl(targetUrl);
-            manifest = await this.manifestService.fetchAndValidateManifest(targetUrl, existing?.id);
             manifestUrlEnc = this.security.encryptSecret(targetUrl);
             manifestHost = parsedUrl.hostname;
+            manifest = await this.manifestService.fetchAndValidateManifest(targetUrl, existing?.id);
             if (!existing?.isBlocked) {
               status = 'ACTIVE';
             }
           } catch (err) {
+            if (existing?.manifestCache) {
+              const cachedManifest = this.manifestService.parseCachedManifest(existing.manifestCache);
+              if (cachedManifest) manifest = cachedManifest;
+            }
             status = existing?.isBlocked ? 'BLOCKED' : 'UNAVAILABLE';
             lastError =
               err instanceof Error ? err.message : `Falha ao validar ${spec.envVar}.`;
@@ -188,11 +202,31 @@ export class DefaultAddonsService implements OnModuleInit {
     }
 
     try {
+      if (
+        typeof this.prisma.cineStreamAddon.findMany === 'function' &&
+        typeof this.prisma.userCineStreamAddonPreference?.deleteMany === 'function'
+      ) {
+        const legacyRows = await this.prisma.cineStreamAddon.findMany({
+          where: {
+            addonKey: { in: LEGACY_UNCONFIGURED_GLOBAL_ADDON_KEYS },
+            isGlobalDefault: true,
+            ownerUserId: null,
+          },
+          select: { id: true },
+        });
+        if (legacyRows.length > 0) {
+          await this.prisma.userCineStreamAddonPreference.deleteMany({
+            where: { addonId: { in: legacyRows.map((row) => row.id) } },
+          });
+        }
+      }
+
       if (typeof this.prisma.cineStreamAddon.deleteMany === 'function') {
         await this.prisma.cineStreamAddon.deleteMany({
           where: {
             addonKey: { in: LEGACY_UNCONFIGURED_GLOBAL_ADDON_KEYS },
             isGlobalDefault: true,
+            ownerUserId: null,
           },
         });
       }

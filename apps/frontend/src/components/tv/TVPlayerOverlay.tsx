@@ -1,6 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type HlsType from 'hls.js';
 import {
   AlertTriangle,
@@ -48,6 +58,8 @@ interface TVPlayerOverlayProps {
 
 type FocusZone = 'seekbar' | 'buttons' | 'drawer';
 
+const SEEK_COALESCE_MS = 150;
+
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
   const total = Math.floor(sec);
@@ -57,6 +69,208 @@ function formatTime(sec: number): string {
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
+
+function clampTime(targetSeconds: number, durationSeconds: number): number {
+  if (!Number.isFinite(targetSeconds)) return 0;
+  const max = Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : targetSeconds;
+  return Math.max(0, Math.min(max, targetSeconds));
+}
+
+export interface TVPlayerSeekBarHandle {
+  syncTime: (timeSeconds: number, durationSeconds?: number) => void;
+  seekBy: (deltaSeconds: number) => void;
+  seekTo: (targetSeconds: number, immediate?: boolean) => void;
+  focus: () => void;
+  getPosition: () => { currentTime: number; duration: number };
+}
+
+interface TVPlayerSeekBarProps {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  initialTime: number;
+  focused: boolean;
+  onFocusZone: () => void;
+  onSeekCommitted?: (positionSeconds: number, durationSeconds: number) => void;
+}
+
+const TVPlayerSeekBar = memo(
+  forwardRef<TVPlayerSeekBarHandle, TVPlayerSeekBarProps>(function TVPlayerSeekBar(
+    { videoRef, initialTime, focused, onFocusZone, onSeekCommitted },
+    ref,
+  ) {
+    const barRef = useRef<HTMLDivElement | null>(null);
+    const currentTimeRef = useRef(initialTime);
+    const durationRef = useRef(0);
+    const pendingTargetRef = useRef<number | null>(null);
+    const seekDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const draggingRef = useRef(false);
+
+    const [currentTime, setCurrentTime] = useState(initialTime);
+    const [duration, setDuration] = useState(0);
+    const [optimisticTime, setOptimisticTime] = useState<number | null>(null);
+
+    useEffect(() => {
+      return () => {
+        if (seekDebounceRef.current) clearTimeout(seekDebounceRef.current);
+      };
+    }, []);
+
+    const applySeekToVideo = useCallback(
+      (targetSeconds: number) => {
+        const clamped = clampTime(targetSeconds, durationRef.current);
+        const video = videoRef.current;
+        if (video && Number.isFinite(clamped)) {
+          video.currentTime = clamped;
+        }
+        currentTimeRef.current = clamped;
+        pendingTargetRef.current = null;
+        setCurrentTime(clamped);
+        setOptimisticTime(null);
+        if (onSeekCommitted && durationRef.current > 0) {
+          onSeekCommitted(clamped, durationRef.current);
+        }
+      },
+      [videoRef, onSeekCommitted],
+    );
+
+    const scheduleSeek = useCallback(
+      (targetSeconds: number, immediate = false) => {
+        const clamped = clampTime(targetSeconds, durationRef.current);
+        pendingTargetRef.current = clamped;
+        setOptimisticTime(clamped);
+        if (seekDebounceRef.current) {
+          clearTimeout(seekDebounceRef.current);
+          seekDebounceRef.current = null;
+        }
+        if (immediate) {
+          applySeekToVideo(clamped);
+          return;
+        }
+        seekDebounceRef.current = setTimeout(() => {
+          seekDebounceRef.current = null;
+          applySeekToVideo(clamped);
+        }, SEEK_COALESCE_MS);
+      },
+      [applySeekToVideo],
+    );
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        syncTime(timeSeconds: number, durationSeconds?: number) {
+          if (typeof durationSeconds === 'number' && Number.isFinite(durationSeconds)) {
+            durationRef.current = durationSeconds;
+            setDuration((prev) => (prev === durationSeconds ? prev : durationSeconds));
+          }
+          if (!draggingRef.current && pendingTargetRef.current === null) {
+            currentTimeRef.current = timeSeconds;
+            setCurrentTime(timeSeconds);
+          }
+        },
+        seekBy(deltaSeconds: number) {
+          const base = pendingTargetRef.current ?? currentTimeRef.current;
+          scheduleSeek(base + deltaSeconds, false);
+        },
+        seekTo(targetSeconds: number, immediate = false) {
+          scheduleSeek(targetSeconds, immediate);
+        },
+        focus() {
+          barRef.current?.focus();
+        },
+        getPosition() {
+          return {
+            currentTime: pendingTargetRef.current ?? currentTimeRef.current,
+            duration: durationRef.current,
+          };
+        },
+      }),
+      [scheduleSeek],
+    );
+
+    const computeTargetFromClientX = useCallback((clientX: number): number => {
+      const el = barRef.current;
+      if (!el || durationRef.current <= 0) return 0;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return 0;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      return ratio * durationRef.current;
+    }, []);
+
+    const displayedTime = optimisticTime !== null ? optimisticTime : currentTime;
+    const progressPct =
+      duration > 0 ? Math.min(100, Math.max(0, (displayedTime / duration) * 100)) : 0;
+
+    return (
+      <div className="space-y-1.5">
+        <div
+          ref={barRef}
+          tabIndex={0}
+          role="slider"
+          aria-label="Barra de progresso do vídeo"
+          aria-valuemin={0}
+          aria-valuemax={Math.floor(duration)}
+          aria-valuenow={Math.floor(displayedTime)}
+          onFocus={onFocusZone}
+          onPointerDown={(e) => {
+            draggingRef.current = true;
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore pointer capture errors
+            }
+            onFocusZone();
+            scheduleSeek(computeTargetFromClientX(e.clientX), false);
+          }}
+          onPointerMove={(e) => {
+            if (!draggingRef.current) return;
+            scheduleSeek(computeTargetFromClientX(e.clientX), false);
+          }}
+          onPointerUp={(e) => {
+            if (!draggingRef.current) return;
+            draggingRef.current = false;
+            try {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            } catch {
+              // ignore
+            }
+            scheduleSeek(computeTargetFromClientX(e.clientX), true);
+          }}
+          onPointerCancel={() => {
+            if (!draggingRef.current) return;
+            draggingRef.current = false;
+            if (pendingTargetRef.current !== null) {
+              scheduleSeek(pendingTargetRef.current, true);
+            }
+          }}
+          className={`group relative flex h-7 cursor-pointer touch-none items-center rounded-full px-1 outline-none transition ${
+            focused ? 'ring-2 ring-[#0064FF] bg-white/10' : ''
+          }`}
+        >
+          <div className="relative h-2 w-full rounded-full bg-white/25">
+            <div
+              className="h-full rounded-full bg-[#0064FF]"
+              style={{ width: `${progressPct}%` }}
+            />
+            <div
+              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white transition-transform ${
+                focused
+                  ? 'h-6 w-6 border-4 border-[#0064FF] shadow-[0_0_18px_rgba(0,100,255,0.95)]'
+                  : 'h-3.5 w-3.5 shadow-lg group-hover:scale-125'
+              }`}
+              style={{ left: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-start text-sm font-semibold tabular-nums text-white">
+          <span>
+            {formatTime(displayedTime)} / {formatTime(duration)}
+          </span>
+        </div>
+      </div>
+    );
+  }),
+);
 
 export function TVPlayerOverlay({
   title,
@@ -76,32 +290,30 @@ export function TVPlayerOverlay({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<HlsType | null>(null);
   const hideHudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seekDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seekbarRef = useRef<HTMLDivElement | null>(null);
+  const seekBarRef = useRef<TVPlayerSeekBarHandle | null>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const lastSavedProgressAtRef = useRef(0);
+  const initialPositionRef = useRef(initialPositionSeconds);
+  initialPositionRef.current = initialPositionSeconds;
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(initialSourceIndex);
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(false);
   const [buffering, setBuffering] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [duration, setDuration] = useState(0);
-  const [currentTime, setCurrentTime] = useState(initialPositionSeconds);
-  const [optimisticTime, setOptimisticTime] = useState<number | null>(null);
   const [hudVisible, setHudVisible] = useState(true);
   const [focusZone, setFocusZone] = useState<FocusZone>('buttons');
   const [focusedBtnIndex, setFocusedBtnIndex] = useState(0);
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'sources' | 'episodes'>('none');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(preferences.subtitleLanguage !== 'off');
   const [nextEpCountdown, setNextEpCountdown] = useState<number | null>(null);
+  const nextEpCountdownRef = useRef<number | null>(null);
+  nextEpCountdownRef.current = nextEpCountdown;
   const [screensaverActive, setScreensaverActive] = useState(false);
   const [screensaverSlide, setScreensaverSlide] = useState(0);
   const [clockText, setClockText] = useState('');
 
   const activeSource = sources[activeSourceIndex] ?? null;
-  const displayedTime = optimisticTime !== null ? optimisticTime : currentTime;
-  const progressPct = duration > 0 ? Math.min(100, Math.max(0, (displayedTime / duration) * 100)) : 0;
 
   const nextEpisode = useMemo(() => {
     if (!seasons.length || typeof currentSeasonNumber !== 'number' || typeof currentEpisodeNumber !== 'number') {
@@ -187,8 +399,9 @@ export function TVPlayerOverlay({
             hls.loadSource(activeSource.url);
             hls.attachMedia(video);
             hls.on(HlsMod.Events.MANIFEST_PARSED, () => {
-              if (initialPositionSeconds > 3) {
-                video.currentTime = initialPositionSeconds;
+              const startPos = initialPositionRef.current;
+              if (startPos > 3) {
+                video.currentTime = startPos;
               }
               void video.play().catch(() => {});
             });
@@ -207,9 +420,10 @@ export function TVPlayerOverlay({
 
       video.src = activeSource.url;
       video.load();
-      if (initialPositionSeconds > 3) {
+      const startPos = initialPositionRef.current;
+      if (startPos > 3) {
         const onMeta = () => {
-          video.currentTime = initialPositionSeconds;
+          video.currentTime = startPos;
           video.removeEventListener('loadedmetadata', onMeta);
         };
         video.addEventListener('loadedmetadata', onMeta);
@@ -226,28 +440,21 @@ export function TVPlayerOverlay({
         hlsRef.current = null;
       }
     };
-  }, [activeSource, initialPositionSeconds]);
+  }, [activeSource]);
 
-  // Seek Otimista (0ms na UI + debounce 200ms no video.currentTime)
-  const commitOptimisticSeek = useCallback(
-    (targetSeconds: number) => {
-      const clamped = Math.max(0, Math.min(duration || 0, targetSeconds));
-      setOptimisticTime(clamped);
-      if (seekDebounceRef.current) clearTimeout(seekDebounceRef.current);
-      seekDebounceRef.current = setTimeout(() => {
-        const video = videoRef.current;
-        if (video && Number.isFinite(clamped)) {
-          video.currentTime = clamped;
-          setCurrentTime(clamped);
-        }
-        setOptimisticTime(null);
-        if (onProgress && duration > 0) {
-          onProgress(clamped, duration);
-        }
-      }, 200);
+  const handleSeekCommitted = useCallback(
+    (positionSeconds: number, durationSeconds: number) => {
+      if (onProgress && durationSeconds > 0) {
+        lastSavedProgressAtRef.current = Date.now();
+        onProgress(positionSeconds, durationSeconds);
+      }
     },
-    [duration, onProgress],
+    [onProgress],
   );
+
+  const handleFocusSeekZone = useCallback(() => {
+    setFocusZone('seekbar');
+  }, []);
 
   const togglePlayPause = useCallback(() => {
     const video = videoRef.current;
@@ -263,30 +470,26 @@ export function TVPlayerOverlay({
   const flushCurrentProgress = useCallback(() => {
     if (!onProgress) return;
     const video = videoRef.current;
-    const pos = Math.max(0, video ? video.currentTime : (optimisticTime ?? currentTime));
-    const dur = Math.max(0, video && Number.isFinite(video.duration) ? video.duration : duration);
+    const fallback = seekBarRef.current?.getPosition();
+    const pos = Math.max(0, video ? video.currentTime : (fallback?.currentTime ?? 0));
+    const dur = Math.max(
+      0,
+      video && Number.isFinite(video.duration) ? video.duration : (fallback?.duration ?? 0),
+    );
     lastSavedProgressAtRef.current = Date.now();
     onProgress(pos, dur);
-  }, [onProgress, optimisticTime, currentTime, duration]);
+  }, [onProgress]);
 
   const handleClose = useCallback(() => {
     flushCurrentProgress();
     onClose();
   }, [flushCurrentProgress, onClose]);
 
-  // Próximo episódio automático nos últimos 40s
   useEffect(() => {
-    if (!nextEpisode || !preferences.autoplayNextEpisode || duration <= 60) {
-      setNextEpCountdown(null);
-      return;
-    }
-    const remaining = Math.ceil(duration - displayedTime);
-    if (remaining <= 40 && remaining > 0) {
-      setNextEpCountdown((prev) => (prev === null ? Math.min(10, remaining) : prev));
-    } else if (remaining > 42) {
+    if (!nextEpisode || !preferences.autoplayNextEpisode) {
       setNextEpCountdown(null);
     }
-  }, [displayedTime, duration, nextEpisode, preferences.autoplayNextEpisode]);
+  }, [nextEpisode, preferences.autoplayNextEpisode]);
 
   useEffect(() => {
     if (nextEpCountdown === null || !nextEpisode || !onSelectEpisode) return;
@@ -305,7 +508,7 @@ export function TVPlayerOverlay({
     if (focusZone === 'buttons' && hudVisible && activeDrawer === 'none') {
       buttonRefs.current[focusedBtnIndex]?.focus();
     } else if (focusZone === 'seekbar' && hudVisible && activeDrawer === 'none') {
-      seekbarRef.current?.focus();
+      seekBarRef.current?.focus();
     }
   }, [focusZone, focusedBtnIndex, hudVisible, activeDrawer]);
 
@@ -339,13 +542,13 @@ export function TVPlayerOverlay({
       if (key === 'MediaFastForward' || keyCode === 417) {
         e.preventDefault();
         showHudTemporarily();
-        commitOptimisticSeek((optimisticTime ?? currentTime) + 15);
+        seekBarRef.current?.seekBy(15);
         return;
       }
       if (key === 'MediaRewind' || keyCode === 412) {
         e.preventDefault();
         showHudTemporarily();
-        commitOptimisticSeek((optimisticTime ?? currentTime) - 15);
+        seekBarRef.current?.seekBy(-15);
         return;
       }
       if (key === 'MediaPlayPause' || key === ' ' || keyCode === 10252) {
@@ -392,7 +595,7 @@ export function TVPlayerOverlay({
       } else if (key === 'ArrowLeft') {
         e.preventDefault();
         if (focusZone === 'seekbar') {
-          commitOptimisticSeek((optimisticTime ?? currentTime) - 15);
+          seekBarRef.current?.seekBy(-15);
         } else {
           const totalBtns = buttonRefs.current.filter(Boolean).length;
           if (totalBtns > 0) {
@@ -402,7 +605,7 @@ export function TVPlayerOverlay({
       } else if (key === 'ArrowRight') {
         e.preventDefault();
         if (focusZone === 'seekbar') {
-          commitOptimisticSeek((optimisticTime ?? currentTime) + 15);
+          seekBarRef.current?.seekBy(15);
         } else {
           const totalBtns = buttonRefs.current.filter(Boolean).length;
           if (totalBtns > 0) {
@@ -422,10 +625,7 @@ export function TVPlayerOverlay({
     activeDrawer,
     hudVisible,
     focusZone,
-    optimisticTime,
-    currentTime,
     showHudTemporarily,
-    commitOptimisticSeek,
     togglePlayPause,
     nextEpisode,
     onSelectEpisode,
@@ -452,6 +652,7 @@ export function TVPlayerOverlay({
       <video
         ref={videoRef}
         className="h-full w-full object-contain bg-black"
+        preload="metadata"
         playsInline
         muted={muted}
         onPlay={() => {
@@ -465,7 +666,7 @@ export function TVPlayerOverlay({
         onCanPlay={() => setBuffering(false)}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration || 0;
-          setDuration(d);
+          seekBarRef.current?.syncTime(e.currentTarget.currentTime, d);
           if (lastSavedProgressAtRef.current === 0) {
             flushCurrentProgress();
           }
@@ -473,12 +674,19 @@ export function TVPlayerOverlay({
         onTimeUpdate={(e) => {
           const t = e.currentTarget.currentTime;
           const d = e.currentTarget.duration || 0;
-          setCurrentTime(t);
-          setDuration(d);
+          seekBarRef.current?.syncTime(t, d);
           const now = Date.now();
           if (onProgress && d > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
             lastSavedProgressAtRef.current = now;
             onProgress(t, d);
+          }
+          if (nextEpisode && preferences.autoplayNextEpisode && d > 60) {
+            const remaining = Math.ceil(d - t);
+            if (remaining <= 40 && remaining > 0 && nextEpCountdownRef.current === null) {
+              setNextEpCountdown(Math.min(10, remaining));
+            } else if (remaining > 42 && nextEpCountdownRef.current !== null) {
+              setNextEpCountdown(null);
+            }
           }
         }}
         onError={() => {
@@ -622,48 +830,15 @@ export function TVPlayerOverlay({
 
           {/* Base: Barra de Progresso Estrita + Botões */}
           <div className="space-y-4">
-            {/* Seekbar: ArrowLeft / ArrowRight só alteram tempo quando focusZone === 'seekbar' */}
-            <div className="space-y-1.5">
-              <div
-                ref={seekbarRef}
-                tabIndex={0}
-                role="slider"
-                aria-label="Barra de progresso do vídeo"
-                aria-valuemin={0}
-                aria-valuemax={Math.floor(duration)}
-                aria-valuenow={Math.floor(displayedTime)}
-                onFocus={() => setFocusZone('seekbar')}
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                  setFocusZone('seekbar');
-                  commitOptimisticSeek(ratio * duration);
-                }}
-                className={`group relative flex h-7 cursor-pointer items-center rounded-full px-1 outline-none transition ${
-                  focusZone === 'seekbar' ? 'ring-2 ring-[#0064FF] bg-white/10' : ''
-                }`}
-              >
-                <div className="relative h-2 w-full rounded-full bg-white/25">
-                  <div
-                    className="h-full rounded-full bg-[#0064FF]"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                  <div
-                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white transition-transform ${
-                      focusZone === 'seekbar'
-                        ? 'h-6 w-6 border-4 border-[#0064FF] shadow-[0_0_18px_rgba(0,100,255,0.95)]'
-                        : 'h-3.5 w-3.5 shadow-lg group-hover:scale-125'
-                    }`}
-                    style={{ left: `${progressPct}%` }}
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-start text-sm font-semibold tabular-nums text-white">
-                <span>
-                  {formatTime(displayedTime)} / {formatTime(duration)}
-                </span>
-              </div>
-            </div>
+            {/* Seekbar isolada via React.memo: ArrowLeft / ArrowRight só alteram tempo quando focusZone === 'seekbar' */}
+            <TVPlayerSeekBar
+              ref={seekBarRef}
+              videoRef={videoRef}
+              initialTime={initialPositionSeconds}
+              focused={focusZone === 'seekbar'}
+              onFocusZone={handleFocusSeekZone}
+              onSeekCommitted={handleSeekCommitted}
+            />
 
             {/* Linha de botões */}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -693,7 +868,7 @@ export function TVPlayerOverlay({
                     setFocusZone('buttons');
                     setFocusedBtnIndex(1);
                   }}
-                  onClick={() => commitOptimisticSeek(displayedTime - 15)}
+                  onClick={() => seekBarRef.current?.seekBy(-15)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCcw className="h-4 w-4" />
@@ -709,7 +884,7 @@ export function TVPlayerOverlay({
                     setFocusZone('buttons');
                     setFocusedBtnIndex(2);
                   }}
-                  onClick={() => commitOptimisticSeek(displayedTime + 15)}
+                  onClick={() => seekBarRef.current?.seekBy(15)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCw className="h-4 w-4" />
@@ -726,7 +901,7 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(3);
                   }}
                   onClick={() =>
-                    commitOptimisticSeek(displayedTime + (preferences.skipIntroSeconds || 85))
+                    seekBarRef.current?.seekBy(preferences.skipIntroSeconds || 85)
                   }
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >

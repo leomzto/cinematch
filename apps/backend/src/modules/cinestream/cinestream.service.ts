@@ -7,6 +7,9 @@ import {
 } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
+import { AddonManagerService } from './addons/addon-manager.service';
+import { AddonSecurityService } from './addons/addon-security.service';
+import { StremioCompatibilityService } from './addons/stremio-compatibility.service';
 import { ProviderManagerService } from './provider-manager.service';
 import type {
   StreamingMediaType,
@@ -134,6 +137,45 @@ const TMDB_STREAMING_SERVICES: Readonly<
   'streaming.cru': { name: 'Crunchyroll', providerId: 283 },
 };
 
+export type CinestreamTitleTrailerResponse =
+  | {
+      kind: 'stream';
+      url: string;
+      title: string;
+      source: 'streailer';
+      youtubeFallbackKeys: string[];
+    }
+  | {
+      kind: 'youtube';
+      youtubeFallbackKeys: string[];
+      tmdbTrailer: {
+        key: string;
+        name: string | null;
+        language: string | null;
+        kind: string | null;
+      } | null;
+    };
+
+const STREAILER_TIMEOUT_MS = 3000;
+
+function isYoutubeWatchUrl(rawUrl: string): boolean {
+  return /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(rawUrl.trim());
+}
+
+function collectYoutubeKeys(videos: RawVideoCandidate[]): string[] {
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const v of videos) {
+    if (!v || !v.key) continue;
+    if (v.site && String(v.site).toLowerCase() !== 'youtube') continue;
+    const key = String(v.key).trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    keys.push(key);
+  }
+  return keys;
+}
+
 @Injectable()
 export class CinestreamService {
   private readonly streamingCatalogCache = new Map<
@@ -145,6 +187,9 @@ export class CinestreamService {
     private readonly prisma: PrismaService,
     private readonly providerManager: ProviderManagerService,
     @Optional() private readonly catalogService?: CatalogService,
+    @Optional() private readonly addonManager?: AddonManagerService,
+    @Optional() private readonly addonSecurity?: AddonSecurityService,
+    @Optional() private readonly stremio?: StremioCompatibilityService,
   ) {}
 
   private buildDirectMatchMap(matches: StreamingProviderCatalogMatch[]) {
@@ -967,9 +1012,21 @@ export class CinestreamService {
       }
     }
 
+    const trailerStream = await this.resolveStreailerTrailerStream(
+      detail.type,
+      (detail as { imdbId?: string | null }).imdbId ?? null,
+      userId,
+      collectYoutubeKeys(
+        Array.isArray((detail as { videos?: RawVideoCandidate[] }).videos)
+          ? ((detail as { videos?: RawVideoCandidate[] }).videos ?? [])
+          : existingVideos,
+      ),
+    );
+
     return {
       content: detail,
       trailer: bestTrailer,
+      trailerStream: trailerStream?.kind === 'stream' ? trailerStream : null,
       seasons,
       sources: sourcesResult,
       providers: this.providerManager.listProviders(),
@@ -977,6 +1034,122 @@ export class CinestreamService {
         ...sourcesResult.providerErrors,
         ...seasonsResult.providerErrors,
       ],
+    };
+  }
+
+  private async resolveStreailerTrailerStream(
+    type: StreamingMediaType,
+    imdbId: string | null,
+    userId: string | null,
+    youtubeFallbackKeys: string[],
+  ): Promise<Extract<CinestreamTitleTrailerResponse, { kind: 'stream' }> | null> {
+    if (!imdbId || !this.addonManager || !this.addonSecurity || !this.stremio) {
+      return null;
+    }
+
+    try {
+      const activeAddons = await this.addonManager.getActiveAddonsForExecution(userId);
+      const streailer = activeAddons.find(
+        (addon) =>
+          addon.addonKey === 'global:streailer.ptbr' ||
+          addon.manifest.id.toLowerCase().includes('streailer') ||
+          addon.name.toLowerCase().includes('streailer'),
+      );
+      if (!streailer?.manifestUrl) return null;
+
+      const stremioType = type === 'SERIES' ? 'series' : 'movie';
+      const streamUrl = this.stremio.buildResourceUrl(
+        streailer.manifestUrl,
+        'stream',
+        stremioType,
+        imdbId,
+      );
+      const payload = await this.addonSecurity.fetchJsonSafely<{
+        streams?: Array<{
+          name?: string;
+          title?: string;
+          description?: string;
+          url?: string;
+          externalUrl?: string;
+          ytId?: string;
+        }>;
+      }>(streamUrl, STREAILER_TIMEOUT_MS);
+
+      const streams = Array.isArray(payload?.streams) ? payload.streams : [];
+      const fallbackSet = new Set(youtubeFallbackKeys);
+      for (const item of streams) {
+        if (item?.ytId?.trim()) {
+          fallbackSet.add(item.ytId.trim());
+        }
+      }
+      const mergedFallbackKeys = Array.from(fallbackSet);
+
+      for (const item of streams) {
+        const rawUrl = item?.url?.trim();
+        if (!rawUrl || !/^https?:\/\//i.test(rawUrl) || isYoutubeWatchUrl(rawUrl)) {
+          continue;
+        }
+        return {
+          kind: 'stream',
+          url: rawUrl,
+          title: (item.title || item.name || 'Trailer').trim(),
+          source: 'streailer',
+          youtubeFallbackKeys: mergedFallbackKeys,
+        };
+      }
+
+      youtubeFallbackKeys.splice(0, youtubeFallbackKeys.length, ...mergedFallbackKeys);
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  async getTitleTrailers(
+    contentId: number,
+    userId: string | null,
+  ): Promise<CinestreamTitleTrailerResponse> {
+    const content = await this.prisma.content.findUnique({
+      where: { id: contentId },
+      select: {
+        id: true,
+        tmdbId: true,
+        imdbId: true,
+        type: true,
+        videos: true,
+      },
+    });
+    if (!content) {
+      throw new NotFoundException('Conteúdo não encontrado.');
+    }
+
+    let videoCandidates: RawVideoCandidate[] = Array.isArray(content.videos)
+      ? (content.videos as RawVideoCandidate[])
+      : [];
+    if (videoCandidates.length === 0 && content.tmdbId > 0) {
+      videoCandidates = await this.fetchTmdbVideos(content.tmdbId, content.type);
+    }
+
+    const tmdbTrailer = pickBestYoutubeTrailer(videoCandidates);
+    const youtubeFallbackKeys = collectYoutubeKeys(videoCandidates);
+    if (tmdbTrailer?.key && !youtubeFallbackKeys.includes(tmdbTrailer.key)) {
+      youtubeFallbackKeys.unshift(tmdbTrailer.key);
+    }
+
+    const streailerStream = await this.resolveStreailerTrailerStream(
+      content.type,
+      content.imdbId ?? null,
+      userId,
+      youtubeFallbackKeys,
+    );
+    if (streailerStream) {
+      return streailerStream;
+    }
+
+    return {
+      kind: 'youtube',
+      youtubeFallbackKeys,
+      tmdbTrailer,
     };
   }
 

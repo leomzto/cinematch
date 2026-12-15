@@ -12,6 +12,24 @@ interface UseTVGridNavigationOptions {
   containerSelector?: string;
 }
 
+const MATRIX_CACHE_TTL_MS = 80;
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function findInMatrix(
+  matrix: HTMLElement[][],
+  target: HTMLElement | null,
+): { row: number; col: number } | null {
+  if (!target) return null;
+  for (let r = 0; r < matrix.length; r++) {
+    const c = matrix[r].indexOf(target);
+    if (c !== -1) return { row: r, col: c };
+  }
+  return null;
+}
+
 function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
   const rowContainers = Array.from(scope.querySelectorAll<HTMLElement>('[data-tv-nav-row]'));
   const matrix: HTMLElement[][] = [];
@@ -55,12 +73,32 @@ function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
   return matrix;
 }
 
+function tvScrollBehavior(): ScrollBehavior {
+  if (typeof navigator === 'undefined') return 'smooth';
+  // Android TV/WebViews de TV: scroll instantâneo evita fila de animações ao segurar as setas
+  return /Android|Tizen|Web0S|webOS|SMART-TV|SmartTV/i.test(navigator.userAgent) ? 'auto' : 'smooth';
+}
+
 function ensureElementVisibleInContainer(el: HTMLElement) {
+  const behavior = tvScrollBehavior();
+  const margin = 24;
+
+  const scrollParent = el.closest<HTMLElement>('[data-tv-rail]');
+  if (scrollParent) {
+    const targetLeft = Math.max(0, el.offsetLeft - Math.round(scrollParent.clientWidth * 0.25));
+    if (Math.abs(scrollParent.scrollLeft - targetLeft) > 2) {
+      if (behavior === 'auto') {
+        scrollParent.scrollLeft = targetLeft;
+      } else {
+        scrollParent.scrollTo({ left: targetLeft, behavior });
+      }
+    }
+  }
+
   const scrollBox = el.closest<HTMLElement>('[data-tv-scroll-container="true"]');
   if (scrollBox) {
     const elRect = el.getBoundingClientRect();
     const boxRect = scrollBox.getBoundingClientRect();
-    const margin = 24;
     if (elRect.top < boxRect.top + margin) {
       scrollBox.scrollTop = Math.max(0, scrollBox.scrollTop - (boxRect.top + margin - elRect.top));
     } else if (elRect.bottom > boxRect.bottom - margin) {
@@ -69,12 +107,25 @@ function ensureElementVisibleInContainer(el: HTMLElement) {
     return;
   }
 
-  const scrollParent = el.closest<HTMLElement>('[data-tv-rail]');
-  if (scrollParent) {
-    const targetLeft = Math.max(0, el.offsetLeft - Math.round(scrollParent.clientWidth * 0.25));
-    scrollParent.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  if (typeof window !== 'undefined') {
+    const elRect = el.getBoundingClientRect();
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    if (elRect.top < margin) {
+      const delta = elRect.top - margin;
+      if (behavior === 'auto') {
+        window.scrollBy(0, delta);
+      } else {
+        window.scrollBy({ top: delta, behavior });
+      }
+    } else if (elRect.bottom > viewportHeight - margin) {
+      const delta = elRect.bottom - (viewportHeight - margin);
+      if (behavior === 'auto') {
+        window.scrollBy(0, delta);
+      } else {
+        window.scrollBy({ top: delta, behavior });
+      }
+    }
   }
-  el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
 }
 
 function normalizeTVDirection(e: KeyboardEvent): 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | null {
@@ -130,8 +181,38 @@ export function useTVGridNavigation({
   useEffect(() => {
     if (!enabled) return undefined;
 
+    let matrixCache = new WeakMap<HTMLElement, { matrix: HTMLElement[][]; timestamp: number }>();
+
+    const invalidateMatrixCache = () => {
+      matrixCache = new WeakMap();
+    };
+
     const getRoot = (): HTMLElement =>
       document.querySelector<HTMLElement>(containerSelector) ?? document.body;
+
+    const getCachedMatrix = (
+      scope: HTMLElement,
+      activeEl?: HTMLElement | null,
+      forceRefresh = false,
+    ): HTMLElement[][] => {
+      if (!forceRefresh) {
+        const cached = matrixCache.get(scope);
+        if (cached && nowMs() - cached.timestamp < MATRIX_CACHE_TTL_MS) {
+          const firstConnected = cached.matrix[0]?.[0]?.isConnected ?? true;
+          const activeMissing =
+            Boolean(activeEl) &&
+            activeEl !== scope &&
+            scope.contains(activeEl as Node) &&
+            findInMatrix(cached.matrix, activeEl ?? null) === null;
+          if (firstConnected && !activeMissing) {
+            return cached.matrix;
+          }
+        }
+      }
+      const matrix = buildMatrixForScope(scope);
+      matrixCache.set(scope, { matrix, timestamp: nowMs() });
+      return matrix;
+    };
 
     const getSplitPanes = (root: HTMLElement) => {
       const left = root.querySelector<HTMLElement>('[data-tv-split-pane="left"]');
@@ -152,7 +233,7 @@ export function useTVGridNavigation({
       if (!targetRow || targetRow.length === 0) return;
       const clampedCol = Math.max(0, Math.min(col, targetRow.length - 1));
       const el = targetRow[clampedCol];
-      if (!el) return;
+      if (!el || !el.isConnected) return;
       lastCoordRef.current = { row, col: clampedCol, pane };
       el.focus({ preventScroll: true });
       ensureElementVisibleInContainer(el);
@@ -191,12 +272,12 @@ export function useTVGridNavigation({
               ? split.right
               : split.right.querySelector<HTMLElement>('[data-tv-scroll-container="true"]');
             if (rightScroll) rightScroll.scrollTop = 0;
-            const rightMatrix = buildMatrixForScope(split.right);
+            const rightMatrix = getCachedMatrix(split.right, null, true);
             if (rightMatrix.length > 0) focusCoord(rightMatrix, 0, 0, 'right');
             return;
           }
           window.scrollTo({ top: 0, behavior: 'smooth' });
-          const matrix = buildMatrixForScope(root);
+          const matrix = getCachedMatrix(root, null, true);
           if (matrix.length > 0) focusCoord(matrix, 0, 0);
         } else if (elapsed >= 1500) {
           onBackToTopProgress?.(Math.min(1, (elapsed - 1500) / 3500));
@@ -233,15 +314,22 @@ export function useTVGridNavigation({
         if (key === 'ArrowRight') {
           e.preventDefault();
           onCloseSidebar();
+          invalidateMatrixCache();
           if (split) {
-            const targetPane = lastCoordRef.current.pane === 'right' ? split.right : split.left;
-            const mat = buildMatrixForScope(targetPane);
+            const preferRight = lastCoordRef.current.pane === 'right';
+            const primaryPane = preferRight ? split.right : split.left;
+            let mat = getCachedMatrix(primaryPane, null, true);
+            let targetPaneName: 'left' | 'right' = preferRight ? 'right' : 'left';
+            if (mat.length === 0 && preferRight) {
+              mat = getCachedMatrix(split.left, null, true);
+              targetPaneName = 'left';
+            }
             if (mat.length > 0) {
               const r = Math.min(lastCoordRef.current.row, mat.length - 1);
-              focusCoord(mat, r, lastCoordRef.current.col, lastCoordRef.current.pane ?? 'left');
+              focusCoord(mat, r, lastCoordRef.current.col, targetPaneName);
             }
           } else {
-            const matrix = buildMatrixForScope(root);
+            const matrix = getCachedMatrix(root, null, true);
             if (matrix.length > 0) {
               const r = Math.min(lastCoordRef.current.row, matrix.length - 1);
               focusCoord(matrix, r, lastCoordRef.current.col);
@@ -251,34 +339,25 @@ export function useTVGridNavigation({
         return;
       }
 
-      if (sidebarExpanded && active?.closest('[data-tv-sidebar="true"]')) return;
-
       if (split) {
-        const leftMatrix = buildMatrixForScope(split.left);
-        const rightMatrix = buildMatrixForScope(split.right);
+        const leftMatrix = getCachedMatrix(split.left, active);
+        const rightMatrix = getCachedMatrix(split.right, active);
         let activePane: 'left' | 'right' | null = null;
         let rowIdx = -1;
         let colIdx = -1;
 
         if (active) {
-          for (let r = 0; r < leftMatrix.length; r++) {
-            const c = leftMatrix[r].indexOf(active);
-            if (c !== -1) {
-              activePane = 'left';
-              rowIdx = r;
-              colIdx = c;
-              break;
-            }
-          }
-          if (activePane === null) {
-            for (let r = 0; r < rightMatrix.length; r++) {
-              const c = rightMatrix[r].indexOf(active);
-              if (c !== -1) {
-                activePane = 'right';
-                rowIdx = r;
-                colIdx = c;
-                break;
-              }
+          const leftPos = findInMatrix(leftMatrix, active);
+          if (leftPos) {
+            activePane = 'left';
+            rowIdx = leftPos.row;
+            colIdx = leftPos.col;
+          } else {
+            const rightPos = findInMatrix(rightMatrix, active);
+            if (rightPos) {
+              activePane = 'right';
+              rowIdx = rightPos.row;
+              colIdx = rightPos.col;
             }
           }
         }
@@ -341,21 +420,12 @@ export function useTVGridNavigation({
         return;
       }
 
-      const matrix = buildMatrixForScope(root);
+      const matrix = getCachedMatrix(root, active);
       if (matrix.length === 0) return;
 
-      let rowIdx = -1;
-      let colIdx = -1;
-      if (active) {
-        for (let r = 0; r < matrix.length; r++) {
-          const c = matrix[r].indexOf(active);
-          if (c !== -1) {
-            rowIdx = r;
-            colIdx = c;
-            break;
-          }
-        }
-      }
+      const pos = findInMatrix(matrix, active);
+      const rowIdx = pos ? pos.row : -1;
+      const colIdx = pos ? pos.col : -1;
 
       if (rowIdx === -1) {
         e.preventDefault();
@@ -394,11 +464,26 @@ export function useTVGridNavigation({
       }
     };
 
+    const observer =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => {
+            invalidateMatrixCache();
+          })
+        : null;
+    observer?.observe(getRoot(), {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['disabled', 'hidden', 'data-tv-nav-row', 'data-tv-split-pane'],
+    });
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', clearUpHold);
     return () => {
       clearUpHold();
+      observer?.disconnect();
+      invalidateMatrixCache();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearUpHold);

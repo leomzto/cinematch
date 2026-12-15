@@ -5,13 +5,15 @@ import { Bookmark, Film, LogOut, Popcorn, Tv, User } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
-import { resolveUserBadge, type TVUserBadgesMap } from './tv-types';
+import { resolveUserBadge, type TVCatalogRailItem, type TVUserBadgesMap } from './tv-types';
 
 interface TVProfileViewProps {
   userName?: string | null;
   userEmail?: string | null;
   userAvatarUrl?: string | null;
   watchlistItems: CinestreamCatalogItem[];
+  continueItems?: TVCatalogRailItem[];
+  onRemoveContinueItem?: (item: TVCatalogRailItem) => void;
   userBadges?: TVUserBadgesMap;
   isLightTheme?: boolean;
   onSelectItem: (item: CinestreamCatalogItem) => void;
@@ -33,17 +35,33 @@ interface LibrarySummaryResponse {
   recentSeries?: CinestreamCatalogItem[];
 }
 
+interface LibraryListResponse {
+  items?: Array<unknown>;
+}
+
+function toCatalogItems(res: LibraryListResponse): CinestreamCatalogItem[] {
+  return (res.items ?? [])
+    .map((row) => {
+      const r = row as { id?: unknown; content?: CinestreamCatalogItem } | null;
+      return typeof r?.id === 'number' ? (row as CinestreamCatalogItem) : r?.content;
+    })
+    .filter((x): x is CinestreamCatalogItem => Boolean(x && x.id));
+}
+
 export function TVProfileView({
   userName,
   userEmail,
   userAvatarUrl,
   watchlistItems,
+  continueItems = [],
+  onRemoveContinueItem,
   userBadges,
   isLightTheme = false,
   onSelectItem,
   onSignOut,
 }: TVProfileViewProps) {
   const [summary, setSummary] = useState<LibrarySummaryResponse | null>(null);
+  const [library, setLibrary] = useState<CinestreamCatalogItem[]>([]);
   const [watchlistTab, setWatchlistTab] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [confirmLogout, setConfirmLogout] = useState(false);
 
@@ -51,17 +69,47 @@ export function TVProfileView({
     apiRequest<LibrarySummaryResponse>('/library/summary')
       .then((res) => setSummary(res))
       .catch(() => {});
+
+    Promise.allSettled([
+      apiRequest<LibraryListResponse>('/library?tab=WATCHED&type=ALL&limit=100'),
+      apiRequest<LibraryListResponse>('/library?tab=RATED&type=ALL&limit=100'),
+    ]).then((results) => {
+      const merged: CinestreamCatalogItem[] = [];
+      const seen = new Set<number>();
+      for (const r of results) {
+        if (r.status !== 'fulfilled') continue;
+        for (const it of toCatalogItems(r.value)) {
+          if (seen.has(it.id)) continue;
+          seen.add(it.id);
+          merged.push(it);
+        }
+      }
+      setLibrary(merged);
+    });
   }, []);
+
+  useEffect(() => {
+    if (!confirmLogout) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Backspace' || e.keyCode === 10009 || e.keyCode === 461) {
+        e.preventDefault();
+        e.stopPropagation();
+        setConfirmLogout(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [confirmLogout]);
 
   const watchedCount = summary?.counts?.watched ?? summary?.watchedCount;
   const wishlistCount = summary?.counts?.wishlist ?? summary?.wishlistCount ?? watchlistItems.length;
   const ratedCount = summary?.counts?.rated ?? summary?.ratedCount;
   const favoritesCount = summary?.counts?.favorites ?? summary?.favoritesCount;
 
-  const recentWatched = [
-    ...(summary?.recentMovies ?? []),
-    ...(summary?.recentSeries ?? []),
-  ].slice(0, 12);
+  const libraryItems: CinestreamCatalogItem[] =
+    library.length > 0
+      ? library
+      : [...(summary?.recentMovies ?? []), ...(summary?.recentSeries ?? [])].slice(0, 24);
 
   const filteredWatchlist = watchlistItems.filter((item) => {
     if (watchlistTab === 'ALL') return true;
@@ -142,36 +190,43 @@ export function TVProfileView({
         </div>
       </div>
 
-      {/* Assistidos Recentemente */}
-      {recentWatched.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="text-lg sm:text-xl font-extrabold">Assistidos Recentemente</h2>
-          <div data-tv-nav-row="profile-recent" className="flex gap-3 sm:gap-4 overflow-x-auto pb-2">
-            {recentWatched.map((item) => {
-              const badge = resolveUserBadge(userBadges, item);
-              return (
-                <MediaCard
-                  key={`recent-${item.id}`}
-                  item={item}
-                  inWatchlist={watchlistItems.some((w) => w.id === item.id) || Boolean(badge?.inWishlist)}
-                  userBadge={badge}
-                  isLightTheme={isLightTheme}
-                  onSelect={onSelectItem}
-                />
-              );
-            })}
+      {/* 1. Continuar Assistindo */}
+      <div className="space-y-3">
+        <h2 className="text-lg sm:text-xl font-extrabold">Continuar Assistindo</h2>
+        {continueItems.length === 0 ? (
+          <div className={`rounded-2xl border border-dashed p-6 text-center text-sm opacity-70 ${cardSurface}`}>
+            Nenhum título em andamento.
           </div>
-        </div>
-      )}
+        ) : (
+          <div
+            data-tv-nav-row="profile-continue"
+            data-tv-rail="true"
+            className="flex gap-3 sm:gap-4 overflow-x-auto pb-2"
+          >
+            {continueItems.map((item) => (
+              <MediaCard
+                key={`cw-${item.id}`}
+                item={item}
+                variant="continue"
+                inWatchlist={watchlistItems.some((w) => w.id === item.id)}
+                userBadge={resolveUserBadge(userBadges, item)}
+                isLightTheme={isLightTheme}
+                onSelect={onSelectItem}
+                onRemoveContinue={onRemoveContinueItem}
+              />
+            ))}
+          </div>
+        )}
+      </div>
 
-      {/* Watchlist Sincronizada no Perfil */}
+      {/* 2. Watchlist sincronizada */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg sm:text-xl font-extrabold">Minha Lista Sincronizada</h2>
+          <h2 className="text-lg sm:text-xl font-extrabold">Watchlist</h2>
           <div data-tv-nav-row="profile-wl-tabs" className="flex items-center gap-2">
             {(
               [
-                { id: 'ALL', label: 'Tudo' },
+                { id: 'ALL', label: 'Todos' },
                 { id: 'MOVIE', label: 'Filmes' },
                 { id: 'SERIES', label: 'Séries' },
               ] as const
@@ -214,6 +269,36 @@ export function TVProfileView({
         )}
       </div>
 
+      {/* 3. Biblioteca (assistidos e avaliados) */}
+      <div className="space-y-4">
+        <h2 className="text-lg sm:text-xl font-extrabold">Biblioteca</h2>
+        {libraryItems.length === 0 ? (
+          <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+            Você ainda não assistiu ou avaliou títulos.
+          </div>
+        ) : (
+          <div
+            data-tv-nav-row="profile-library-grid"
+            data-tv-nav-wrap="true"
+            className="flex flex-wrap gap-3 sm:gap-4"
+          >
+            {libraryItems.map((item) => {
+              const badge = resolveUserBadge(userBadges, item);
+              return (
+                <MediaCard
+                  key={`lib-${item.id}`}
+                  item={item}
+                  inWatchlist={watchlistItems.some((w) => w.id === item.id) || Boolean(badge?.inWishlist)}
+                  userBadge={badge}
+                  isLightTheme={isLightTheme}
+                  onSelect={onSelectItem}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {/* Confirmação de Logout */}
       {confirmLogout && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
@@ -222,11 +307,12 @@ export function TVProfileView({
             <p className="mt-2 text-sm text-slate-300">
               Você precisará escanear o QR Code ou entrar novamente para acessar sua lista e addons.
             </p>
-            <div className="mt-5 flex justify-end gap-2.5">
+            <div data-tv-nav-row="profile-logout-actions" className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                autoFocus
                 onClick={() => setConfirmLogout(false)}
-                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold"
+                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Cancelar
               </button>
@@ -236,7 +322,7 @@ export function TVProfileView({
                   setConfirmLogout(false);
                   onSignOut();
                 }}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white"
+                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Sair da conta
               </button>

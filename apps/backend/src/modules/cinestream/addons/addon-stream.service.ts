@@ -13,6 +13,23 @@ import { AddonSubtitleService } from './addon-subtitle.service';
 import { StremioCompatibilityService } from './stremio-compatibility.service';
 
 const STREAM_CACHE_TTL_MS = 3 * 60_000;
+const ADDON_STREAM_TIMEOUT_MS = 3500;
+const AGGREGATED_STREAM_CACHE_TTL_MS = 60_000;
+const AGGREGATED_STREAM_CACHE_MAX_ENTRIES = 300;
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 const IP_BOUND_ADDON_HOST_PATTERNS: RegExp[] = [
   /(?:\.|^)elfhosted\.com$/i,
@@ -29,9 +46,52 @@ const IP_BOUND_ADDON_HOST_PATTERNS: RegExp[] = [
 
 const IP_BOUND_URL_HINT_PATTERN = /(?:realdebrid|alldebrid|torbox|premiumize|easydebrid|debrid)/i;
 
+export interface AddonStreamsResult {
+  playableSources: Array<{
+    providerId: string;
+    providerName: string;
+    addonName: string;
+    kind: 'DIRECT_PLAYBACK';
+    format: 'HLS' | 'DASH' | 'MP4' | 'IFRAME';
+    url: string;
+    quality?: string;
+    label: string;
+    hasPtBrAudio: boolean;
+    audioTracks: Array<{ code: string; label: string; isDubbed: boolean }>;
+    subtitleTracks: Array<{
+      code: string;
+      label: string;
+      format: 'vtt' | 'srt';
+      url: string;
+    }>;
+  }>;
+  externalLinks: Array<{
+    addonKey: string;
+    addonName: string;
+    title: string;
+    url: string;
+  }>;
+  subtitles: NormalizedAddonSubtitle[];
+  hasPtBrAudio: boolean;
+  hasPtBrSubtitles: boolean;
+  audioNotice: string;
+  errors: Array<{ addonId: string; addonName: string; message: string }>;
+  clientStreamRequests: Array<{
+    addonId: string;
+    addonKey: string;
+    addonName: string;
+    requestUrls: string[];
+  }>;
+}
+
 @Injectable()
 export class AddonStreamService {
   private readonly logger = new Logger(AddonStreamService.name);
+  private readonly inFlight = new Map<string, Promise<AddonStreamsResult>>();
+  private readonly responseCache = new Map<
+    string,
+    { value: AddonStreamsResult; expiresAt: number }
+  >();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -86,7 +146,10 @@ export class AddonStreamService {
         stremioType,
         requestId,
       );
-      const data = await this.security.fetchJsonSafely<{ streams?: StremioStream[] }>(url);
+      const data = await this.security.fetchJsonSafely<{ streams?: StremioStream[] }>(
+        url,
+        ADDON_STREAM_TIMEOUT_MS,
+      );
       rawStreams = Array.isArray(data?.streams) ? data.streams : [];
     }
 
@@ -100,43 +163,7 @@ export class AddonStreamService {
     contentId: number,
     userId: string | null,
     params: { season?: number; episode?: number },
-  ): Promise<{
-    playableSources: Array<{
-      providerId: string;
-      providerName: string;
-      addonName: string;
-      kind: 'DIRECT_PLAYBACK';
-      format: 'HLS' | 'DASH' | 'MP4' | 'IFRAME';
-      url: string;
-      quality?: string;
-      label: string;
-      hasPtBrAudio: boolean;
-      audioTracks: Array<{ code: string; label: string; isDubbed: boolean }>;
-      subtitleTracks: Array<{
-        code: string;
-        label: string;
-        format: 'vtt' | 'srt';
-        url: string;
-      }>;
-    }>;
-    externalLinks: Array<{
-      addonKey: string;
-      addonName: string;
-      title: string;
-      url: string;
-    }>;
-    subtitles: NormalizedAddonSubtitle[];
-    hasPtBrAudio: boolean;
-    hasPtBrSubtitles: boolean;
-    audioNotice: string;
-    errors: Array<{ addonId: string; addonName: string; message: string }>;
-    clientStreamRequests: Array<{
-      addonId: string;
-      addonKey: string;
-      addonName: string;
-      requestUrls: string[];
-    }>;
-  }> {
+  ): Promise<AddonStreamsResult> {
     const content = await this.prisma.content.findUnique({
       where: { id: contentId },
       select: { id: true, tmdbId: true, imdbId: true, type: true },
@@ -185,75 +212,98 @@ export class AddonStreamService {
       };
     }
 
-    const addons = await this.addonManager.getActiveAddonsForExecution(userId);
-    const errors: Array<{ addonId: string; addonName: string; message: string }> = [];
-    const collectedStreams: NormalizedAddonStream[] = [];
-    const collectedSubs: NormalizedAddonSubtitle[] = [];
-    const clientStreamRequests: Array<{
-      addonId: string;
-      addonKey: string;
-      addonName: string;
-      requestUrls: string[];
-    }> = [];
+    const cacheKey = `${userId ?? 'anon'}:${stremioType}:${contentId}:${params.season ?? 0}:${params.episode ?? 0}`;
+    const cached = this.responseCache.get(cacheKey);
+    if (cached) {
+      if (cached.expiresAt > Date.now()) {
+        return cached.value;
+      }
+      this.responseCache.delete(cacheKey);
+    }
 
-    await Promise.allSettled(
-      addons.map(async (addon) => {
-        try {
-          if (userId && this.isClientSideIpBoundAddon(addon) && addon.manifestUrl) {
-            const requestUrls: string[] = [];
-            for (const candidate of candidateIds) {
-              const baseId = candidate.requestId.split(':')[0] ?? candidate.requestId;
-              if (this.stremio.supportsResource(addon.manifest, 'stream', stremioType, baseId)) {
-                requestUrls.push(
-                  this.stremio.buildResourceUrl(
-                    addon.manifestUrl,
-                    'stream',
-                    stremioType,
-                    candidate.requestId,
-                  ),
-                );
-              }
-              const subs = await this.subtitleService.fetchSubtitlesFromAddon(
-                addon,
-                stremioType,
-                candidate.requestId,
-                userId,
-              );
-              collectedSubs.push(...subs);
-            }
-            if (requestUrls.length > 0) {
-              clientStreamRequests.push({
-                addonId: addon.id,
-                addonKey: addon.addonKey,
-                addonName: addon.name,
-                requestUrls,
-              });
-            }
-            return;
-          }
+    const existingFlight = this.inFlight.get(cacheKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
 
-          for (const candidate of candidateIds) {
-            const [streams, subs] = await Promise.all([
-              this.fetchStreamsFromAddon(addon, stremioType, candidate.requestId, userId),
-              this.subtitleService.fetchSubtitlesFromAddon(
-                addon,
-                stremioType,
-                candidate.requestId,
-                userId,
-              ),
-            ]);
-            collectedStreams.push(...streams);
-            collectedSubs.push(...subs);
-            if (streams.length > 0) break;
+    const flightPromise = (async (): Promise<AddonStreamsResult> => {
+      const addons = await this.addonManager.getActiveAddonsForExecution(userId);
+      const errors: Array<{ addonId: string; addonName: string; message: string }> = [];
+      const collectedStreams: NormalizedAddonStream[] = [];
+      const collectedSubs: NormalizedAddonSubtitle[] = [];
+      const clientStreamRequests: Array<{
+        addonId: string;
+        addonKey: string;
+        addonName: string;
+        requestUrls: string[];
+      }> = [];
+
+      await Promise.allSettled(
+        addons.map(async (addon) => {
+          try {
+            await withTimeout(
+              (async () => {
+                if (userId && this.isClientSideIpBoundAddon(addon) && addon.manifestUrl) {
+                  const requestUrls: string[] = [];
+                  for (const candidate of candidateIds) {
+                    const baseId = candidate.requestId.split(':')[0] ?? candidate.requestId;
+                    if (this.stremio.supportsResource(addon.manifest, 'stream', stremioType, baseId)) {
+                      requestUrls.push(
+                        this.stremio.buildResourceUrl(
+                          addon.manifestUrl,
+                          'stream',
+                          stremioType,
+                          candidate.requestId,
+                        ),
+                      );
+                    }
+                    const subs = await this.subtitleService.fetchSubtitlesFromAddon(
+                      addon,
+                      stremioType,
+                      candidate.requestId,
+                      userId,
+                    );
+                    collectedSubs.push(...subs);
+                  }
+                  if (requestUrls.length > 0) {
+                    clientStreamRequests.push({
+                      addonId: addon.id,
+                      addonKey: addon.addonKey,
+                      addonName: addon.name,
+                      requestUrls,
+                    });
+                  }
+                  return;
+                }
+
+                for (const candidate of candidateIds) {
+                  const [streams, subs] = await Promise.all([
+                    this.fetchStreamsFromAddon(addon, stremioType, candidate.requestId, userId),
+                    this.subtitleService.fetchSubtitlesFromAddon(
+                      addon,
+                      stremioType,
+                      candidate.requestId,
+                      userId,
+                    ),
+                  ]);
+                  collectedStreams.push(...streams);
+                  collectedSubs.push(...subs);
+                  if (streams.length > 0) break;
+                }
+              })(),
+              ADDON_STREAM_TIMEOUT_MS,
+              `Timeout (${ADDON_STREAM_TIMEOUT_MS}ms) ao consultar add-on ${addon.name}.`,
+            );
+          } catch (err) {
+            const message =
+              err instanceof Error ? err.message : 'Falha ao consultar fontes do add-on.';
+            this.logger.warn(
+              `Add-on ${addon.addonKey} falhou para contentId=${contentId}: ${message}`,
+            );
+            errors.push({ addonId: addon.id, addonName: addon.name, message });
           }
-        } catch (err) {
-          const message =
-            err instanceof Error ? err.message : 'Falha ao consultar fontes do add-on.';
-          this.logger.warn(`Add-on ${addon.addonKey} falhou para contentId=${contentId}: ${message}`);
-          errors.push({ addonId: addon.id, addonName: addon.name, message });
-        }
-      }),
-    );
+        }),
+      );
 
     const externalLinks: Array<{
       addonKey: string;
@@ -358,15 +408,44 @@ export class AddonStreamService {
         'Áudio dublado e legendas em português (PT-BR) não confirmados para estas fontes de add-ons.';
     }
 
-    return {
-      playableSources,
-      externalLinks,
-      subtitles: collectedSubs,
-      hasPtBrAudio,
-      hasPtBrSubtitles,
-      audioNotice,
-      errors,
-      clientStreamRequests,
-    };
+      const result: AddonStreamsResult = {
+        playableSources,
+        externalLinks,
+        subtitles: collectedSubs,
+        hasPtBrAudio,
+        hasPtBrSubtitles,
+        audioNotice,
+        errors,
+        clientStreamRequests,
+      };
+
+      const hasAnyResult =
+        playableSources.length > 0 ||
+        externalLinks.length > 0 ||
+        clientStreamRequests.length > 0 ||
+        errors.length === 0;
+      if (hasAnyResult) {
+        if (
+          this.responseCache.size >= AGGREGATED_STREAM_CACHE_MAX_ENTRIES &&
+          !this.responseCache.has(cacheKey)
+        ) {
+          const oldestKey = this.responseCache.keys().next().value;
+          if (oldestKey) this.responseCache.delete(oldestKey);
+        }
+        this.responseCache.set(cacheKey, {
+          value: result,
+          expiresAt: Date.now() + AGGREGATED_STREAM_CACHE_TTL_MS,
+        });
+      }
+
+      return result;
+    })();
+
+    this.inFlight.set(cacheKey, flightPromise);
+    try {
+      return await flightPromise;
+    } finally {
+      this.inFlight.delete(cacheKey);
+    }
   }
 }

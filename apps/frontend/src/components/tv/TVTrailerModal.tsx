@@ -27,41 +27,11 @@ export function TVTrailerModal({
   const [muted, setMuted] = useState(false);
 
   const allKeys = Array.from(new Set([videoKey, ...fallbackKeys].filter(Boolean)));
-  const [keyIdx, setKeyIdx] = useState(0);
-  const [unavailable, setUnavailable] = useState(false);
-  const activeKey = allKeys[keyIdx] ?? videoKey;
-  const embedOrigin =
-    typeof window !== 'undefined' && window.location.origin.startsWith('http')
-      ? window.location.origin
-      : 'https://cinematch-azure.vercel.app';
-
-  useEffect(() => {
-    setKeyIdx(0);
-    setUnavailable(false);
-  }, [videoKey]);
-
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => {
-      if (typeof e.data !== 'string') return;
-      try {
-        const payload = JSON.parse(e.data) as { event?: string; info?: number };
-        if (
-          payload.event === 'onError' ||
-          (typeof payload.info === 'number' && [2, 5, 100, 101, 150, 153].includes(payload.info))
-        ) {
-          if (keyIdx + 1 < allKeys.length) {
-            setKeyIdx((i) => i + 1);
-          } else {
-            setUnavailable(true);
-          }
-        }
-      } catch {
-        // ignore
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [keyIdx, allKeys.length]);
+  // Wrapper hospedado (HTML ES5 + YT.Player) com fallback entre chaves: funciona em Web, Android TV, Tizen e webOS.
+  const embedSrc = `/tv/trailer?v=${encodeURIComponent(allKeys[0] ?? videoKey)}&keys=${encodeURIComponent(
+    allKeys.join(','),
+  )}&title=${encodeURIComponent(title)}`;
+  const unavailable = false;
 
   const postYtCommand = useCallback((func: string) => {
     const win = iframeRef.current?.contentWindow;
@@ -180,22 +150,12 @@ export function TVTrailerModal({
         ) : (
           <iframe
             ref={iframeRef}
-            key={activeKey}
-            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
-              activeKey,
-            )}?autoplay=1&enablejsapi=1&rel=0&modestbranding=1&controls=1&playsinline=1&origin=${encodeURIComponent(
-              embedOrigin,
-            )}`}
+            key={embedSrc}
+            src={embedSrc}
             title={`Trailer de ${title}`}
+            referrerPolicy="strict-origin-when-cross-origin"
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
-            onError={() => {
-              if (keyIdx + 1 < allKeys.length) {
-                setKeyIdx((i) => i + 1);
-              } else {
-                setUnavailable(true);
-              }
-            }}
             className="h-full w-full border-0"
           />
         )}

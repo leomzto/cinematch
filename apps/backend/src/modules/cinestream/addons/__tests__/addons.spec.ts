@@ -267,8 +267,10 @@ describe('CineStream Add-ons Platform', () => {
   });
 
   describe('DefaultAddonsService & Isolamento de Falhas', () => {
-    it('sincroniza FenixFlix e The Movie Database Addon como add-ons padrão idempotentes sem duplicação e sem apagar preferências', async () => {
+    it('sincroniza FenixFlix, SubDL e Streailer como add-ons padrão idempotentes sem duplicação e remove legados', async () => {
       delete process.env.CINESTREAM_FENIXFLIX_MANIFEST_URL;
+      delete process.env.CINESTREAM_SUBDL_MANIFEST_URL;
+      delete process.env.CINESTREAM_STREAILER_MANIFEST_URL;
       delete process.env.CINESTREAM_TMDB_ADDON_MANIFEST_URL;
       delete process.env.CINESTREAM_BXSTREAMS_MANIFEST_URL;
 
@@ -278,6 +280,7 @@ describe('CineStream Add-ons Platform', () => {
           findUnique: jest.fn(async ({ where }: { where: { addonKey: string } }) =>
             store.get(where.addonKey) ?? null,
           ),
+          findMany: jest.fn().mockResolvedValue([]),
           upsert: jest.fn(
             async ({
               where,
@@ -318,19 +321,30 @@ describe('CineStream Add-ons Platform', () => {
             version: '1.3.2',
             name: 'FenixFlix',
             types: ['movie', 'series'],
-            resources: ['stream', 'catalog', 'meta'],
-            catalogs: [{ type: 'movie', id: 'populares_fenix', name: 'Filmes Populares' }],
+            resources: ['stream'],
+            catalogs: [],
             idPrefixes: ['tt', 'tmdb'],
           };
         }
+        if (url.includes('subdl.strem.top')) {
+          return {
+            id: 'subdl.ptbr',
+            version: '1.0.0',
+            name: 'SubDL',
+            types: ['movie', 'series'],
+            resources: ['subtitles'],
+            catalogs: [],
+            idPrefixes: ['tt'],
+          };
+        }
         return {
-          id: 'tmdb-addon',
-          version: '3.1.7',
-          name: 'The Movie Database Addon',
+          id: 'streailer.ptbr',
+          version: '1.0.0',
+          name: 'Streailer',
           types: ['movie', 'series'],
-          resources: ['catalog', 'meta'],
-          catalogs: [{ type: 'movie', id: 'streaming.nfx', name: 'Netflix' }],
-          idPrefixes: ['tmdb', 'tt'],
+          resources: ['stream'],
+          catalogs: [],
+          idPrefixes: ['tt'],
         };
       });
 
@@ -339,16 +353,20 @@ describe('CineStream Add-ons Platform', () => {
       const firstRun = await defaultAddons.syncDefaults();
       const secondRun = await defaultAddons.syncDefaults();
 
-      expect(firstRun).toHaveLength(2);
-      expect(secondRun).toHaveLength(2);
-      expect(store.size).toBe(2);
+      expect(firstRun).toHaveLength(3);
+      expect(secondRun).toHaveLength(3);
+      expect(store.size).toBe(3);
       expect(store.get('global:com.fenixflix')?.status).toBe('ACTIVE');
-      expect(store.get('global:tmdb-addon')?.status).toBe('ACTIVE');
+      expect(store.get('global:subdl.ptbr')?.status).toBe('ACTIVE');
+      expect(store.get('global:streailer.ptbr')?.status).toBe('ACTIVE');
+      expect(store.get('global:tmdb-addon')).toBeUndefined();
       expect(store.get('global:com.bxstreams')).toBeUndefined();
       expect((prismaMock.cineStreamAddon.deleteMany as jest.Mock).mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
           where: expect.objectContaining({
-            addonKey: { in: expect.arrayContaining(['global:com.bxstreams']) },
+            addonKey: {
+              in: expect.arrayContaining(['global:tmdb-addon', 'global:com.bxstreams']),
+            },
           }),
         }),
       );

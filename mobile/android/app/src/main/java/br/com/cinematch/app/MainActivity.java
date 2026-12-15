@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ClaquetDlnaPlugin.class);
+        registerPlugin(ClaquetUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Permite rotação automática/paisagem quando o player entra em tela cheia
@@ -33,11 +34,15 @@ public class MainActivity extends BridgeActivity {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
-        getWindow().getDecorView().setBackgroundColor(Color.BLACK);
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#09090B"));
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.parseColor("#09090B")));
 
         // Configura WebView para mídia/streaming fluido e foco D-Pad na Android TV
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
+            webView.setBackgroundColor(Color.parseColor("#09090B"));
+            webView.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
+            webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null);
             WebSettings settings = webView.getSettings();
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setDomStorageEnabled(true);
@@ -47,6 +52,10 @@ public class MainActivity extends BridgeActivity {
             webView.setFocusable(true);
             webView.setFocusableInTouchMode(true);
             webView.requestFocus();
+            webView.addJavascriptInterface(
+                new ClaquetUpdaterPlugin.JsBridge(this, webView),
+                "ClaquetNativeUpdater"
+            );
         }
 
         // Intercepta o botão/gesto Voltar do Android para navegar no histórico do app em vez de fechá-lo

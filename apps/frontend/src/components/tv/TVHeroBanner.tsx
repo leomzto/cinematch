@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Bookmark, BookmarkCheck, Info, Play, Star } from 'lucide-react';
 import { tmdbImageUrl, type TVCatalogRailItem } from './tv-types';
 
@@ -15,7 +15,7 @@ interface TVHeroBannerProps {
   onMoveLeftToSidebar?: () => void;
 }
 
-export function TVHeroBanner({
+export const TVHeroBanner = memo(function TVHeroBanner({
   items,
   onPlay,
   onWatchTrailer,
@@ -25,7 +25,10 @@ export function TVHeroBanner({
   isLightTheme = false,
   onMoveLeftToSidebar,
 }: TVHeroBannerProps) {
-  const candidates = items.filter((i) => Boolean(i.backdropPath || i.posterPath)).slice(0, 6);
+  const candidates = useMemo(
+    () => items.filter((i) => Boolean(i.backdropPath || i.posterPath)).slice(0, 6),
+    [items],
+  );
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -49,12 +52,13 @@ export function TVHeroBanner({
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-white/10 shadow-2xl min-h-[320px] sm:min-h-[380px] md:min-h-[58vh] flex items-end"
+      className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-white/10 shadow-lg min-h-[320px] sm:min-h-[380px] md:min-h-[58vh] flex items-end"
     >
       {backdrop && (
         <img
           src={backdrop}
           alt={current.title}
+          decoding="async"
           className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700"
         />
       )}
@@ -111,7 +115,7 @@ export function TVHeroBanner({
               }
             }}
             onClick={() => onPlay(current)}
-            className="inline-flex items-center gap-2.5 rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white shadow-[0_0_24px_rgba(0,100,255,0.65)] transition hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+            className="inline-flex items-center gap-2.5 rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white shadow-md shadow-[#0064FF]/40 transition-transform duration-150 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
           >
             <Play className="h-4 w-4 sm:h-5 sm:w-5 fill-white" />
             Assistir
@@ -122,7 +126,7 @@ export function TVHeroBanner({
               type="button"
               data-tv-focusable="true"
               onClick={(e) => onWatchTrailer(current, e.currentTarget)}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm sm:text-base font-semibold text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white transition-transform duration-150 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
             >
               <Play className="h-4 w-4" />
               Ver Trailer
@@ -133,7 +137,7 @@ export function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onClick={() => onDetails(current)}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm sm:text-base font-semibold text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white transition-transform duration-150 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
           >
             <Info className="h-4 w-4 sm:h-5 sm:w-5" />
             Detalhes
@@ -143,10 +147,10 @@ export function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onClick={() => onToggleWatchlist(current)}
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm sm:text-base font-semibold backdrop-blur transition focus:outline-none focus:ring-2 focus:ring-white focus:scale-105 ${
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm sm:text-base font-semibold transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105 ${
               inWatchlist
-                ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                : 'border-white/25 bg-white/10 text-white hover:bg-white/20'
+                ? 'border-emerald-400/60 bg-emerald-950/85 text-emerald-200'
+                : 'border-white/25 bg-[#070B14]/80 text-white hover:bg-[#070B14]/92'
             }`}
           >
             {inWatchlist ? (
@@ -168,7 +172,7 @@ export function TVHeroBanner({
                 type="button"
                 aria-label={`Destaque ${idx + 1}: ${c.title}`}
                 onClick={() => setActiveIndex(idx)}
-                className={`h-1.5 rounded-full transition-all ${
+                className={`h-1.5 rounded-full transition-transform duration-150 ${
                   idx === activeIndex ? 'w-7 bg-[#0064FF]' : 'w-2 bg-white/35 hover:bg-white/60'
                 }`}
               />
@@ -178,4 +182,4 @@ export function TVHeroBanner({
       </div>
     </section>
   );
-}
+});

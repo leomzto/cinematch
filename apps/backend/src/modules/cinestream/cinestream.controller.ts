@@ -57,6 +57,20 @@ export class CinestreamController {
     return this.cinestreamService.getTitleDetails(params.contentId, user?.id ?? null, query);
   }
 
+  @Get('titles/:contentId/trailers')
+  @UseGuards(OptionalJwtAuthGuard)
+  async getTitleTrailers(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Param(new ZodValidationPipe(cinestreamTitleParamsSchema)) params: { contentId: number },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader(
+      'Cache-Control',
+      user?.id ? 'private, no-store' : 'public, s-maxage=300, stale-while-revalidate=600',
+    );
+    return this.cinestreamService.getTitleTrailers(params.contentId, user?.id ?? null);
+  }
+
   @Get('progress')
   @UseGuards(JwtAuthGuard)
   async listPlaybackProgress(

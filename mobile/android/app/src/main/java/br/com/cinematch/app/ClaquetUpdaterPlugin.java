@@ -1,0 +1,303 @@
+package br.com.cinematch.app;
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import androidx.core.content.FileProvider;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONObject;
+
+@CapacitorPlugin(name = "ClaquetUpdater")
+public class ClaquetUpdaterPlugin extends Plugin {
+
+    private static final int MAX_REDIRECTS = 5;
+    private static final int CONNECT_TIMEOUT_MS = 15000;
+    private static final int READ_TIMEOUT_MS = 30000;
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final AtomicBoolean IS_DOWNLOADING = new AtomicBoolean(false);
+
+    public interface ProgressListener {
+        void onProgress(int progress, String status, String error);
+    }
+
+    @PluginMethod
+    public void getAppInfo(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("versionName", BuildConfig.VERSION_NAME);
+        result.put("versionCode", BuildConfig.VERSION_CODE);
+        result.put("flavor", BuildConfig.FLAVOR);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void downloadAndInstall(PluginCall call) {
+        String apkUrl = call.getString("apkUrl", "");
+        if (apkUrl == null || apkUrl.trim().isEmpty()) {
+            call.reject("URL do APK não informada.");
+            return;
+        }
+        String trimmedUrl = apkUrl.trim();
+        if (!trimmedUrl.startsWith("https://") && !trimmedUrl.startsWith("http://")) {
+            call.reject("URL do APK inválida.");
+            return;
+        }
+
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        startDownloadAndInstall(
+            getContext(),
+            trimmedUrl,
+            webView,
+            (progress, status, error) -> {
+                JSObject payload = new JSObject();
+                payload.put("progress", progress);
+                payload.put("status", status);
+                if (error != null) {
+                    payload.put("error", error);
+                }
+                notifyListeners("updateProgress", payload);
+            },
+            call
+        );
+    }
+
+    public static void startDownloadAndInstall(
+        Context context,
+        String apkUrl,
+        WebView webView,
+        ProgressListener listener,
+        PluginCall call
+    ) {
+        if (context == null) {
+            if (call != null) call.reject("Contexto indisponível.");
+            return;
+        }
+        if (apkUrl == null || (!apkUrl.startsWith("https://") && !apkUrl.startsWith("http://"))) {
+            emitProgress(webView, listener, 0, "error", "URL do APK inválida.");
+            if (call != null) call.reject("URL do APK inválida.");
+            return;
+        }
+        if (!IS_DOWNLOADING.compareAndSet(false, true)) {
+            if (call != null) call.reject("Download de atualização já está em andamento.");
+            return;
+        }
+
+        final Context appContext = context.getApplicationContext();
+        EXECUTOR.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                emitProgress(webView, listener, 0, "downloading", null);
+
+                File updatesDir = new File(appContext.getCacheDir(), "updates");
+                if (!updatesDir.exists()) {
+                    updatesDir.mkdirs();
+                }
+                cleanupOldApks(appContext.getCacheDir());
+                cleanupOldApks(updatesDir);
+
+                File apkFile = new File(updatesDir, "claquet-update-" + System.currentTimeMillis() + ".apk");
+
+                connection = openWithRedirects(apkUrl, MAX_REDIRECTS);
+                int statusCode = connection.getResponseCode();
+                if (statusCode < 200 || statusCode >= 300) {
+                    throw new IllegalStateException("Falha HTTP " + statusCode + " ao baixar atualização.");
+                }
+
+                long contentLength = connection.getContentLengthLong();
+                long downloaded = 0L;
+                int lastEmittedProgress = -1;
+                long lastEmitAtMs = 0L;
+
+                try (
+                    InputStream in = new BufferedInputStream(connection.getInputStream());
+                    FileOutputStream out = new FileOutputStream(apkFile)
+                ) {
+                    byte[] buffer = new byte[16384];
+                    int bytesRead;
+                    while ((bytesRead = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, bytesRead);
+                        downloaded += bytesRead;
+
+                        int progress = contentLength > 0
+                            ? (int) Math.min(100L, (downloaded * 100L) / contentLength)
+                            : 0;
+                        long now = System.currentTimeMillis();
+                        if (
+                            progress != lastEmittedProgress &&
+                            (progress - lastEmittedProgress >= 2 || now - lastEmitAtMs >= 150L || progress == 100)
+                        ) {
+                            lastEmittedProgress = progress;
+                            lastEmitAtMs = now;
+                            emitProgress(webView, listener, progress, "downloading", null);
+                        }
+                    }
+                    out.flush();
+                }
+
+                if (!apkFile.exists() || apkFile.length() <= 0L) {
+                    throw new IllegalStateException("Arquivo APK baixado está vazio ou corrompido.");
+                }
+
+                emitProgress(webView, listener, 100, "installing", null);
+
+                Uri apkUri = FileProvider.getUriForFile(
+                    appContext,
+                    BuildConfig.APPLICATION_ID + ".fileprovider",
+                    apkFile
+                );
+
+                Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                MAIN_HANDLER.post(() -> {
+                    try {
+                        appContext.startActivity(installIntent);
+                        if (call != null) {
+                            JSObject res = new JSObject();
+                            res.put("started", true);
+                            res.put("filePath", apkFile.getAbsolutePath());
+                            call.resolve(res);
+                        }
+                    } catch (Exception launchErr) {
+                        String msg = launchErr.getMessage() != null
+                            ? launchErr.getMessage()
+                            : "Não foi possível abrir o instalador de pacotes.";
+                        emitProgress(webView, listener, 0, "error", msg);
+                        if (call != null) {
+                            call.reject(msg, launchErr);
+                        }
+                    }
+                });
+            } catch (Exception err) {
+                String msg = err.getMessage() != null ? err.getMessage() : "Erro ao baixar atualização.";
+                emitProgress(webView, listener, 0, "error", msg);
+                if (call != null) {
+                    call.reject(msg, err);
+                }
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+                IS_DOWNLOADING.set(false);
+            }
+        });
+    }
+
+    private static HttpURLConnection openWithRedirects(String startUrl, int maxRedirects) throws Exception {
+        String currentUrl = startUrl;
+        for (int i = 0; i <= maxRedirects; i++) {
+            URL url = new URL(currentUrl);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setRequestProperty("User-Agent", "ClaquetUpdater/" + BuildConfig.VERSION_NAME);
+            conn.setRequestProperty("Accept", "application/vnd.android.package-archive,application/octet-stream,*/*");
+
+            int code = conn.getResponseCode();
+            if (
+                code == HttpURLConnection.HTTP_MOVED_PERM ||
+                code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                code == HttpURLConnection.HTTP_SEE_OTHER ||
+                code == 307 ||
+                code == 308
+            ) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.trim().isEmpty()) {
+                    throw new IllegalStateException("Redirect sem cabeçalho Location.");
+                }
+                currentUrl = new URL(url, location).toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IllegalStateException("Muitos redirects ao baixar atualização.");
+    }
+
+    private static void cleanupOldApks(File dir) {
+        if (dir == null || !dir.exists() || !dir.isDirectory()) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isFile() && f.getName().toLowerCase().endsWith(".apk")) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+    }
+
+    private static void emitProgress(
+        WebView webView,
+        ProgressListener listener,
+        int progress,
+        String status,
+        String error
+    ) {
+        if (listener != null) {
+            listener.onProgress(progress, status, error);
+        }
+        if (webView != null) {
+            try {
+                JSONObject json = new JSONObject();
+                json.put("progress", progress);
+                json.put("status", status);
+                if (error != null) {
+                    json.put("error", error);
+                }
+                final String script =
+                    "window.__claquetUpdateProgress && window.__claquetUpdateProgress(" + json.toString() + ");";
+                MAIN_HANDLER.post(() -> webView.evaluateJavascript(script, null));
+            } catch (Exception ignored) {
+                // ignore JSON formatting errors
+            }
+        }
+    }
+
+    public static class JsBridge {
+        private final Context context;
+        private final WebView webView;
+
+        public JsBridge(Context context, WebView webView) {
+            this.context = context;
+            this.webView = webView;
+        }
+
+        @JavascriptInterface
+        public String getAppInfo() {
+            try {
+                JSONObject info = new JSONObject();
+                info.put("versionName", BuildConfig.VERSION_NAME);
+                info.put("versionCode", BuildConfig.VERSION_CODE);
+                info.put("flavor", BuildConfig.FLAVOR);
+                return info.toString();
+            } catch (Exception e) {
+                return "{\"versionName\":\"" + BuildConfig.VERSION_NAME + "\",\"versionCode\":" +
+                    BuildConfig.VERSION_CODE + ",\"flavor\":\"" + BuildConfig.FLAVOR + "\"}";
+            }
+        }
+
+        @JavascriptInterface
+        public void downloadAndInstall(String apkUrl) {
+            startDownloadAndInstall(context, apkUrl, webView, null, null);
+        }
+    }
+}
