@@ -21,6 +21,7 @@ interface TVProfileViewProps {
   watchlistItems: CinestreamCatalogItem[];
   continueItems?: TVCatalogRailItem[];
   onRemoveContinueItem?: (item: TVCatalogRailItem) => void;
+  onOpenActions?: (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => void;
   userBadges?: TVUserBadgesMap;
   isLightTheme?: boolean;
   subPage?: TVProfileSubPage;
@@ -64,6 +65,7 @@ export function TVProfileView({
   watchlistItems,
   continueItems = [],
   onRemoveContinueItem,
+  onOpenActions,
   userBadges,
   isLightTheme = false,
   subPage: controlledSubPage,
@@ -217,6 +219,7 @@ export function TVProfileView({
                   userBadge={resolveUserBadge(userBadges, item)}
                   isLightTheme={isLightTheme}
                   onSelect={onSelectItem}
+                  onOpenActions={onOpenActions}
                 />
               ))}
             </div>
@@ -239,6 +242,7 @@ export function TVProfileView({
                   isLightTheme={isLightTheme}
                   onSelect={onSelectItem}
                   onRemoveContinue={onRemoveContinueItem}
+                  onOpenActions={onOpenActions}
                 />
               ))}
             </div>
@@ -265,6 +269,7 @@ export function TVProfileView({
                     userBadge={badge}
                     isLightTheme={isLightTheme}
                     onSelect={onSelectItem}
+                    onOpenActions={onOpenActions}
                   />
                 );
               })}

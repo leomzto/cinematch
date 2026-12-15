@@ -20,6 +20,7 @@ interface MediaRailProps {
   onFocusCard?: (el: HTMLButtonElement, item: TVCatalogRailItem) => void;
   onMoveLeftToSidebar?: () => void;
   onRemoveContinueItem?: (item: TVCatalogRailItem) => void;
+  onOpenActions?: (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => void;
 }
 
 export const MediaRail = memo(function MediaRail({
@@ -37,6 +38,7 @@ export const MediaRail = memo(function MediaRail({
   onFocusCard,
   onMoveLeftToSidebar,
   onRemoveContinueItem,
+  onOpenActions,
 }: MediaRailProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const loadedMoreRef = useRef(false);
@@ -134,6 +136,7 @@ export const MediaRail = memo(function MediaRail({
               isLightTheme={isLightTheme}
               onSelect={onSelectItem}
               onRemoveContinue={onRemoveContinueItem}
+              onOpenActions={onOpenActions}
               onFocusCard={(el, focusedItem) => {
                 if (onLoadMore && !loadedMoreRef.current && idx >= items.length - 3) {
                   loadedMoreRef.current = true;

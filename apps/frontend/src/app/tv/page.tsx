@@ -78,6 +78,11 @@ export default function ClaquetTvPage() {
   const [section, setSection] = useState<TVSection>('home');
   const [profileSubPage, setProfileSubPage] = useState<TVProfileSubPage>('hub');
   const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [cardActionsState, setCardActionsState] = useState<{
+    item: TVCatalogRailItem;
+    isContinue: boolean;
+    returnFocusEl: HTMLElement | null;
+  } | null>(null);
   const navHistoryRef = useRef<TVSection[]>(['home']);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
@@ -645,6 +650,12 @@ export default function ClaquetTvPage() {
 
   const handleBackAction = useCallback((): 'handled' | 'unhandled' => {
     if (introActive) return 'handled';
+    if (cardActionsState) {
+      const ret = cardActionsState.returnFocusEl;
+      setCardActionsState(null);
+      if (ret && document.body.contains(ret)) setTimeout(() => ret.focus(), 20);
+      return 'handled';
+    }
     if (exitModalOpen) {
       setExitModalOpen(false);
       return 'handled';
@@ -701,6 +712,7 @@ export default function ClaquetTvPage() {
     return 'handled';
   }, [
     introActive,
+    cardActionsState,
     exitModalOpen,
     heroTrailer,
     playerState,
@@ -744,6 +756,7 @@ export default function ClaquetTvPage() {
     enabled:
       !introActive &&
       !exitModalOpen &&
+      !cardActionsState &&
       !detailItem &&
       !playerState &&
       !pairModalOpen &&
@@ -857,6 +870,18 @@ export default function ClaquetTvPage() {
       }
     },
     [user, watchlistIds, startTvPairing, loadWatchlist],
+  );
+
+  const openCardActions = useCallback(
+    (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => {
+      const inCw = continueWatching.some((cw) => !cw.completed && cw.contentId === item.id);
+      setCardActionsState({
+        item,
+        isContinue: inCw,
+        returnFocusEl: triggerEl ?? (document.activeElement as HTMLElement | null),
+      });
+    },
+    [continueWatching],
   );
 
   const handleDirectPlay = useCallback(
@@ -1151,6 +1176,7 @@ export default function ClaquetTvPage() {
                         lastFocusedCardRef.current = el;
                       }}
                       onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
+                      onOpenActions={openCardActions}
                       onMoveLeftToSidebar={() => setSidebarExpanded(true)}
                     />
                   )}
@@ -1174,6 +1200,7 @@ export default function ClaquetTvPage() {
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
                         onSelectItem={(item) => setDetailItem(item)}
+                        onOpenActions={openCardActions}
                         onFocusCard={(el) => {
                           lastFocusedCardRef.current = el;
                         }}
@@ -1200,6 +1227,7 @@ export default function ClaquetTvPage() {
                         lastFocusedCardRef.current = el;
                       }}
                       onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
+                      onOpenActions={openCardActions}
                       onMoveLeftToSidebar={() => setSidebarExpanded(true)}
                     />
                   ))}
@@ -1253,6 +1281,7 @@ export default function ClaquetTvPage() {
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
                         onSelectItem={(item) => setDetailItem(item)}
+                        onOpenActions={openCardActions}
                         onFocusCard={(el) => {
                           lastFocusedCardRef.current = el;
                         }}
@@ -1284,6 +1313,7 @@ export default function ClaquetTvPage() {
                               compact={preferences.cardDensity === 'compact'}
                               isLightTheme={isLight}
                               onSelect={(it) => setDetailItem(it)}
+                              onOpenActions={openCardActions}
                             />
                           );
                         })}
@@ -1335,6 +1365,7 @@ export default function ClaquetTvPage() {
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
                         onSelect={(it) => setDetailItem(it)}
+                        onOpenActions={openCardActions}
                       />
                     );
                   })}
@@ -1353,6 +1384,7 @@ export default function ClaquetTvPage() {
               onUpdatePreferences={handleUpdatePreferences}
               isLightTheme={isLight}
               onSelectItem={(item) => setDetailItem(item)}
+              onOpenActions={openCardActions}
               onMoveLeftToSidebar={() => setSidebarExpanded(true)}
               registerLoadMore={(fn) => {
                 searchLoadMoreRef.current = fn;
@@ -1368,6 +1400,7 @@ export default function ClaquetTvPage() {
               watchlistItems={watchlistItems}
               continueItems={continueRailItems}
               onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
+              onOpenActions={openCardActions}
               userBadges={userBadges}
               isLightTheme={isLight}
               subPage={profileSubPage}
@@ -1790,6 +1823,111 @@ export default function ClaquetTvPage() {
           </div>
         </div>
       )}
+      {/* Modal de Ações Rápidas do Card (Long-press OK ou 3 pontinhos) */}
+      {cardActionsState && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Ações para ${cardActionsState.item.title}`}
+          onClick={() => {
+            const ret = cardActionsState.returnFocusEl;
+            setCardActionsState(null);
+            if (ret && document.body.contains(ret)) setTimeout(() => ret.focus(), 20);
+          }}
+          className="fixed inset-0 z-[82] flex items-center justify-center bg-black/80 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              const btns = Array.from(
+                e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
+              );
+              const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+              if (e.key === 'ArrowDown' && btns.length > 0) {
+                e.preventDefault();
+                btns[(idx + 1) % btns.length]?.focus();
+              } else if (e.key === 'ArrowUp' && btns.length > 0) {
+                e.preventDefault();
+                btns[(idx - 1 + btns.length) % btns.length]?.focus();
+              }
+            }}
+            className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-5 text-white shadow-2xl space-y-2.5"
+          >
+            <div className="mb-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#3b82f6]">
+                Ações Rápidas
+              </p>
+              <h3 className="truncate text-lg font-extrabold">{cardActionsState.item.title}</h3>
+            </div>
+
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                const it = cardActionsState.item;
+                setCardActionsState(null);
+                setDetailItem(it);
+              }}
+              className="w-full rounded-xl bg-[#0064FF] px-4 py-2.5 text-left text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+            >
+              Assistir / Ver Ficha Completa
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const it = cardActionsState.item;
+                setCardActionsState(null);
+                void handleToggleWatchlist(it);
+              }}
+              className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+            >
+              {isItemInWatchlist(cardActionsState.item, watchlistItems, userBadges)
+                ? 'Remover da Watchlist'
+                : 'Adicionar à Watchlist'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const it = cardActionsState.item;
+                setCardActionsState(null);
+                setDetailItem(it);
+              }}
+              className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+            >
+              Avaliar (Baldes / Gostei / Não Gostei)
+            </button>
+
+            {cardActionsState.isContinue && (
+              <button
+                type="button"
+                onClick={() => {
+                  const it = cardActionsState.item;
+                  setCardActionsState(null);
+                  void handleRemoveContinueWatching(it);
+                }}
+                className="w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-left text-sm font-bold text-rose-300 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
+              >
+                Remover de Continuar Assistindo
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const ret = cardActionsState.returnFocusEl;
+                setCardActionsState(null);
+                if (ret && document.body.contains(ret)) setTimeout(() => ret.focus(), 20);
+              }}
+              className="w-full rounded-xl border border-white/10 bg-transparent px-4 py-2 text-center text-xs font-semibold text-slate-300 hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white"
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Modal de Confirmação ao Sair na Home */}
       {exitModalOpen && (
         <div

@@ -778,6 +778,21 @@
     </div>
   </div>
 
+  <!-- Modal Ações Rápidas do Card (Long-press OK) -->
+  <div id="card-actions-overlay" class="overlay">
+    <div class="modal" style="max-width:440px;">
+      <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#60a5fa;margin-bottom:4px;">Ações Rápidas</div>
+      <h2 id="ca-title" style="margin:0 0 16px 0;font-size:22px;font-weight:900;"></h2>
+      <div style="display:flex;flex-direction:column;gap:10px;" data-nav-row="card-actions">
+        <button id="btn-ca-open" type="button" class="btn btn-primary" style="justify-content:flex-start;">Assistir / Ver Ficha Completa</button>
+        <button id="btn-ca-wl" type="button" class="btn" style="justify-content:flex-start;">Adicionar à Watchlist</button>
+        <button id="btn-ca-rate" type="button" class="btn" style="justify-content:flex-start;">Avaliar (Baldes / Gostei / Não Gostei)</button>
+        <button id="btn-ca-rmcw" type="button" class="btn btn-danger" style="justify-content:flex-start;display:none;">Remover de Continuar Assistindo</button>
+        <button id="btn-ca-close" type="button" class="btn" style="justify-content:center;">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Confirmacao Audio Ingles -->
   <div id="en-overlay" class="overlay">
     <div class="modal" style="max-width:520px;">
@@ -1378,23 +1393,116 @@
         body.appendChild(m);
         card.appendChild(body);
         card.onfocus = function () { state.lastCardFocus = card; };
-        card.onclick = function () { openDetail(item); };
-        wrap.appendChild(card);
-        if (variant === 'continue') {
-          var rmBtn = document.createElement('button');
-          rmBtn.type = 'button';
-          rmBtn.className = 'card-remove-btn';
-          rmBtn.title = 'Remover de Continuar Assistindo';
-          rmBtn.setAttribute('aria-label', 'Remover de Continuar Assistindo');
-          rmBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-          rmBtn.onclick = function (ev) {
-            if (ev && ev.stopPropagation) ev.stopPropagation();
-            removeContinueItem(item.id);
-          };
-          wrap.appendChild(rmBtn);
+        var lpTimer = null;
+        var lpFired = false;
+        function clearLp() {
+          if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
         }
+        function startLp() {
+          clearLp();
+          lpFired = false;
+          lpTimer = setTimeout(function () {
+            lpTimer = null;
+            lpFired = true;
+            openCardActionsModal(item, card);
+          }, 600);
+        }
+        card.onkeydown = function (ev) {
+          var kc = ev.keyCode || ev.which;
+          if ((ev.key === 'Enter' || kc === 13 || kc === 23) && !ev.repeat && !lpTimer) {
+            startLp();
+          }
+        };
+        card.onkeyup = function (ev) {
+          var kc = ev.keyCode || ev.which;
+          if (ev.key === 'Enter' || kc === 13 || kc === 23) {
+            clearLp();
+            if (lpFired) {
+              if (ev.preventDefault) ev.preventDefault();
+              setTimeout(function () { lpFired = false; }, 90);
+            }
+          }
+        };
+        card.onmousedown = function (ev) { if (ev.button === 0) startLp(); };
+        card.onmouseup = clearLp;
+        card.onmouseleave = clearLp;
+        card.ontouchstart = startLp;
+        card.ontouchend = clearLp;
+        card.onclick = function (ev) {
+          if (lpFired) {
+            lpFired = false;
+            if (ev && ev.preventDefault) ev.preventDefault();
+            return;
+          }
+          openDetail(item);
+        };
+        wrap.appendChild(card);
         return wrap;
       }
+
+      function openCardActionsModal(item, returnEl) {
+        if (!item) return;
+        state.cardActionItem = item;
+        state.cardActionReturnEl = returnEl || document.activeElement;
+        document.getElementById('ca-title').textContent = item.title || '';
+        document.getElementById('btn-ca-wl').textContent = isInWatchlist(item)
+          ? 'Remover da Watchlist'
+          : 'Adicionar à Watchlist';
+        var inCw = false;
+        for (var i = 0; i < state.continueItems.length; i++) {
+          if (!state.continueItems[i].completed && state.continueItems[i].contentId === item.id) {
+            inCw = true;
+            break;
+          }
+        }
+        document.getElementById('btn-ca-rmcw').style.display = inCw ? 'flex' : 'none';
+        document.getElementById('card-actions-overlay').className = 'overlay open';
+        document.getElementById('btn-ca-open').focus();
+      }
+
+      function closeCardActionsModal(restoreFocus) {
+        document.getElementById('card-actions-overlay').className = 'overlay';
+        if (restoreFocus && state.cardActionReturnEl && document.body.contains(state.cardActionReturnEl)) {
+          state.cardActionReturnEl.focus();
+        }
+      }
+
+      document.getElementById('btn-ca-open').onclick = function () {
+        var it = state.cardActionItem;
+        closeCardActionsModal(false);
+        if (it) openDetail(it);
+      };
+      document.getElementById('btn-ca-rate').onclick = function () {
+        var it = state.cardActionItem;
+        closeCardActionsModal(false);
+        if (it) openDetail(it);
+      };
+      document.getElementById('btn-ca-wl').onclick = function () {
+        var it = state.cardActionItem;
+        closeCardActionsModal(true);
+        if (!it) return;
+        var next = !isInWatchlist(it);
+        if (next) {
+          state.watchlistItems.unshift(it);
+        } else {
+          var nf = [];
+          for (var wi = 0; wi < state.watchlistItems.length; wi++) {
+            var r = state.watchlistItems[wi].content || state.watchlistItems[wi];
+            if (!isSameMedia(r, it)) nf.push(state.watchlistItems[wi]);
+          }
+          state.watchlistItems = nf;
+        }
+        updateAllCardBadgesInDom();
+        ajax('PUT', API_BASE + '/library/' + it.id, { inWishlist: next }, function () { refreshAuth(); });
+      };
+      document.getElementById('btn-ca-rmcw').onclick = function () {
+        var it = state.cardActionItem;
+        closeCardActionsModal(true);
+        if (it) removeContinueItem(it.id);
+      };
+      document.getElementById('btn-ca-close').onclick = function () {
+        closeCardActionsModal(true);
+      };
 
       function removeContinueItem(contentId) {
         var nextList = [];

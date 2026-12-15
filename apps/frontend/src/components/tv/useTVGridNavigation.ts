@@ -38,7 +38,7 @@ function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
     if (container.offsetParent === null) continue;
     const items = Array.from(
       container.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), select:not([disabled]), a[href]',
+        'button:not([disabled]):not([data-tv-ignore="true"]), select:not([disabled]):not([data-tv-ignore="true"]), a[href]:not([data-tv-ignore="true"])',
       ),
     ).filter((el) => el.offsetParent !== null);
 

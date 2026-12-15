@@ -33,6 +33,7 @@ interface TVSearchViewProps {
   onUpdatePreferences?: (next: TVPreferences) => void;
   isLightTheme?: boolean;
   onSelectItem: (item: CinestreamCatalogItem) => void;
+  onOpenActions?: (item: CinestreamCatalogItem, triggerEl?: HTMLElement | null) => void;
   onMoveLeftToSidebar?: () => void;
   registerLoadMore?: (fn: (() => void) | null) => void;
 }
@@ -148,6 +149,7 @@ export function TVSearchView({
   onUpdatePreferences,
   isLightTheme = false,
   onSelectItem,
+  onOpenActions,
   registerLoadMore,
 }: TVSearchViewProps) {
   const [query, setQuery] = useState('');
@@ -682,6 +684,7 @@ export function TVSearchView({
                     userBadge={badge}
                     isLightTheme={isLightTheme}
                     onSelect={handleSelectResult}
+                    onOpenActions={onOpenActions}
                   />
                 );
               })}

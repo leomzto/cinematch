@@ -1,17 +1,17 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import {
   BookmarkCheck,
   CalendarClock,
   CheckCircle2,
   Clock,
+  MoreVertical,
   Play,
   Popcorn,
   Star,
   ThumbsDown,
   ThumbsUp,
-  X,
 } from 'lucide-react';
 import {
   getUpcomingReleaseYear,
@@ -33,6 +33,7 @@ interface MediaCardProps {
   onFocusCard?: (el: HTMLButtonElement, item: TVCatalogRailItem) => void;
   onKeyDownCard?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
   onRemoveContinue?: (item: TVCatalogRailItem) => void;
+  onOpenActions?: (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => void;
 }
 
 export const MediaCard = memo(MediaCardImpl);
@@ -49,8 +50,27 @@ function MediaCardImpl({
   isLightTheme = false,
   onFocusCard,
   onKeyDownCard,
-  onRemoveContinue,
+  onOpenActions,
 }: MediaCardProps) {
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const triggerLongPressActions = (targetEl: HTMLElement | null) => {
+    clearLongPress();
+    if (!onOpenActions) return;
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressTriggeredRef.current = true;
+      onOpenActions(item, targetEl);
+    }, 600);
+  };
   const isContinue = variant === 'continue';
   const upcomingYear = item.type === 'MOVIE' ? getUpcomingReleaseYear(item) : null;
   const isCompletedSeries =
@@ -100,8 +120,52 @@ function MediaCardImpl({
         onFocus={(e) => {
           onFocusCard?.(e.currentTarget, item);
         }}
-        onKeyDown={onKeyDownCard}
-        onClick={() => onSelect(item)}
+        onPointerDown={(e) => {
+          longPressTriggeredRef.current = false;
+          if (e.button === 0 || e.pointerType === 'touch') {
+            triggerLongPressActions(e.currentTarget);
+          }
+        }}
+        onPointerUp={clearLongPress}
+        onPointerCancel={clearLongPress}
+        onPointerLeave={clearLongPress}
+        onContextMenu={(e) => {
+          if (onOpenActions) {
+            e.preventDefault();
+            clearLongPress();
+            onOpenActions(item, e.currentTarget);
+          }
+        }}
+        onKeyDown={(e) => {
+          const code = e.keyCode || e.which;
+          if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+            if (!e.repeat && !longPressTimerRef.current) {
+              longPressTriggeredRef.current = false;
+              triggerLongPressActions(e.currentTarget);
+            }
+          }
+          onKeyDownCard?.(e);
+        }}
+        onKeyUp={(e) => {
+          const code = e.keyCode || e.which;
+          if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+            clearLongPress();
+            if (longPressTriggeredRef.current) {
+              e.preventDefault();
+              setTimeout(() => {
+                longPressTriggeredRef.current = false;
+              }, 80);
+            }
+          }
+        }}
+        onClick={(e) => {
+          if (longPressTriggeredRef.current) {
+            longPressTriggeredRef.current = false;
+            e.preventDefault();
+            return;
+          }
+          onSelect(item);
+        }}
         className={`group relative flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.04] hover:scale-[1.03] ${widthClass} ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900 shadow-sm hover:shadow-xl'
@@ -217,19 +281,23 @@ function MediaCardImpl({
         </div>
       </button>
 
-      {isContinue && onRemoveContinue && (
+      {onOpenActions && (
         <button
           type="button"
-          data-tv-focusable="true"
-          aria-label={`Remover ${item.title} de Continuar Assistindo`}
-          title="Remover de Continuar Assistindo"
+          tabIndex={-1}
+          data-tv-ignore="true"
+          aria-label={`Mais ações para ${item.title}`}
+          title="Mais opções"
           onClick={(e) => {
             e.stopPropagation();
-            onRemoveContinue(item);
+            onOpenActions(
+              item,
+              e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-tv-focusable="true"]'),
+            );
           }}
-          className="absolute right-2 top-2 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md backdrop-blur transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-white focus:scale-110"
+          className="hidden sm:flex md:opacity-0 md:group-hover:opacity-100 hover:opacity-100 absolute right-2 top-2 z-20 h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md transition hover:bg-[#0064FF]"
         >
-          <X className="h-3.5 w-3.5" />
+          <MoreVertical className="h-3.5 w-3.5" />
         </button>
       )}
     </div>
