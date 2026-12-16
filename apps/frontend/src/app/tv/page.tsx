@@ -704,10 +704,17 @@ export default function ClaquetTvPage() {
       setHeroTrailer(null);
       return 'handled';
     }
-    if (playerState) {
-      return 'handled';
-    }
-    if (detailItem) {
+    if (playerState || detailItem) {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          keyCode: 27,
+          which: 27,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
       return 'handled';
     }
     if (directEnglishModal.open) {

@@ -31,8 +31,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ClaquetUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
 
-        // Permite rotação automática/paisagem quando o player entra em tela cheia
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        // Android TV fica sempre em paisagem; Mobile permite rotação automática/paisagem no player
+        if ("tv".equals(BuildConfig.FLAVOR)) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        } else {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
 
         // Preenche a área da câmera/notch (sem barra cinza em paisagem) e define fundo #09090B
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -55,6 +59,14 @@ public class MainActivity extends BridgeActivity {
             settings.setUseWideViewPort(true);
             settings.setLoadWithOverviewMode(true);
             settings.setTextZoom(100);
+            if ("tv".equals(BuildConfig.FLAVOR)) {
+                int widthPx = Math.max(
+                    getResources().getDisplayMetrics().widthPixels,
+                    getResources().getDisplayMetrics().heightPixels
+                );
+                int tvScale = Math.max(100, Math.round(widthPx * 100f / 1280f));
+                webView.setInitialScale(tvScale);
+            }
             settings.setSupportZoom(false);
             settings.setBuiltInZoomControls(false);
             settings.setDisplayZoomControls(false);
