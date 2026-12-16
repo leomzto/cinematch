@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useClerk } from '@clerk/nextjs';
 import { AlertTriangle, Loader2, QrCode, RefreshCw, Tv, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { apiRequest, clearApiResponseCache } from '@/lib/api';
+import { apiRequest, clearApiResponseCache, setTvSessionToken } from '@/lib/api';
 import {
   deleteRemotePlaybackProgress,
   fetchRemotePlaybackProgress,
@@ -871,12 +871,24 @@ export default function ClaquetTvPage() {
           status: 'pending' | 'approved' | 'expired';
           signInToken?: string;
           tvSessionToken?: string;
+          user?: {
+            id: string;
+            displayName?: string | null;
+            email: string;
+            avatarUrl?: string | null;
+          };
         };
         try {
           res = await apiRequest<{
             status: 'pending' | 'approved' | 'expired';
             signInToken?: string;
             tvSessionToken?: string;
+            user?: {
+              id: string;
+              displayName?: string | null;
+              email: string;
+              avatarUrl?: string | null;
+            };
           }>(statusPath, { skipAuth: true, skipRefresh: true, cache: 'no-store' });
         } catch {
           const directRes = await fetch(`https://cinematch-azure.vercel.app/api/v1${statusPath}`, {
@@ -890,6 +902,12 @@ export default function ClaquetTvPage() {
             status: 'pending' | 'approved' | 'expired';
             signInToken?: string;
             tvSessionToken?: string;
+            user?: {
+              id: string;
+              displayName?: string | null;
+              email: string;
+              avatarUrl?: string | null;
+            };
           };
         }
         if (cancelled) return;
@@ -908,12 +926,16 @@ export default function ClaquetTvPage() {
               window.location.protocol === 'file:' ||
               window.location.hostname === 'localhost')
           ) {
+            setTvSessionToken(res.tvSessionToken);
+            clearApiResponseCache();
             try {
-              window.localStorage.setItem('claquet_tv_token', res.tvSessionToken);
-              clearApiResponseCache();
-              window.dispatchEvent(new Event('claquet-tv-auth-changed'));
+              window.dispatchEvent(
+                new CustomEvent('claquet-tv-auth-changed', {
+                  detail: { token: res.tvSessionToken, user: res.user ?? null },
+                }),
+              );
             } catch {
-              // ignore storage errors
+              window.dispatchEvent(new Event('claquet-tv-auth-changed'));
             }
             setPairModalOpen(false);
             setTimeout(() => focusFirstInTVMain('[data-tv-main="true"]'), 40);

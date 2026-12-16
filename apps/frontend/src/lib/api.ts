@@ -356,6 +356,84 @@ export function clearAccessTokenCache(): void {
   clearApiResponseCache();
 }
 
+const TV_SESSION_TOKEN_KEY = 'claquet_tv_token';
+let inMemoryTvToken: string | null = null;
+
+export function getTvSessionToken(): string | null {
+  if (inMemoryTvToken) {
+    return inMemoryTvToken;
+  }
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const fromLocal = window.localStorage.getItem(TV_SESSION_TOKEN_KEY);
+    if (fromLocal && fromLocal.trim()) {
+      inMemoryTvToken = fromLocal.trim();
+      return inMemoryTvToken;
+    }
+  } catch {
+    // ignore localStorage errors (e.g. file:// on webOS)
+  }
+  try {
+    const fromSession = window.sessionStorage.getItem(TV_SESSION_TOKEN_KEY);
+    if (fromSession && fromSession.trim()) {
+      inMemoryTvToken = fromSession.trim();
+      return inMemoryTvToken;
+    }
+  } catch {
+    // ignore sessionStorage errors
+  }
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)claquet_tv_token=([^;]+)/);
+    if (match?.[1]) {
+      const decoded = decodeURIComponent(match[1]).trim();
+      if (decoded) {
+        inMemoryTvToken = decoded;
+        return inMemoryTvToken;
+      }
+    }
+  } catch {
+    // ignore cookie errors
+  }
+  return null;
+}
+
+export function setTvSessionToken(token: string | null): void {
+  const normalized = token && token.trim() ? token.trim() : null;
+  inMemoryTvToken = normalized;
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    if (normalized) {
+      window.localStorage.setItem(TV_SESSION_TOKEN_KEY, normalized);
+    } else {
+      window.localStorage.removeItem(TV_SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // ignore localStorage errors
+  }
+  try {
+    if (normalized) {
+      window.sessionStorage.setItem(TV_SESSION_TOKEN_KEY, normalized);
+    } else {
+      window.sessionStorage.removeItem(TV_SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // ignore sessionStorage errors
+  }
+  try {
+    if (normalized) {
+      document.cookie = `${TV_SESSION_TOKEN_KEY}=${encodeURIComponent(normalized)}; path=/; max-age=2592000; SameSite=Lax`;
+    } else {
+      document.cookie = `${TV_SESSION_TOKEN_KEY}=; path=/; max-age=0; SameSite=Lax`;
+    }
+  } catch {
+    // ignore cookie errors
+  }
+}
+
 export async function getClientAccessToken(forceRefresh = false): Promise<string | null> {
   if (typeof window === 'undefined' || !registeredTokenProvider) {
     return null;
@@ -516,13 +594,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         h.set('Authorization', `Bearer ${token}`);
       }
       if (!skipAuth && typeof window !== 'undefined') {
-        try {
-          const tvToken = window.localStorage.getItem('claquet_tv_token');
-          if (tvToken) {
-            h.set('X-Claquet-Tv-Token', tvToken);
-          }
-        } catch {
-          // ignore storage access errors
+        const tvToken = getTvSessionToken();
+        if (tvToken) {
+          h.set('X-Claquet-Tv-Token', tvToken);
         }
       }
       return h;

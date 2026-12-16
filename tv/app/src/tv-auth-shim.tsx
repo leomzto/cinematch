@@ -7,9 +7,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { apiRequest } from '@/lib/api';
-
-const TV_TOKEN_KEY = 'claquet_tv_token';
+import {
+  apiRequest,
+  clearApiResponseCache,
+  getTvSessionToken,
+  setTvSessionToken,
+} from '@/lib/api';
 
 export interface TVAuthUser {
   id: string;
@@ -22,7 +25,7 @@ interface AuthContextValue {
   user: TVAuthUser | null;
   loading: boolean;
   logout: () => Promise<void>;
-  refreshUser: () => Promise<void>;
+  refreshUser: (optimisticUser?: TVAuthUser | null) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
@@ -36,27 +39,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<TVAuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refreshUser = useCallback(async () => {
-    let token: string | null = null;
-    try {
-      token = window.localStorage.getItem(TV_TOKEN_KEY);
-    } catch {
-      token = null;
-    }
+  const refreshUser = useCallback(async (optimisticUser?: TVAuthUser | null) => {
+    const token = getTvSessionToken();
     if (!token) {
       setUser(null);
       setLoading(false);
       return;
     }
+    if (optimisticUser?.id) {
+      setUser(optimisticUser);
+    }
     try {
-      const me = await apiRequest<TVAuthUser>('/auth/me');
+      const me = await apiRequest<TVAuthUser>('/auth/me', { cache: 'no-store' });
       if (me?.id) {
         setUser(me);
-      } else {
-        setUser(null);
       }
-    } catch {
-      setUser(null);
+    } catch (err) {
+      const statusCode = (err as { statusCode?: number } | null)?.statusCode;
+      if (statusCode === 401) {
+        setTvSessionToken(null);
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+      try {
+        const directRes = await fetch('https://cinematch-azure.vercel.app/api/v1/auth/me', {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { 'X-Claquet-Tv-Token': token },
+        });
+        if (directRes.status === 401) {
+          setTvSessionToken(null);
+          setUser(null);
+        } else if (directRes.ok) {
+          const me = (await directRes.json()) as TVAuthUser;
+          if (me?.id) {
+            setUser(me);
+          }
+        }
+      } catch {
+        // Preserva o usuário atual/otimista em erros transitórios de rede
+      }
     } finally {
       setLoading(false);
     }
@@ -64,8 +87,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshUser();
-    const onAuthChanged = () => {
-      void refreshUser();
+    const onAuthChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ token?: string; user?: TVAuthUser | null }>)?.detail;
+      if (detail?.token) {
+        setTvSessionToken(detail.token);
+      }
+      void refreshUser(detail?.user ?? null);
     };
     window.addEventListener('claquet-tv-auth-changed', onAuthChanged);
     return () => {
@@ -74,11 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUser]);
 
   const logout = useCallback(async () => {
-    try {
-      window.localStorage.removeItem(TV_TOKEN_KEY);
-    } catch {
-      // ignore storage errors
-    }
+    setTvSessionToken(null);
+    clearApiResponseCache();
     setUser(null);
   }, []);
 
