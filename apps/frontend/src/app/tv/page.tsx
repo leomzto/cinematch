@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useClerk } from '@clerk/nextjs';
 import { AlertTriangle, Loader2, QrCode, RefreshCw, Tv, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, clearApiResponseCache } from '@/lib/api';
 import {
   deleteRemotePlaybackProgress,
   fetchRemotePlaybackProgress,
@@ -866,14 +866,32 @@ export default function ClaquetTvPage() {
     let cancelled = false;
     const interval = setInterval(async () => {
       try {
-        const res = await apiRequest<{
+        const statusPath = `/auth/tv-pair/status?code=${encodeURIComponent(pairCode)}&_t=${Date.now()}`;
+        let res: {
           status: 'pending' | 'approved' | 'expired';
           signInToken?: string;
           tvSessionToken?: string;
-        }>(
-          `/auth/tv-pair/status?code=${encodeURIComponent(pairCode)}`,
-          { skipAuth: true, skipRefresh: true },
-        );
+        };
+        try {
+          res = await apiRequest<{
+            status: 'pending' | 'approved' | 'expired';
+            signInToken?: string;
+            tvSessionToken?: string;
+          }>(statusPath, { skipAuth: true, skipRefresh: true, cache: 'no-store' });
+        } catch {
+          const directRes = await fetch(`https://cinematch-azure.vercel.app/api/v1${statusPath}`, {
+            method: 'GET',
+            cache: 'no-store',
+          });
+          if (!directRes.ok) {
+            throw new Error(`HTTP ${directRes.status}`);
+          }
+          res = (await directRes.json()) as {
+            status: 'pending' | 'approved' | 'expired';
+            signInToken?: string;
+            tvSessionToken?: string;
+          };
+        }
         if (cancelled) return;
         if (res.status === 'expired') {
           setPairStatus('error');
@@ -892,11 +910,13 @@ export default function ClaquetTvPage() {
           ) {
             try {
               window.localStorage.setItem('claquet_tv_token', res.tvSessionToken);
+              clearApiResponseCache();
               window.dispatchEvent(new Event('claquet-tv-auth-changed'));
             } catch {
               // ignore storage errors
             }
             setPairModalOpen(false);
+            setTimeout(() => focusFirstInTVMain('[data-tv-main="true"]'), 40);
             return;
           }
           try {

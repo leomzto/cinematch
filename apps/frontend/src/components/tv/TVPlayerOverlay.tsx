@@ -356,6 +356,10 @@ export function TVPlayerOverlay({
   const [screensaverActive, setScreensaverActive] = useState(false);
   const [screensaverSlide, setScreensaverSlide] = useState(0);
   const [clockText, setClockText] = useState('');
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [exitConfirmIndex, setExitConfirmIndex] = useState<0 | 1>(0);
+  const exitConfirmCancelRef = useRef<HTMLButtonElement>(null);
+  const exitConfirmLeaveRef = useRef<HTMLButtonElement>(null);
 
   const activeSource = sources[activeSourceIndex] ?? null;
   const subtitleTracks = activeSource?.subtitleTracks ?? [];
@@ -474,7 +478,7 @@ export function TVPlayerOverlay({
       clearTimeout(hideHudTimerRef.current);
       hideHudTimerRef.current = null;
     }
-    if (!hudVisible || !playing || activeDrawer !== 'none' || screensaverActive) {
+    if (!hudVisible || !playing || activeDrawer !== 'none' || screensaverActive || exitConfirmOpen) {
       return undefined;
     }
     hideHudTimerRef.current = setTimeout(() => {
@@ -486,7 +490,13 @@ export function TVPlayerOverlay({
         hideHudTimerRef.current = null;
       }
     };
-  }, [hudVisible, playing, activeDrawer, screensaverActive]);
+  }, [hudVisible, playing, activeDrawer, screensaverActive, exitConfirmOpen]);
+
+  useEffect(() => {
+    if (!exitConfirmOpen) return;
+    const target = exitConfirmIndex === 0 ? exitConfirmCancelRef.current : exitConfirmLeaveRef.current;
+    target?.focus();
+  }, [exitConfirmOpen, exitConfirmIndex]);
 
   // OLED Anti-Burn-in: após 3 min pausado, ativa screensaver minimalista
   useEffect(() => {
@@ -714,6 +724,35 @@ export function TVPlayerOverlay({
       const isDown = key === 'ArrowDown' || keyCode === 40;
       const isEnter = key === 'Enter' || keyCode === 13;
 
+      if (exitConfirmOpen) {
+        if (isBack) {
+          e.preventDefault();
+          e.stopPropagation();
+          setExitConfirmOpen(false);
+          showHudTemporarily();
+          return;
+        }
+        if (isLeft || isRight || isUp || isDown) {
+          e.preventDefault();
+          e.stopPropagation();
+          setExitConfirmIndex((i) => (i === 0 ? 1 : 0));
+          return;
+        }
+        if (isEnter) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (exitConfirmIndex === 1) {
+            setExitConfirmOpen(false);
+            handleClose();
+          } else {
+            setExitConfirmOpen(false);
+            showHudTemporarily();
+          }
+          return;
+        }
+        return;
+      }
+
       if (isBack) {
         e.preventDefault();
         stopAndCommitSeekHold();
@@ -721,7 +760,8 @@ export function TVPlayerOverlay({
           setActiveDrawer('none');
           setFocusZone('buttons');
         } else {
-          handleClose();
+          setExitConfirmIndex(0);
+          setExitConfirmOpen(true);
         }
         return;
       }
@@ -921,6 +961,8 @@ export function TVPlayerOverlay({
     nextEpisode,
     onSelectEpisode,
     handleClose,
+    exitConfirmOpen,
+    exitConfirmIndex,
   ]);
 
   const screensaverItem = screensaverBackdrops.length
@@ -1579,6 +1621,52 @@ export function TVPlayerOverlay({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {exitConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-6"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0d1424] p-7 text-center text-white shadow-2xl">
+            <h3 className="text-xl font-black">Deseja sair do player?</h3>
+            <p className="mt-2 text-sm text-slate-300">
+              Seu progresso será salvo automaticamente.
+            </p>
+            <div className="mt-6 flex items-center justify-center gap-3">
+              <button
+                ref={exitConfirmCancelRef}
+                type="button"
+                onClick={() => {
+                  setExitConfirmOpen(false);
+                  showHudTemporarily();
+                }}
+                className={`rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
+                  exitConfirmIndex === 0
+                    ? 'bg-[#0064FF] text-white ring-2 ring-white'
+                    : 'bg-white/10 text-slate-200 hover:bg-white/15'
+                }`}
+              >
+                Continuar assistindo
+              </button>
+              <button
+                ref={exitConfirmLeaveRef}
+                type="button"
+                onClick={() => {
+                  setExitConfirmOpen(false);
+                  handleClose();
+                }}
+                className={`rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
+                  exitConfirmIndex === 1
+                    ? 'bg-rose-600 text-white ring-2 ring-white'
+                    : 'bg-white/10 text-slate-200 hover:bg-white/15'
+                }`}
+              >
+                Sair do player
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

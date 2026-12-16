@@ -446,7 +446,7 @@ const MAX_GET_CACHE_ENTRIES = 80;
 const NON_CACHEABLE_GET_PREFIXES = [
   '/coop',
   '/discovery',
-  '/auth/me',
+  '/auth',
   '/health',
   '/notifications',
 ];
