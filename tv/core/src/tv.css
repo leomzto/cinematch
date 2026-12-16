@@ -1,0 +1,69 @@
+@import "tailwindcss";
+@source "../../../web/src/components/tv";
+@source "../../../web/src/app/tv";
+
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: #09090b;
+  color: #ffffff;
+  scroll-behavior: auto !important;
+}
+
+*,
+*::before,
+*::after {
+  -webkit-tap-highlight-color: transparent;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+*:not([class*="claquet-intro-"]),
+*:not([class*="claquet-intro-"])::before,
+*:not([class*="claquet-intro-"])::after {
+  transition-property: none !important;
+  transition-duration: 0ms !important;
+}
+
+[data-tv-rail] {
+  contain: layout style;
+}
+
+@media (min-width: 768px) {
+  [data-tv-main="true"] {
+    padding: 24px 36px;
+    box-sizing: border-box;
+  }
+}
+
+/* Scrollbar discreta para WebViews de Smart TV */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+}
+
+/* Foco visível compatível com Chromium 53-76 (Tizen) sem depender de --tw-ring-shadow/@property e sem blur pesado */
+button:focus,
+a:focus,
+select:focus,
+[data-tv-focusable="true"]:focus,
+[data-tv-nav]:focus,
+[data-tv-seekbar-focused="true"] {
+  outline: none !important;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px rgba(0, 100, 255, 0.95) !important;
+}

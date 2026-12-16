@@ -1,9 +1,10 @@
 {
-    "name": "cinematch-monorepo",
+    "name": "claquet-monorepo",
     "version": "1.1.0",
     "private": true,
     "workspaces": [
-        "apps/*",
+        "backend",
+        "web",
         "packages/*"
     ],
     "engines": {
@@ -11,24 +12,25 @@
         "npm": ">=10.0.0"
     },
     "scripts": {
-        "dev:backend": "npm run dev --workspace=@cinematch/backend",
-        "dev:frontend": "npm run dev --workspace=@cinematch/frontend",
-        "tunnel:backend": "npm run tunnel --workspace=@cinematch/backend",
+        "dev:backend": "npm run dev --workspace=@claquet/backend",
+        "dev:frontend": "npm run dev --workspace=@claquet/web",
+        "tunnel:backend": "npm run tunnel --workspace=@claquet/backend",
         "demo:public": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-demo.ps1",
         "setup": "node scripts/setup.mjs",
-        "build:packages": "npm run build --workspace=@cinematch/shared && npm run build --workspace=@cinematch/cinestream-addon-types && npm run build --workspace=@cinematch/cinestream-addon-utils && npm run build --workspace=@cinematch/cinestream-addon-sdk && npm run build --workspace=@cinematch/cinestream-addon-testing && npm run build --workspace=@cinematch/database",
-        "build": "npm run build:packages && npm run build --workspace=@cinematch/backend && npm run build --workspace=@cinematch/frontend",
-        "test:shared": "npm run test --workspace=@cinematch/shared",
-        "test:backend": "npm run test --workspace=@cinematch/backend && npm run test:e2e --workspace=@cinematch/backend",
-        "test:frontend": "npm run test --workspace=@cinematch/frontend",
+        "build:packages": "npm run build --workspace=@claquet/shared && npm run build --workspace=@claquet/tv-addon-types && npm run build --workspace=@claquet/tv-addon-utils && npm run build --workspace=@claquet/tv-addon-sdk && npm run build --workspace=@claquet/tv-addon-testing && npm run build --workspace=@claquet/database",
+        "build": "npm run build:packages && npm run build --workspace=@claquet/backend && npm run build --workspace=@claquet/web",
+        "test:shared": "npm run test --workspace=@claquet/shared",
+        "test:backend": "npm run test --workspace=@claquet/backend && npm run test:e2e --workspace=@claquet/backend",
+        "test:frontend": "npm run test --workspace=@claquet/web",
         "test": "npm run test:shared && npm run test:backend && npm run test:frontend",
-        "db:validate": "npm run db:validate --workspace=@cinematch/database",
-        "db:generate": "npm run db:generate --workspace=@cinematch/database",
+        "db:validate": "npm run db:validate --workspace=@claquet/database",
+        "db:generate": "npm run db:generate --workspace=@claquet/database",
         "db:migrate:deploy:safe": "node scripts/migrate-deploy-safe.mjs",
         "build:vercel": "npm run db:migrate:deploy:safe && npm run build",
-        "db:diff": "npm run db:diff --workspace=@cinematch/database",
+        "db:diff": "npm run db:diff --workspace=@claquet/database",
         "db:local": "node scripts/pg-local.mjs",
-        "format:check": "prettier --check \"apps/**/*.{ts,tsx,css,json}\" \"packages/**/*.{ts,json}\" \"*.json\"",
+        "format:check": "prettier --check \"backend/**/*.{ts,json}\" \"web/**/*.{ts,tsx,css,json}\" \"packages/**/*.{ts,json}\" \"*.json\"",
+        "build:tv": "node scripts/build-tv-bundle.mjs",
         "dev": "node scripts/dev.mjs"
     },
     "devDependencies": {

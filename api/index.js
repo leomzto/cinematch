@@ -1,6 +1,6 @@
 'use strict';
 
-const serverlessModule = require('../apps/backend/dist/serverless');
+const serverlessModule = require('../backend/dist/serverless');
 const backendHandler = serverlessModule.default || serverlessModule;
 
 async function handler(req, res) {

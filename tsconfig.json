@@ -9,5 +9,5 @@
   },
   "files": [],
   "include": [],
-  "exclude": ["apps", "packages", "node_modules", "scripts", "neon.ts"]
+  "exclude": ["backend", "web", "packages", "node_modules", "scripts", "neon.ts"]
 }

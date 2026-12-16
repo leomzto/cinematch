@@ -1,0 +1,1785 @@
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import type { ContentType } from '@claquet/database';
+import {
+  EXCLUDED_REALITY_VARIETY_WHERE,
+  hasExcludedRealityGenre,
+  toContentCardDto,
+} from '../../common/content-helpers';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CatalogService } from '../catalog/catalog.service';
+import { AddonManagerService } from './addons/addon-manager.service';
+import { AddonSecurityService } from './addons/addon-security.service';
+import { StremioCompatibilityService } from './addons/stremio-compatibility.service';
+import { ProviderManagerService } from './provider-manager.service';
+import type {
+  StreamingMediaType,
+  StreamingProviderCatalogMatch,
+  StreamingSeasonInfo,
+} from './contracts/streaming-provider.contract';
+import type {
+  CinestreamCatalogQueryDto,
+  CinestreamTitleQueryDto,
+  UpsertCinestreamProgressDto,
+} from './cinestream.dto';
+
+export interface CinestreamPlaybackProgressItemDto {
+  userId: string;
+  contentId: number;
+  type: ContentType;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  positionSeconds: number;
+  durationSeconds: number;
+  completed: boolean;
+  updatedAt: string;
+  seriesCompletionPercent?: number;
+  watchedEpisodesCount?: number;
+  totalAiredEpisodes?: number;
+  seriesStatus?: 'WATCHING' | 'WANT_TO_WATCH' | 'PAUSED' | 'COMPLETED' | 'ABANDONED' | null;
+}
+
+export interface CinestreamCatalogItemDto {
+  id: number;
+  tmdbId: number;
+  type: ContentType;
+  title: string;
+  originalTitle: string;
+  overview: string | null;
+  releaseYear: number | null;
+  releaseDate: string | null;
+  runtimeMinutes: number | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  tmdbRating: number | null;
+  imdbRating: number | null;
+  effectiveBrAge: number | null;
+  genres: Array<{ id: number; name: string }>;
+  hasDirectPlayback: boolean;
+  hasPtBrSubtitles: boolean;
+  hasPtBrAudio: boolean;
+  officialLinksCount: number;
+  trailerKey?: string | null;
+}
+
+interface RawVideoCandidate {
+  site?: string | null;
+  key?: string | null;
+  name?: string | null;
+  kind?: string | null;
+  type?: string | null;
+  language?: string | null;
+  iso_639_1?: string | null;
+  iso_3166_1?: string | null;
+}
+
+function pickBestYoutubeTrailer(videos: RawVideoCandidate[]): {
+  key: string;
+  name: string | null;
+  language: string | null;
+  kind: string | null;
+} | null {
+  const yt = videos.filter(
+    (v) => v && v.key && (!v.site || String(v.site).toLowerCase() === 'youtube'),
+  );
+  if (yt.length === 0) return null;
+
+  const scoreVideo = (v: RawVideoCandidate): number => {
+    const lang = String(
+      v.language ?? (v.iso_639_1 && v.iso_3166_1 ? `${v.iso_639_1}-${v.iso_3166_1}` : v.iso_639_1 ?? ''),
+    ).toLowerCase();
+    const kind = String(v.kind ?? v.type ?? '').toLowerCase();
+    const isPt = lang === 'pt-br' || lang === 'pt';
+    const isEn = lang === 'en-us' || lang === 'en';
+    const isTrailer = kind.includes('trailer');
+    const isTeaser = kind.includes('teaser');
+    if (isPt && isTrailer) return 100;
+    if (isPt && isTeaser) return 90;
+    if (isPt) return 80;
+    if (isEn && isTrailer) return 70;
+    if (isEn && isTeaser) return 60;
+    if (isEn) return 50;
+    if (isTrailer) return 40;
+    return 10;
+  };
+
+  const sorted = [...yt].sort((a, b) => scoreVideo(b) - scoreVideo(a));
+  const best = sorted[0];
+  if (!best?.key) return null;
+  const langVal =
+    best.language ??
+    (best.iso_639_1 && best.iso_3166_1
+      ? `${best.iso_639_1}-${best.iso_3166_1}`
+      : best.iso_639_1 ?? null);
+  return {
+    key: String(best.key),
+    name: best.name ?? null,
+    language: langVal ?? null,
+    kind: (best.kind ?? best.type ?? null) as string | null,
+  };
+}
+
+export interface CinestreamCatalogShelfDto {
+  id: string;
+  title: string;
+  subtitle?: string;
+  items: CinestreamCatalogItemDto[];
+}
+
+const TMDB_STREAMING_SERVICES: Readonly<
+  Record<string, { name: string; providerId: number }>
+> = {
+  'streaming.nfx': { name: 'Netflix', providerId: 8 },
+  'streaming.amp': { name: 'Prime Video', providerId: 119 },
+  'streaming.dnp': { name: 'Disney+', providerId: 337 },
+  'streaming.hbm': { name: 'HBO Max', providerId: 1899 },
+  'streaming.atp': { name: 'Apple TV+', providerId: 350 },
+  'streaming.pmp': { name: 'Paramount+', providerId: 531 },
+  'streaming.gop': { name: 'Globoplay', providerId: 307 },
+  'streaming.cru': { name: 'Crunchyroll', providerId: 283 },
+};
+
+export type CinestreamTitleTrailerResponse =
+  | {
+      kind: 'stream';
+      url: string;
+      title: string;
+      source: 'streailer';
+      youtubeFallbackKeys: string[];
+    }
+  | {
+      kind: 'youtube';
+      youtubeFallbackKeys: string[];
+      tmdbTrailer: {
+        key: string;
+        name: string | null;
+        language: string | null;
+        kind: string | null;
+      } | null;
+    };
+
+const STREAILER_TIMEOUT_MS = 3000;
+
+function isYoutubeWatchUrl(rawUrl: string): boolean {
+  return /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(rawUrl.trim());
+}
+
+function collectYoutubeKeys(videos: RawVideoCandidate[]): string[] {
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const v of videos) {
+    if (!v || !v.key) continue;
+    if (v.site && String(v.site).toLowerCase() !== 'youtube') continue;
+    const key = String(v.key).trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    keys.push(key);
+  }
+  return keys;
+}
+
+@Injectable()
+export class CinestreamService {
+  private readonly streamingCatalogCache = new Map<
+    string,
+    { expiresAt: number; shelves: CinestreamCatalogShelfDto[]; hero: CinestreamCatalogItemDto | null }
+  >();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly providerManager: ProviderManagerService,
+    @Optional() private readonly catalogService?: CatalogService,
+    @Optional() private readonly addonManager?: AddonManagerService,
+    @Optional() private readonly addonSecurity?: AddonSecurityService,
+    @Optional() private readonly stremio?: StremioCompatibilityService,
+  ) {}
+
+  private buildDirectMatchMap(matches: StreamingProviderCatalogMatch[]) {
+    const map = new Map<
+      string,
+      { hasDirectPlayback: boolean; hasPtBrSubtitles: boolean; hasPtBrAudio: boolean }
+    >();
+    for (const match of matches) {
+      if (!match.hasDirectPlayback) continue;
+      const key = `${match.type}:${match.tmdbId}`;
+      const prev = map.get(key);
+      map.set(key, {
+        hasDirectPlayback: true,
+        hasPtBrSubtitles: Boolean(prev?.hasPtBrSubtitles || match.hasPtBrSubtitles),
+        hasPtBrAudio: Boolean(prev?.hasPtBrAudio || match.hasPtBrAudio),
+      });
+    }
+    return map;
+  }
+
+  private toCatalogItem(
+    content: Parameters<typeof toContentCardDto>[0] & {
+      backdropPath?: string | null;
+      _count?: { availability: number };
+    },
+    directMap: Map<
+      string,
+      { hasDirectPlayback: boolean; hasPtBrSubtitles: boolean; hasPtBrAudio: boolean }
+    >,
+  ): CinestreamCatalogItemDto {
+    const card = toContentCardDto(content, null, [], 'pt-BR');
+    const directInfo = directMap.get(`${card.type}:${card.tmdbId}`);
+    return {
+      id: card.id,
+      tmdbId: card.tmdbId,
+      type: card.type,
+      title: card.title,
+      originalTitle: card.originalTitle,
+      overview: card.overview,
+      releaseYear: card.releaseYear,
+      releaseDate: card.releaseDate,
+      runtimeMinutes: card.runtimeMinutes,
+      posterPath: card.posterPath,
+      backdropPath: content.backdropPath ?? null,
+      tmdbRating: card.tmdbRating,
+      imdbRating: card.imdbRating,
+      effectiveBrAge: card.effectiveBrAge,
+      genres: card.genres,
+      hasDirectPlayback: directInfo?.hasDirectPlayback ?? false,
+      hasPtBrSubtitles: directInfo?.hasPtBrSubtitles ?? false,
+      hasPtBrAudio: directInfo?.hasPtBrAudio ?? false,
+      officialLinksCount: content._count?.availability ?? 0,
+    };
+  }
+
+  private prioritizeDirectPtBr(items: CinestreamCatalogItemDto[]): CinestreamCatalogItemDto[] {
+    return [...items].sort((a, b) => {
+      const aDirectPt = Number(a.hasDirectPlayback && a.hasPtBrSubtitles);
+      const bDirectPt = Number(b.hasDirectPlayback && b.hasPtBrSubtitles);
+      if (bDirectPt !== aDirectPt) return bDirectPt - aDirectPt;
+
+      const aDirect = Number(a.hasDirectPlayback);
+      const bDirect = Number(b.hasDirectPlayback);
+      if (bDirect !== aDirect) return bDirect - aDirect;
+
+      return 0;
+    });
+  }
+
+  private async fetchTmdbStreamingShelves(
+    streamingCatalogId: string,
+    typeFilter: 'MOVIE' | 'SERIES' | undefined,
+    limit: number,
+  ): Promise<{ shelves: CinestreamCatalogShelfDto[]; hero: CinestreamCatalogItemDto | null }> {
+    const cacheKey = `${streamingCatalogId}:${typeFilter ?? 'ALL'}:${limit}`;
+    const cached = this.streamingCatalogCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return { shelves: cached.shelves, hero: cached.hero };
+    }
+
+    const service = TMDB_STREAMING_SERVICES[streamingCatalogId];
+    const apiKey = process.env.TMDB_API_KEY?.trim();
+    if (!service || !apiKey) {
+      return { shelves: [], hero: null };
+    }
+
+    const fetchType = async (
+      kind: 'MOVIE' | 'SERIES',
+    ): Promise<CinestreamCatalogItemDto[]> => {
+      const mediaPath = kind === 'MOVIE' ? 'movie' : 'tv';
+      const url = `https://api.themoviedb.org/3/discover/${mediaPath}?api_key=${encodeURIComponent(
+        apiKey,
+      )}&language=pt-BR&watch_region=BR&with_watch_providers=${service.providerId}&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5_000);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) return [];
+        const data = (await res.json()) as {
+          results?: Array<{
+            id?: number;
+            title?: string;
+            name?: string;
+            overview?: string;
+            poster_path?: string | null;
+            backdrop_path?: string | null;
+            release_date?: string;
+            first_air_date?: string;
+            vote_average?: number;
+            popularity?: number;
+            genre_ids?: number[];
+          }>;
+        };
+        const rows = (data.results ?? []).filter((r) => {
+          if (typeof r.id !== 'number') return false;
+          const gids = Array.isArray(r.genre_ids) ? r.genre_ids : [];
+          return !gids.includes(10764) && !gids.includes(10767);
+        });
+        const tmdbIds = rows.slice(0, limit).map((r) => r.id as number);
+        const existing = await this.prisma.content.findMany({
+          where: { tmdbId: { in: tmdbIds }, type: kind },
+          select: { id: true, tmdbId: true, effectiveBrAge: true },
+        });
+        const byTmdbId = new Map(existing.map((c) => [c.tmdbId, c]));
+
+        return rows.slice(0, limit).map((r) => {
+          const matched = byTmdbId.get(r.id as number);
+          const dateStr = kind === 'MOVIE' ? r.release_date : r.first_air_date;
+          return {
+            id: matched?.id ?? (r.id as number),
+            tmdbId: r.id as number,
+            type: kind,
+            title: (kind === 'MOVIE' ? r.title : r.name) || 'Sem título',
+            originalTitle: (kind === 'MOVIE' ? r.title : r.name) || 'Sem título',
+            overview: r.overview || null,
+            posterPath: r.poster_path || null,
+            backdropPath: r.backdrop_path || null,
+            releaseDate: dateStr || null,
+            releaseYear: dateStr ? Number(dateStr.slice(0, 4)) || null : null,
+            runtimeMinutes: null,
+            tmdbRating: typeof r.vote_average === 'number' ? r.vote_average : null,
+            imdbRating: null,
+            popularity: typeof r.popularity === 'number' ? r.popularity : 0,
+            effectiveBrAge: matched?.effectiveBrAge ?? null,
+            genres: [],
+            hasDirectPlayback: true,
+            providerId: 'tmdb',
+            providerName: service.name,
+            hasPtBrAudio: false,
+            hasPtBrSubtitles: false,
+            officialLinksCount: 0,
+          };
+        });
+      } catch {
+        return [];
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const shelves: CinestreamCatalogShelfDto[] = [];
+    const [movies, series] = await Promise.all([
+      typeFilter !== 'SERIES' ? fetchType('MOVIE') : Promise.resolve([]),
+      typeFilter !== 'MOVIE' ? fetchType('SERIES') : Promise.resolve([]),
+    ]);
+
+    if (movies.length > 0) {
+      shelves.push({
+        id: `${streamingCatalogId}-movies`,
+        title: `${service.name} · Filmes`,
+        subtitle: `Catálogo ${service.name} no Brasil`,
+        items: movies,
+      });
+    }
+    if (series.length > 0) {
+      shelves.push({
+        id: `${streamingCatalogId}-series`,
+        title: `${service.name} · Séries`,
+        subtitle: `Catálogo ${service.name} no Brasil`,
+        items: series,
+      });
+    }
+
+    const hero = movies[0] ?? series[0] ?? null;
+    this.streamingCatalogCache.set(cacheKey, {
+      expiresAt: Date.now() + 15 * 60_000,
+      shelves,
+      hero,
+    });
+    return { shelves, hero };
+  }
+
+  async getCatalog(userId: string | null, query: CinestreamCatalogQueryDto) {
+    const typeFilter = query.type && query.type !== 'ALL' ? query.type : undefined;
+    const allProviders = this.providerManager.listProviders();
+    const activeDirectProviders = allProviders.filter(
+      (p) => p.kind === 'DIRECT_PLAYBACK' && p.configured,
+    );
+    const searchQ = query.q?.trim();
+    const forceTmdbCatalog = query.source === 'tmdb';
+
+    if (forceTmdbCatalog && query.streamingCatalogId && !searchQ) {
+      const [streamingResult, genresRaw] = await Promise.all([
+        this.fetchTmdbStreamingShelves(query.streamingCatalogId, typeFilter, query.limit ?? 14),
+        this.prisma.genre.findMany({ orderBy: { name: 'asc' } }),
+      ]);
+      return {
+        hero: streamingResult.hero,
+        shelves: streamingResult.shelves,
+        searchResults: undefined,
+        genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
+        providers: allProviders,
+        selectedProviderId: 'tmdb',
+        providerErrors: [],
+      };
+    }
+
+    if (activeDirectProviders.length === 0 && !forceTmdbCatalog) {
+      const genresRaw = await this.prisma.genre.findMany({ orderBy: { name: 'asc' } });
+      return {
+        hero: null,
+        shelves: [],
+        searchResults: searchQ ? [] : undefined,
+        genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
+        providers: allProviders,
+        selectedProviderId: null,
+        providerErrors: [],
+      };
+    }
+
+    const selectedProviderHealth =
+      (query.providerId
+        ? activeDirectProviders.find((p) => p.id === query.providerId)
+        : undefined) ?? activeDirectProviders[0];
+    const selectedProvider = selectedProviderHealth
+      ? this.providerManager.getProvider(selectedProviderHealth.id)
+      : undefined;
+    const catalogMode = forceTmdbCatalog
+      ? 'TMDB_ON_DEMAND'
+      : (selectedProvider?.catalogMode ?? 'LISTED');
+
+    let availableTmdbIds: number[] = [];
+    let providerSearch: {
+      items: StreamingProviderCatalogMatch[];
+      providerErrors: Array<{ providerId: string; providerName: string; message: string }>;
+    } = { items: [], providerErrors: [] };
+
+    if (catalogMode === 'LISTED') {
+      providerSearch = await this.providerManager.searchAcrossProviders({
+        query: searchQ,
+        type: typeFilter,
+        limit: 200,
+        providerId: selectedProviderHealth.id,
+      });
+
+      availableTmdbIds = [
+        ...new Set(
+          providerSearch.items
+            .filter((m) => m.hasDirectPlayback && Number.isInteger(m.tmdbId) && m.tmdbId > 0)
+            .map((m) => m.tmdbId),
+        ),
+      ];
+
+      if (availableTmdbIds.length === 0) {
+        const genresRaw = await this.prisma.genre.findMany({ orderBy: { name: 'asc' } });
+        return {
+          hero: null,
+          shelves: [],
+          searchResults: searchQ ? [] : undefined,
+          genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
+          providers: allProviders,
+          selectedProviderId: selectedProviderHealth?.id ?? (forceTmdbCatalog ? 'tmdb' : null),
+          providerErrors: providerSearch.providerErrors,
+        };
+      }
+    }
+
+    const baseWhere = {
+      ...EXCLUDED_REALITY_VARIETY_WHERE,
+      ...(typeFilter ? { type: typeFilter } : {}),
+      ...(query.genreId ? { genres: { some: { genreId: query.genreId } } } : {}),
+      ...(catalogMode === 'LISTED'
+        ? { tmdbId: { in: availableTmdbIds } }
+        : { tmdbId: { gt: 0 } }),
+    };
+
+    const includeSpec = {
+      translations: true,
+      genres: { include: { genre: true } },
+      _count: {
+        select: {
+          availability: {
+            where: { country: 'BR', webUrl: { not: null } },
+          },
+        },
+      },
+    } as const;
+
+    const page = Math.max(1, query.page ?? 1);
+    const skipOffset = (page - 1) * query.limit;
+
+    const [
+      trendingRows,
+      popularMoviesRows,
+      popularSeriesRows,
+      recentRows,
+      actionScifiRows,
+      searchRows,
+      genresRaw,
+      userWatchedGenreWeights,
+      watchlistRows,
+    ] = await Promise.all([
+      this.prisma.content.findMany({
+        where: baseWhere,
+        include: includeSpec,
+        skip: skipOffset,
+        take: query.limit,
+        orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
+      }),
+      typeFilter === 'SERIES'
+        ? Promise.resolve([])
+        : this.prisma.content.findMany({
+            where: {
+              ...EXCLUDED_REALITY_VARIETY_WHERE,
+              type: 'MOVIE',
+              ...(query.genreId ? { genres: { some: { genreId: query.genreId } } } : {}),
+              ...(catalogMode === 'LISTED'
+                ? { tmdbId: { in: availableTmdbIds } }
+                : { tmdbId: { gt: 0 } }),
+            },
+            include: includeSpec,
+            skip: skipOffset,
+            take: query.limit,
+            orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }],
+          }),
+      typeFilter === 'MOVIE'
+        ? Promise.resolve([])
+        : this.prisma.content.findMany({
+            where: {
+              ...EXCLUDED_REALITY_VARIETY_WHERE,
+              type: 'SERIES',
+              ...(query.genreId ? { genres: { some: { genreId: query.genreId } } } : {}),
+              ...(catalogMode === 'LISTED'
+                ? { tmdbId: { in: availableTmdbIds } }
+                : { tmdbId: { gt: 0 } }),
+            },
+            include: includeSpec,
+            skip: skipOffset,
+            take: query.limit,
+            orderBy: [{ tmdbRating: 'desc' }, { tmdbPopularity: 'desc' }],
+          }),
+      this.prisma.content.findMany({
+        where: {
+          ...baseWhere,
+          releaseDate: { not: null },
+        },
+        include: includeSpec,
+        skip: skipOffset,
+        take: query.limit,
+        orderBy: [{ releaseDate: 'desc' }, { tmdbPopularity: 'desc' }],
+      }),
+      forceTmdbCatalog && !query.genreId
+        ? this.prisma.content.findMany({
+            where: {
+              ...baseWhere,
+              genres: { some: { genreId: { in: [28, 878, 10759] } } },
+            },
+            include: includeSpec,
+            skip: skipOffset,
+            take: query.limit,
+            orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }],
+          })
+        : Promise.resolve([]),
+      searchQ
+        ? this.prisma.content.findMany({
+            where: {
+              ...baseWhere,
+              OR: [
+                { originalTitle: { contains: searchQ, mode: 'insensitive' } },
+                { translations: { some: { title: { contains: searchQ, mode: 'insensitive' } } } },
+              ],
+            },
+            include: includeSpec,
+            take: 24,
+            orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
+          })
+        : Promise.resolve([]),
+      this.prisma.genre.findMany({ orderBy: { name: 'asc' } }),
+      userId
+        ? this.prisma.tasteWeight.findMany({
+            where: {
+              dimension: 'GENRE',
+              profile: { userId, isActive: true },
+            },
+            orderBy: { learnedWeight: 'desc' },
+            take: 5,
+            select: { refKey: true },
+          })
+        : Promise.resolve([]),
+      userId && forceTmdbCatalog
+        ? this.prisma.content.findMany({
+            where: {
+              ...baseWhere,
+              userContents: {
+                some: {
+                  userId,
+                  inWishlist: true,
+                  isWatched: false,
+                },
+              },
+            },
+            include: includeSpec,
+            skip: skipOffset,
+            take: query.limit,
+            orderBy: [{ updatedAt: 'desc' }, { tmdbPopularity: 'desc' }],
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const directMap = this.buildDirectMatchMap(providerSearch.items);
+
+    const directTmdbIds = providerSearch.items
+      .filter((m) => m.hasDirectPlayback && m.hasPtBrSubtitles)
+      .map((m) => m.tmdbId);
+
+    const directCatalogRows =
+      directTmdbIds.length > 0
+        ? await this.prisma.content.findMany({
+            where: {
+              ...baseWhere,
+              tmdbId: { in: directTmdbIds },
+            },
+            include: includeSpec,
+            take: query.limit,
+          })
+        : [];
+
+    let recommendedRows: typeof trendingRows = [];
+    if (userId) {
+      const preferredGenreIds = userWatchedGenreWeights
+        .map((w) => Number(w.refKey))
+        .filter((n) => Number.isFinite(n) && !hasExcludedRealityGenre([n]));
+
+      recommendedRows = await this.prisma.content.findMany({
+        where: {
+          ...baseWhere,
+          ...(preferredGenreIds.length > 0
+            ? { genres: { some: { genreId: { in: preferredGenreIds } } } }
+            : {}),
+          userContents: { none: { userId, isWatched: true } },
+        },
+        include: includeSpec,
+        take: query.limit,
+        orderBy: [{ tmdbRating: 'desc' }, { tmdbPopularity: 'desc' }],
+      });
+    }
+
+    const mapAndFilter = (rows: typeof trendingRows) => {
+      const mapped = rows
+        .map((r) => {
+          const item = this.toCatalogItem(r, directMap);
+          if (catalogMode === 'TMDB_ON_DEMAND' && !item.hasDirectPlayback) {
+            return { ...item, hasDirectPlayback: true };
+          }
+          return item;
+        })
+        .filter((item) =>
+          catalogMode === 'LISTED'
+            ? directMap.has(`${item.type}:${item.tmdbId}`) && item.hasDirectPlayback
+            : item.hasDirectPlayback,
+        );
+      const sorted = this.prioritizeDirectPtBr(mapped);
+      return query.onlyPtBrSubtitles
+        ? sorted.filter((item) => item.hasDirectPlayback && item.hasPtBrSubtitles)
+        : sorted;
+    };
+
+    const directPtBrItems = mapAndFilter(directCatalogRows);
+    const trendingItems = mapAndFilter(trendingRows);
+    const popularMovies = mapAndFilter(popularMoviesRows);
+    const popularSeries = mapAndFilter(popularSeriesRows);
+    const recommendedItems = mapAndFilter(recommendedRows);
+    const recentItems = mapAndFilter(recentRows);
+    const actionScifiItems = mapAndFilter(actionScifiRows);
+    const searchItems = mapAndFilter(searchRows);
+    const watchlistItems = mapAndFilter(watchlistRows);
+
+    const heroPool = [
+      ...directPtBrItems,
+      ...trendingItems.filter((i) => i.backdropPath),
+      ...trendingItems,
+    ];
+    const hero = heroPool[0] ?? null;
+
+    const shelves: CinestreamCatalogShelfDto[] = [];
+    if (forceTmdbCatalog) {
+      if (watchlistItems.length > 0) {
+        const watchlistSubtitle =
+          typeFilter === 'MOVIE'
+            ? 'Filmes salvos na sua conta Claquet'
+            : typeFilter === 'SERIES'
+              ? 'Séries salvas na sua conta Claquet'
+              : 'Filmes e séries salvos na sua conta Claquet';
+        shelves.push({
+          id: 'watchlist',
+          title: 'Minha Lista',
+          subtitle: watchlistSubtitle,
+          items: watchlistItems,
+        });
+      }
+      if (trendingItems.length > 0) {
+        shelves.push({
+          id: 'top10',
+          title: page === 1 ? 'Top 10 · Tendências Hoje' : 'Tendências Hoje',
+          items: page === 1 ? trendingItems.slice(0, 10) : trendingItems,
+        });
+      }
+      if (recentItems.length > 0) {
+        shelves.push({
+          id: 'recent',
+          title: 'Lançamentos Recentes',
+          items: recentItems,
+        });
+      }
+      if (!typeFilter) {
+        if (popularMovies.length > 0) {
+          shelves.push({
+            id: 'popular-movies',
+            title: 'Filmes Populares',
+            items: popularMovies,
+          });
+        }
+        if (popularSeries.length > 0) {
+          shelves.push({
+            id: 'popular-series',
+            title: 'Séries Aclamadas',
+            items: popularSeries,
+          });
+        }
+      } else if (typeFilter === 'MOVIE') {
+        if (popularMovies.length > 0) {
+          shelves.push({
+            id: 'popular-movies',
+            title: 'Filmes Populares',
+            items: popularMovies,
+          });
+        }
+      } else {
+        if (popularSeries.length > 0) {
+          shelves.push({
+            id: 'popular-series',
+            title: 'Séries Aclamadas',
+            items: popularSeries,
+          });
+        }
+      }
+      if (actionScifiItems.length > 0) {
+        shelves.push({
+          id: 'action-scifi',
+          title: 'Ação e Ficção Científica',
+          items: actionScifiItems,
+        });
+      }
+      if (recommendedItems.length > 0) {
+        shelves.push({
+          id: 'recommended',
+          title: 'Recomendados para Você',
+          subtitle: 'Seleção personalizada com base no seu perfil de gosto no Claquet',
+          items: recommendedItems,
+        });
+      }
+    } else {
+      if (directPtBrItems.length > 0) {
+        shelves.push({
+          id: 'direct-ptbr',
+          title: 'Pronto para assistir em PT-BR',
+          subtitle: 'Títulos disponíveis neste provedor com legenda em português brasileiro confirmada',
+          items: directPtBrItems,
+        });
+      }
+      if (recommendedItems.length > 0) {
+        shelves.push({
+          id: 'recommended',
+          title: 'Recomendados para você',
+          subtitle: 'Seleção personalizada com base no seu perfil de gosto no Claquet',
+          items: recommendedItems,
+        });
+      }
+      if (trendingItems.length > 0) {
+        shelves.push({
+          id: 'trending',
+          title: 'Em alta neste provedor',
+          items: trendingItems,
+        });
+      }
+      if (popularMovies.length > 0) {
+        shelves.push({
+          id: 'popular-movies',
+          title: 'Filmes populares',
+          items: popularMovies,
+        });
+      }
+      if (popularSeries.length > 0) {
+        shelves.push({
+          id: 'popular-series',
+          title: 'Séries populares',
+          items: popularSeries,
+        });
+      }
+      if (recentItems.length > 0) {
+        shelves.push({
+          id: 'recent',
+          title: 'Adicionados recentemente',
+          items: recentItems,
+        });
+      }
+    }
+
+    let enrichedHero = hero;
+    if (hero) {
+      try {
+        const dbVideos = await this.prisma.contentVideo.findMany({
+          where: { contentId: hero.id },
+          take: 10,
+        });
+        let best = pickBestYoutubeTrailer(dbVideos);
+        if (!best && hero.tmdbId > 0) {
+          const tmdbVideos = await this.fetchTmdbVideos(hero.tmdbId, hero.type);
+          best = pickBestYoutubeTrailer(tmdbVideos);
+        }
+        if (best) {
+          enrichedHero = { ...hero, trailerKey: best.key };
+        }
+      } catch {
+        // Ignora falha não-crítica ao buscar trailer do Hero
+      }
+    }
+
+    return {
+      hero: enrichedHero,
+      shelves,
+      searchResults: searchQ ? searchItems : undefined,
+      genres: genresRaw.filter((g) => !hasExcludedRealityGenre([g.id])),
+      providers: allProviders,
+      selectedProviderId: selectedProviderHealth?.id ?? (forceTmdbCatalog ? 'tmdb' : null),
+      providerErrors: providerSearch.providerErrors,
+    };
+  }
+
+  private async fetchTmdbVideos(tmdbId: number, type: StreamingMediaType | ContentType) {
+    const apiKey = process.env.TMDB_API_KEY?.trim();
+    if (!apiKey || tmdbId <= 0) return [];
+    const mediaPath = type === 'SERIES' ? 'tv' : 'movie';
+    const url = `https://api.themoviedb.org/3/${mediaPath}/${tmdbId}/videos?api_key=${encodeURIComponent(
+      apiKey,
+    )}&include_video_language=pt-BR,pt,en-US,en`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4_000);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { results?: RawVideoCandidate[] };
+      return Array.isArray(data.results) ? data.results : [];
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async getTitleDetails(
+    contentId: number,
+    userId: string | null,
+    query: CinestreamTitleQueryDto,
+  ) {
+    let detail: Record<string, unknown> & {
+      id: number;
+      tmdbId: number;
+      type: StreamingMediaType;
+      title: string;
+      originalTitle: string;
+    };
+
+    if (this.catalogService) {
+      detail = (await this.catalogService.getContentById(contentId, userId ?? undefined)) as never;
+    } else {
+      const content = await this.prisma.content.findUnique({
+        where: { id: contentId },
+        include: {
+          translations: true,
+          genres: { include: { genre: true } },
+          videos: true,
+        },
+      });
+      if (!content) {
+        throw new NotFoundException('Conteúdo não encontrado.');
+      }
+      const card = toContentCardDto(content, null, [], 'pt-BR');
+      detail = {
+        ...card,
+        backdropPath: content.backdropPath,
+        videos: content.videos,
+        credits: [],
+      } as never;
+    }
+
+    const mediaQuery = {
+      contentId: detail.id,
+      tmdbId: detail.tmdbId,
+      type: detail.type,
+      title: detail.title,
+      seasonNumber: query.season,
+      episodeNumber: query.episode,
+      country: 'BR',
+    };
+
+    const [sourcesResult, seasonsResult] = await Promise.all([
+      this.providerManager.getAggregatedSources(mediaQuery, {
+        preferredProviderId: query.providerId,
+        requirePtBrSubtitles: query.requirePtBrSubtitles,
+      }),
+      detail.type === 'SERIES'
+        ? this.providerManager.getSeasonsAndEpisodes(mediaQuery)
+        : Promise.resolve({ seasons: [] as StreamingSeasonInfo[], providerErrors: [] }),
+    ]);
+
+    let seasons = seasonsResult.seasons;
+    const needsCatalogSeasons =
+      detail.type === 'SERIES' &&
+      (seasons.length === 0 ||
+        seasons.some((s) => (s.episodeCount ?? 0) > 0 && s.episodes.length === 0));
+    if (needsCatalogSeasons && this.catalogService) {
+      try {
+        const catalogSeasons = (await this.catalogService.getPublicSeasons(
+          contentId,
+          userId ?? undefined,
+        )) as {
+          seasons?: Array<{
+            seasonNumber: number;
+            name: string | null;
+            airDate: string | null;
+            episodeCount: number | null;
+            posterPath: string | null;
+            episodes: Array<{
+              id?: number;
+              episodeNumber: number;
+              name: string | null;
+              overview: string | null;
+              airDate: string | null;
+              runtimeMinutes: number | null;
+              stillPath: string | null;
+              tmdbRating: number | null;
+            }>;
+          }>;
+        };
+        if ((catalogSeasons.seasons?.length ?? 0) > 0) {
+          seasons = (catalogSeasons.seasons ?? []).map((s) => ({
+            seasonNumber: s.seasonNumber,
+            name: s.name,
+            airDate: s.airDate,
+            episodeCount: s.episodeCount ?? s.episodes.length,
+            posterPath: s.posterPath,
+            episodes: s.episodes.map((ep) => ({
+              id: ep.id,
+              episodeNumber: ep.episodeNumber,
+              name: ep.name ?? `Episódio ${ep.episodeNumber}`,
+              overview: ep.overview,
+              airDate: ep.airDate,
+              runtimeMinutes: ep.runtimeMinutes,
+              stillPath: ep.stillPath,
+              tmdbRating: ep.tmdbRating,
+            })),
+          }));
+        }
+      } catch {
+        // Mantém seasons atuais e aplica fallback numérico abaixo quando necessário
+      }
+    }
+
+    if (detail.type === 'SERIES') {
+      seasons = seasons.map((s) => {
+        if (s.episodes.length === 0 && (s.episodeCount ?? 0) > 0) {
+          const count = Math.min(Number(s.episodeCount), 200);
+          return {
+            ...s,
+            episodes: Array.from({ length: count }, (_, idx) => ({
+              episodeNumber: idx + 1,
+              name: `Episódio ${idx + 1}`,
+              overview: null,
+              airDate: null,
+              runtimeMinutes: null,
+              stillPath: null,
+              tmdbRating: null,
+            })),
+          };
+        }
+        return s;
+      });
+    }
+
+    const existingVideos = Array.isArray((detail as { videos?: RawVideoCandidate[] }).videos)
+      ? ((detail as { videos?: RawVideoCandidate[] }).videos ?? [])
+      : [];
+    let bestTrailer = pickBestYoutubeTrailer(existingVideos);
+    if (!bestTrailer && detail.tmdbId > 0) {
+      const tmdbVideos = await this.fetchTmdbVideos(detail.tmdbId, detail.type);
+      bestTrailer = pickBestYoutubeTrailer(tmdbVideos);
+      if (bestTrailer && existingVideos.length === 0) {
+        (detail as { videos?: unknown[] }).videos = tmdbVideos.map((v) => ({
+          site: v.site ?? 'YouTube',
+          key: v.key ?? '',
+          name: v.name ?? null,
+          kind: v.type ?? v.kind ?? null,
+          language:
+            v.iso_639_1 && v.iso_3166_1
+              ? `${v.iso_639_1}-${v.iso_3166_1}`
+              : (v.iso_639_1 ?? null),
+        }));
+      }
+    }
+
+    const trailerStream = await this.resolveStreailerTrailerStream(
+      detail.type,
+      (detail as { imdbId?: string | null }).imdbId ?? null,
+      userId,
+      collectYoutubeKeys(
+        Array.isArray((detail as { videos?: RawVideoCandidate[] }).videos)
+          ? ((detail as { videos?: RawVideoCandidate[] }).videos ?? [])
+          : existingVideos,
+      ),
+    );
+
+    return {
+      content: detail,
+      trailer: bestTrailer,
+      trailerStream: trailerStream?.kind === 'stream' ? trailerStream : null,
+      seasons,
+      sources: sourcesResult,
+      providers: this.providerManager.listProviders(),
+      providerErrors: [
+        ...sourcesResult.providerErrors,
+        ...seasonsResult.providerErrors,
+      ],
+    };
+  }
+
+  private async resolveStreailerTrailerStream(
+    type: StreamingMediaType,
+    imdbId: string | null,
+    userId: string | null,
+    youtubeFallbackKeys: string[],
+  ): Promise<Extract<CinestreamTitleTrailerResponse, { kind: 'stream' }> | null> {
+    if (!imdbId || !this.addonManager || !this.addonSecurity || !this.stremio) {
+      return null;
+    }
+
+    try {
+      const activeAddons = await this.addonManager.getActiveAddonsForExecution(userId);
+      const streailer = activeAddons.find(
+        (addon) =>
+          addon.addonKey === 'global:streailer.ptbr' ||
+          addon.manifest.id.toLowerCase().includes('streailer') ||
+          addon.name.toLowerCase().includes('streailer'),
+      );
+      if (!streailer?.manifestUrl) return null;
+
+      const stremioType = type === 'SERIES' ? 'series' : 'movie';
+      const streamUrl = this.stremio.buildResourceUrl(
+        streailer.manifestUrl,
+        'stream',
+        stremioType,
+        imdbId,
+      );
+      const payload = await this.addonSecurity.fetchJsonSafely<{
+        streams?: Array<{
+          name?: string;
+          title?: string;
+          description?: string;
+          url?: string;
+          externalUrl?: string;
+          ytId?: string;
+        }>;
+      }>(streamUrl, STREAILER_TIMEOUT_MS);
+
+      const streams = Array.isArray(payload?.streams) ? payload.streams : [];
+      const fallbackSet = new Set(youtubeFallbackKeys);
+      for (const item of streams) {
+        if (item?.ytId?.trim()) {
+          fallbackSet.add(item.ytId.trim());
+        }
+      }
+      const mergedFallbackKeys = Array.from(fallbackSet);
+
+      for (const item of streams) {
+        const rawUrl = item?.url?.trim();
+        if (!rawUrl || !/^https?:\/\//i.test(rawUrl) || isYoutubeWatchUrl(rawUrl)) {
+          continue;
+        }
+        return {
+          kind: 'stream',
+          url: rawUrl,
+          title: (item.title || item.name || 'Trailer').trim(),
+          source: 'streailer',
+          youtubeFallbackKeys: mergedFallbackKeys,
+        };
+      }
+
+      youtubeFallbackKeys.splice(0, youtubeFallbackKeys.length, ...mergedFallbackKeys);
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  async getTitleTrailers(
+    contentId: number,
+    userId: string | null,
+  ): Promise<CinestreamTitleTrailerResponse> {
+    const content = await this.prisma.content.findUnique({
+      where: { id: contentId },
+      select: {
+        id: true,
+        tmdbId: true,
+        imdbId: true,
+        type: true,
+        videos: true,
+      },
+    });
+    if (!content) {
+      throw new NotFoundException('Conteúdo não encontrado.');
+    }
+
+    let videoCandidates: RawVideoCandidate[] = Array.isArray(content.videos)
+      ? (content.videos as RawVideoCandidate[])
+      : [];
+    if (videoCandidates.length === 0 && content.tmdbId > 0) {
+      videoCandidates = await this.fetchTmdbVideos(content.tmdbId, content.type);
+    }
+
+    const tmdbTrailer = pickBestYoutubeTrailer(videoCandidates);
+    const youtubeFallbackKeys = collectYoutubeKeys(videoCandidates);
+    if (tmdbTrailer?.key && !youtubeFallbackKeys.includes(tmdbTrailer.key)) {
+      youtubeFallbackKeys.unshift(tmdbTrailer.key);
+    }
+
+    const streailerStream = await this.resolveStreailerTrailerStream(
+      content.type,
+      content.imdbId ?? null,
+      userId,
+      youtubeFallbackKeys,
+    );
+    if (streailerStream) {
+      return streailerStream;
+    }
+
+    return {
+      kind: 'youtube',
+      youtubeFallbackKeys,
+      tmdbTrailer,
+    };
+  }
+
+  private async findNextEpisodeForSeries(
+    seriesId: number,
+    seasonNumber: number,
+    episodeNumber: number,
+  ): Promise<{
+    nextEpisode: { seasonNumber: number; episodeNumber: number } | null;
+    hasCatalogEpisodes: boolean;
+  }> {
+    if (!this.prisma.season?.findMany) {
+      return { nextEpisode: null, hasCatalogEpisodes: false };
+    }
+
+    const seasons = await this.prisma.season.findMany({
+      where: { seriesId, seasonNumber: { gt: 0 } },
+      orderBy: { seasonNumber: 'asc' },
+      select: {
+        seasonNumber: true,
+        episodes: {
+          orderBy: { episodeNumber: 'asc' },
+          select: { episodeNumber: true, airDate: true },
+        },
+      },
+    });
+
+    const now = new Date();
+    const airedEpisodes: Array<{ seasonNumber: number; episodeNumber: number }> = [];
+    for (const season of seasons) {
+      for (const ep of season.episodes) {
+        if (ep.airDate && ep.airDate > now) continue;
+        airedEpisodes.push({
+          seasonNumber: season.seasonNumber,
+          episodeNumber: ep.episodeNumber,
+        });
+      }
+    }
+
+    if (airedEpisodes.length === 0) {
+      return { nextEpisode: null, hasCatalogEpisodes: false };
+    }
+
+    const found = airedEpisodes.find(
+      (ep) =>
+        (ep.seasonNumber === seasonNumber && ep.episodeNumber > episodeNumber) ||
+        ep.seasonNumber > seasonNumber,
+    );
+
+    return { nextEpisode: found ?? null, hasCatalogEpisodes: true };
+  }
+
+  private async findNextUnwatchedEpisodeForSeries(
+    userId: string,
+    seriesId: number,
+    seasonNumber: number,
+    episodeNumber: number,
+  ): Promise<{
+    nextEpisode: { seasonNumber: number; episodeNumber: number } | null;
+    hasCatalogEpisodes: boolean;
+  }> {
+    if (!this.prisma.season?.findMany || !this.prisma.userEpisodeProgress?.findMany) {
+      return this.findNextEpisodeForSeries(seriesId, seasonNumber, episodeNumber);
+    }
+
+    const seasons = await this.prisma.season.findMany({
+      where: { seriesId, seasonNumber: { gt: 0 } },
+      orderBy: { seasonNumber: 'asc' },
+      select: {
+        seasonNumber: true,
+        episodes: {
+          orderBy: { episodeNumber: 'asc' },
+          select: { id: true, episodeNumber: true, airDate: true },
+        },
+      },
+    });
+
+    const now = new Date();
+    const airedEpisodes: Array<{ id: number; seasonNumber: number; episodeNumber: number }> = [];
+    for (const season of seasons) {
+      for (const ep of season.episodes) {
+        if (ep.airDate && ep.airDate > now) continue;
+        airedEpisodes.push({
+          id: ep.id,
+          seasonNumber: season.seasonNumber,
+          episodeNumber: ep.episodeNumber,
+        });
+      }
+    }
+
+    if (airedEpisodes.length === 0) {
+      return { nextEpisode: null, hasCatalogEpisodes: false };
+    }
+
+    const watchedRows = await this.prisma.userEpisodeProgress.findMany({
+      where: {
+        userId,
+        episodeId: { in: airedEpisodes.map((e) => e.id) },
+        watched: true,
+      },
+      select: { episodeId: true },
+    });
+    const watchedIds = new Set(watchedRows.map((r) => r.episodeId));
+
+    const unwatchedAfter = airedEpisodes.find(
+      (ep) =>
+        !watchedIds.has(ep.id) &&
+        ((ep.seasonNumber === seasonNumber && ep.episodeNumber > episodeNumber) ||
+          ep.seasonNumber > seasonNumber),
+    );
+    const firstUnwatched = unwatchedAfter ?? airedEpisodes.find((ep) => !watchedIds.has(ep.id));
+
+    return {
+      nextEpisode: firstUnwatched
+        ? {
+            seasonNumber: firstUnwatched.seasonNumber,
+            episodeNumber: firstUnwatched.episodeNumber,
+          }
+        : null,
+      hasCatalogEpisodes: true,
+    };
+  }
+
+  private toPlaybackProgressDto(row: {
+    userId: string;
+    contentId: number;
+    mediaType: ContentType;
+    title: string;
+    posterPath: string | null;
+    backdropPath: string | null;
+    seasonNumber: number;
+    episodeNumber: number;
+    positionSeconds: number;
+    durationSeconds: number;
+    completed: boolean;
+    updatedAt: Date;
+  }): CinestreamPlaybackProgressItemDto {
+    return {
+      userId: row.userId,
+      contentId: row.contentId,
+      type: row.mediaType,
+      title: row.title,
+      posterPath: row.posterPath ?? null,
+      backdropPath: row.backdropPath ?? null,
+      seasonNumber: row.seasonNumber > 0 ? row.seasonNumber : undefined,
+      episodeNumber: row.episodeNumber > 0 ? row.episodeNumber : undefined,
+      positionSeconds: row.positionSeconds,
+      durationSeconds: row.durationSeconds,
+      completed: row.completed,
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async listPlaybackProgress(userId: string): Promise<{
+    items: CinestreamPlaybackProgressItemDto[];
+    continueWatching: CinestreamPlaybackProgressItemDto[];
+  }> {
+    const rows = await this.prisma.cineStreamPlaybackProgress.findMany({
+      where: { userId },
+      orderBy: { updatedAt: 'desc' },
+      take: 50,
+    });
+
+    const items = rows.map((row) => this.toPlaybackProgressDto(row));
+    const seenContentIds = new Set<number>();
+    const continueWatching: CinestreamPlaybackProgressItemDto[] = [];
+
+    for (const item of items) {
+      if (seenContentIds.has(item.contentId)) continue;
+      seenContentIds.add(item.contentId);
+      continueWatching.push(item);
+      if (continueWatching.length >= 24) break;
+    }
+
+    if (typeof this.prisma.userSeries?.findMany === 'function') {
+      const userSeriesRows = await this.prisma.userSeries.findMany({
+        where: { userId },
+        include: {
+          series: {
+            include: {
+              content: {
+                select: {
+                  id: true,
+                  originalTitle: true,
+                  posterPath: true,
+                  backdropPath: true,
+                  translations: {
+                    where: { language: { in: ['pt-BR', 'pt', 'en-US', 'en'] } },
+                    select: { language: true, title: true },
+                  },
+                },
+              },
+              seasons: {
+                where: { seasonNumber: { gt: 0 } },
+                orderBy: { seasonNumber: 'asc' },
+                include: {
+                  episodes: {
+                    orderBy: { episodeNumber: 'asc' },
+                    select: {
+                      id: true,
+                      episodeNumber: true,
+                      airDate: true,
+                      userProgress: {
+                        where: { userId, watched: true },
+                        select: { episodeId: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const now = new Date();
+      type SeriesSyncState = {
+        status: 'WATCHING' | 'WANT_TO_WATCH' | 'PAUSED' | 'COMPLETED' | 'ABANDONED';
+        watchedEpisodesCount: number;
+        totalAiredEpisodes: number;
+        completionPercent: number;
+        nextEpisode: { seasonNumber: number; episodeNumber: number } | null;
+        title: string;
+        posterPath: string | null;
+        backdropPath: string | null;
+        lastInteractionAt: Date;
+      };
+      const seriesStateMap = new Map<number, SeriesSyncState>();
+
+      for (const us of userSeriesRows) {
+        let watchedCount = 0;
+        let totalAired = 0;
+        let nextEpisode: { seasonNumber: number; episodeNumber: number } | null = null;
+
+        for (const s of us.series?.seasons ?? []) {
+          for (const ep of s.episodes ?? []) {
+            if (ep.airDate && ep.airDate > now) continue;
+            totalAired += 1;
+            const isWatched = (ep.userProgress?.length ?? 0) > 0;
+            if (isWatched) {
+              watchedCount += 1;
+            } else if (!nextEpisode) {
+              nextEpisode = { seasonNumber: s.seasonNumber, episodeNumber: ep.episodeNumber };
+            }
+          }
+        }
+
+        const completionPercent =
+          totalAired > 0 ? Math.round((watchedCount / totalAired) * 100) : 0;
+
+        const c = us.series?.content;
+        const ptTitle =
+          c?.translations?.find((t) => t.language === 'pt-BR')?.title ??
+          c?.translations?.[0]?.title ??
+          c?.originalTitle ??
+          '';
+
+        seriesStateMap.set(us.seriesId, {
+          status: us.status,
+          watchedEpisodesCount: watchedCount,
+          totalAiredEpisodes: totalAired,
+          completionPercent,
+          nextEpisode,
+          title: ptTitle,
+          posterPath: c?.posterPath ?? null,
+          backdropPath: c?.backdropPath ?? null,
+          lastInteractionAt: us.lastInteractionAt,
+        });
+      }
+
+      const reconciled: CinestreamPlaybackProgressItemDto[] = [];
+      const seenSeriesIds = new Set<number>();
+
+      for (const item of continueWatching) {
+        if (item.type !== 'SERIES') {
+          reconciled.push(item);
+          continue;
+        }
+        seenSeriesIds.add(item.contentId);
+        const state = seriesStateMap.get(item.contentId);
+        if (!state) {
+          if (item.completed && item.seasonNumber && item.episodeNumber) {
+            const { nextEpisode } = await this.findNextEpisodeForSeries(
+              item.contentId,
+              item.seasonNumber,
+              item.episodeNumber,
+            );
+            if (nextEpisode) {
+              reconciled.push({
+                ...item,
+                seasonNumber: nextEpisode.seasonNumber,
+                episodeNumber: nextEpisode.episodeNumber,
+                positionSeconds: 0,
+                durationSeconds: 0,
+                completed: false,
+              });
+              continue;
+            }
+          }
+          reconciled.push(item);
+          continue;
+        }
+
+        if (
+          state.status === 'COMPLETED' ||
+          state.status === 'ABANDONED' ||
+          state.status === 'WANT_TO_WATCH'
+        ) {
+          continue;
+        }
+
+        const baseWithMetrics: CinestreamPlaybackProgressItemDto = {
+          ...item,
+          seriesCompletionPercent: state.completionPercent,
+          watchedEpisodesCount: state.watchedEpisodesCount,
+          totalAiredEpisodes: state.totalAiredEpisodes,
+          seriesStatus: state.status,
+        };
+
+        if (state.nextEpisode) {
+          const curS = item.seasonNumber ?? 0;
+          const curE = item.episodeNumber ?? 0;
+          const isBehindNext =
+            item.completed ||
+            curS === 0 ||
+            curS < state.nextEpisode.seasonNumber ||
+            (curS === state.nextEpisode.seasonNumber && curE < state.nextEpisode.episodeNumber);
+          if (isBehindNext) {
+            reconciled.push({
+              ...baseWithMetrics,
+              seasonNumber: state.nextEpisode.seasonNumber,
+              episodeNumber: state.nextEpisode.episodeNumber,
+              positionSeconds: 0,
+              durationSeconds: 0,
+              completed: false,
+            });
+          } else {
+            reconciled.push(baseWithMetrics);
+          }
+        } else {
+          reconciled.push(baseWithMetrics);
+        }
+      }
+
+      for (const [seriesId, state] of seriesStateMap.entries()) {
+        if (seenSeriesIds.has(seriesId)) continue;
+        if (state.status !== 'WATCHING' || !state.nextEpisode || !state.title) continue;
+        reconciled.push({
+          userId,
+          contentId: seriesId,
+          type: 'SERIES',
+          title: state.title,
+          posterPath: state.posterPath,
+          backdropPath: state.backdropPath,
+          seasonNumber: state.nextEpisode.seasonNumber,
+          episodeNumber: state.nextEpisode.episodeNumber,
+          positionSeconds: 0,
+          durationSeconds: 0,
+          completed: false,
+          updatedAt: state.lastInteractionAt.toISOString(),
+          seriesCompletionPercent: state.completionPercent,
+          watchedEpisodesCount: state.watchedEpisodesCount,
+          totalAiredEpisodes: state.totalAiredEpisodes,
+          seriesStatus: state.status,
+        });
+      }
+
+      reconciled.sort(
+        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      );
+
+      return { items, continueWatching: reconciled.slice(0, 24) };
+    }
+
+    for (let i = 0; i < continueWatching.length; i += 1) {
+      const item = continueWatching[i];
+      if (
+        item.type === 'SERIES' &&
+        item.completed &&
+        item.seasonNumber &&
+        item.episodeNumber
+      ) {
+        const { nextEpisode } = await this.findNextEpisodeForSeries(
+          item.contentId,
+          item.seasonNumber,
+          item.episodeNumber,
+        );
+        if (nextEpisode) {
+          continueWatching[i] = {
+            ...item,
+            seasonNumber: nextEpisode.seasonNumber,
+            episodeNumber: nextEpisode.episodeNumber,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+          };
+        }
+      }
+    }
+
+    return { items, continueWatching };
+  }
+
+  async upsertPlaybackProgress(
+    userId: string,
+    dto: UpsertCinestreamProgressDto,
+  ): Promise<{ item: CinestreamPlaybackProgressItemDto }> {
+    const exists = await this.prisma.content.findUnique({
+      where: { id: dto.contentId },
+      select: { id: true },
+    });
+    if (!exists) {
+      throw new NotFoundException('Conteúdo não encontrado.');
+    }
+
+    const seasonNumber = dto.type === 'SERIES' ? dto.seasonNumber : 0;
+    const episodeNumber = dto.type === 'SERIES' ? dto.episodeNumber : 0;
+    const isFinished =
+      Boolean(dto.completed) ||
+      (dto.durationSeconds > 0 && dto.positionSeconds / dto.durationSeconds >= 0.9);
+
+    const saved = await this.prisma.cineStreamPlaybackProgress.upsert({
+      where: {
+        userId_contentId_seasonNumber_episodeNumber: {
+          userId,
+          contentId: dto.contentId,
+          seasonNumber,
+          episodeNumber,
+        },
+      },
+      create: {
+        userId,
+        contentId: dto.contentId,
+        mediaType: dto.type,
+        title: dto.title,
+        posterPath: dto.posterPath ?? null,
+        backdropPath: dto.backdropPath ?? null,
+        seasonNumber,
+        episodeNumber,
+        positionSeconds: dto.positionSeconds,
+        durationSeconds: dto.durationSeconds,
+        completed: isFinished,
+      },
+      update: {
+        mediaType: dto.type,
+        title: dto.title,
+        posterPath: dto.posterPath ?? null,
+        backdropPath: dto.backdropPath ?? null,
+        positionSeconds: dto.positionSeconds,
+        durationSeconds: dto.durationSeconds,
+        completed: isFinished,
+      },
+    });
+
+    const now = new Date();
+    if (dto.type === 'SERIES' && isFinished && seasonNumber > 0 && episodeNumber > 0) {
+      if (this.prisma.episode?.findFirst && this.prisma.userEpisodeProgress?.upsert) {
+        const epRow = await this.prisma.episode.findFirst({
+          where: {
+            episodeNumber,
+            season: {
+              seriesId: dto.contentId,
+              seasonNumber,
+            },
+          },
+          select: { id: true },
+        });
+        if (epRow) {
+          await this.prisma.userEpisodeProgress.upsert({
+            where: {
+              userId_episodeId: { userId, episodeId: epRow.id },
+            },
+            create: {
+              userId,
+              episodeId: epRow.id,
+              watched: true,
+              watchedAt: now,
+            },
+            update: {
+              watched: true,
+              watchedAt: now,
+            },
+          });
+        }
+      }
+
+      const { nextEpisode, hasCatalogEpisodes } = await this.findNextUnwatchedEpisodeForSeries(
+        userId,
+        dto.contentId,
+        seasonNumber,
+        episodeNumber,
+      );
+
+      if (nextEpisode) {
+        const nextUpdatedAt = new Date(Math.max(now.getTime(), saved.updatedAt.getTime() + 10));
+        const nextSaved = await this.prisma.cineStreamPlaybackProgress.upsert({
+          where: {
+            userId_contentId_seasonNumber_episodeNumber: {
+              userId,
+              contentId: dto.contentId,
+              seasonNumber: nextEpisode.seasonNumber,
+              episodeNumber: nextEpisode.episodeNumber,
+            },
+          },
+          create: {
+            userId,
+            contentId: dto.contentId,
+            mediaType: 'SERIES',
+            title: dto.title,
+            posterPath: dto.posterPath ?? null,
+            backdropPath: dto.backdropPath ?? null,
+            seasonNumber: nextEpisode.seasonNumber,
+            episodeNumber: nextEpisode.episodeNumber,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+            updatedAt: nextUpdatedAt,
+          },
+          update: {
+            mediaType: 'SERIES',
+            title: dto.title,
+            posterPath: dto.posterPath ?? null,
+            backdropPath: dto.backdropPath ?? null,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+            updatedAt: nextUpdatedAt,
+          },
+        });
+
+        if (this.prisma.userSeries?.upsert) {
+          await this.prisma.userSeries.upsert({
+            where: {
+              userId_seriesId: { userId, seriesId: dto.contentId },
+            },
+            create: {
+              userId,
+              seriesId: dto.contentId,
+              status: 'WATCHING',
+              statusSource: 'USER',
+              lastInteractionAt: now,
+              completedAt: null,
+            },
+            update: {
+              status: 'WATCHING',
+              completedAt: null,
+              lastInteractionAt: now,
+            },
+          });
+        }
+
+        return { item: this.toPlaybackProgressDto(nextSaved) };
+      }
+
+      if (hasCatalogEpisodes) {
+        if (this.prisma.userSeries?.upsert) {
+          await this.prisma.userSeries.upsert({
+            where: {
+              userId_seriesId: { userId, seriesId: dto.contentId },
+            },
+            create: {
+              userId,
+              seriesId: dto.contentId,
+              status: 'COMPLETED',
+              statusSource: 'USER',
+              lastInteractionAt: now,
+              completedAt: now,
+            },
+            update: {
+              status: 'COMPLETED',
+              completedAt: now,
+              lastInteractionAt: now,
+            },
+          });
+        }
+        if (this.prisma.userContent?.upsert) {
+          await this.prisma.userContent.upsert({
+            where: {
+              userId_contentId: { userId, contentId: dto.contentId },
+            },
+            create: {
+              userId,
+              contentId: dto.contentId,
+              isWatched: true,
+              watchedAddedAt: now,
+            },
+            update: {
+              isWatched: true,
+            },
+          });
+        }
+      }
+    } else if (
+      dto.type === 'SERIES' &&
+      !isFinished &&
+      dto.positionSeconds > 0 &&
+      this.prisma.userSeries?.findUnique &&
+      this.prisma.userSeries?.create
+    ) {
+      const existingUs = await this.prisma.userSeries.findUnique({
+        where: { userId_seriesId: { userId, seriesId: dto.contentId } },
+        select: { status: true },
+      });
+      if (!existingUs) {
+        await this.prisma.userSeries.create({
+          data: {
+            userId,
+            seriesId: dto.contentId,
+            status: 'WATCHING',
+            statusSource: 'USER',
+            lastInteractionAt: now,
+          },
+        });
+      }
+    }
+
+    return { item: this.toPlaybackProgressDto(saved) };
+  }
+
+  async deletePlaybackProgress(
+    userId: string,
+    contentId: number,
+  ): Promise<{ removed: true; contentId: number }> {
+    await this.prisma.cineStreamPlaybackProgress.deleteMany({
+      where: { userId, contentId },
+    });
+    return { removed: true, contentId };
+  }
+}

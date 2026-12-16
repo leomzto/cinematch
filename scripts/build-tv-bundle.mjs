@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
-const tvAppConfig = path.join(repoRoot, 'tv', 'app', 'vite.config.ts');
+const tvAppConfig = path.join(repoRoot, 'tv', 'core', 'vite.config.ts');
 const distDir = path.join(repoRoot, 'tv', 'dist');
 
 console.log('[build-tv-bundle] Compilando bundle local 1:1 da interface /tv via Vite...');

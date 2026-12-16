@@ -44,7 +44,7 @@ if (!existsSync(envPath)) {
 
 runStep('Instalando dependências do monorepo', ['install']);
 runStep('Gerando Prisma Client', ['run', 'db:generate']);
-runStep('Compilando pacotes compartilhados (@cinematch/shared e @cinematch/database)', [
+runStep('Compilando pacotes compartilhados (@claquet/shared e @claquet/database)', [
   'run',
   'build:packages',
 ]);

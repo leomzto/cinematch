@@ -8,8 +8,8 @@ postgres-data/
 *.sqlite
 *.sqlite3
 uploads/
-apps/backend/retrospectives/
-apps/backend/exports/
+backend/retrospectives/
+backend/exports/
 
 # Variáveis de ambiente (nunca commitar segredos)
 .env
