@@ -464,9 +464,29 @@ export function TVPlayerOverlay({
     if (activeDrawer === 'none' && playing) {
       hideHudTimerRef.current = setTimeout(() => {
         setHudVisible(false);
-      }, 4500);
+      }, 3500);
     }
   }, [activeDrawer, playing]);
+
+  // Garante auto-hide mesmo quando HUD já está visível ao iniciar playback, fechar drawer ou focar botões
+  useEffect(() => {
+    if (hideHudTimerRef.current) {
+      clearTimeout(hideHudTimerRef.current);
+      hideHudTimerRef.current = null;
+    }
+    if (!hudVisible || !playing || activeDrawer !== 'none' || screensaverActive) {
+      return undefined;
+    }
+    hideHudTimerRef.current = setTimeout(() => {
+      setHudVisible(false);
+    }, 3500);
+    return () => {
+      if (hideHudTimerRef.current) {
+        clearTimeout(hideHudTimerRef.current);
+        hideHudTimerRef.current = null;
+      }
+    };
+  }, [hudVisible, playing, activeDrawer, screensaverActive]);
 
   // OLED Anti-Burn-in: após 3 min pausado, ativa screensaver minimalista
   useEffect(() => {

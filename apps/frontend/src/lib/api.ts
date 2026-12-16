@@ -295,7 +295,7 @@ async function fetchWithTimeout(
   init: RequestInit = {},
   timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
-  if (init.signal) {
+  if (init.signal || typeof AbortController === 'undefined') {
     return fetch(input, init);
   }
   const controller = new AbortController();

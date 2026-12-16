@@ -833,13 +833,27 @@ export default function ClaquetTvPage() {
   const startTvPairing = useCallback(async () => {
     setPairStatus('loading');
     setPairError(null);
+    const requestPayload = { method: 'POST' as const, body: {}, skipAuth: true, skipRefresh: true };
     try {
-      const res = await apiRequest<{ code: string; pairUrl: string; expiresInSeconds: number }>(
-        '/auth/tv-pair/start',
-        { method: 'POST' },
-      );
+      let res: { code: string; pairUrl?: string; expiresInSeconds: number };
+      try {
+        res = await apiRequest<{ code: string; pairUrl?: string; expiresInSeconds: number }>(
+          '/auth/tv-pair/start',
+          requestPayload,
+        );
+      } catch {
+        const directRes = await fetch('https://cinematch-azure.vercel.app/api/v1/auth/tv-pair/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        if (!directRes.ok) {
+          throw new Error(`HTTP ${directRes.status}`);
+        }
+        res = (await directRes.json()) as { code: string; pairUrl?: string; expiresInSeconds: number };
+      }
       setPairCode(res.code);
-      setPairUrl(res.pairUrl);
+      setPairUrl(res.pairUrl || `https://cinematch-azure.vercel.app/tv/pair?code=${encodeURIComponent(res.code)}`);
       setPairStatus('waiting');
     } catch {
       setPairStatus('error');
@@ -858,6 +872,7 @@ export default function ClaquetTvPage() {
           tvSessionToken?: string;
         }>(
           `/auth/tv-pair/status?code=${encodeURIComponent(pairCode)}`,
+          { skipAuth: true, skipRefresh: true },
         );
         if (cancelled) return;
         if (res.status === 'expired') {
@@ -2051,6 +2066,7 @@ export default function ClaquetTvPage() {
                       pairUrl,
                     )}`}
                     alt="QR Code Login TV"
+                    referrerPolicy="no-referrer"
                     className="mx-auto h-44 w-44 rounded-2xl bg-white p-2"
                   />
                 )}
