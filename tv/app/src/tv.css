@@ -47,3 +47,20 @@ body {
   background: rgba(255, 255, 255, 0.2);
   border-radius: 9999px;
 }
+
+/* Foco visível compatível com Chromium 53-76 (Tizen) sem depender de --tw-ring-shadow/@property */
+button:focus,
+a:focus,
+select:focus,
+[data-tv-focusable="true"]:focus,
+[data-tv-nav]:focus,
+[data-tv-seekbar-focused="true"] {
+  outline: 3px solid #ffffff !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(0, 100, 255, 0.9), 0 0 22px rgba(0, 100, 255, 0.75) !important;
+}
+
+[data-tv-rail] button,
+[data-tv-rail] img {
+  transition: none !important;
+}

@@ -179,7 +179,7 @@ function MediaCardImpl({
           }
           onSelect(item);
         }}
-        className={`group relative flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-transform duration-100 focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.04] hover:scale-[1.03] ${widthClass} ${
+        className={`group relative flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.04] ${widthClass} ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900 shadow-sm hover:shadow-xl'
             : 'border-white/10 bg-[#0d1424] text-white hover:border-white/30'
@@ -195,7 +195,7 @@ function MediaCardImpl({
               src={imageUrl}
               alt={item.title}
               loading="lazy"
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              className="h-full w-full object-cover"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center p-3 text-center text-xs text-slate-400">

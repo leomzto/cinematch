@@ -74,9 +74,16 @@ function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
 }
 
 function tvScrollBehavior(): ScrollBehavior {
+  if (typeof window !== 'undefined' && ('tizen' in window || 'webOS' in window || 'webOSSystem' in window)) {
+    return 'auto';
+  }
   if (typeof navigator === 'undefined') return 'smooth';
-  // Android TV/WebViews de TV: scroll instantâneo evita fila de animações ao segurar as setas
-  return /Android|Tizen|Web0S|webOS|SMART-TV|SmartTV/i.test(navigator.userAgent) ? 'auto' : 'smooth';
+  // Tizen/webOS/Android TV: scroll instantâneo evita fila de animações ao segurar as setas
+  return /Android|Tizen|Web0S|webOS|SMART-TV|SmartTV|Large Screen|NetCast|Maple|BRAVIA|AFT|GoogleTV/i.test(
+    navigator.userAgent,
+  )
+    ? 'auto'
+    : 'smooth';
 }
 
 function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true) {
@@ -314,7 +321,11 @@ export function useTVGridNavigation({
             if (rightMatrix.length > 0) focusCoord(rightMatrix, 0, 0, 'right');
             return;
           }
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (tvScrollBehavior() === 'auto') {
+            window.scrollTo(0, 0);
+          } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
           const matrix = getCachedMatrix(root, null, true);
           if (matrix.length > 0) focusCoord(matrix, 0, 0);
         } else if (elapsed >= 1500) {

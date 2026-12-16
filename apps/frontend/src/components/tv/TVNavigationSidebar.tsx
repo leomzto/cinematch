@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   Clapperboard,
@@ -24,6 +24,16 @@ interface TVNavigationSidebarProps {
   onReturnFocus?: () => void;
 }
 
+const SIDEBAR_ORDER: TVSection[] = [
+  'profile',
+  'search',
+  'home',
+  'movies',
+  'series',
+  'watchlist',
+  'settings',
+];
+
 const NAV_ITEMS: Array<{ id: TVSection; label: string; icon: typeof Home }> = [
   { id: 'search', label: 'Buscar', icon: Search },
   { id: 'home', label: 'Início', icon: Home },
@@ -45,6 +55,8 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
   const sidebarRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const returnFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [focusedIdx, setFocusedIdx] = useState(2);
+  const focusedIdxRef = useRef(2);
 
   useEffect(() => {
     return () => {
@@ -55,10 +67,19 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
   }, []);
 
   useEffect(() => {
-    if (expanded) {
-      const activeBtn = itemRefs.current[activeSection] ?? itemRefs.current['home'];
-      activeBtn?.focus();
-    }
+    if (!expanded) return;
+
+    const idx = Math.max(0, SIDEBAR_ORDER.indexOf(activeSection));
+    focusedIdxRef.current = idx;
+    setFocusedIdx(idx);
+
+    const rafId = requestAnimationFrame(() => {
+      itemRefs.current[SIDEBAR_ORDER[idx]]?.focus({ preventScroll: true });
+    });
+
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
   }, [expanded, activeSection]);
 
   const selectAndReturnFocus = useCallback(
@@ -78,43 +99,63 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
     [onSelectSection, onExpandedChange, onReturnFocus],
   );
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLElement>) => {
-      const order: TVSection[] = ['profile', 'search', 'home', 'movies', 'series', 'watchlist', 'settings'];
-      const currentElement = document.activeElement as HTMLButtonElement | null;
-      const currentId = currentElement?.dataset?.tvNav as TVSection | undefined;
-      const idx = currentId ? order.indexOf(currentId) : -1;
-      const code = e.keyCode || e.which;
+  useEffect(() => {
+    if (!expanded) return;
 
-      if (e.key === 'ArrowDown' || code === 40) {
+    const handleWindowKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      const stopEvent = () => {
         e.preventDefault();
-        const next = order[(idx + 1 + order.length) % order.length];
-        itemRefs.current[next]?.focus();
-      } else if (e.key === 'ArrowUp' || code === 38) {
-        e.preventDefault();
-        const prev = order[(idx - 1 + order.length) % order.length];
-        itemRefs.current[prev]?.focus();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+      };
+
+      if (e.key === 'ArrowDown' || e.key === 'Down' || code === 40) {
+        stopEvent();
+        const nextIdx = (focusedIdxRef.current + 1) % SIDEBAR_ORDER.length;
+        focusedIdxRef.current = nextIdx;
+        setFocusedIdx(nextIdx);
+        itemRefs.current[SIDEBAR_ORDER[nextIdx]]?.focus({ preventScroll: true });
+      } else if (e.key === 'ArrowUp' || e.key === 'Up' || code === 38) {
+        stopEvent();
+        const prevIdx = (focusedIdxRef.current - 1 + SIDEBAR_ORDER.length) % SIDEBAR_ORDER.length;
+        focusedIdxRef.current = prevIdx;
+        setFocusedIdx(prevIdx);
+        itemRefs.current[SIDEBAR_ORDER[prevIdx]]?.focus({ preventScroll: true });
+      } else if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'Left' ||
+        code === 37 ||
+        e.key === 'Tab' ||
+        code === 9
+      ) {
+        stopEvent();
       } else if (
         e.key === 'ArrowRight' ||
+        e.key === 'Right' ||
+        code === 39 ||
         e.key === 'Escape' ||
         e.key === 'Backspace' ||
         e.key === 'GoBack' ||
-        code === 39 ||
         code === 27 ||
         code === 4 ||
         code === 461 ||
         code === 10009
       ) {
-        e.preventDefault();
+        stopEvent();
         onExpandedChange(false);
         onReturnFocus?.();
-      } else if ((e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) && currentId) {
-        e.preventDefault();
-        selectAndReturnFocus(currentId);
+      } else if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+        stopEvent();
+        selectAndReturnFocus(SIDEBAR_ORDER[focusedIdxRef.current]);
       }
-    },
-    [onExpandedChange, onReturnFocus, selectAndReturnFocus],
-  );
+    };
+
+    window.addEventListener('keydown', handleWindowKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', handleWindowKeyDown, true);
+    };
+  }, [expanded, onExpandedChange, onReturnFocus, selectAndReturnFocus]);
 
   const surfaceBg = isLightTheme
     ? expanded
@@ -124,13 +165,15 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       ? 'bg-[#070B14]/96 text-white border-white/12'
       : 'bg-[#070B14]/92 text-white border-white/10';
 
+  const profileFocused = expanded && focusedIdx === SIDEBAR_ORDER.indexOf('profile');
+  const settingsFocused = expanded && focusedIdx === SIDEBAR_ORDER.indexOf('settings');
+
   return (
     <aside
       ref={sidebarRef}
       data-tv-sidebar="true"
       onMouseEnter={() => onExpandedChange(true)}
       onMouseLeave={() => onExpandedChange(false)}
-      onKeyDown={handleKeyDown}
       className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r transition-transform duration-75 select-none ${surfaceBg} ${
         expanded ? 'w-[260px] shadow-lg shadow-black/50' : 'w-[80px]'
       }`}
@@ -159,10 +202,14 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           tabIndex={expanded ? 0 : -1}
           type="button"
           onClick={() => selectAndReturnFocus('profile')}
-          className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-            activeSection === 'profile'
-              ? 'bg-[#0064FF]/20 text-[#3b82f6]'
-              : 'hover:bg-white/10'
+          className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none ${
+            profileFocused
+              ? 'ring-2 ring-white bg-[#0064FF] text-white'
+              : `focus:ring-2 focus:ring-[#0064FF] ${
+                  activeSection === 'profile'
+                    ? 'bg-[#0064FF]/20 text-[#3b82f6]'
+                    : 'hover:bg-white/10'
+                }`
           }`}
         >
           {activeSection === 'profile' && (
@@ -194,6 +241,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
+          const isFocused = expanded && focusedIdx === SIDEBAR_ORDER.indexOf(item.id);
           return (
             <button
               key={item.id}
@@ -204,16 +252,20 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               tabIndex={expanded ? 0 : -1}
               type="button"
               onClick={() => selectAndReturnFocus(item.id)}
-              className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                active
-                  ? expanded
-                    ? 'bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30'
-                    : isLightTheme
-                      ? 'bg-[#0064FF] text-white shadow-sm shadow-[#0064FF]/25'
-                      : 'bg-white/15 text-white shadow-sm'
-                  : isLightTheme
-                    ? 'text-slate-700 hover:bg-slate-200/70'
-                    : 'text-slate-400 hover:bg-white/10 hover:text-white'
+              className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
+                isFocused
+                  ? 'ring-2 ring-white bg-[#0064FF] text-white'
+                  : `focus:ring-2 focus:ring-[#0064FF] ${
+                      active
+                        ? expanded
+                          ? 'bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30'
+                          : isLightTheme
+                            ? 'bg-[#0064FF] text-white shadow-sm shadow-[#0064FF]/25'
+                            : 'bg-white/15 text-white shadow-sm'
+                        : isLightTheme
+                          ? 'text-slate-700 hover:bg-slate-200/70'
+                          : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                    }`
               }`}
             >
               {active && (
@@ -236,14 +288,18 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           tabIndex={expanded ? 0 : -1}
           type="button"
           onClick={() => selectAndReturnFocus('settings')}
-          className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-            activeSection === 'settings'
-              ? isLightTheme
-                ? 'bg-[#0064FF] text-white'
-                : 'bg-white/15 text-white'
-              : isLightTheme
-                ? 'text-slate-700 hover:bg-slate-200/70'
-                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+          className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
+            settingsFocused
+              ? 'ring-2 ring-white bg-[#0064FF] text-white'
+              : `focus:ring-2 focus:ring-[#0064FF] ${
+                  activeSection === 'settings'
+                    ? isLightTheme
+                      ? 'bg-[#0064FF] text-white'
+                      : 'bg-white/15 text-white'
+                    : isLightTheme
+                      ? 'text-slate-700 hover:bg-slate-200/70'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`
           }`}
         >
           {activeSection === 'settings' && (

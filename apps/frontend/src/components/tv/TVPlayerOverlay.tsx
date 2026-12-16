@@ -17,7 +17,6 @@ import {
   ArrowLeft,
   Captions,
   Check,
-  FastForward,
   Layers,
   ListVideo,
   Loader2,
@@ -26,8 +25,6 @@ import {
   RotateCcw,
   RotateCw,
   SkipForward,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import {
   isSourcePtBrAudio,
@@ -57,8 +54,22 @@ interface TVPlayerOverlayProps {
 }
 
 type FocusZone = 'seekbar' | 'buttons' | 'drawer';
+type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes';
+type SubtitleSize = 'small' | 'medium' | 'large';
+type SubtitleColor = 'white' | 'yellow';
 
 const SEEK_COALESCE_MS = 150;
+const SEEK_HOLD_INITIAL_DELAY_MS = 260;
+const SEEK_HOLD_INTERVAL_MS = 150;
+const SUBTITLE_DELAY_MIN = -2;
+const SUBTITLE_DELAY_MAX = 2;
+const SUBTITLE_DELAY_STEP = 0.5;
+
+function formatSubtitleDelay(delaySeconds: number): string {
+  const fixed = delaySeconds.toFixed(1);
+  if (delaySeconds > 0) return `+${fixed}s`;
+  return `${fixed}s`;
+}
 
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -79,6 +90,8 @@ function clampTime(targetSeconds: number, durationSeconds: number): number {
 export interface TVPlayerSeekBarHandle {
   syncTime: (timeSeconds: number, durationSeconds?: number) => void;
   seekBy: (deltaSeconds: number) => void;
+  previewBy: (deltaSeconds: number) => void;
+  commitSeek: () => void;
   seekTo: (targetSeconds: number, immediate?: boolean) => void;
   focus: () => void;
   getPosition: () => { currentTime: number; duration: number };
@@ -170,6 +183,25 @@ const TVPlayerSeekBar = memo(
           const base = pendingTargetRef.current ?? currentTimeRef.current;
           scheduleSeek(base + deltaSeconds, false);
         },
+        previewBy(deltaSeconds: number) {
+          if (seekDebounceRef.current) {
+            clearTimeout(seekDebounceRef.current);
+            seekDebounceRef.current = null;
+          }
+          const base = pendingTargetRef.current ?? currentTimeRef.current;
+          const clamped = clampTime(base + deltaSeconds, durationRef.current);
+          pendingTargetRef.current = clamped;
+          setOptimisticTime(clamped);
+        },
+        commitSeek() {
+          if (seekDebounceRef.current) {
+            clearTimeout(seekDebounceRef.current);
+            seekDebounceRef.current = null;
+          }
+          if (pendingTargetRef.current !== null) {
+            applySeekToVideo(pendingTargetRef.current);
+          }
+        },
         seekTo(targetSeconds: number, immediate = false) {
           scheduleSeek(targetSeconds, immediate);
         },
@@ -183,7 +215,7 @@ const TVPlayerSeekBar = memo(
           };
         },
       }),
-      [scheduleSeek],
+      [applySeekToVideo, scheduleSeek],
     );
 
     const computeTargetFromClientX = useCallback((clientX: number): number => {
@@ -205,6 +237,7 @@ const TVPlayerSeekBar = memo(
           ref={barRef}
           tabIndex={0}
           role="slider"
+          data-tv-seekbar-focused={focused ? 'true' : undefined}
           aria-label="Barra de progresso do vídeo"
           aria-valuemin={0}
           aria-valuemax={Math.floor(duration)}
@@ -244,7 +277,7 @@ const TVPlayerSeekBar = memo(
             }
           }}
           className={`group relative flex h-7 cursor-pointer touch-none items-center rounded-full px-1 outline-none transition ${
-            focused ? 'ring-2 ring-[#0064FF] bg-white/10' : ''
+            focused ? 'ring-2 ring-[#0064FF] bg-white/10 shadow-[0_0_20px_rgba(0,100,255,0.75)]' : ''
           }`}
         >
           <div className="relative h-2 w-full rounded-full bg-white/25">
@@ -292,20 +325,31 @@ export function TVPlayerOverlay({
   const hideHudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekBarRef = useRef<TVPlayerSeekBarHandle | null>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const origCueTimesRef = useRef<WeakMap<TextTrackCue, { start: number; end: number }>>(new WeakMap());
+  const seekHoldRef = useRef<{
+    direction: -1 | 1;
+    startedAt: number;
+    delayTimer: ReturnType<typeof setTimeout> | null;
+    repeatTimer: ReturnType<typeof setInterval> | null;
+  } | null>(null);
   const lastSavedProgressAtRef = useRef(0);
   const initialPositionRef = useRef(initialPositionSeconds);
   initialPositionRef.current = initialPositionSeconds;
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(initialSourceIndex);
   const [playing, setPlaying] = useState(true);
-  const [muted, setMuted] = useState(false);
   const [buffering, setBuffering] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hudVisible, setHudVisible] = useState(true);
   const [focusZone, setFocusZone] = useState<FocusZone>('buttons');
   const [focusedBtnIndex, setFocusedBtnIndex] = useState(0);
-  const [activeDrawer, setActiveDrawer] = useState<'none' | 'sources' | 'episodes'>('none');
+  const [activeDrawer, setActiveDrawer] = useState<DrawerType>('none');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(preferences.subtitleLanguage !== 'off');
+  const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState(0);
+  const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>('medium');
+  const [subtitleColor, setSubtitleColor] = useState<SubtitleColor>('white');
+  const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState(0);
   const [nextEpCountdown, setNextEpCountdown] = useState<number | null>(null);
   const nextEpCountdownRef = useRef<number | null>(null);
   nextEpCountdownRef.current = nextEpCountdown;
@@ -314,6 +358,7 @@ export function TVPlayerOverlay({
   const [clockText, setClockText] = useState('');
 
   const activeSource = sources[activeSourceIndex] ?? null;
+  const subtitleTracks = activeSource?.subtitleTracks ?? [];
 
   const nextEpisode = useMemo(() => {
     if (!seasons.length || typeof currentSeasonNumber !== 'number' || typeof currentEpisodeNumber !== 'number') {
@@ -332,6 +377,85 @@ export function TVPlayerOverlay({
     }
     return null;
   }, [seasons, currentSeasonNumber, currentEpisodeNumber]);
+
+  const showEpisodesButton = seasons.length > 0;
+  const showNextEpisodeButton = Boolean(nextEpisode && onSelectEpisode);
+  const totalButtons = 5 + (showEpisodesButton ? 1 : 0) + (showNextEpisodeButton ? 1 : 0);
+  const episodesBtnIndex = showEpisodesButton ? 5 : -1;
+  const nextEpisodeBtnIndex = showNextEpisodeButton ? (showEpisodesButton ? 6 : 5) : -1;
+
+  useEffect(() => {
+    buttonRefs.current.length = totalButtons;
+    setFocusedBtnIndex((idx) => (idx >= totalButtons ? Math.max(0, totalButtons - 1) : idx));
+  }, [totalButtons]);
+
+  useEffect(() => {
+    const tracks = activeSource?.subtitleTracks ?? [];
+    if (tracks.length === 0) {
+      setSelectedSubtitleIndex(0);
+      return;
+    }
+    const pref = preferences.subtitleLanguage.toLowerCase();
+    const prefIdx =
+      pref !== 'off'
+        ? tracks.findIndex((t) => {
+            const code = t.code.toLowerCase();
+            return code === pref || (pref.startsWith('pt') && code.startsWith('pt')) || code.startsWith(pref);
+          })
+        : -1;
+    if (prefIdx >= 0) {
+      setSelectedSubtitleIndex(prefIdx);
+      return;
+    }
+    const defaultIdx = tracks.findIndex((t) => t.isDefault);
+    setSelectedSubtitleIndex(defaultIdx >= 0 ? defaultIdx : 0);
+  }, [activeSource, preferences.subtitleLanguage]);
+
+  const syncVideoSubtitles = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !video.textTracks) return;
+    const tracks = video.textTracks;
+    for (let i = 0; i < tracks.length; i += 1) {
+      const track = tracks[i];
+      if (!track) continue;
+      const shouldShow = subtitlesEnabled && i === selectedSubtitleIndex;
+      track.mode = shouldShow ? 'showing' : 'disabled';
+      if (track.cues) {
+        for (let c = 0; c < track.cues.length; c += 1) {
+          const cue = track.cues[c];
+          if (!cue) continue;
+          let orig = origCueTimesRef.current.get(cue);
+          if (!orig) {
+            orig = { start: cue.startTime, end: cue.endTime };
+            origCueTimesRef.current.set(cue, orig);
+          }
+          const nextStart = Math.max(0, orig.start + subtitleDelaySeconds);
+          const nextEnd = Math.max(nextStart + 0.1, orig.end + subtitleDelaySeconds);
+          if (Math.abs(cue.startTime - nextStart) > 0.01 || Math.abs(cue.endTime - nextEnd) > 0.01) {
+            cue.startTime = nextStart;
+            cue.endTime = nextEnd;
+          }
+        }
+      }
+    }
+  }, [subtitlesEnabled, selectedSubtitleIndex, subtitleDelaySeconds]);
+
+  useEffect(() => {
+    syncVideoSubtitles();
+  }, [syncVideoSubtitles, activeSource]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const textTracks = video?.textTracks;
+    if (!textTracks) return;
+    const onTrackChange = () => syncVideoSubtitles();
+    textTracks.addEventListener?.('addtrack', onTrackChange);
+    textTracks.addEventListener?.('change', onTrackChange);
+    return () => {
+      textTracks.removeEventListener?.('addtrack', onTrackChange);
+      textTracks.removeEventListener?.('change', onTrackChange);
+    };
+  }, [syncVideoSubtitles]);
 
   const showHudTemporarily = useCallback(() => {
     setScreensaverActive(false);
@@ -503,7 +627,24 @@ export function TVPlayerOverlay({
     return () => clearTimeout(t);
   }, [nextEpCountdown, nextEpisode, onSelectEpisode]);
 
-  // Foco visual nos botões quando focusZone === 'buttons'
+  const stopAndCommitSeekHold = useCallback(() => {
+    const hold = seekHoldRef.current;
+    if (!hold) return;
+    if (hold.delayTimer) clearTimeout(hold.delayTimer);
+    if (hold.repeatTimer) clearInterval(hold.repeatTimer);
+    seekHoldRef.current = null;
+    seekBarRef.current?.commitSeek();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (seekHoldRef.current?.delayTimer) clearTimeout(seekHoldRef.current.delayTimer);
+      if (seekHoldRef.current?.repeatTimer) clearInterval(seekHoldRef.current.repeatTimer);
+      seekHoldRef.current = null;
+    };
+  }, []);
+
+  // Foco visual nos botões quando focusZone === 'buttons' e na seekbar quando focusZone === 'seekbar'
   useEffect(() => {
     if (focusZone === 'buttons' && hudVisible && activeDrawer === 'none') {
       buttonRefs.current[focusedBtnIndex]?.focus();
@@ -512,7 +653,29 @@ export function TVPlayerOverlay({
     }
   }, [focusZone, focusedBtnIndex, hudVisible, activeDrawer]);
 
-  // Controle de teclado/D-Pad com Foco Estrito na Seekbar
+  // Foco inicial dentro dos drawers ('subtitles', 'sources', 'episodes')
+  useEffect(() => {
+    if (activeDrawer === 'none') return;
+    const rafId = requestAnimationFrame(() => {
+      const container = drawerRef.current;
+      if (!container) return;
+      const buttons = Array.from(container.querySelectorAll<HTMLElement>('button:not([disabled])'));
+      if (buttons.length === 0) return;
+      const initial =
+        container.querySelector<HTMLElement>('[data-drawer-initial="true"]') ??
+        buttons.find((b) => !b.dataset.drawerClose) ??
+        buttons[0];
+      initial?.focus();
+      try {
+        initial?.scrollIntoView({ block: 'nearest' });
+      } catch {
+        // ignore in non-DOM-scroll environments
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeDrawer]);
+
+  // Controle de teclado/D-Pad com Foco Estrito na Seekbar e navegação completa nos Drawers
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (screensaverActive) {
@@ -524,14 +687,19 @@ export function TVPlayerOverlay({
 
       const key = e.key;
       const keyCode = e.keyCode;
+      const isBack = key === 'Escape' || key === 'Backspace' || keyCode === 10009 || keyCode === 461;
+      const isLeft = key === 'ArrowLeft' || keyCode === 37;
+      const isUp = key === 'ArrowUp' || keyCode === 38;
+      const isRight = key === 'ArrowRight' || keyCode === 39;
+      const isDown = key === 'ArrowDown' || keyCode === 40;
+      const isEnter = key === 'Enter' || keyCode === 13;
 
-      if (key === 'Escape' || key === 'Backspace' || keyCode === 10009 || keyCode === 461) {
+      if (isBack) {
         e.preventDefault();
+        stopAndCommitSeekHold();
         if (activeDrawer !== 'none') {
           setActiveDrawer('none');
           setFocusZone('buttons');
-        } else if (hudVisible) {
-          setHudVisible(false);
         } else {
           handleClose();
         }
@@ -553,6 +721,7 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaPlayPause' || key === ' ' || keyCode === 10252) {
         e.preventDefault();
+        stopAndCommitSeekHold();
         togglePlayPause();
         return;
       }
@@ -578,55 +747,157 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaTrackNext' && nextEpisode && onSelectEpisode) {
         e.preventDefault();
+        stopAndCommitSeekHold();
         onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
         return;
       }
 
-      if (activeDrawer !== 'none') return;
+      // Navegação D-Pad completa dentro dos drawers ('subtitles', 'sources', 'episodes')
+      if (activeDrawer !== 'none') {
+        const container = drawerRef.current;
+        if (!container) return;
+        const buttons = Array.from(container.querySelectorAll<HTMLElement>('button:not([disabled])'));
+
+        if (isUp || isDown) {
+          e.preventDefault();
+          if (buttons.length === 0) return;
+          const activeEl = document.activeElement as HTMLElement | null;
+          let currentIdx = activeEl ? buttons.indexOf(activeEl) : -1;
+          if (currentIdx === -1) {
+            const initial = container.querySelector<HTMLElement>('[data-drawer-initial="true"]');
+            currentIdx = initial ? buttons.indexOf(initial) : 0;
+          }
+          const nextIdx = isDown
+            ? (currentIdx + 1) % buttons.length
+            : (currentIdx - 1 + buttons.length) % buttons.length;
+          const target = buttons[nextIdx];
+          target?.focus();
+          try {
+            target?.scrollIntoView({ block: 'nearest' });
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
+        if (isLeft || isRight) {
+          e.preventDefault();
+          const activeEl = document.activeElement as HTMLElement | null;
+          const groupEl = activeEl?.closest<HTMLElement>('[data-drawer-group]');
+          if (groupEl) {
+            const groupBtns = Array.from(groupEl.querySelectorAll<HTMLElement>('button:not([disabled])'));
+            const gIdx = activeEl ? groupBtns.indexOf(activeEl) : -1;
+            if (gIdx !== -1 && groupBtns.length > 1) {
+              const nextGIdx = isLeft
+                ? (gIdx - 1 + groupBtns.length) % groupBtns.length
+                : (gIdx + 1) % groupBtns.length;
+              groupBtns[nextGIdx]?.focus();
+            }
+          }
+          return;
+        }
+
+        if (isEnter) {
+          e.preventDefault();
+          const activeEl = document.activeElement as HTMLElement | null;
+          if (activeEl && container.contains(activeEl)) {
+            activeEl.click();
+          } else {
+            buttons[0]?.click();
+          }
+        }
+        return;
+      }
 
       showHudTemporarily();
 
-      if (key === 'ArrowUp') {
+      if (isUp) {
         e.preventDefault();
+        stopAndCommitSeekHold();
         setFocusZone('seekbar');
-      } else if (key === 'ArrowDown') {
+      } else if (isDown) {
         e.preventDefault();
+        stopAndCommitSeekHold();
         setFocusZone('buttons');
-      } else if (key === 'ArrowLeft') {
+      } else if (isLeft || isRight) {
         e.preventDefault();
+        const direction: -1 | 1 = isLeft ? -1 : 1;
         if (focusZone === 'seekbar') {
-          seekBarRef.current?.seekBy(-15);
+          if (seekHoldRef.current) {
+            if (seekHoldRef.current.direction === direction) {
+              // Mantém sessão de hold contínua sem duplicar passos com e.repeat
+              return;
+            }
+            stopAndCommitSeekHold();
+          }
+          const startedAt = Date.now();
+          seekBarRef.current?.previewBy(direction * 10);
+          const delayTimer = setTimeout(() => {
+            const repeatTimer = setInterval(() => {
+              const hold = seekHoldRef.current;
+              if (!hold) return;
+              const elapsed = Date.now() - hold.startedAt;
+              const stepSeconds = elapsed >= 2600 ? 60 : elapsed >= 1200 ? 30 : 10;
+              seekBarRef.current?.previewBy(hold.direction * stepSeconds);
+              showHudTemporarily();
+            }, SEEK_HOLD_INTERVAL_MS);
+            if (seekHoldRef.current) {
+              seekHoldRef.current.repeatTimer = repeatTimer;
+            } else {
+              clearInterval(repeatTimer);
+            }
+          }, SEEK_HOLD_INITIAL_DELAY_MS);
+          seekHoldRef.current = {
+            direction,
+            startedAt,
+            delayTimer,
+            repeatTimer: null,
+          };
         } else {
-          const totalBtns = buttonRefs.current.filter(Boolean).length;
-          if (totalBtns > 0) {
-            setFocusedBtnIndex((i) => (i - 1 + totalBtns) % totalBtns);
+          if (totalButtons > 0) {
+            setFocusedBtnIndex((i) => (i + direction + totalButtons) % totalButtons);
           }
         }
-      } else if (key === 'ArrowRight') {
+      } else if (isEnter) {
         e.preventDefault();
+        stopAndCommitSeekHold();
         if (focusZone === 'seekbar') {
-          seekBarRef.current?.seekBy(15);
-        } else {
-          const totalBtns = buttonRefs.current.filter(Boolean).length;
-          if (totalBtns > 0) {
-            setFocusedBtnIndex((i) => (i + 1) % totalBtns);
-          }
+          togglePlayPause();
+        } else if (focusZone === 'buttons') {
+          buttonRefs.current[focusedBtnIndex]?.click();
         }
-      } else if (key === 'Enter' && focusZone === 'seekbar') {
-        e.preventDefault();
-        togglePlayPause();
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      const key = e.key;
+      const keyCode = e.keyCode;
+      if (key === 'ArrowLeft' || key === 'ArrowRight' || keyCode === 37 || keyCode === 39) {
+        stopAndCommitSeekHold();
+      }
+    };
+
+    const onWindowBlur = () => {
+      stopAndCommitSeekHold();
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
   }, [
     screensaverActive,
     activeDrawer,
-    hudVisible,
     focusZone,
+    focusedBtnIndex,
+    totalButtons,
     showHudTemporarily,
     togglePlayPause,
+    stopAndCommitSeekHold,
     nextEpisode,
     onSelectEpisode,
     handleClose,
@@ -649,12 +920,19 @@ export function TVPlayerOverlay({
       onMouseMove={showHudTemporarily}
       onClick={showHudTemporarily}
     >
+      <style>{`
+        .cm-tv-player-video::cue {
+          font-size: ${subtitleSize === 'small' ? '1.1rem' : subtitleSize === 'large' ? '2rem' : '1.45rem'};
+          color: ${subtitleColor === 'yellow' ? '#facc15' : '#ffffff'};
+          background-color: rgba(0, 0, 0, 0.72);
+          text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+        }
+      `}</style>
       <video
         ref={videoRef}
-        className="h-full w-full object-contain bg-black"
+        className="cm-tv-player-video h-full w-full object-contain bg-black"
         preload="metadata"
         playsInline
-        muted={muted}
         onPlay={() => {
           setPlaying(true);
           if (lastSavedProgressAtRef.current === 0) {
@@ -663,10 +941,14 @@ export function TVPlayerOverlay({
         }}
         onPause={() => setPlaying(false)}
         onWaiting={() => setBuffering(true)}
-        onCanPlay={() => setBuffering(false)}
+        onCanPlay={() => {
+          setBuffering(false);
+          syncVideoSubtitles();
+        }}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration || 0;
           seekBarRef.current?.syncTime(e.currentTarget.currentTime, d);
+          syncVideoSubtitles();
           if (lastSavedProgressAtRef.current === 0) {
             flushCurrentProgress();
           }
@@ -702,14 +984,15 @@ export function TVPlayerOverlay({
         }}
       >
         {subtitlesEnabled &&
-          activeSource?.subtitleTracks?.map((sub, i) => (
+          subtitleTracks.map((sub, i) => (
             <track
               key={`${sub.code}-${i}`}
               kind="subtitles"
               src={sub.url}
               srcLang={sub.code}
               label={sub.label}
-              default={i === 0}
+              default={i === selectedSubtitleIndex}
+              onLoad={syncVideoSubtitles}
             />
           ))}
       </video>
@@ -847,7 +1130,7 @@ export function TVPlayerOverlay({
               onSeekCommitted={handleSeekCommitted}
             />
 
-            {/* Linha de botões */}
+            {/* Linha de botões (índices contínuos em buttonRefs) */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <button
@@ -897,7 +1180,9 @@ export function TVPlayerOverlay({
                   <RotateCw className="h-4 w-4" />
                   +15s
                 </button>
+              </div>
 
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <button
                   ref={(el) => {
                     buttonRefs.current[3] = el;
@@ -907,13 +1192,18 @@ export function TVPlayerOverlay({
                     setFocusZone('buttons');
                     setFocusedBtnIndex(3);
                   }}
-                  onClick={() =>
-                    seekBarRef.current?.seekBy(preferences.skipIntroSeconds || 85)
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  onClick={() => {
+                    setActiveDrawer((d) => (d === 'subtitles' ? 'none' : 'subtitles'));
+                    setFocusZone('drawer');
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+                    subtitlesEnabled
+                      ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
+                      : 'border-white/20 bg-white/10 text-slate-300'
+                  }`}
                 >
-                  <FastForward className="h-4 w-4" />
-                  Pular Abertura
+                  <Captions className="h-4 w-4" />
+                  Configurar Legenda
                 </button>
 
                 <button
@@ -925,43 +1215,6 @@ export function TVPlayerOverlay({
                     setFocusZone('buttons');
                     setFocusedBtnIndex(4);
                   }}
-                  onClick={() => setMuted((m) => !m)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
-                >
-                  {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <button
-                  ref={(el) => {
-                    buttonRefs.current[5] = el;
-                  }}
-                  type="button"
-                  onFocus={() => {
-                    setFocusZone('buttons');
-                    setFocusedBtnIndex(5);
-                  }}
-                  onClick={() => setSubtitlesEnabled((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
-                    subtitlesEnabled
-                      ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                      : 'border-white/20 bg-white/10 text-slate-300'
-                  }`}
-                >
-                  <Captions className="h-4 w-4" />
-                  Legendas
-                </button>
-
-                <button
-                  ref={(el) => {
-                    buttonRefs.current[6] = el;
-                  }}
-                  type="button"
-                  onFocus={() => {
-                    setFocusZone('buttons');
-                    setFocusedBtnIndex(6);
-                  }}
                   onClick={() => {
                     setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
                     setFocusZone('drawer');
@@ -972,15 +1225,15 @@ export function TVPlayerOverlay({
                   Fontes ({sources.length})
                 </button>
 
-                {seasons.length > 0 && onSelectEpisode && (
+                {showEpisodesButton && (
                   <button
                     ref={(el) => {
-                      buttonRefs.current[7] = el;
+                      if (episodesBtnIndex >= 0) buttonRefs.current[episodesBtnIndex] = el;
                     }}
                     type="button"
                     onFocus={() => {
                       setFocusZone('buttons');
-                      setFocusedBtnIndex(7);
+                      setFocusedBtnIndex(episodesBtnIndex);
                     }}
                     onClick={() => {
                       setActiveDrawer((d) => (d === 'episodes' ? 'none' : 'episodes'));
@@ -993,15 +1246,15 @@ export function TVPlayerOverlay({
                   </button>
                 )}
 
-                {nextEpisode && onSelectEpisode && (
+                {showNextEpisodeButton && nextEpisode && onSelectEpisode && (
                   <button
                     ref={(el) => {
-                      buttonRefs.current[8] = el;
+                      if (nextEpisodeBtnIndex >= 0) buttonRefs.current[nextEpisodeBtnIndex] = el;
                     }}
                     type="button"
                     onFocus={() => {
                       setFocusZone('buttons');
-                      setFocusedBtnIndex(8);
+                      setFocusedBtnIndex(nextEpisodeBtnIndex);
                     }}
                     onClick={() =>
                       onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
@@ -1009,7 +1262,7 @@ export function TVPlayerOverlay({
                     className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2.5 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <SkipForward className="h-4 w-4" />
-                    Próximo Ep.
+                    Próximo Episódio
                   </button>
                 )}
               </div>
@@ -1018,26 +1271,218 @@ export function TVPlayerOverlay({
         </div>
       )}
 
-      {/* Gaveta de Fontes ou Episódios */}
+      {/* Gaveta de Legendas, Fontes ou Episódios */}
       {activeDrawer !== 'none' && (
-        <div className="absolute right-0 top-0 bottom-0 z-30 w-full max-w-md border-l border-white/15 bg-[#070c18]/95 p-6 backdrop-blur-xl overflow-y-auto">
-          <div className="mb-4 flex items-center justify-between">
+        <div
+          ref={drawerRef}
+          className="absolute right-0 top-0 bottom-0 z-30 w-full max-w-md border-l border-white/15 bg-[#070c18]/95 p-6 backdrop-blur-xl overflow-y-auto"
+        >
+          <div className="mb-5 flex items-center justify-between">
             <h3 className="text-lg font-extrabold">
-              {activeDrawer === 'sources' ? 'Trocar Fonte / Add-on' : 'Temporadas e Episódios'}
+              {activeDrawer === 'subtitles'
+                ? 'Configurar Legenda'
+                : activeDrawer === 'sources'
+                  ? 'Trocar Fonte / Add-on'
+                  : 'Temporadas e Episódios'}
             </h3>
             <button
               type="button"
+              data-drawer-close="true"
               onClick={() => {
                 setActiveDrawer('none');
                 setFocusZone('buttons');
               }}
-              className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold"
+              className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
             >
               Fechar
             </button>
           </div>
 
-          {activeDrawer === 'sources' ? (
+          {activeDrawer === 'subtitles' ? (
+            <div className="space-y-5">
+              {/* Ativar / Desativar */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Estado
+                </p>
+                <button
+                  type="button"
+                  data-drawer-initial="true"
+                  onClick={() => setSubtitlesEnabled((v) => !v)}
+                  className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    subtitlesEnabled
+                      ? 'border-[#0064FF] bg-[#0064FF]/20 text-white'
+                      : 'border-white/15 bg-white/5 text-slate-300'
+                  }`}
+                >
+                  <span>Legendas</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                      subtitlesEnabled
+                        ? 'bg-[#0064FF] text-white'
+                        : 'bg-white/15 text-slate-300'
+                    }`}
+                  >
+                    {subtitlesEnabled ? 'Ativadas' : 'Desativadas'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Faixas de Legenda */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Faixa de Legenda
+                </p>
+                {subtitleTracks.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {subtitleTracks.map((track, idx) => {
+                      const selected = idx === selectedSubtitleIndex;
+                      return (
+                        <button
+                          key={`${track.code}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            setSelectedSubtitleIndex(idx);
+                            if (!subtitlesEnabled) setSubtitlesEnabled(true);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                            selected
+                              ? 'border-[#0064FF] bg-[#0064FF]/20 text-white'
+                              : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {track.label || track.code.toUpperCase()}
+                          </span>
+                          {selected && <Check className="h-4 w-4 shrink-0 text-[#0064FF]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs text-slate-400">
+                    Nenhuma faixa externa disponível nesta fonte.
+                  </p>
+                )}
+              </div>
+
+              {/* Tamanho */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Tamanho
+                </p>
+                <div data-drawer-group="subtitle-size" className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { value: 'small', label: 'Pequena' },
+                      { value: 'medium', label: 'Média' },
+                      { value: 'large', label: 'Grande' },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = subtitleSize === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setSubtitleSize(opt.value)}
+                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          selected
+                            ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
+                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Cor */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Cor
+                </p>
+                <div data-drawer-group="subtitle-color" className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { value: 'white', label: 'Branca', swatch: 'bg-white' },
+                      { value: 'yellow', label: 'Amarela', swatch: 'bg-yellow-400' },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = subtitleColor === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setSubtitleColor(opt.value)}
+                        className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          selected
+                            ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
+                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        <span className={`h-3 w-3 rounded-full ${opt.swatch}`} />
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Atraso (-2s a +2s em passos de 0.5s) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Atraso / Sincronia
+                  </p>
+                  <span className="text-xs font-extrabold tabular-nums text-[#3b82f6]">
+                    {formatSubtitleDelay(subtitleDelaySeconds)}
+                  </span>
+                </div>
+                <div data-drawer-group="subtitle-delay" className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-disabled={subtitleDelaySeconds <= SUBTITLE_DELAY_MIN}
+                    onClick={() =>
+                      setSubtitleDelaySeconds((prev) =>
+                        Math.max(
+                          SUBTITLE_DELAY_MIN,
+                          Math.round((prev - SUBTITLE_DELAY_STEP) * 10) / 10,
+                        ),
+                      )
+                    }
+                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      subtitleDelaySeconds <= SUBTITLE_DELAY_MIN
+                        ? 'border-white/10 bg-white/5 text-slate-500'
+                        : 'border-white/15 bg-white/10 text-white hover:bg-white/15'
+                    }`}
+                  >
+                    -0.5s
+                  </button>
+                  <button
+                    type="button"
+                    aria-disabled={subtitleDelaySeconds >= SUBTITLE_DELAY_MAX}
+                    onClick={() =>
+                      setSubtitleDelaySeconds((prev) =>
+                        Math.min(
+                          SUBTITLE_DELAY_MAX,
+                          Math.round((prev + SUBTITLE_DELAY_STEP) * 10) / 10,
+                        ),
+                      )
+                    }
+                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      subtitleDelaySeconds >= SUBTITLE_DELAY_MAX
+                        ? 'border-white/10 bg-white/5 text-slate-500'
+                        : 'border-white/15 bg-white/10 text-white hover:bg-white/15'
+                    }`}
+                  >
+                    +0.5s
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : activeDrawer === 'sources' ? (
             <div className="space-y-2">
               {sources.map((src, idx) => {
                 const isPt = isSourcePtBrAudio(src);
@@ -1046,6 +1491,7 @@ export function TVPlayerOverlay({
                   <button
                     key={`${src.url}-${idx}`}
                     type="button"
+                    data-drawer-initial={selected ? 'true' : undefined}
                     onClick={() => {
                       setActiveSourceIndex(idx);
                       setActiveDrawer('none');
@@ -1087,6 +1533,7 @@ export function TVPlayerOverlay({
                         <button
                           key={`${season.seasonNumber}-${ep.episodeNumber}`}
                           type="button"
+                          data-drawer-initial={isCurrent ? 'true' : undefined}
                           onClick={() => {
                             setActiveDrawer('none');
                             setFocusZone('buttons');

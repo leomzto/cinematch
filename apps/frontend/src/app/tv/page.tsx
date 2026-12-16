@@ -213,7 +213,12 @@ export default function ClaquetTvPage() {
     seasonNumber?: number;
     episodeNumber?: number;
     positionSeconds: number;
+    returnFocusEl?: HTMLElement | null;
   } | null>(null);
+  const resumeDialogRef = useRef<HTMLDivElement | null>(null);
+  const [resumeFocusIdx, setResumeFocusIdx] = useState(0);
+  const resumeFocusIdxRef = useRef(0);
+  resumeFocusIdxRef.current = resumeFocusIdx;
   const [updateModalInfo, setUpdateModalInfo] = useState<AppUpdateInfo | null>(null);
   const lastResumeRecoveryRef = useRef<number>(0);
 
@@ -706,7 +711,13 @@ export default function ClaquetTvPage() {
       return 'handled';
     }
     if (resumePrompt) {
+      const ret = resumePrompt.returnFocusEl;
       setResumePrompt(null);
+      if (ret && document.body.contains(ret)) {
+        setTimeout(() => {
+          if (document.body.contains(ret)) ret.focus();
+        }, 20);
+      }
       return 'handled';
     }
     if (updateModalInfo) {
@@ -1163,6 +1174,8 @@ export default function ClaquetTvPage() {
           seasonNumber: item.seasonNumber,
           episodeNumber: item.episodeNumber,
           positionSeconds: pos,
+          returnFocusEl:
+            typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null,
         });
       } else {
         void handleDirectPlay(item, item.seasonNumber, item.episodeNumber, 0);
@@ -1170,6 +1183,110 @@ export default function ClaquetTvPage() {
     },
     [handleDirectPlay],
   );
+
+  useEffect(() => {
+    if (!resumePrompt) return undefined;
+
+    setResumeFocusIdx(0);
+    resumeFocusIdxRef.current = 0;
+
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const rafId = requestAnimationFrame(() => {
+      timerId = setTimeout(() => {
+        const firstBtn = resumeDialogRef.current?.querySelector<HTMLButtonElement>(
+          'button:not([disabled])',
+        );
+        firstBtn?.focus({ preventScroll: true });
+      }, 30);
+    });
+
+    const handleResumeKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      const btns = Array.from(
+        resumeDialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? [],
+      );
+
+      if (e.key === 'ArrowDown' || e.key === 'Down' || code === 40) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        if (btns.length > 0) {
+          const nextIdx = (resumeFocusIdxRef.current + 1) % btns.length;
+          resumeFocusIdxRef.current = nextIdx;
+          setResumeFocusIdx(nextIdx);
+          btns[nextIdx]?.focus({ preventScroll: true });
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowUp' || e.key === 'Up' || code === 38) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        if (btns.length > 0) {
+          const prevIdx = (resumeFocusIdxRef.current - 1 + btns.length) % btns.length;
+          resumeFocusIdxRef.current = prevIdx;
+          setResumeFocusIdx(prevIdx);
+          btns[prevIdx]?.focus({ preventScroll: true });
+        }
+        return;
+      }
+
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'Left' ||
+        code === 37 ||
+        e.key === 'ArrowRight' ||
+        e.key === 'Right' ||
+        code === 39 ||
+        e.key === 'Tab' ||
+        code === 9
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        return;
+      }
+
+      if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        const targetBtn = btns[resumeFocusIdxRef.current] ?? btns[0];
+        targetBtn?.click();
+        return;
+      }
+
+      if (
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        e.key === 'GoBack' ||
+        code === 27 ||
+        code === 4 ||
+        code === 461 ||
+        code === 10009
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        const ret = resumePrompt.returnFocusEl;
+        setResumePrompt(null);
+        if (ret && document.body.contains(ret)) {
+          ret.focus();
+          requestAnimationFrame(() => {
+            if (document.body.contains(ret)) ret.focus();
+          });
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleResumeKeyDown, true);
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (timerId) clearTimeout(timerId);
+      window.removeEventListener('keydown', handleResumeKeyDown, true);
+    };
+  }, [resumePrompt]);
 
   const continueRailItems: TVCatalogRailItem[] = useMemo(() => {
     const typeFilter = section === 'movies' ? 'MOVIE' : section === 'series' ? 'SERIES' : null;
@@ -1975,8 +2092,16 @@ export default function ClaquetTvPage() {
 
       {/* Modal Retomada Exata (Continuar Assistindo) */}
       {resumePrompt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Continuar assistindo ${resumePrompt.item.title}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+        >
+          <div
+            ref={resumeDialogRef}
+            className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4"
+          >
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#3b82f6]">
                 Continuar Assistindo
@@ -1992,6 +2117,8 @@ export default function ClaquetTvPage() {
               <button
                 type="button"
                 autoFocus
+                onFocus={() => setResumeFocusIdx(0)}
+                onMouseEnter={() => setResumeFocusIdx(0)}
                 onClick={() => {
                   const target = resumePrompt;
                   setResumePrompt(null);
@@ -2002,12 +2129,16 @@ export default function ClaquetTvPage() {
                     target.positionSeconds,
                   );
                 }}
-                className="w-full rounded-xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 focus:outline-none focus:ring-2 focus:ring-white"
+                className={`w-full rounded-xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                  resumeFocusIdx === 0 ? 'ring-2 ring-white scale-[1.01]' : ''
+                }`}
               >
                 Continuar de {formatTVDurationHms(resumePrompt.positionSeconds)}
               </button>
               <button
                 type="button"
+                onFocus={() => setResumeFocusIdx(1)}
+                onMouseEnter={() => setResumeFocusIdx(1)}
                 onClick={() => {
                   const target = resumePrompt;
                   setResumePrompt(null);
@@ -2018,14 +2149,28 @@ export default function ClaquetTvPage() {
                     0,
                   );
                 }}
-                className="w-full rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                className={`w-full rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  resumeFocusIdx === 1 ? 'ring-2 ring-white bg-white/20 scale-[1.01]' : ''
+                }`}
               >
                 Assistir do Início
               </button>
               <button
                 type="button"
-                onClick={() => setResumePrompt(null)}
-                className="w-full rounded-xl px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white"
+                onFocus={() => setResumeFocusIdx(2)}
+                onMouseEnter={() => setResumeFocusIdx(2)}
+                onClick={() => {
+                  const ret = resumePrompt.returnFocusEl;
+                  setResumePrompt(null);
+                  if (ret && document.body.contains(ret)) {
+                    setTimeout(() => {
+                      if (document.body.contains(ret)) ret.focus();
+                    }, 20);
+                  }
+                }}
+                className={`w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white transition-transform duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                  resumeFocusIdx === 2 ? 'ring-2 ring-white bg-white/15 text-white scale-[1.01]' : ''
+                }`}
               >
                 Cancelar
               </button>
