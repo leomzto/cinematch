@@ -10,5 +10,7 @@
   "bgColor": "#050811",
   "iconColor": "#0064FF",
   "resolution": "1920x1080",
-  "handlesRelaunch": true
+  "handlesRelaunch": true,
+  "disableBackHistoryAPI": true,
+  "requiredACG": []
 }
