@@ -1,19 +1,19 @@
 {
-  "version": "1.7.5",
-  "versionCode": 24,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.5-AndroidTV.apk",
+  "version": "1.8.0",
+  "versionCode": 25,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.0-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "Paridade 1:1 entre Tizen, webOS e Android TV com bundle local, login por QR Code e usuário/senha, add-on padrão King Cine, scroll horizontal/vertical corrigido, confirmação ao sair do player, fluidez 0ms e auto-update Android.",
+  "changelog": "Refatoração modular v1.8.0 (web/, backend/, tv/core/, @claquet/*), limpeza de legados, docs/README atualizados e paridade 1:1 entre Web, Android TV, Tizen e webOS.",
   "tv": {
-    "version": "1.7.5",
-    "versionCode": 24,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.5-AndroidTV.apk",
+    "version": "1.8.0",
+    "versionCode": 25,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.0-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.7.5",
-    "versionCode": 24,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.7.5-Android-Mobile.apk",
+    "version": "1.8.0",
+    "versionCode": 25,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.0-Android-Mobile.apk",
     "mandatory": false
   }
 }
