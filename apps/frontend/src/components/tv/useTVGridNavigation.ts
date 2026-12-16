@@ -13,6 +13,8 @@ interface UseTVGridNavigationOptions {
 }
 
 const MATRIX_CACHE_TTL_MS = 400;
+const FOCUSABLE_ITEM_SELECTOR =
+  'button:not([disabled]):not([data-tv-ignore="true"]), select:not([disabled]):not([data-tv-ignore="true"]), a[href]:not([data-tv-ignore="true"])';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -37,9 +39,7 @@ function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
   for (const container of rowContainers) {
     if (container.offsetParent === null) continue;
     const items = Array.from(
-      container.querySelectorAll<HTMLElement>(
-        'button:not([disabled]):not([data-tv-ignore="true"]), select:not([disabled]):not([data-tv-ignore="true"]), a[href]:not([data-tv-ignore="true"])',
-      ),
+      container.querySelectorAll<HTMLElement>(FOCUSABLE_ITEM_SELECTOR),
     ).filter((el) => el.offsetParent !== null);
 
     if (items.length === 0) continue;
@@ -74,6 +74,9 @@ function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
 }
 
 function tvScrollBehavior(): ScrollBehavior {
+  if (process.env.NEXT_PUBLIC_TV_PACKAGED === '1') {
+    return 'auto';
+  }
   if (typeof window !== 'undefined' && ('tizen' in window || 'webOS' in window || 'webOSSystem' in window)) {
     return 'auto';
   }
@@ -92,13 +95,14 @@ function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true
 
   const scrollParent = el.closest<HTMLElement>('[data-tv-rail]');
   if (scrollParent) {
-    const targetLeft = Math.max(0, el.offsetLeft - Math.round(scrollParent.clientWidth * 0.25));
+    const elRect = el.getBoundingClientRect();
+    const parentRect = scrollParent.getBoundingClientRect();
+    const maxScrollLeft = Math.max(0, scrollParent.scrollWidth - scrollParent.clientWidth);
+    const rawTargetLeft =
+      elRect.left - parentRect.left + scrollParent.scrollLeft - Math.round(scrollParent.clientWidth * 0.25);
+    const targetLeft = Math.max(0, Math.min(maxScrollLeft, rawTargetLeft));
     if (Math.abs(scrollParent.scrollLeft - targetLeft) > 2) {
-      if (behavior === 'auto') {
-        scrollParent.scrollLeft = targetLeft;
-      } else {
-        scrollParent.scrollTo({ left: targetLeft, behavior });
-      }
+      scrollParent.scrollLeft = targetLeft;
     }
   }
 
@@ -215,9 +219,22 @@ export function useTVGridNavigation({
     if (!enabled) return undefined;
 
     let matrixCache = new WeakMap<HTMLElement, { matrix: HTMLElement[][]; timestamp: number }>();
+    let rowCache = new WeakMap<HTMLElement, HTMLElement[]>();
 
     const invalidateMatrixCache = () => {
       matrixCache = new WeakMap();
+    };
+
+    const getRowItems = (rowContainer: HTMLElement): HTMLElement[] => {
+      const cached = rowCache.get(rowContainer);
+      if (cached && cached.length > 0 && cached[0].isConnected) {
+        return cached;
+      }
+      const items = Array.from(
+        rowContainer.querySelectorAll<HTMLElement>(FOCUSABLE_ITEM_SELECTOR),
+      ).filter((el) => el.offsetParent !== null);
+      rowCache.set(rowContainer, items);
+      return items;
     };
 
     const getRoot = (): HTMLElement =>
@@ -238,18 +255,27 @@ export function useTVGridNavigation({
       scope: HTMLElement,
       activeEl?: HTMLElement | null,
       forceRefresh = false,
+      allowStaleIfActiveRowConnected = false,
     ): HTMLElement[][] => {
       if (!forceRefresh) {
         const cached = matrixCache.get(scope);
-        if (cached && nowMs() - cached.timestamp < MATRIX_CACHE_TTL_MS) {
-          const firstConnected = cached.matrix[0]?.[0]?.isConnected ?? true;
-          const activeMissing =
-            Boolean(activeEl) &&
-            activeEl !== scope &&
-            scope.contains(activeEl as Node) &&
-            findInMatrix(cached.matrix, activeEl ?? null) === null;
-          if (firstConnected && !activeMissing) {
-            return cached.matrix;
+        if (cached) {
+          const withinTtl = nowMs() - cached.timestamp < MATRIX_CACHE_TTL_MS;
+          const activePos = activeEl ? findInMatrix(cached.matrix, activeEl) : null;
+          const activeRowConnected =
+            allowStaleIfActiveRowConnected &&
+            activePos !== null &&
+            cached.matrix[activePos.row].every((el) => el.isConnected);
+          if (withinTtl || activeRowConnected) {
+            const firstConnected = cached.matrix[0]?.[0]?.isConnected ?? true;
+            const activeMissing =
+              Boolean(activeEl) &&
+              activeEl !== scope &&
+              scope.contains(activeEl as Node) &&
+              activePos === null;
+            if (firstConnected && !activeMissing) {
+              return cached.matrix;
+            }
           }
         }
       }
@@ -410,9 +436,75 @@ export function useTVGridNavigation({
       e.preventDefault();
       e.stopPropagation();
 
+      const tryHorizontalCachedMove = (
+        direction: 'ArrowLeft' | 'ArrowRight',
+        activeEl: HTMLElement,
+      ): boolean => {
+        const rowContainer = activeEl.closest<HTMLElement>('[data-tv-nav-row]');
+        if (
+          !rowContainer ||
+          !rowContainer.isConnected ||
+          !root.contains(rowContainer) ||
+          rowContainer.dataset.tvNavWrap === 'true'
+        ) {
+          return false;
+        }
+
+        let items = getRowItems(rowContainer);
+        let colIdx = items.indexOf(activeEl);
+        if (colIdx === -1) {
+          rowCache.delete(rowContainer);
+          items = getRowItems(rowContainer);
+          colIdx = items.indexOf(activeEl);
+          if (colIdx === -1) return false;
+        }
+
+        const pane: 'left' | 'right' | undefined = split
+          ? split.right.contains(rowContainer)
+            ? 'right'
+            : split.left.contains(rowContainer)
+              ? 'left'
+              : undefined
+          : undefined;
+
+        if (direction === 'ArrowRight') {
+          if (colIdx + 1 < items.length) {
+            const nextEl = items[colIdx + 1];
+            if (!nextEl || !nextEl.isConnected || nextEl.offsetParent === null) {
+              rowCache.delete(rowContainer);
+              return false;
+            }
+            lastCoordRef.current = { row: lastCoordRef.current.row, col: colIdx + 1, pane };
+            nextEl.focus({ preventScroll: true });
+            ensureElementVisibleInContainer(nextEl, false);
+            return true;
+          }
+          return !(split && pane === 'left');
+        }
+
+        if (colIdx > 0) {
+          const prevEl = items[colIdx - 1];
+          if (!prevEl || !prevEl.isConnected || prevEl.offsetParent === null) {
+            rowCache.delete(rowContainer);
+            return false;
+          }
+          lastCoordRef.current = { row: lastCoordRef.current.row, col: colIdx - 1, pane };
+          prevEl.focus({ preventScroll: true });
+          ensureElementVisibleInContainer(prevEl, false);
+          return true;
+        }
+
+        return false;
+      };
+
+      const isHorizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+      if (isHorizontal && active && tryHorizontalCachedMove(key, active)) {
+        return;
+      }
+
       if (split) {
-        const leftMatrix = getCachedMatrix(split.left, active);
-        const rightMatrix = getCachedMatrix(split.right, active);
+        const leftMatrix = getCachedMatrix(split.left, active, false, isHorizontal);
+        const rightMatrix = getCachedMatrix(split.right, active, false, isHorizontal);
         let activePane: 'left' | 'right' | null = null;
         let rowIdx = -1;
         let colIdx = -1;
@@ -493,7 +585,7 @@ export function useTVGridNavigation({
         return;
       }
 
-      const matrix = getCachedMatrix(root, active);
+      const matrix = getCachedMatrix(root, active, false, isHorizontal);
       if (matrix.length === 0) return;
 
       const pos = findInMatrix(matrix, active);
@@ -539,8 +631,18 @@ export function useTVGridNavigation({
 
     const observer =
       typeof MutationObserver !== 'undefined'
-        ? new MutationObserver(() => {
+        ? new MutationObserver((mutations) => {
             invalidateMatrixCache();
+            for (const m of mutations) {
+              const targetEl =
+                m.target instanceof HTMLElement ? m.target : m.target.parentElement;
+              const rowEl = targetEl?.closest<HTMLElement>('[data-tv-nav-row]');
+              if (rowEl) {
+                rowCache.delete(rowEl);
+              } else {
+                rowCache = new WeakMap();
+              }
+            }
           })
         : null;
     observer?.observe(getRoot(), {
@@ -560,6 +662,7 @@ export function useTVGridNavigation({
       clearUpHold();
       observer?.disconnect();
       invalidateMatrixCache();
+      rowCache = new WeakMap();
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearUpHold);

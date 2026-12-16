@@ -474,6 +474,7 @@ export function TVTitleDetailModal({
       className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/85 p-0 md:p-6"
     >
       <div
+        data-tv-scroll-container="true"
         className={`relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-t-3xl md:rounded-3xl border shadow-2xl ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900'
@@ -748,7 +749,7 @@ export function TVTitleDetailModal({
                 </div>
 
                 {activeSeasonObj && (
-                  <div data-tv-nav-row="detail-episodes" data-tv-nav-wrap="true" className="grid gap-2 sm:grid-cols-2">
+                  <div data-tv-nav-row="detail-episodes" data-tv-nav-wrap="true" className="flex flex-wrap -mx-1">
                     {activeSeasonObj.episodes.map((ep) => {
                       const active = ep.episodeNumber === selectedEpisode;
                       return (
@@ -762,7 +763,7 @@ export function TVTitleDetailModal({
                             setSelectedEpisode(ep.episodeNumber);
                             void handlePlayAttempt(activeSeasonObj.seasonNumber, ep.episodeNumber);
                           }}
-                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`w-full sm:w-[calc(50%-8px)] mx-1 mb-2 flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             active
                               ? 'border-[#0064FF] bg-[#0064FF]/15'
                               : isLightTheme

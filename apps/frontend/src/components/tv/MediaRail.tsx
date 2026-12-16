@@ -49,7 +49,7 @@ export const MediaRail = memo(function MediaRail({
     const el = scrollerRef.current;
     if (!el) return;
     const delta = Math.round(el.clientWidth * 0.78) * (direction === 'left' ? -1 : 1);
-    el.scrollBy({ left: delta, behavior: 'smooth' });
+    el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, el.scrollLeft + delta));
     if (direction === 'right' && onLoadMore && !loadedMoreRef.current) {
       if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 400) {
         loadedMoreRef.current = true;

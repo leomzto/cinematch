@@ -21,6 +21,8 @@ export function RatingPopcornSelector({
 }: RatingPopcornSelectorProps) {
   return (
     <div
+      data-tv-nav-row="detail-rating"
+      data-tv-nav-wrap="true"
       className={`flex flex-wrap items-center gap-4 rounded-2xl border p-3.5 ${
         isLightTheme
           ? 'border-slate-200 bg-slate-50 text-slate-900'
@@ -41,7 +43,7 @@ export function RatingPopcornSelector({
                 disabled={saving}
                 aria-label={`Avaliar com ${value} baldes de pipoca`}
                 onClick={() => onRate(value)}
-                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-white ${
                   active
                     ? 'border-amber-400 bg-amber-500/20 text-amber-400'
                     : isLightTheme
@@ -63,7 +65,7 @@ export function RatingPopcornSelector({
             type="button"
             disabled={saving}
             onClick={() => onToggleLike(true)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
               liked === true
                 ? 'border-emerald-400 bg-emerald-500/20 text-emerald-400'
                 : isLightTheme
@@ -79,7 +81,7 @@ export function RatingPopcornSelector({
             type="button"
             disabled={saving}
             onClick={() => onToggleLike(false)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
               liked === false
                 ? 'border-rose-400 bg-rose-500/20 text-rose-400'
                 : isLightTheme

@@ -18,10 +18,19 @@ body {
   scroll-behavior: auto !important;
 }
 
-* {
+*,
+*::before,
+*::after {
   -webkit-tap-highlight-color: transparent;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+*:not([class*="claquet-intro-"]),
+*:not([class*="claquet-intro-"])::before,
+*:not([class*="claquet-intro-"])::after {
+  transition-property: none !important;
+  transition-duration: 0ms !important;
 }
 
 [data-tv-rail] {
@@ -48,7 +57,7 @@ body {
   border-radius: 9999px;
 }
 
-/* Foco visível compatível com Chromium 53-76 (Tizen) sem depender de --tw-ring-shadow/@property */
+/* Foco visível compatível com Chromium 53-76 (Tizen) sem depender de --tw-ring-shadow/@property e sem blur pesado */
 button:focus,
 a:focus,
 select:focus,
@@ -56,10 +65,5 @@ select:focus,
 [data-tv-nav]:focus,
 [data-tv-seekbar-focused="true"] {
   outline: none !important;
-  box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px rgba(0, 100, 255, 0.9), 0 0 18px rgba(0, 100, 255, 0.7) !important;
-}
-
-[data-tv-rail] button,
-[data-tv-rail] img {
-  transition: none !important;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px rgba(0, 100, 255, 0.95) !important;
 }

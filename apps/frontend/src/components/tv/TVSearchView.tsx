@@ -453,25 +453,25 @@ export function TVSearchView({
         </div>
 
         {/* Ações rápidas do visor */}
-        <div data-tv-nav-row="search-actions" className="grid grid-cols-2 gap-2">
+        <div data-tv-nav-row="search-actions" className="flex items-center">
           <button
             type="button"
             onClick={() => setQuery((q) => q.slice(0, -1))}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-2 inline-flex flex-1 items-center justify-center rounded-xl border py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
             }`}
           >
-            <Delete className="h-3.5 w-3.5" />
+            <Delete className="mr-1.5 h-3.5 w-3.5" />
             Apagar
           </button>
           <button
             type="button"
             onClick={() => setQuery('')}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+            className="inline-flex flex-1 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="mr-1.5 h-3.5 w-3.5" />
             Limpar
           </button>
         </div>
@@ -480,13 +480,14 @@ export function TVSearchView({
         <div
           data-tv-nav-row="search-kbd-grid"
           data-tv-nav-wrap="true"
-          className="grid grid-cols-6 gap-1.5"
+          className="flex flex-wrap -m-0.5"
         >
           {KEYBOARD_6X6.map((char) => (
             <button
               key={char}
               type="button"
               onClick={() => setQuery((q) => (q + char).slice(0, 64))}
+              style={{ width: 'calc(16.666% - 4px)', margin: '2px' }}
               className={kbdKeyCls}
             >
               {char}
@@ -495,29 +496,29 @@ export function TVSearchView({
         </div>
 
         {/* Barra inferior: Espaço e Apagar */}
-        <div data-tv-nav-row="search-kbd-bottom" className="grid grid-cols-2 gap-2">
+        <div data-tv-nav-row="search-kbd-bottom" className="flex items-center">
           <button
             type="button"
             onClick={() => setQuery((q) => (q + ' ').slice(0, 64))}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-2 inline-flex flex-1 items-center justify-center rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
             }`}
           >
-            <Space className="h-4 w-4" />
+            <Space className="mr-1.5 h-4 w-4" />
             Espaço
           </button>
           <button
             type="button"
             onClick={() => setQuery((q) => q.slice(0, -1))}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`inline-flex flex-1 items-center justify-center rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
             }`}
           >
-            <Delete className="h-4 w-4" />
+            <Delete className="mr-1.5 h-4 w-4" />
             Apagar
           </button>
         </div>
@@ -678,28 +679,28 @@ export function TVSearchView({
             <div
               data-tv-nav-row="search-grid"
               data-tv-nav-wrap="true"
-              className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5"
+              className="flex flex-wrap p-1 pb-10"
             >
               {results.map((item, idx) => {
                 const badge = resolveUserBadge(userBadges, item);
                 return (
-                  <MediaCard
-                    key={`${item.id}-${idx}`}
-                    item={item}
-                    fullWidth
-                    inWatchlist={watchlistIds.has(item.id) || Boolean(badge?.inWishlist)}
-                    userBadge={badge}
-                    isLightTheme={isLightTheme}
-                    onSelect={handleSelectResult}
-                    onOpenActions={onOpenActions}
-                  />
+                  <div key={`${item.id}-${idx}`} className="mr-3 mb-4">
+                    <MediaCard
+                      item={item}
+                      inWatchlist={watchlistIds.has(item.id) || Boolean(badge?.inWishlist)}
+                      userBadge={badge}
+                      isLightTheme={isLightTheme}
+                      onSelect={handleSelectResult}
+                      onOpenActions={onOpenActions}
+                    />
+                  </div>
                 );
               })}
               {loadingMore &&
                 Array.from({ length: 5 }).map((_, skIdx) => (
                   <div
                     key={`sk-${skIdx}`}
-                    className="aspect-[2/3] w-full animate-pulse rounded-xl bg-white/10"
+                    className="mr-3 mb-4 aspect-[2/3] w-36 shrink-0 animate-pulse rounded-xl bg-white/10 sm:w-44 md:w-48"
                   />
                 ))}
             </div>
