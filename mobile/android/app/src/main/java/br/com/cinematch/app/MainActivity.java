@@ -24,6 +24,8 @@ import java.lang.reflect.Method;
 public class MainActivity extends BridgeActivity {
     private long lastBackPressedAtMs = 0L;
     private volatile boolean splashHidden = false;
+    private boolean pendingAuthResumeReload = false;
+    private boolean handledAppLinkOnResume = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -165,12 +167,38 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
+        if (!"tv".equals(BuildConfig.FLAVOR) && getBridge() != null && getBridge().getWebView() != null) {
+            String currentUrl = getBridge().getWebView().getUrl();
+            if (currentUrl != null && (
+                currentUrl.contains("/login") ||
+                currentUrl.contains("/cadastro") ||
+                currentUrl.contains("/sso-callback") ||
+                currentUrl.contains("clerk")
+            )) {
+                pendingAuthResumeReload = true;
+            }
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         CookieManager.getInstance().flush();
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().requestFocus();
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            webView.requestFocus();
+            if (!"tv".equals(BuildConfig.FLAVOR) && pendingAuthResumeReload && !handledAppLinkOnResume) {
+                pendingAuthResumeReload = false;
+                webView.postDelayed(() -> {
+                    CookieManager.getInstance().flush();
+                    webView.reload();
+                }, 150L);
+            }
         }
+        handledAppLinkOnResume = false;
     }
 
     @Override
@@ -220,8 +248,14 @@ public class MainActivity extends BridgeActivity {
         if (data == null) return;
         String url = data.toString();
         if (url.startsWith("https://cinematch-azure.vercel.app/") && getBridge() != null && getBridge().getWebView() != null) {
+            pendingAuthResumeReload = false;
+            handledAppLinkOnResume = true;
             CookieManager.getInstance().flush();
-            getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(url));
+            WebView webView = getBridge().getWebView();
+            webView.post(() -> {
+                webView.stopLoading();
+                webView.loadUrl(url);
+            });
         }
     }
 }
