@@ -628,13 +628,16 @@ export default function ClaquetTvPage() {
     loadUserBadges,
   ]);
 
-  // Checagem de atualização no Android TV (Capacitor.getPlatform() === 'android')
+  // Checagem de atualização no Android TV (Capacitor ou JsBridge nativo)
   useEffect(() => {
     if (introActive || typeof window === 'undefined') return;
-    const cap = (window as unknown as {
+    const win = window as unknown as {
       Capacitor?: { getPlatform?: () => string };
-    }).Capacitor;
-    if (cap?.getPlatform?.() !== 'android') return;
+      ClaquetNativeUpdater?: unknown;
+    };
+    const isAndroidNative =
+      win.Capacitor?.getPlatform?.() === 'android' || Boolean(win.ClaquetNativeUpdater);
+    if (!isAndroidNative) return;
 
     let cancelled = false;
     void checkAndroidAppUpdate('tv', false)

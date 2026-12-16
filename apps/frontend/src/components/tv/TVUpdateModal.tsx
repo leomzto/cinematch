@@ -105,33 +105,48 @@ export async function checkAndroidAppUpdate(
   if (!appInfo) return null;
 
   const isLocalOrigin =
+    process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
     window.location.protocol === 'file:' ||
     window.location.protocol === 'capacitor:' ||
     (window.location.hostname === 'localhost' && !window.location.port);
-  const endpoint = isLocalOrigin
-    ? `${REMOTE_API_BASE}/api/app-version?platform=${platform}`
-    : `/api/app-version?platform=${platform}`;
+  const cacheBust = Date.now();
+  const primaryEndpoint = isLocalOrigin
+    ? `${REMOTE_API_BASE}/api/app-version?platform=${platform}&_t=${cacheBust}`
+    : `/api/app-version?platform=${platform}&_t=${cacheBust}`;
+  const fallbackEndpoint = `${REMOTE_API_BASE}/tv/version.json?_t=${cacheBust}`;
 
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 4000);
+  const fetchJsonWithTimeout = async (url: string, timeoutMs = 8000) => {
+    const hasAbort = typeof AbortController !== 'undefined';
+    const controller = hasAbort ? new AbortController() : null;
+    const timeoutId = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as {
+        version?: string;
+        versionCode?: number;
+        apkUrl?: string;
+        mandatory?: boolean;
+        changelog?: string;
+        tv?: { version?: string; versionCode?: number; apkUrl?: string; mandatory?: boolean };
+        mobile?: { version?: string; versionCode?: number; apkUrl?: string; mandatory?: boolean };
+      };
+    } catch {
+      return null;
+    } finally {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    }
+  };
 
   try {
-    const res = await fetch(endpoint, {
-      method: 'GET',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-
-    const data = (await res.json()) as {
-      version?: string;
-      versionCode?: number;
-      apkUrl?: string;
-      mandatory?: boolean;
-      changelog?: string;
-      tv?: { version?: string; versionCode?: number; apkUrl?: string; mandatory?: boolean };
-      mobile?: { version?: string; versionCode?: number; apkUrl?: string; mandatory?: boolean };
-    };
+    const data =
+      (await fetchJsonWithTimeout(primaryEndpoint, 8000)) ??
+      (await fetchJsonWithTimeout(fallbackEndpoint, 8000));
+    if (!data) return null;
 
     const target = data[platform] ?? data;
     const latestVersion = target.version || data.version || '';
@@ -176,8 +191,6 @@ export async function checkAndroidAppUpdate(
     };
   } catch {
     return null;
-  } finally {
-    window.clearTimeout(timeoutId);
   }
 }
 
