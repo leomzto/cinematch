@@ -77,6 +77,10 @@ export const envSchema = z
       emptyToUndefined,
       z.string().trim().url('CINESTREAM_FENIXFLIX_MANIFEST_URL deve ser uma URL válida.').optional(),
     ),
+    CINESTREAM_KINGCINE_MANIFEST_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().url('CINESTREAM_KINGCINE_MANIFEST_URL deve ser uma URL válida.').optional(),
+    ),
     CINESTREAM_BXSTREAMS_MANIFEST_URL: z.preprocess(
       emptyToUndefined,
       z.string().trim().url('CINESTREAM_BXSTREAMS_MANIFEST_URL deve ser uma URL válida.').optional(),

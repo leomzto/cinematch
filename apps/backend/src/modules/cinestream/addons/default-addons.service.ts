@@ -54,6 +54,15 @@ const GLOBAL_DEFAULT_ADDONS: GlobalAddonSeedSpec[] = [
     defaultManifestUrl:
       'https://streailer.elfhosted.com/%7B%22language%22%3A%22pt-BR%22%2C%22playerTarget%22%3A%22internal%22%2C%22externalLink%22%3Afalse%2C%22showRecap%22%3Atrue%2C%22onlyRecaps%22%3Afalse%7D/manifest.json',
   },
+  {
+    addonKey: 'global:com.kingcine',
+    manifestId: 'com.kingcine',
+    defaultName: 'King Cine',
+    defaultDescription:
+      'Add-on padrão global compatível com Stremio para streams de filmes e séries do King Cine.',
+    envVar: 'CINESTREAM_KINGCINE_MANIFEST_URL',
+    defaultManifestUrl: 'https://king-cine.onrender.com/manifest.json',
+  },
 ];
 
 @Injectable()

@@ -86,6 +86,7 @@ export function TVSettingsView({
     { name: 'FenixFlix', status: 'checking', latencyMs: null },
     { name: 'SubDL', status: 'checking', latencyMs: null },
     { name: 'Streailer', status: 'checking', latencyMs: null },
+    { name: 'King Cine', status: 'checking', latencyMs: null },
   ]);
   const [dlnaDiag, setDlnaDiag] = useState<DlnaDiagnosticsInfo | null>(null);
   const [recentErrors, setRecentErrors] = useState<TVDiagnosticErrorEntry[]>([]);
@@ -119,7 +120,7 @@ export function TVSettingsView({
       }
     }
 
-    const targets = ['FenixFlix', 'SubDL', 'Streailer'];
+    const targets = ['FenixFlix', 'SubDL', 'Streailer', 'King Cine'];
     const sourceList = loadedAddons ?? addons;
     const results = await Promise.all(
       targets.map(async (targetName): Promise<AddonLatencyInfo> => {

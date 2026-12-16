@@ -51,19 +51,27 @@ function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
       const subRows: HTMLElement[][] = [];
       let currentTop: number | null = null;
       let bucket: HTMLElement[] = [];
-      const sorted = [...items].sort((a, b) =>
-        Math.abs(a.offsetTop - b.offsetTop) > 12
-          ? a.offsetTop - b.offsetTop
-          : a.offsetLeft - b.offsetLeft,
-      );
+      const rects = new Map<HTMLElement, { top: number; left: number }>();
+      for (const el of items) {
+        const r = el.getBoundingClientRect();
+        rects.set(el, { top: r.top, left: r.left });
+      }
+      const sorted = [...items].sort((a, b) => {
+        const posA = rects.get(a)!;
+        const posB = rects.get(b)!;
+        return Math.abs(posA.top - posB.top) > 12
+          ? posA.top - posB.top
+          : posA.left - posB.left;
+      });
       for (const el of sorted) {
-        if (currentTop === null || Math.abs(el.offsetTop - currentTop) <= 12) {
-          if (currentTop === null) currentTop = el.offsetTop;
+        const pos = rects.get(el)!;
+        if (currentTop === null || Math.abs(pos.top - currentTop) <= 12) {
+          if (currentTop === null) currentTop = pos.top;
           bucket.push(el);
         } else {
           subRows.push(bucket);
           bucket = [el];
-          currentTop = el.offsetTop;
+          currentTop = pos.top;
         }
       }
       if (bucket.length > 0) subRows.push(bucket);
@@ -106,8 +114,6 @@ function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true
     }
   }
 
-  if (!movedVertically) return;
-
   const scrollBox = el.closest<HTMLElement>('[data-tv-scroll-container="true"]');
   if (scrollBox) {
     const elRect = el.getBoundingClientRect();
@@ -119,6 +125,8 @@ function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true
     }
     return;
   }
+
+  if (!movedVertically) return;
 
   if (typeof window !== 'undefined') {
     const elRect = el.getBoundingClientRect();
