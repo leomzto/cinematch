@@ -72,7 +72,9 @@ export function isAllowedCorsOrigin(
   if (
     normalizedOrigin === 'null' ||
     normalizedOrigin.startsWith('file://') ||
-    normalizedOrigin.startsWith('capacitor://')
+    normalizedOrigin.startsWith('capacitor://') ||
+    normalizedOrigin === 'https://localhost' ||
+    normalizedOrigin === 'http://localhost'
   ) {
     return true;
   }
