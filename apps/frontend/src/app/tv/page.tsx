@@ -200,12 +200,17 @@ export default function ClaquetTvPage() {
   }>({ open: false, item: null, nonPtSources: [], seasons: [], initialPositionSeconds: 0 });
   const [loadingDirectPlay, setLoadingDirectPlay] = useState(false);
 
-  // Login QR Code / 6 dígitos
+  // Login QR Code / 6 dígitos e Usuário/Senha
   const [pairModalOpen, setPairModalOpen] = useState(false);
+  const [pairMode, setPairMode] = useState<'qr' | 'password'>('qr');
   const [pairCode, setPairCode] = useState('');
   const [pairUrl, setPairUrl] = useState('');
   const [pairStatus, setPairStatus] = useState<'idle' | 'loading' | 'waiting' | 'signing_in' | 'error'>('idle');
   const [pairError, setPairError] = useState<string | null>(null);
+  const [loginIdentifier, setLoginIdentifier] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   // Retomada Exata (Continuar Assistindo) & Update Modal Android TV
   const [resumePrompt, setResumePrompt] = useState<{
@@ -659,8 +664,12 @@ export default function ClaquetTvPage() {
       btn?.focus();
     }, 60);
     const onKeyDown = (e: KeyboardEvent) => {
+      const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (e.key === 'Backspace' && activeTag === 'INPUT') {
+        return;
+      }
       const code = e.keyCode || e.which;
-      if (e.key === 'Escape' || e.key === 'Backspace' || code === 27 || code === 4) {
+      if (e.key === 'Escape' || e.key === 'Backspace' || code === 27 || code === 4 || code === 461 || code === 10009) {
         e.preventDefault();
         setPairModalOpen(false);
         setTimeout(() => focusFirstInTVMain('[data-tv-main="true"]'), 40);
@@ -860,6 +869,54 @@ export default function ClaquetTvPage() {
       setPairError('Não foi possível gerar o código agora. Tente novamente.');
     }
   }, []);
+
+  const handlePasswordLogin = useCallback(async () => {
+    const identifier = loginIdentifier.trim();
+    if (!identifier || !loginPassword) {
+      setLoginError('Informe seu usuário ou e-mail e sua senha.');
+      return;
+    }
+    setLoginLoading(true);
+    setLoginError(null);
+    try {
+      const res = await apiRequest<{
+        tvSessionToken: string;
+        user?: {
+          id: string;
+          displayName?: string | null;
+          email: string;
+          avatarUrl?: string | null;
+        };
+      }>('/auth/tv-pair/password-login', {
+        method: 'POST',
+        body: { identifier, password: loginPassword },
+        skipAuth: true,
+        skipRefresh: true,
+      });
+      if (!res?.tvSessionToken) {
+        throw new Error('Sessão não retornada pelo servidor.');
+      }
+      setTvSessionToken(res.tvSessionToken);
+      clearApiResponseCache();
+      try {
+        window.dispatchEvent(
+          new CustomEvent('claquet-tv-auth-changed', {
+            detail: { token: res.tvSessionToken, user: res.user ?? null },
+          }),
+        );
+      } catch {
+        window.dispatchEvent(new Event('claquet-tv-auth-changed'));
+      }
+      setLoginPassword('');
+      setPairModalOpen(false);
+      setTimeout(() => focusFirstInTVMain('[data-tv-main="true"]'), 40);
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : 'Usuário ou senha inválidos.';
+      setLoginError(msg);
+    } finally {
+      setLoginLoading(false);
+    }
+  }, [loginIdentifier, loginPassword]);
 
   useEffect(() => {
     if (!pairModalOpen || pairStatus !== 'waiting' || !pairCode) return undefined;
@@ -1670,7 +1727,7 @@ export default function ClaquetTvPage() {
                       <div
                         data-tv-nav-row="explore-grid"
                         data-tv-nav-wrap="true"
-                        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3 sm:gap-4"
+                        className="flex flex-wrap gap-3 sm:gap-4"
                       >
                         {exploreItems.map((item, idx) => {
                           const badge = resolveUserBadge(userBadges, item);
@@ -1678,7 +1735,6 @@ export default function ClaquetTvPage() {
                             <MediaCard
                               key={`explore-${item.id}-${idx}`}
                               item={item}
-                              fullWidth
                               inWatchlist={watchlistIds.has(item.id) || Boolean(badge?.inWishlist)}
                               userBadge={badge}
                               compact={preferences.cardDensity === 'compact'}
@@ -1722,7 +1778,7 @@ export default function ClaquetTvPage() {
                 <div
                   data-tv-nav-row="watchlist-grid"
                   data-tv-nav-wrap="true"
-                  className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3 sm:gap-4"
+                  className="flex flex-wrap gap-3 sm:gap-4"
                 >
                   {watchlistItems.map((item, idx) => {
                     const badge = resolveUserBadge(userBadges, item);
@@ -1730,7 +1786,6 @@ export default function ClaquetTvPage() {
                       <MediaCard
                         key={`wl-${item.id}-${idx}`}
                         item={item}
-                        fullWidth
                         inWatchlist
                         userBadge={badge}
                         compact={preferences.cardDensity === 'compact'}
@@ -2090,49 +2145,123 @@ export default function ClaquetTvPage() {
               <X className="h-4 w-4" />
             </button>
             <h2 className="text-xl font-black">Entrar na TV</h2>
-            <p className="mt-1 text-xs text-slate-300">
-              Escaneie o QR Code ou acesse /tv/pair no celular e digite o código:
-            </p>
+            <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl bg-white/5 p-1">
+              <button
+                type="button"
+                onClick={() => setPairMode('qr')}
+                className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
+                  pairMode === 'qr' ? 'bg-[#0064FF] text-white' : 'text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                QR Code
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPairMode('password');
+                  setLoginError(null);
+                }}
+                className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
+                  pairMode === 'password' ? 'bg-[#0064FF] text-white' : 'text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                Usuário e Senha
+              </button>
+            </div>
 
-            {pairStatus === 'loading' && (
-              <div className="py-10 flex justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-[#0064FF]" />
-              </div>
-            )}
+            {pairMode === 'qr' ? (
+              <>
+                <p className="mt-3 text-xs text-slate-300">
+                  Escaneie o QR Code ou acesse /tv/pair no celular e digite o código:
+                </p>
 
-            {(pairStatus === 'waiting' || pairStatus === 'signing_in') && pairCode && (
-              <div className="my-5 space-y-4">
-                {pairUrl && (
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-                      pairUrl,
-                    )}`}
-                    alt="QR Code Login TV"
-                    referrerPolicy="no-referrer"
-                    className="mx-auto h-44 w-44 rounded-2xl bg-white p-2"
+                {pairStatus === 'loading' && (
+                  <div className="py-10 flex justify-center">
+                    <Loader2 className="h-8 w-8 animate-spin text-[#0064FF]" />
+                  </div>
+                )}
+
+                {(pairStatus === 'waiting' || pairStatus === 'signing_in') && pairCode && (
+                  <div className="my-5 space-y-4">
+                    {pairUrl && (
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                          pairUrl,
+                        )}`}
+                        alt="QR Code Login TV"
+                        referrerPolicy="no-referrer"
+                        className="mx-auto h-44 w-44 rounded-2xl bg-white p-2"
+                      />
+                    )}
+                    <div className="rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 py-3 text-3xl font-black tracking-[0.35em]">
+                      {pairCode}
+                    </div>
+                    {pairStatus === 'signing_in' && (
+                      <p className="text-xs font-bold text-emerald-400">Conectando sua conta...</p>
+                    )}
+                  </div>
+                )}
+
+                {pairStatus === 'error' && (
+                  <div className="my-5 space-y-3">
+                    <p className="text-sm text-rose-400">{pairError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void startTvPairing()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      Gerar Novo Código
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handlePasswordLogin();
+                }}
+                className="mt-4 space-y-3 text-left"
+              >
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-300">
+                    Usuário ou e-mail
+                  </label>
+                  <input
+                    type="text"
+                    value={loginIdentifier}
+                    onChange={(e) => setLoginIdentifier(e.target.value)}
+                    placeholder="seu_usuario ou email@exemplo.com"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#0064FF] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
                   />
-                )}
-                <div className="rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 py-3 text-3xl font-black tracking-[0.35em]">
-                  {pairCode}
                 </div>
-                {pairStatus === 'signing_in' && (
-                  <p className="text-xs font-bold text-emerald-400">Conectando sua conta...</p>
-                )}
-              </div>
-            )}
-
-            {pairStatus === 'error' && (
-              <div className="my-5 space-y-3">
-                <p className="text-sm text-rose-400">{pairError}</p>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-300">Senha</label>
+                  <input
+                    type="password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Sua senha"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#0064FF] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                  />
+                </div>
+                {loginError && <p className="text-xs font-semibold text-rose-400">{loginError}</p>}
                 <button
-                  type="button"
-                  onClick={() => void startTvPairing()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold"
+                  type="submit"
+                  disabled={loginLoading}
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#0064FF] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#1e75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
                 >
-                  <RefreshCw className="h-4 w-4" />
-                  Gerar Novo Código
+                  {loginLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Entrando...
+                    </>
+                  ) : (
+                    'Entrar'
+                  )}
                 </button>
-              </div>
+              </form>
             )}
           </div>
         </div>

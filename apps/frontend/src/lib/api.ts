@@ -585,18 +585,36 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     const serializedBody: BodyInit | undefined =
       body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body);
 
-    const makeHeaders = (token: string | null): Headers => {
-      const h = new Headers(headers);
-      if (body !== undefined && !isFormData && !h.has('Content-Type')) {
-        h.set('Content-Type', 'application/json');
+    const makeHeaders = (token: string | null): Record<string, string> => {
+      const h: Record<string, string> = {};
+      if (headers) {
+        if (typeof Headers !== 'undefined' && headers instanceof Headers) {
+          headers.forEach((value, key) => {
+            h[key] = value;
+          });
+        } else if (Array.isArray(headers)) {
+          for (const [key, value] of headers) {
+            h[key] = value;
+          }
+        } else {
+          for (const [key, value] of Object.entries(headers as Record<string, string>)) {
+            if (value !== undefined) {
+              h[key] = String(value);
+            }
+          }
+        }
+      }
+      const hasContentType = Object.keys(h).some((k) => k.toLowerCase() === 'content-type');
+      if (body !== undefined && !isFormData && !hasContentType) {
+        h['Content-Type'] = 'application/json';
       }
       if (!skipAuth && token) {
-        h.set('Authorization', `Bearer ${token}`);
+        h['Authorization'] = `Bearer ${token}`;
       }
       if (!skipAuth && typeof window !== 'undefined') {
         const tvToken = getTvSessionToken();
         if (tvToken) {
-          h.set('X-Claquet-Tv-Token', tvToken);
+          h['X-Claquet-Tv-Token'] = tvToken;
         }
       }
       return h;

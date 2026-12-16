@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   ServiceUnavailableException,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { randomInt } from 'crypto';
@@ -205,5 +206,77 @@ export class TvPairingController {
       this.logger.warn(`Erro ao aprovar pareamento TV: ${err instanceof Error ? err.message : String(err)}`);
       throw new ServiceUnavailableException('Falha ao conectar a TV. Tente novamente.');
     }
+  }
+
+  @Post('password-login')
+  @HttpCode(HttpStatus.OK)
+  async passwordLogin(@Body() body: { identifier?: string; password?: string }) {
+    const identifier = (body?.identifier ?? '').trim();
+    const password = body?.password ?? '';
+    if (!identifier || !password) {
+      throw new BadRequestException('Informe usuário/e-mail e senha.');
+    }
+
+    const clerkSecret = process.env.CLERK_SECRET_KEY?.trim();
+    if (!clerkSecret) {
+      throw new ServiceUnavailableException('Autenticação indisponível no momento.');
+    }
+
+    const dbUser = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { username: { equals: identifier, mode: 'insensitive' } },
+          { email: { equals: identifier, mode: 'insensitive' } },
+        ],
+      },
+      select: {
+        id: true,
+        email: true,
+        displayName: true,
+        avatarUrl: true,
+        clerkUserId: true,
+      },
+    });
+
+    if (!dbUser?.clerkUserId) {
+      throw new UnauthorizedException('Usuário ou senha inválidos.');
+    }
+
+    try {
+      const clerkRes = await fetch(
+        `https://api.clerk.com/v1/users/${encodeURIComponent(dbUser.clerkUserId)}/verify_password`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${clerkSecret}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ password }),
+        },
+      );
+      if (!clerkRes.ok) {
+        throw new UnauthorizedException('Usuário ou senha inválidos.');
+      }
+      const data = (await clerkRes.json()) as { verified?: boolean };
+      if (!data.verified) {
+        throw new UnauthorizedException('Usuário ou senha inválidos.');
+      }
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        throw err;
+      }
+      this.logger.warn(`Erro ao verificar senha na Clerk: ${err instanceof Error ? err.message : String(err)}`);
+      throw new ServiceUnavailableException('Não foi possível validar suas credenciais agora.');
+    }
+
+    return {
+      tvSessionToken: signTvSessionToken(dbUser.id),
+      user: {
+        id: dbUser.id,
+        displayName: dbUser.displayName || dbUser.email || 'Usuário Claquet',
+        email: dbUser.email || '',
+        avatarUrl: dbUser.avatarUrl ?? null,
+      },
+    };
   }
 }

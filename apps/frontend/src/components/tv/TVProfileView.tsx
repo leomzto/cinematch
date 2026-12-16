@@ -325,29 +325,29 @@ export function TVProfileView({
       </div>
 
       {/* Estatísticas Reais */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className={`rounded-2xl border p-4 ${cardSurface}`}>
+      <div className="flex flex-wrap -mx-1.5">
+        <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
           <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
             <Film className="h-4 w-4 text-[#0064FF]" />
             Assistidos
           </div>
           <p className="mt-2 text-2xl font-black">{watchedCount ?? '—'}</p>
         </div>
-        <div className={`rounded-2xl border p-4 ${cardSurface}`}>
+        <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
           <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
             <Bookmark className="h-4 w-4 text-emerald-400" />
             Minha Lista
           </div>
           <p className="mt-2 text-2xl font-black">{wishlistCount}</p>
         </div>
-        <div className={`rounded-2xl border p-4 ${cardSurface}`}>
+        <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
           <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
             <Popcorn className="h-4 w-4 text-amber-400" />
             Avaliações
           </div>
           <p className="mt-2 text-2xl font-black">{ratedCount ?? '—'}</p>
         </div>
-        <div className={`rounded-2xl border p-4 ${cardSurface}`}>
+        <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
           <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
             <Tv className="h-4 w-4 text-purple-400" />
             Favoritos
@@ -361,12 +361,12 @@ export function TVProfileView({
         <h2 className="text-base sm:text-lg font-extrabold opacity-85">Sua Coleção</h2>
         <div
           data-tv-nav-row="profile-shortcuts"
-          className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+          className="flex flex-wrap -mx-2"
         >
           <button
             type="button"
             onClick={() => setSubPage('watchlist')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
@@ -383,7 +383,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('continue')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0064FF]/15 text-[#3b82f6]">
@@ -400,7 +400,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('library')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
