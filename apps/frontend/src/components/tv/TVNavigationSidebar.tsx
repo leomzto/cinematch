@@ -174,8 +174,9 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       data-tv-sidebar="true"
       onMouseEnter={() => onExpandedChange(true)}
       onMouseLeave={() => onExpandedChange(false)}
-      className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r transition-transform duration-75 select-none ${surfaceBg} ${
-        expanded ? 'w-[260px] shadow-lg shadow-black/50' : 'w-[80px]'
+      style={{ contain: 'layout style paint' }}
+      className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r select-none ${surfaceBg} ${
+        expanded ? 'w-[260px]' : 'w-[80px]'
       }`}
     >
       {/* Topo: Logo + Perfil */}

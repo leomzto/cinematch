@@ -143,6 +143,16 @@ export function TVTitleDetailModal({
   });
 
   useEffect(() => {
+    const t = setTimeout(() => {
+      const actionBtn = document.querySelector<HTMLElement>(
+        '[data-tv-detail-modal="true"] [data-tv-nav-row="detail-actions"] button:not([disabled])',
+      );
+      actionBtn?.focus();
+    }, 30);
+    return () => clearTimeout(t);
+  }, [item.id]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const code = e.keyCode || e.which;
       const isBack =
@@ -470,14 +480,16 @@ export function TVTitleDetailModal({
             : 'border-white/15 bg-[#0a101d] text-white'
         }`}
       >
-        <button
-          type="button"
-          aria-label="Fechar detalhes"
-          onClick={onClose}
-          className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-black/70 text-white transition-colors duration-75 hover:bg-black/90 focus:outline-none focus:ring-2 focus:ring-white"
-        >
-          <X className="h-5 w-5" />
-        </button>
+        <div data-tv-nav-row="detail-close" className="absolute right-4 top-4 z-20">
+          <button
+            type="button"
+            aria-label="Fechar detalhes"
+            onClick={onClose}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/70 text-white transition-colors duration-75 hover:bg-black/90 focus:outline-none focus:ring-2 focus:ring-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
 
         {/* Backdrop Header */}
         <div className="relative h-56 sm:h-72 w-full overflow-hidden bg-slate-900">

@@ -143,6 +143,7 @@ export default function ClaquetTvPage() {
     });
   }, []);
   const lastFocusedCardRef = useRef<HTMLButtonElement | null>(null);
+  const handleSelectDetailItem = useCallback((it: TVCatalogRailItem) => setDetailItem(it), []);
 
   const [preferences, setPreferences] = useState<TVPreferences>(() => loadTVPreferences());
   const [introActive, setIntroActive] = useState(true);
@@ -1739,7 +1740,7 @@ export default function ClaquetTvPage() {
                               userBadge={badge}
                               compact={preferences.cardDensity === 'compact'}
                               isLightTheme={isLight}
-                              onSelect={(it) => setDetailItem(it)}
+                              onSelect={handleSelectDetailItem}
                               onOpenActions={handleOpenCardActions}
                             />
                           );
@@ -1790,7 +1791,7 @@ export default function ClaquetTvPage() {
                         userBadge={badge}
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
-                        onSelect={(it) => setDetailItem(it)}
+                        onSelect={handleSelectDetailItem}
                         onOpenActions={handleOpenCardActions}
                       />
                     );

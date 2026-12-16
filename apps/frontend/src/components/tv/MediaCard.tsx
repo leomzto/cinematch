@@ -54,6 +54,7 @@ function MediaCardImpl({
 }: MediaCardProps) {
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const enterPressedOnCardRef = useRef(false);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current) {
@@ -145,11 +146,16 @@ function MediaCardImpl({
             onOpenActions(item, e.currentTarget);
           }
         }}
+        onBlur={() => {
+          enterPressedOnCardRef.current = false;
+          clearLongPress();
+        }}
         onKeyDown={(e) => {
           const code = e.keyCode || e.which;
           if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
             e.preventDefault();
             e.stopPropagation();
+            enterPressedOnCardRef.current = true;
             if (!e.repeat && !longPressTimerRef.current) {
               longPressTriggeredRef.current = false;
               triggerLongPressActions(e.currentTarget);
@@ -164,6 +170,10 @@ function MediaCardImpl({
             e.preventDefault();
             e.stopPropagation();
             clearLongPress();
+            if (!enterPressedOnCardRef.current) {
+              return;
+            }
+            enterPressedOnCardRef.current = false;
             if (longPressTriggeredRef.current) {
               longPressTriggeredRef.current = false;
               return;
