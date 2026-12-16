@@ -409,7 +409,7 @@ export function TVSearchView({
           : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
     }`;
 
-  const kbdKeyCls = `flex h-10 items-center justify-center rounded-lg border text-sm font-bold transition-transform duration-75 focus:scale-105 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+  const kbdKeyCls = `flex h-10 items-center justify-center rounded-lg border text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
     isLightTheme
       ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200 focus:bg-[#0064FF] focus:text-white'
       : 'border-white/15 bg-white/[0.08] text-white hover:bg-white/20 focus:bg-[#0064FF] focus:border-white'

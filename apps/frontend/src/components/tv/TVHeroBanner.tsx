@@ -115,7 +115,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               }
             }}
             onClick={() => onPlay(current)}
-            className="inline-flex items-center gap-2.5 rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white shadow-md shadow-[#0064FF]/40 transition-transform duration-150 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+            className="inline-flex items-center gap-2.5 rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white shadow-md shadow-[#0064FF]/40 transition-colors duration-150 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
           >
             <Play className="h-4 w-4 sm:h-5 sm:w-5 fill-white" />
             Assistir
@@ -126,7 +126,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               type="button"
               data-tv-focusable="true"
               onClick={(e) => onWatchTrailer(current, e.currentTarget)}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white transition-transform duration-150 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white transition-colors duration-150 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
             >
               <Play className="h-4 w-4" />
               Ver Trailer
@@ -137,7 +137,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onClick={() => onDetails(current)}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white transition-transform duration-150 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white transition-colors duration-150 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
           >
             <Info className="h-4 w-4 sm:h-5 sm:w-5" />
             Detalhes
@@ -147,7 +147,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onClick={() => onToggleWatchlist(current)}
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm sm:text-base font-semibold transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-white focus:scale-105 ${
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm sm:text-base font-semibold transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-white ${
               inWatchlist
                 ? 'border-emerald-400/60 bg-emerald-950/85 text-emerald-200'
                 : 'border-white/25 bg-[#070B14]/80 text-white hover:bg-[#070B14]/92'

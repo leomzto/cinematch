@@ -55,9 +55,8 @@ select:focus,
 [data-tv-focusable="true"]:focus,
 [data-tv-nav]:focus,
 [data-tv-seekbar-focused="true"] {
-  outline: 3px solid #ffffff !important;
-  outline-offset: 2px !important;
-  box-shadow: 0 0 0 4px rgba(0, 100, 255, 0.9), 0 0 22px rgba(0, 100, 255, 0.75) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px rgba(0, 100, 255, 0.9), 0 0 18px rgba(0, 100, 255, 0.7) !important;
 }
 
 [data-tv-rail] button,

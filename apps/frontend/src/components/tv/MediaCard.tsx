@@ -179,7 +179,7 @@ function MediaCardImpl({
           }
           onSelect(item);
         }}
-        className={`group relative flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.04] ${widthClass} ${
+        className={`group relative flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900 shadow-sm hover:shadow-xl'
             : 'border-white/10 bg-[#0d1424] text-white hover:border-white/30'

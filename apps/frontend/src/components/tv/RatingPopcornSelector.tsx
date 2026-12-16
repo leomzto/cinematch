@@ -41,7 +41,7 @@ export function RatingPopcornSelector({
                 disabled={saving}
                 aria-label={`Avaliar com ${value} baldes de pipoca`}
                 onClick={() => onRate(value)}
-                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] focus:scale-110 ${
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   active
                     ? 'border-amber-400 bg-amber-500/20 text-amber-400'
                     : isLightTheme

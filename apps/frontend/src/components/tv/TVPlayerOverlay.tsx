@@ -1143,7 +1143,7 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(0);
                   }}
                   onClick={togglePlayPause}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white focus:scale-105"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-white" />}
                   {playing ? 'Pausar' : 'Reproduzir'}

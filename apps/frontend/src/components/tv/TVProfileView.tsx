@@ -366,7 +366,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('watchlist')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-75 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
@@ -383,7 +383,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('continue')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-75 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0064FF]/15 text-[#3b82f6]">
@@ -400,7 +400,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('library')}
-            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-transform duration-75 focus:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">

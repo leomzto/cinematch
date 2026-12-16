@@ -120,7 +120,7 @@ export const MediaRail = memo(function MediaRail({
             onLoadMore();
           }
         }}
-        className="flex gap-3 sm:gap-4 overflow-x-auto py-3 px-2 snap-x snap-mandatory scrollbar-none"
+        className="flex gap-4 sm:gap-5 overflow-x-auto py-3 px-2 snap-x snap-mandatory scrollbar-none"
       >
         {items.map((item, idx) => {
           const badge = resolveUserBadge(userBadges, item);
