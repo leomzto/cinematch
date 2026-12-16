@@ -1,19 +1,19 @@
 {
-  "version": "1.7.4",
-  "versionCode": 23,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.4-AndroidTV.apk",
+  "version": "1.7.5",
+  "versionCode": 24,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.5-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "Sincronização bidirecional completa entre Minhas Séries (/series) e Claquet TV+ (próximo episódio SxxExx, percentual real da série e atualização automática ao concluir episódio >= 90%).",
+  "changelog": "Paridade 1:1 entre Tizen, webOS e Android TV com bundle local, login por QR Code e usuário/senha, add-on padrão King Cine, scroll horizontal/vertical corrigido, confirmação ao sair do player, fluidez 0ms e auto-update Android.",
   "tv": {
-    "version": "1.7.4",
-    "versionCode": 23,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.4-AndroidTV.apk",
+    "version": "1.7.5",
+    "versionCode": 24,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.7.5-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.7.4",
-    "versionCode": 23,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.7.4-Android-Mobile.apk",
+    "version": "1.7.5",
+    "versionCode": 24,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.7.5-Android-Mobile.apk",
     "mandatory": false
   }
 }
