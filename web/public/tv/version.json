@@ -1,22 +1,22 @@
 {
-  "version": "1.10.10",
-  "versionCode": 151,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.10/Claquet-TV-v1.10.10-AndroidTV.apk",
-  "sha256": "412515118440292669fbe78f72efde8d38df4f4d752352b35f0a7d32355e65bc",
+  "version": "1.10.11",
+  "versionCode": 152,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.11/Claquet-TV-v1.10.11-AndroidTV.apk",
+  "sha256": "4339465c4753efdcc409a6a09553633eb9c81ea750f1cab6966b680fb650c435",
   "mandatory": false,
-  "changelog": "v1.10.10: botão Limpar busca em /stream, duração formatada Xh Ym no TVTitleDetailModal, listener claquet:tv-toggle-audio no TVPlayerOverlay e suporte/registro de tecla AudioTrack (keyCode 10209/222) em Smart TVs.",
+  "changelog": "v1.10.11: atalho rápido Claquet Wrapped em /perfil, guia completo de atalhos do controle remoto em TVSettingsView (Captions, Audio, Stop) e registro nativo das teclas coloridas ColorF0Red/Green/Yellow/Blue no Tizen.",
   "tv": {
-    "version": "1.10.10",
-    "versionCode": 151,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.10/Claquet-TV-v1.10.10-AndroidTV.apk",
-    "sha256": "412515118440292669fbe78f72efde8d38df4f4d752352b35f0a7d32355e65bc",
+    "version": "1.10.11",
+    "versionCode": 152,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.11/Claquet-TV-v1.10.11-AndroidTV.apk",
+    "sha256": "4339465c4753efdcc409a6a09553633eb9c81ea750f1cab6966b680fb650c435",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.10",
-    "versionCode": 151,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.10/Claquet-v1.10.10-Android-Mobile.apk",
-    "sha256": "780ae63a8359cb305bde23c577cb8f8832a5b536e69abbd969523155b6168789",
+    "version": "1.10.11",
+    "versionCode": 152,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.11/Claquet-v1.10.11-Android-Mobile.apk",
+    "sha256": "894b8db52bfbfc9f9a0258ab70d9374b9d321f42f5d826d51deae6f7035dd249",
     "mandatory": false
   }
 }

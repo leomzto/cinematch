@@ -621,6 +621,15 @@ export default function PerfilPage() {
         eyebrow="O CINEMA PELO SEU OLHAR"
         title="Meu perfil"
         subtitle="Seu repertório, estatísticas, séries, filmes e cartão compartilhável."
+        actions={
+          <Link
+            href="/estatisticas"
+            className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2 text-[12px] font-semibold text-[var(--text)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
+            <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+            Claquet Wrapped
+          </Link>
+        }
       />
 
       {mediaError ? <AlertBanner variant="error" message={mediaError} /> : null}

@@ -256,6 +256,10 @@ export function initNativeTvAdapters(): void {
         'AudioTrack',
         'MediaSkipForward',
         'MediaSkipBackward',
+        'ColorF0Red',
+        'ColorF1Green',
+        'ColorF2Yellow',
+        'ColorF3Blue',
       ];
       for (const k of mediaKeys) {
         try {

@@ -784,6 +784,9 @@ export function TVSettingsView({
             <span className="rounded bg-sky-500/20 px-2 py-0.5 font-semibold text-sky-300">Azul / Info: Perfil</span>
             <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">CH+/CH-: Pular 3 linhas</span>
             <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">[ / ]: Delay legenda</span>
+            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">Captions: Legendas</span>
+            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">Audio: Áudio/Fontes</span>
+            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">Stop: Sair do Player</span>
           </div>
         </div>
       </section>
