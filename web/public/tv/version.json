@@ -1,19 +1,19 @@
 {
-  "version": "1.8.25",
-  "versionCode": 50,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.25/Claquet-TV-v1.8.25-AndroidTV.apk",
+  "version": "1.8.26",
+  "versionCode": 51,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.26/Claquet-TV-v1.8.26-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.25: SubtitleSettingsPanel com touch-manipulation no Mobile/Web, TVPlayerOverlay e MediaCard sem flex-gap para paridade LG webOS + aria-pressed no toggle de legendas, revalidação de sessão no claquet:tv-relaunch (webOS) e download OTA sem cache HTTP no ClaquetUpdaterPlugin (Android TV e Mobile).",
+  "changelog": "v1.8.26: SubtitleSettingsPanel com aria-pressed e touch-manipulation nas opções de tamanho/cor/fonte/fundo, gaveta de legendas do TVPlayerOverlay com flex sem gap e aria-pressed para LG webOS, encaminhamento de MENU/MEDIA_STEP_FORWARD/BACKWARD na Android TV e registro de Menu/Tools no Samsung Tizen.",
   "tv": {
-    "version": "1.8.25",
-    "versionCode": 50,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.25/Claquet-TV-v1.8.25-AndroidTV.apk",
+    "version": "1.8.26",
+    "versionCode": 51,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.26/Claquet-TV-v1.8.26-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.25",
-    "versionCode": 50,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.25/Claquet-v1.8.25-Android-Mobile.apk",
+    "version": "1.8.26",
+    "versionCode": 51,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.26/Claquet-v1.8.26-Android-Mobile.apk",
     "mandatory": false
   }
 }

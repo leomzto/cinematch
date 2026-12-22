@@ -209,8 +209,9 @@ export function SubtitleSettingsPanel({
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={settings.size === opt.value}
                 onClick={() => update('size', opt.value)}
-                className={`rounded-lg border py-1 text-[11px] font-semibold transition-colors ${
+                className={`touch-manipulation rounded-lg border py-1 text-[11px] font-semibold transition-colors ${
                   settings.size === opt.value
                     ? 'border-[var(--primary)] bg-[var(--primary)]/20 text-white'
                     : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -230,10 +231,11 @@ export function SubtitleSettingsPanel({
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={settings.color === opt.value}
                 onClick={() => update('color', opt.value)}
                 title={opt.label}
                 aria-label={`Cor ${opt.label}`}
-                className={`h-6 w-6 rounded-full border-2 transition-transform hover:scale-110 ${
+                className={`h-6 w-6 touch-manipulation rounded-full border-2 transition-transform hover:scale-110 ${
                   settings.color === opt.value
                     ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/40'
                     : 'border-white/25'
@@ -252,8 +254,9 @@ export function SubtitleSettingsPanel({
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={settings.fontFamily === opt.value}
                 onClick={() => update('fontFamily', opt.value)}
-                className={`rounded-lg border py-1 text-[11px] font-medium transition-colors ${
+                className={`touch-manipulation rounded-lg border py-1 text-[11px] font-medium transition-colors ${
                   settings.fontFamily === opt.value
                     ? 'border-[var(--primary)] bg-[var(--primary)]/20 text-white'
                     : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -273,8 +276,9 @@ export function SubtitleSettingsPanel({
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={settings.background === opt.value}
                 onClick={() => update('background', opt.value)}
-                className={`rounded-lg border py-1 text-[11px] font-medium transition-colors ${
+                className={`touch-manipulation rounded-lg border py-1 text-[11px] font-medium transition-colors ${
                   settings.background === opt.value
                     ? 'border-[var(--primary)] bg-[var(--primary)]/20 text-white'
                     : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'

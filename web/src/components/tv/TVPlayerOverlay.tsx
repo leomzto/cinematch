@@ -1617,17 +1617,18 @@ export function TVPlayerOverlay({
                         <button
                           key={`${track.code}-${idx}`}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => {
                             setSelectedSubtitleIndex(idx);
                             if (!subtitlesEnabled) setSubtitlesEnabled(true);
                           }}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`flex w-full items-center justify-between rounded-xl border p-3 text-left text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             selected
                               ? 'border-[#0064FF] bg-[#0064FF]/20 text-white'
                               : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
                           }`}
                         >
-                          <span className="truncate">
+                          <span className="mr-2 truncate">
                             {track.label || track.code.toUpperCase()}
                           </span>
                           {selected && <Check className="h-4 w-4 shrink-0 text-[#0064FF]" />}
@@ -1647,7 +1648,7 @@ export function TVPlayerOverlay({
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Tamanho
                 </p>
-                <div data-drawer-group="subtitle-size" className="grid grid-cols-3 gap-2">
+                <div data-drawer-group="subtitle-size" className="flex -mx-1">
                   {(
                     [
                       { value: 'small', label: 'Pequena' },
@@ -1660,8 +1661,9 @@ export function TVPlayerOverlay({
                       <button
                         key={opt.value}
                         type="button"
+                        aria-pressed={selected}
                         onClick={() => setSubtitleSize(opt.value)}
-                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`flex-1 mx-1 rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           selected
                             ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
                             : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -1679,7 +1681,7 @@ export function TVPlayerOverlay({
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Cor
                 </p>
-                <div data-drawer-group="subtitle-color" className="grid grid-cols-2 gap-2">
+                <div data-drawer-group="subtitle-color" className="flex -mx-1">
                   {(
                     [
                       { value: 'white', label: 'Branca', swatch: 'bg-white' },
@@ -1691,14 +1693,15 @@ export function TVPlayerOverlay({
                       <button
                         key={opt.value}
                         type="button"
+                        aria-pressed={selected}
                         onClick={() => setSubtitleColor(opt.value)}
-                        className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`flex-1 mx-1 flex items-center justify-center rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           selected
                             ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
                             : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                         }`}
                       >
-                        <span className={`h-3 w-3 rounded-full ${opt.swatch}`} />
+                        <span className={`mr-2 h-3 w-3 rounded-full ${opt.swatch}`} />
                         {opt.label}
                       </button>
                     );
@@ -1716,7 +1719,7 @@ export function TVPlayerOverlay({
                     {formatSubtitleDelay(subtitleDelaySeconds)}
                   </span>
                 </div>
-                <div data-drawer-group="subtitle-delay" className="grid grid-cols-2 gap-2">
+                <div data-drawer-group="subtitle-delay" className="flex -mx-1">
                   <button
                     type="button"
                     aria-disabled={subtitleDelaySeconds <= SUBTITLE_DELAY_MIN}
@@ -1728,7 +1731,7 @@ export function TVPlayerOverlay({
                         ),
                       )
                     }
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`flex-1 mx-1 rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       subtitleDelaySeconds <= SUBTITLE_DELAY_MIN
                         ? 'border-white/10 bg-white/5 text-slate-500'
                         : 'border-white/15 bg-white/10 text-white hover:bg-white/15'
@@ -1747,7 +1750,7 @@ export function TVPlayerOverlay({
                         ),
                       )
                     }
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`flex-1 mx-1 rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       subtitleDelaySeconds >= SUBTITLE_DELAY_MAX
                         ? 'border-white/10 bg-white/5 text-slate-500'
                         : 'border-white/15 bg-white/10 text-white hover:bg-white/15'

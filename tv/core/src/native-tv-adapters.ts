@@ -36,6 +36,8 @@ export function initNativeTvAdapters(): void {
         'Search',
         'Info',
         'Caption',
+        'Menu',
+        'Tools',
         'Exit',
       ];
       for (const k of mediaKeys) {

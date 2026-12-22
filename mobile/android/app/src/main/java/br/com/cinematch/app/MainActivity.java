@@ -289,6 +289,7 @@ public class MainActivity extends BridgeActivity {
                 keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
                 keyCode == KeyEvent.KEYCODE_SEARCH ||
                 keyCode == KeyEvent.KEYCODE_INFO ||
+                keyCode == KeyEvent.KEYCODE_MENU ||
                 keyCode == KeyEvent.KEYCODE_CAPTIONS ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
@@ -299,6 +300,8 @@ public class MainActivity extends BridgeActivity {
                 keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD ||
+                keyCode == KeyEvent.KEYCODE_MEDIA_STEP_FORWARD ||
+                keyCode == KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_STOP
             )) {
                 return webView.dispatchKeyEvent(event);
