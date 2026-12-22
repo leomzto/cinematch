@@ -140,3 +140,7 @@ textarea {
 [data-tv-nav-row] button:active {
   opacity: 0.88;
 }
+
+[data-tv-scroll-container="true"] {
+  -webkit-overflow-scrolling: touch;
+}

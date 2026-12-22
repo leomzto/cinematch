@@ -1,19 +1,19 @@
 {
-  "version": "1.8.46",
-  "versionCode": 71,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.46/Claquet-TV-v1.8.46-AndroidTV.apk",
+  "version": "1.8.47",
+  "versionCode": 72,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.47/Claquet-TV-v1.8.47-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.46: /perfil com touch-manipulation no CTA de cadastro, TVSearchView com aria-pressed nas abas de tipo e touch-manipulation nos controles de filtro, scrollbar compacta nos resultados da busca em Smart TVs e encaminhamento das teclas coloridas PROG_RED/GREEN/YELLOW/BLUE na Android TV.",
+  "changelog": "v1.8.47: /perfil/gosto com touch-manipulation nos links de recomendação e auth, /tv/pair com autoComplete one-time-code + role=alert + touch-manipulation, -webkit-overflow-scrolling: touch nos containers TV e setGeolocationEnabled(false) na WebView Android TV.",
   "tv": {
-    "version": "1.8.46",
-    "versionCode": 71,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.46/Claquet-TV-v1.8.46-AndroidTV.apk",
+    "version": "1.8.47",
+    "versionCode": 72,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.47/Claquet-TV-v1.8.47-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.46",
-    "versionCode": 71,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.46/Claquet-v1.8.46-Android-Mobile.apk",
+    "version": "1.8.47",
+    "versionCode": 72,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.47/Claquet-v1.8.47-Android-Mobile.apk",
     "mandatory": false
   }
 }

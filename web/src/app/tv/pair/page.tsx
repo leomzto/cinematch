@@ -71,7 +71,7 @@ function TvPairContent() {
             </p>
             <Link
               href={`/login?redirect_url=${encodeURIComponent(`/tv/pair${code ? `?code=${code}` : ''}`)}`}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white hover:bg-[#1a75ff]"
+              className="inline-flex w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white hover:bg-[#1a75ff]"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               Entrar na minha conta
@@ -93,22 +93,24 @@ function TvPairContent() {
             <input
               type="text"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="000000"
               aria-label="Código de 6 dígitos da TV"
-              className="w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3.5 text-center font-mono text-2xl font-bold tracking-[0.35em] text-white placeholder:text-slate-500 focus:border-[#0064FF] focus:outline-none"
+              aria-invalid={Boolean(error)}
+              className="w-full touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-3.5 text-center font-mono text-2xl font-bold tracking-[0.35em] text-white placeholder:text-slate-500 focus:border-[#0064FF] focus:outline-none"
             />
             {error ? (
-              <p className="rounded-lg border border-red-500/35 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+              <p role="alert" className="rounded-lg border border-red-500/35 bg-red-950/50 px-3 py-2 text-xs text-red-200">
                 {error}
               </p>
             ) : null}
             <button
               type="submit"
               disabled={submitting || code.length !== 6}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0064FF] px-5 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#1a75ff] disabled:opacity-50"
+              className="inline-flex w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-[#0064FF] px-5 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#1a75ff] disabled:opacity-50"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

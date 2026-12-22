@@ -448,13 +448,13 @@ export default function PerfilGostoPage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/login"
-            className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -474,7 +474,7 @@ export default function PerfilGostoPage() {
           <>
             <Link
               href="/recomendacoes"
-              className="inline-flex items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
+              className="inline-flex touch-manipulation items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
             >
               <Sparkles className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
               Ver recomendações

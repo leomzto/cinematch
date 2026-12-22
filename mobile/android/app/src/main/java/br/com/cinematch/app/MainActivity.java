@@ -80,6 +80,7 @@ public class MainActivity extends BridgeActivity {
                 webView.setLongClickable(false);
                 webView.setSaveEnabled(false);
                 settings.setJavaScriptCanOpenWindowsAutomatically(false);
+                settings.setGeolocationEnabled(false);
                 int widthPx = Math.max(
                     getResources().getDisplayMetrics().widthPixels,
                     getResources().getDisplayMetrics().heightPixels
