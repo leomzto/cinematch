@@ -157,6 +157,10 @@ textarea::placeholder {
   color: rgba(148, 163, 184, 0.72);
 }
 
+[data-tv-card] {
+  touch-action: manipulation;
+}
+
 [role="dialog"] {
   overscroll-behavior: contain;
 }

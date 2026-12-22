@@ -132,7 +132,7 @@ function StoreAddonCard({
         <button
           type="button"
           onClick={() => onSelectDetail(addon)}
-          className="inline-flex items-center gap-1 rounded-[5px] border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:border-white/40 hover:text-white"
+          className="inline-flex touch-manipulation items-center gap-1 rounded-[5px] border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:border-white/40 hover:text-white"
         >
           <Info className="h-3.5 w-3.5" aria-hidden="true" />
           Detalhes
@@ -156,7 +156,7 @@ function StoreAddonCard({
           <button
             type="button"
             onClick={() => onSelectDetail(addon)}
-            className="inline-flex items-center gap-1.5 rounded-[5px] border border-[#0064FF]/50 bg-[#0064FF]/20 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#0064FF]/35"
+            className="inline-flex touch-manipulation items-center gap-1.5 rounded-[5px] border border-[#0064FF]/50 bg-[#0064FF]/20 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#0064FF]/35"
           >
             <Settings className="h-3.5 w-3.5" aria-hidden="true" />
             Configurar
@@ -166,7 +166,7 @@ function StoreAddonCard({
             type="button"
             disabled={isInstalling}
             onClick={() => onInstall(addon)}
-            className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#0064FF] px-3 py-1.5 text-xs font-extrabold text-white transition-colors hover:bg-[#0052d4] disabled:opacity-50"
+            className="inline-flex touch-manipulation items-center gap-1.5 rounded-[5px] bg-[#0064FF] px-3 py-1.5 text-xs font-extrabold text-white transition-colors hover:bg-[#0052d4] disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {isInstalling ? 'Instalando...' : 'Instalar'}

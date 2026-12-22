@@ -273,7 +273,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => void logout()}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--gold)]/50"
+              className="inline-flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--gold)]/50"
             >
               <LogOut className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
               <span>Sair desta conta</span>
@@ -347,7 +347,7 @@ export default function LoginPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void signIn.mfa.sendEmailCode()}
-                className="font-medium text-[var(--gold)] hover:underline disabled:opacity-50"
+                className="touch-manipulation font-medium text-[var(--gold)] hover:underline disabled:opacity-50"
               >
                 Reenviar código
               </button>
@@ -359,7 +359,7 @@ export default function LoginPage() {
                   setMfaCode('');
                   setLocalError(null);
                 }}
-                className="text-[var(--text-muted)] hover:text-[var(--text)]"
+                className="touch-manipulation text-[var(--text-muted)] hover:text-[var(--text)]"
               >
                 Voltar
               </button>
@@ -380,7 +380,7 @@ export default function LoginPage() {
                   setLoginMode('username');
                   setLocalError(null);
                 }}
-                className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[6px] text-xs font-semibold transition-colors ${
+                className={`inline-flex h-9 touch-manipulation items-center justify-center gap-1.5 rounded-[6px] text-xs font-semibold transition-colors ${
                   loginMode === 'username'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -397,7 +397,7 @@ export default function LoginPage() {
                   setLoginMode('email');
                   setLocalError(null);
                 }}
-                className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[6px] text-xs font-semibold transition-colors ${
+                className={`inline-flex h-9 touch-manipulation items-center justify-center gap-1.5 rounded-[6px] text-xs font-semibold transition-colors ${
                   loginMode === 'email'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -440,7 +440,7 @@ export default function LoginPage() {
                   type="button"
                   aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-[34px] text-[var(--text-muted)] hover:text-[var(--gold)]"
+                  className="absolute right-3 top-[34px] touch-manipulation text-[var(--text-muted)] hover:text-[var(--gold)]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
