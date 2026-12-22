@@ -119,6 +119,10 @@ img {
   -webkit-user-drag: none;
 }
 
+svg {
+  pointer-events: none;
+}
+
 button,
 a,
 select,

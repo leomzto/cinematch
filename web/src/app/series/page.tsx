@@ -352,7 +352,7 @@ export default function SeriesPage() {
         actions={
           <Link
             href="/busca?type=SERIES"
-            className="inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+            className="inline-flex touch-manipulation items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
           >
             Buscar novas séries
           </Link>
@@ -369,7 +369,7 @@ export default function SeriesPage() {
             type="button"
             aria-pressed={sectionTab === 'progress'}
             onClick={() => setSectionTab('progress')}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] px-4 py-1.5 text-[12px] font-semibold transition-colors ${
+            className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-4 py-1.5 text-[12px] font-semibold transition-colors ${
               sectionTab === 'progress'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -382,7 +382,7 @@ export default function SeriesPage() {
             type="button"
             aria-pressed={sectionTab === 'upcoming'}
             onClick={() => setSectionTab('upcoming')}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] px-4 py-1.5 text-[12px] font-semibold transition-colors ${
+            className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-4 py-1.5 text-[12px] font-semibold transition-colors ${
               sectionTab === 'upcoming'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -417,7 +417,7 @@ export default function SeriesPage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`inline-flex items-center gap-2 rounded-[6px] border px-3.5 py-2 text-xs font-medium transition-colors ${
+                  className={`inline-flex touch-manipulation items-center gap-2 rounded-[6px] border px-3.5 py-2 text-xs font-medium transition-colors ${
                     active
                       ? 'border-[var(--primary)] bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
                       : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'

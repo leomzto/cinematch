@@ -181,8 +181,8 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
     >
       {/* Topo: Logo + Perfil */}
       <div className="flex flex-col space-y-3 pt-5 px-3">
-        <div className="flex items-center gap-3 px-2 pb-2">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30">
+        <div className="flex items-center px-2 pb-2">
+          <div className="mr-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30">
             <Clapperboard className="h-5 w-5" />
           </div>
           {expanded && (
@@ -205,7 +205,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           aria-label={userName || 'Perfil'}
           aria-current={activeSection === 'profile' ? 'page' : undefined}
           onClick={() => selectAndReturnFocus('profile')}
-          className={`group relative flex items-center rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none ${
+          className={`group relative flex touch-manipulation items-center rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none ${
             profileFocused
               ? 'ring-2 ring-white bg-[#0064FF] text-white'
               : `focus:ring-2 focus:ring-[#0064FF] ${
@@ -257,7 +257,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
               onClick={() => selectAndReturnFocus(item.id)}
-              className={`group relative flex items-center rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
+              className={`group relative flex touch-manipulation items-center rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
                 isFocused
                   ? 'ring-2 ring-white bg-[#0064FF] text-white'
                   : `focus:ring-2 focus:ring-[#0064FF] ${
@@ -295,7 +295,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           aria-label="Configurações"
           aria-current={activeSection === 'settings' ? 'page' : undefined}
           onClick={() => selectAndReturnFocus('settings')}
-          className={`group relative flex w-full items-center rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
+          className={`group relative flex w-full touch-manipulation items-center rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
             settingsFocused
               ? 'ring-2 ring-white bg-[#0064FF] text-white'
               : `focus:ring-2 focus:ring-[#0064FF] ${
