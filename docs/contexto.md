@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.20`** (`versionCode 45` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.21`** (`versionCode 46` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-22` (`v1.8.21`):** Cobertura Total 3 Pilares — Pilar A (`AppShell.tsx`): `touch-manipulation` nos links da barra/gaveta mobile; Pilar B (`TVSearchView.tsx`): compactação vertical do painel esquerdo de teclado para exibição integral em 720p; Pilar C (Smart TVs): `applyTvImmersiveBars()` ocultando barras do sistema no flavor `tv` em `MainActivity.java` (Android TV) e `max-height`/`overflow-y: auto` no `[data-tv-split-pane="left"]` em `tv/core/src/tv.css` (Tizen/webOS).
 - **`2026-12-22` (`v1.8.20`):** Correção P0 + Cobertura 3 Pilares — (1) **Auto-Updater Mobile/TV sem HTTP 404:** URLs tag-pinned (`/releases/download/vX.X.X/...`) em `version.json` e `pinReleaseUrl()` em `/api/app-version/route.ts` + `User-Agent` explícito em `ClaquetUpdaterPlugin.java`; (2) **Busca Android TV / Smart TV 2 colunas:** breakpoint ajustado de `lg:` para `md:` (`768px`) em `TVSearchView.tsx` + regras explícitas `[data-tv-search-split="true"]` em `tv/core/src/tv.css`, mantendo teclado à esquerda e filmes/séries à direita; contrato e teste de layout em `tv-navigation-and-search.test.tsx`.
 - **`2026-12-22` (`v1.8.19`):** Cobertura Total 3 Pilares — Pilar A (`/notificacoes` e `/colecoes/[id]`): `loading="lazy"` + `decoding="async"` em pôsteres; Pilar B (`/tv`): fechamento por clique no backdrop do `TVUpdateModal.tsx` e remoção de `gap-2` no badge; Pilar C (Smart TVs & Android): paridade LG webOS sem `flex-gap` na barra superior de `TVTrailerModal.tsx` e checagem de integridade (`downloaded < contentLength`) no download OTA em `ClaquetUpdaterPlugin.java`.
 - **`2026-12-22` (`v1.8.18`):** Cobertura Total 3 Pilares — Pilar A (`/perfil`): `fetchPriority="high"`, `loading="lazy"` e `decoding="async"` em capa, avatar e prévias; Pilar B (`/tv`): `role="dialog"`, `aria-modal="true"`, `aria-label` e fechamento por clique no backdrop em `TVTitleDetailModal.tsx`; Pilar C (Smart TVs & Android): timeout de 8s com `AbortController` no fallback `/auth/me` de `tv-auth-shim.tsx` (Tizen/webOS) e `navigation` em `android:configChanges` no `AndroidManifest.xml` (evita recriar `MainActivity` ao parear controles Bluetooth).

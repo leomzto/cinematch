@@ -439,7 +439,7 @@ export function TVSearchView({
       {/* COLUNA ESQUERDA (~33%): Visor não-editável (zero IME) + Teclado 6x6 + Sugestões */}
       <aside
         data-tv-split-pane="left"
-        className={`mb-4 w-full shrink-0 space-y-2.5 rounded-2xl border p-3.5 md:mb-0 md:mr-5 md:w-[36%] lg:w-[34%] xl:w-[31%] ${
+        className={`mb-4 w-full shrink-0 space-y-2 rounded-2xl border p-3 md:mb-0 md:mr-5 md:w-[36%] lg:w-[34%] xl:w-[31%] ${
           isLightTheme ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.03]'
         }`}
       >
@@ -453,7 +453,7 @@ export function TVSearchView({
           role="status"
           aria-live="polite"
           aria-label="Texto da busca"
-          className={`flex min-h-[46px] items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${
+          className={`flex min-h-[40px] items-center justify-between rounded-xl border px-3 py-2 text-sm font-semibold ${
             isLightTheme
               ? 'border-slate-300 bg-white text-slate-900'
               : 'border-white/15 bg-[#0b1222] text-white'

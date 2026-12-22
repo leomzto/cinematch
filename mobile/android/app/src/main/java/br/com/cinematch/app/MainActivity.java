@@ -18,6 +18,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginHandle;
@@ -42,6 +45,7 @@ public class MainActivity extends BridgeActivity {
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
                     | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
             );
+            applyTvImmersiveBars();
         } else {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
@@ -231,11 +235,28 @@ public class MainActivity extends BridgeActivity {
         handledAppLinkOnResume = false;
     }
 
+    private void applyTvImmersiveBars() {
+        if (!"tv".equals(BuildConfig.FLAVOR)) return;
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
+            getWindow(),
+            getWindow().getDecorView()
+        );
+        if (controller != null) {
+            controller.setSystemBarsBehavior(
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            );
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && "tv".equals(BuildConfig.FLAVOR) && getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().requestFocus();
+        if (hasFocus && "tv".equals(BuildConfig.FLAVOR)) {
+            applyTvImmersiveBars();
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().requestFocus();
+            }
         }
     }
 

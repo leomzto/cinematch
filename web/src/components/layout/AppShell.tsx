@@ -479,7 +479,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       href={href}
                       aria-current={active ? 'page' : undefined}
                       onClick={() => setMenuOpen(false)}
-                      className={`flex items-center gap-2.5 rounded-[6px] px-3 py-2.5 text-[13px] font-medium ${
+                      className={`flex touch-manipulation items-center gap-2.5 rounded-[6px] px-3 py-2.5 text-[13px] font-medium ${
                         active
                           ? 'bg-[var(--primary-tint)] text-[var(--text)]'
                           : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
@@ -1099,7 +1099,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                         href={href}
                         aria-current={active ? 'page' : undefined}
                         onClick={() => setMenuOpen(false)}
-                        className={`flex items-center gap-2 rounded-[6px] px-3 py-2 text-[12px] font-medium ${
+                        className={`flex touch-manipulation items-center gap-2 rounded-[6px] px-3 py-2 text-[12px] font-medium ${
                           active
                             ? 'bg-[var(--primary-tint)] text-[var(--text)]'
                             : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
@@ -1188,7 +1188,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   key={href}
                   href={href}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[16px] px-1 py-1.5 text-[10px] transition-colors ${
+                  className={`relative flex min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-1 rounded-[16px] px-1 py-1.5 text-[10px] transition-colors ${
                     active
                       ? 'bg-[var(--primary)]/15 font-semibold text-[var(--primary)]'
                       : 'font-normal text-[var(--text-muted)] hover:text-[var(--text)]'
