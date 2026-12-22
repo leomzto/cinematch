@@ -519,7 +519,7 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery((q) => (q + ' ').slice(0, 64))}
-            className={`mr-2 inline-flex flex-1 items-center justify-center rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -531,7 +531,7 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery((q) => q.slice(0, -1))}
-            className={`inline-flex flex-1 items-center justify-center rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -545,15 +545,15 @@ export function TVSearchView({
         {/* Sugestões rápidas / Buscas recentes quando vazio */}
         {!query.trim() && (
           <div className="space-y-2 pt-1">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider opacity-65">
+            <div className="flex items-center text-[11px] font-bold uppercase tracking-wider opacity-65">
               {recentSearches.length > 0 ? (
                 <>
-                  <Clock className="h-3.5 w-3.5" />
+                  <Clock className="mr-1.5 h-3.5 w-3.5" />
                   Buscas recentes e sugestões
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                   Sugestões rápidas
                 </>
               )}
@@ -568,7 +568,7 @@ export function TVSearchView({
                   key={term}
                   type="button"
                   onClick={() => setQuery(term)}
-                  className={`mr-1.5 mb-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-1.5 mb-1.5 touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLightTheme
                       ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-200'
                       : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
