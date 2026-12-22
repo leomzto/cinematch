@@ -296,8 +296,8 @@ export function TVIntroSplash({
           </g>
         </svg>
 
-        <div className="flex items-center gap-2.5">
-          <span className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+        <div className="flex items-center">
+          <span className="mr-2.5 last:mr-0 text-3xl sm:text-4xl font-black tracking-tight text-white">
             Claquet
           </span>
           {variant === 'tv' && (

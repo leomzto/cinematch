@@ -813,7 +813,7 @@ export default function CineStreamHomePage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveType(value)}
-                  className={`relative py-1.5 text-xs font-bold uppercase tracking-[0.1em] transition-colors ${
+                  className={`relative touch-manipulation py-1.5 text-xs font-bold uppercase tracking-[0.1em] transition-colors ${
                     active
                       ? 'text-[var(--text)] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#0064FF]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text)]'

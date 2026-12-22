@@ -1,19 +1,19 @@
 {
-  "version": "1.8.51",
-  "versionCode": 76,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.51/Claquet-TV-v1.8.51-AndroidTV.apk",
+  "version": "1.8.52",
+  "versionCode": 77,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.52/Claquet-TV-v1.8.52-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.51: /busca com touch-manipulation nas pílulas de filtro e alternador Grade/Lista, TVPlayerOverlay com touch-manipulation em Fontes/Episódios/Próximo/Fechar, bloqueio de seleção em imagens em Smart TVs e KEYCODE_MEDIA_AUDIO_TRACK na Android TV.",
+  "changelog": "v1.8.52: /stream com touch-manipulation nas abas Tudo/Filmes/Séries, TVIntroSplash com mr-2.5 para paridade flex LG webOS, overscroll-behavior: contain em [role=dialog] nas Smart TVs e encaminhamento de KEYCODE_SETTINGS na Android TV.",
   "tv": {
-    "version": "1.8.51",
-    "versionCode": 76,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.51/Claquet-TV-v1.8.51-AndroidTV.apk",
+    "version": "1.8.52",
+    "versionCode": 77,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.52/Claquet-TV-v1.8.52-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.51",
-    "versionCode": 76,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.51/Claquet-v1.8.51-Android-Mobile.apk",
+    "version": "1.8.52",
+    "versionCode": 77,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.52/Claquet-v1.8.52-Android-Mobile.apk",
     "mandatory": false
   }
 }
