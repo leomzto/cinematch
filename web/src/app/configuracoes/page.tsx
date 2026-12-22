@@ -1009,6 +1009,8 @@ export default function ConfiguracoesPage() {
                       <img
                         src={resolveAvatarUrl(user.avatarUrl)!}
                         alt={user.displayName || user.email}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -2251,6 +2253,8 @@ export default function ConfiguracoesPage() {
                                 <img
                                   src={logoUrl}
                                   alt=""
+                                  loading="lazy"
+                                  decoding="async"
                                   className="h-4 w-4 shrink-0 rounded-[3px] object-cover"
                                 />
                               ) : null}

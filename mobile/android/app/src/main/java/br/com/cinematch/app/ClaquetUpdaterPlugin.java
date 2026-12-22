@@ -107,6 +107,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
         final Context appContext = context.getApplicationContext();
         EXECUTOR.execute(() -> {
             HttpURLConnection connection = null;
+            File apkFile = null;
             try {
                 emitProgress(webView, listener, 0, "downloading", null);
 
@@ -120,7 +121,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 cleanupOldApks(cacheUpdatesDir);
                 cleanupOldApks(externalDownloadsDir);
 
-                File apkFile = new File(updatesDir, "claquet-update-" + System.currentTimeMillis() + ".apk");
+                apkFile = new File(updatesDir, "claquet-update-" + System.currentTimeMillis() + ".apk");
 
                 connection = openWithRedirects(apkUrl, MAX_REDIRECTS);
                 int statusCode = connection.getResponseCode();
@@ -211,13 +212,14 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
                 installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
+                final String apkAbsolutePath = apkFile.getAbsolutePath();
                 MAIN_HANDLER.post(() -> {
                     try {
                         appContext.startActivity(installIntent);
                         if (call != null) {
                             JSObject res = new JSObject();
                             res.put("started", true);
-                            res.put("filePath", apkFile.getAbsolutePath());
+                            res.put("filePath", apkAbsolutePath);
                             call.resolve(res);
                         }
                     } catch (Exception launchErr) {
@@ -231,6 +233,10 @@ public class ClaquetUpdaterPlugin extends Plugin {
                     }
                 });
             } catch (Exception err) {
+                if (apkFile != null && apkFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    apkFile.delete();
+                }
                 String msg = err.getMessage() != null ? err.getMessage() : "Erro ao baixar atualização.";
                 emitProgress(webView, listener, 0, "error", msg);
                 if (call != null) {

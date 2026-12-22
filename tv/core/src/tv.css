@@ -111,6 +111,7 @@ select:focus,
   right: 0;
   z-index: 25;
   pointer-events: none;
+  overflow-wrap: anywhere;
 }
 
 img {

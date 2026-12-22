@@ -660,10 +660,10 @@ export function TVTitleDetailModal({
           {!loadingStreams &&
             sources.length > 0 &&
             !partitionSourcesByPtBr(sources).hasPtBrAudio && (
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-500/55 bg-amber-500/12 p-4">
-                <div className="space-y-1">
-                  <p className="flex items-center gap-2 text-sm font-extrabold text-amber-400">
-                    <AlertTriangle className="h-4 w-4 shrink-0" />
+              <div className="flex flex-wrap items-center justify-between rounded-2xl border border-amber-500/55 bg-amber-500/12 p-4">
+                <div className="mb-3 mr-4 space-y-1 sm:mb-0">
+                  <p className="flex items-center text-sm font-extrabold text-amber-400">
+                    <AlertTriangle className="mr-2 h-4 w-4 shrink-0" />
                     Áudio PT-BR indisponível. Buscar em inglês?
                   </p>
                   <p className="text-xs text-slate-300">
@@ -671,7 +671,7 @@ export function TVTitleDetailModal({
                     este título/episódio.
                   </p>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center">
                   <button
                     type="button"
                     onClick={() => {
@@ -690,14 +690,14 @@ export function TVTitleDetailModal({
                         episodeNumber: item.type === 'SERIES' ? selectedEpisode : undefined,
                       });
                     }}
-                    className="rounded-xl border-2 border-white bg-[#0064FF] px-4 py-2 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)]"
+                    className="mr-2.5 touch-manipulation rounded-xl border-2 border-white bg-[#0064FF] px-4 py-2 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)]"
                   >
                     Buscar em inglês
                   </button>
                   <button
                     type="button"
                     onClick={onClose}
-                    className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white"
+                    className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white"
                   >
                     Cancelar
                   </button>
@@ -719,11 +719,11 @@ export function TVTitleDetailModal({
           {castList.length > 0 && (
             <div>
               <h3 className="mb-2 text-xs font-bold uppercase tracking-wider opacity-70">Elenco</h3>
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="flex overflow-x-auto pb-1">
                 {castList.slice(0, 8).map((person) => (
                   <div
                     key={`${person.personId}-${person.name}`}
-                    className={`shrink-0 rounded-xl border px-3 py-2 text-xs ${
+                    className={`mr-2 last:mr-0 shrink-0 rounded-xl border px-3 py-2 text-xs ${
                       isLightTheme ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/5'
                     }`}
                   >
@@ -737,8 +737,8 @@ export function TVTitleDetailModal({
 
           {/* Temporadas e Episódios */}
           {loading ? (
-            <div className="flex items-center gap-2 text-sm opacity-70">
-              <Loader2 className="h-4 w-4 animate-spin" /> Carregando detalhes completos...
+            <div className="flex items-center text-sm opacity-70">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Carregando detalhes completos...
             </div>
           ) : (
             item.type === 'SERIES' &&
@@ -753,7 +753,7 @@ export function TVTitleDetailModal({
                         setSelectedSeason(s.seasonNumber);
                         setSelectedEpisode(s.episodes[0]?.episodeNumber ?? 1);
                       }}
-                      className={`mr-2 mb-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`mr-2 mb-2 touch-manipulation rounded-xl px-3.5 py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         selectedSeason === s.seasonNumber
                           ? 'bg-[#0064FF] text-white'
                           : isLightTheme
@@ -781,7 +781,7 @@ export function TVTitleDetailModal({
                             setSelectedEpisode(ep.episodeNumber);
                             void handlePlayAttempt(activeSeasonObj.seasonNumber, ep.episodeNumber);
                           }}
-                          className={`w-full sm:w-[calc(50%-8px)] mx-1 mb-2 flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`w-full sm:w-[calc(50%-8px)] mx-1 mb-2 touch-manipulation flex items-center justify-between rounded-xl border p-3 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             active
                               ? 'border-[#0064FF] bg-[#0064FF]/15'
                               : isLightTheme
@@ -789,7 +789,7 @@ export function TVTitleDetailModal({
                                 : 'border-white/10 bg-white/5 hover:bg-white/10'
                           }`}
                         >
-                          <div className="min-w-0">
+                          <div className="mr-3 min-w-0">
                             <p className="truncate text-xs font-bold">
                               E{ep.episodeNumber} · {ep.name}
                             </p>
@@ -813,23 +813,28 @@ export function TVTitleDetailModal({
 
       {/* Confirmação obrigatória antes de usar fontes em Inglês */}
       {englishConfirmModal.open && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/80 p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Áudio em Português indisponível"
+          className="fixed inset-0 z-60 flex items-center justify-center bg-black/80 p-4"
+        >
           <div className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#0d1424] p-6 text-white shadow-2xl">
-            <div className="flex items-center gap-3 text-amber-400">
-              <AlertTriangle className="h-6 w-6 shrink-0" />
+            <div className="flex items-center text-amber-400">
+              <AlertTriangle className="mr-3 h-6 w-6 shrink-0" />
               <h3 className="text-lg font-extrabold">Áudio em Português (PT-BR) indisponível</h3>
             </div>
             <p className="mt-3 text-sm text-slate-300 leading-relaxed">
               Não foi encontrado áudio em Português (PT-BR) para este título/episódio nos seus
               add-ons ativos no momento. Deseja exibir/reproduzir fontes com áudio em inglês?
             </p>
-            <div className="mt-5 flex flex-wrap justify-end gap-2.5">
+            <div className="mt-5 flex flex-wrap justify-end">
               <button
                 type="button"
                 onClick={() =>
                   setEnglishConfirmModal({ open: false, nonPtSources: [] })
                 }
-                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white"
+                className="mr-2.5 touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white"
               >
                 Cancelar / Voltar
               </button>
