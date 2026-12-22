@@ -59,14 +59,62 @@ export function TVTrailerModal({
     btnRefs.current[0]?.focus();
   }, []);
 
+  const togglePlay = useCallback(() => {
+    setPaused((prev) => {
+      if (prev) {
+        postYtCommand('playVideo');
+        return false;
+      }
+      postYtCommand('pauseVideo');
+      return true;
+    });
+  }, [postYtCommand]);
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      if (prev) {
+        postYtCommand('unMute');
+        return false;
+      }
+      postYtCommand('mute');
+      return true;
+    });
+  }, [postYtCommand]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key;
       const kc = e.keyCode;
-      if (k === 'Escape' || k === 'Backspace' || kc === 10009 || kc === 461) {
+      if (k === 'Escape' || k === 'Backspace' || kc === 10009 || kc === 461 || k === 'MediaStop' || kc === 413) {
         e.preventDefault();
         e.stopPropagation();
         handleClose();
+        return;
+      }
+      if (k === 'MediaPlayPause' || kc === 10252 || k === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePlay();
+        return;
+      }
+      if (k === 'MediaPlay' || kc === 415) {
+        e.preventDefault();
+        e.stopPropagation();
+        postYtCommand('playVideo');
+        setPaused(false);
+        return;
+      }
+      if (k === 'MediaPause' || kc === 19) {
+        e.preventDefault();
+        e.stopPropagation();
+        postYtCommand('pauseVideo');
+        setPaused(true);
+        return;
+      }
+      if (k === 'm' || k === 'M') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleMute();
         return;
       }
       if (k === 'ArrowLeft') {
@@ -85,27 +133,7 @@ export function TVTrailerModal({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [focusedIdx, handleClose]);
-
-  const togglePlay = () => {
-    if (paused) {
-      postYtCommand('playVideo');
-      setPaused(false);
-    } else {
-      postYtCommand('pauseVideo');
-      setPaused(true);
-    }
-  };
-
-  const toggleMute = () => {
-    if (muted) {
-      postYtCommand('unMute');
-      setMuted(false);
-    } else {
-      postYtCommand('mute');
-      setMuted(true);
-    }
-  };
+  }, [focusedIdx, handleClose, postYtCommand, toggleMute, togglePlay]);
 
   return (
     <div
@@ -120,7 +148,7 @@ export function TVTrailerModal({
           <button
             type="button"
             onClick={handleClose}
-            className="mr-3 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
+            className="mr-3 flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-white/25 bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
             aria-label="Voltar"
           >
             <ArrowLeft className="h-5 w-5" />
@@ -136,7 +164,7 @@ export function TVTrailerModal({
         <button
           type="button"
           onClick={handleClose}
-          className="rounded-full bg-white/10 p-2 hover:bg-white/20"
+          className="touch-manipulation rounded-full bg-white/10 p-2 hover:bg-white/20"
           aria-label="Fechar trailer"
         >
           <X className="h-5 w-5" />
@@ -173,11 +201,12 @@ export function TVTrailerModal({
             btnRefs.current[0] = el;
           }}
           type="button"
+          aria-pressed={!paused}
           onFocus={() => setFocusedIdx(0)}
           onClick={togglePlay}
-          className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border-2 border-white bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
+          className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
         >
-          {paused ? <Play className="h-4 w-4 fill-white" /> : <Pause className="h-4 w-4" />}
+          {paused ? <Play className="mr-2 h-4 w-4 fill-white" /> : <Pause className="mr-2 h-4 w-4" />}
           {paused ? 'Reproduzir' : 'Pausar'}
         </button>
 
@@ -186,11 +215,12 @@ export function TVTrailerModal({
             btnRefs.current[1] = el;
           }}
           type="button"
+          aria-pressed={muted}
           onFocus={() => setFocusedIdx(1)}
           onClick={toggleMute}
-          className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
         >
-          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          {muted ? <VolumeX className="mr-2 h-4 w-4" /> : <Volume2 className="mr-2 h-4 w-4" />}
           {muted ? 'Ativar Som' : 'Silenciar'}
         </button>
 
@@ -201,9 +231,9 @@ export function TVTrailerModal({
           type="button"
           onFocus={() => setFocusedIdx(2)}
           onClick={handleClose}
-          className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
         >
-          <X className="h-4 w-4" />
+          <X className="mr-2 h-4 w-4" />
           Fechar / Voltar
         </button>
       </div>

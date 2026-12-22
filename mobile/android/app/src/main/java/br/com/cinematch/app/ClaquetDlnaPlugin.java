@@ -123,11 +123,16 @@ public class ClaquetDlnaPlugin extends Plugin {
 
     @PluginMethod
     public void discoverDevices(PluginCall call) {
+        final Context ctx = getContext();
+        if (ctx == null) {
+            call.reject("Contexto indisponível.");
+            return;
+        }
         final int timeoutMs = Math.max(1500, Math.min(8000, call.getInt("timeoutMs", 3500)));
         EXECUTOR.execute(() -> {
             WifiManager.MulticastLock lock = null;
             try {
-                WifiManager wifi = (WifiManager) getContext().getApplicationContext()
+                WifiManager wifi = (WifiManager) ctx.getApplicationContext()
                     .getSystemService(Context.WIFI_SERVICE);
                 if (wifi != null) {
                     lock = wifi.createMulticastLock("claquet_dlna_ssdp");

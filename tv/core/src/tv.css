@@ -116,3 +116,8 @@ select:focus,
 img {
   -webkit-user-drag: none;
 }
+
+button,
+a {
+  touch-action: manipulation;
+}

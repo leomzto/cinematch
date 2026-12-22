@@ -1,19 +1,19 @@
 {
-  "version": "1.8.31",
-  "versionCode": 56,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.31/Claquet-TV-v1.8.31-AndroidTV.apk",
+  "version": "1.8.32",
+  "versionCode": 57,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.32/Claquet-TV-v1.8.32-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.31: Switch e PopcornRating com touch-manipulation e decoding=async no App Padrão/Mobile, TVUpdateModal com progressbar ARIA e paridade LG webOS, bloqueio de popups JS automáticos na Android TV (MainActivity) e overscroll-behavior: contain no painel lateral de busca TV.",
+  "changelog": "v1.8.32: PasswordInput com aria-invalid e touch-manipulation, TVTrailerModal com atalhos de mídia (MediaPlayPause/MediaStop/m) + aria-pressed + paridade LG webOS, guarda null-safe em ClaquetDlnaPlugin.discoverDevices (Android) e touch-action: manipulation global em tv.css (Tizen/webOS).",
   "tv": {
-    "version": "1.8.31",
-    "versionCode": 56,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.31/Claquet-TV-v1.8.31-AndroidTV.apk",
+    "version": "1.8.32",
+    "versionCode": 57,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.32/Claquet-TV-v1.8.32-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.31",
-    "versionCode": 56,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.31/Claquet-v1.8.31-Android-Mobile.apk",
+    "version": "1.8.32",
+    "versionCode": 57,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.32/Claquet-v1.8.32-Android-Mobile.apk",
     "mandatory": false
   }
 }

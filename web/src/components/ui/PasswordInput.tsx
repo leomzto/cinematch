@@ -65,6 +65,7 @@ export function PasswordInput({
         <input
           id={inputId}
           type={showPassword ? 'text' : 'password'}
+          aria-invalid={Boolean(error)}
           disabled={disabled}
           onKeyDown={(event) => {
             checkKeyboardCapsLock(event);
@@ -85,7 +86,7 @@ export function PasswordInput({
           disabled={disabled}
           aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
           aria-pressed={showPassword}
-          className="absolute inset-y-0 right-0 flex items-center rounded-r-[6px] px-3 text-[var(--text-muted)] transition-colors hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="absolute inset-y-0 right-0 flex touch-manipulation items-center rounded-r-[6px] px-3 text-[var(--text-muted)] transition-colors hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {showPassword ? (
             <EyeOff className="h-4 w-4" aria-hidden="true" />
