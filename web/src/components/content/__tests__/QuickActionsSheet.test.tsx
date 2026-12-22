@@ -103,7 +103,7 @@ describe('QuickActionsSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: /Avaliar/i }));
     fireEvent.click(screen.getByRole('button', { name: '5' }));
     await waitFor(() => {
-      expect(updateLibraryItemMock).toHaveBeenCalledWith(101, { isWatched: true, rating: 5 });
+      expect(updateLibraryItemMock).toHaveBeenCalledWith(101, { isWatched: true, rating: 5, liked: true });
     });
 
     // 5. Gerenciar coleções e adicionar à coleção

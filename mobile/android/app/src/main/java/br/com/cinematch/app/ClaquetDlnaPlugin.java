@@ -475,7 +475,8 @@ public class ClaquetDlnaPlugin extends Plugin {
                     targetMime,
                     durationSeconds,
                     resolved.contentLength,
-                    DlnaProfileMode.FULL
+                    DlnaProfileMode.FULL,
+                    null
                 );
                 String body =
                     "<InstanceID>0</InstanceID>" +
@@ -1277,6 +1278,18 @@ public class ClaquetDlnaPlugin extends Plugin {
         long contentLength,
         DlnaProfileMode mode
     ) {
+        return buildDidlLiteMetadata(title, streamUrl, mimeType, durationSeconds, contentLength, mode, null);
+    }
+
+    private static String buildDidlLiteMetadata(
+        String title,
+        String streamUrl,
+        String mimeType,
+        int durationSeconds,
+        long contentLength,
+        DlnaProfileMode mode,
+        String subtitleUrl
+    ) {
         String safeTitle = escapeXml(title != null ? title : "Claquet TV+");
         String safeUrl = escapeXml(streamUrl);
         String resolvedMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "*";
@@ -1305,14 +1318,22 @@ public class ClaquetDlnaPlugin extends Plugin {
         StringBuilder sb = new StringBuilder();
         sb.append("<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ")
           .append("xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ")
-          .append("xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">")
+          .append("xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" ")
+          .append("xmlns:sec=\"http://www.sec.co.kr/\">")
           .append("<item id=\"0\" parentID=\"-1\" restricted=\"1\">")
           .append("<dc:title>").append(safeTitle).append("</dc:title>")
           .append("<upnp:class>object.item.videoItem</upnp:class>")
           .append("<res ").append(resAttrs).append(">")
           .append(safeUrl)
-          .append("</res>")
-          .append("</item></DIDL-Lite>");
+          .append("</res>");
+        if (subtitleUrl != null && !subtitleUrl.trim().isEmpty() && mode != DlnaProfileMode.WILDCARD) {
+            String safeSub = escapeXml(subtitleUrl.trim());
+            String subType = safeSub.toLowerCase(Locale.ROOT).contains(".vtt") ? "vtt" : "srt";
+            sb.append("<sec:CaptionInfoEx sec:type=\"").append(subType).append("\">")
+              .append(safeSub)
+              .append("</sec:CaptionInfoEx>");
+        }
+        sb.append("</item></DIDL-Lite>");
         return sb.toString();
     }
 

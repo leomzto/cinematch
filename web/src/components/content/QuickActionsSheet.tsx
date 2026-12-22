@@ -29,7 +29,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { formatEpisodeCode } from '@claquet/shared';
+import { classifyRatingBucket, formatEpisodeCode } from '@claquet/shared';
 import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { PopcornRating } from '@/components/ui/PopcornRating';
@@ -680,8 +680,9 @@ export function QuickActionsSheet({
         commitUpdatedState({ rating: null, effectiveRating: null }, targetId);
         setStatusMessage('Avaliação removida.');
       } else {
-        await updateLibraryItem(targetId, { isWatched: true, rating: buckets });
-        commitUpdatedState({ isWatched: true, rating: buckets, inWishlist: false }, targetId);
+        const liked = classifyRatingBucket(buckets);
+        await updateLibraryItem(targetId, { isWatched: true, liked, rating: buckets });
+        commitUpdatedState({ isWatched: true, liked, rating: buckets, inWishlist: false }, targetId);
         setStatusMessage(
           `Avaliação salva: ${buckets} ${buckets === 1 ? 'balde' : 'baldes'} de pipoca.`,
         );

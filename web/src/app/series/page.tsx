@@ -150,9 +150,9 @@ export default function SeriesPage() {
     }
   }
 
-  const loadSeries = useCallback(async () => {
+  const loadSeries = useCallback(async (silent = false) => {
     if (!isAuthenticated) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const res = await getSeriesList(statusFilter);
@@ -163,7 +163,7 @@ export default function SeriesPage() {
         err instanceof ApiError ? err.message : 'Não foi possível carregar suas séries.',
       );
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [isAuthenticated, statusFilter]);
 
@@ -182,7 +182,7 @@ export default function SeriesPage() {
     if (isAuthenticated) {
       void loadSeries();
     }
-  }, [isAuthenticated, loadSeries]);
+  }, [isAuthenticated, loadSeries, loadUpcoming, sectionTab]);
 
   useEffect(() => {
     if (!isAuthenticated || typeof window === 'undefined') return undefined;
@@ -191,7 +191,10 @@ export default function SeriesPage() {
       const now = Date.now();
       if (now - lastRefreshAt < 2000) return;
       lastRefreshAt = now;
-      void loadSeries();
+      void loadSeries(true);
+      if (sectionTab === 'upcoming') {
+        void loadUpcoming();
+      }
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -204,7 +207,7 @@ export default function SeriesPage() {
       window.removeEventListener('focus', refreshOnFocus);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [isAuthenticated, loadSeries]);
+  }, [isAuthenticated, loadSeries, loadUpcoming, sectionTab]);
 
   useEffect(() => {
     if (isAuthenticated && sectionTab === 'upcoming') {

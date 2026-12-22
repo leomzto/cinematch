@@ -102,6 +102,20 @@ export class AddonStreamService {
     private readonly cache: AddonCacheService,
   ) {}
 
+  invalidateUserCache(userId: string): void {
+    const prefix = `${userId}:`;
+    for (const key of this.responseCache.keys()) {
+      if (key.startsWith(prefix)) {
+        this.responseCache.delete(key);
+      }
+    }
+    for (const key of this.inFlight.keys()) {
+      if (key.startsWith(prefix)) {
+        this.inFlight.delete(key);
+      }
+    }
+  }
+
   private isClientSideIpBoundAddon(addon: ResolvedActiveAddon): boolean {
     if (addon.protocol !== 'STREMIO' || !addon.manifestUrl || addon.isGlobalDefault) {
       return false;

@@ -134,6 +134,20 @@ export function TVProfileView({
         e.preventDefault();
         e.stopPropagation();
         setConfirmLogout(false);
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        const btns = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('[data-tv-nav-row="profile-logout-actions"] button'),
+        );
+        if (btns.length > 0) {
+          const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+          const delta = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+          const next = idx === -1 ? 0 : (idx + delta + btns.length) % btns.length;
+          btns[next]?.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKey, true);

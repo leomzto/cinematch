@@ -2111,7 +2111,12 @@ export default function ClaquetTvPage() {
 
       {/* Confirmação PT-BR -> Inglês para Play Direto */}
       {directEnglishModal.open && directEnglishModal.item && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Áudio em Português indisponível"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+        >
           <div className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#0d1424] p-6 text-white shadow-2xl">
             <div className="flex items-center gap-3 text-amber-400">
               <AlertTriangle className="h-6 w-6 shrink-0" />
@@ -2122,7 +2127,7 @@ export default function ClaquetTvPage() {
               <strong>{directEnglishModal.item.title}</strong>. Deseja buscar e reproduzir fontes com
               áudio em inglês?
             </p>
-            <div className="mt-5 flex justify-end gap-2.5">
+            <div data-tv-nav-row="direct-english-actions" className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() =>

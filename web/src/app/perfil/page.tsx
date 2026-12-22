@@ -589,17 +589,7 @@ export default function PerfilPage() {
       {/* Hero Social com Capa e Avatar sobreposto (Figma + Moviebase 5/6) */}
       <section className="overflow-hidden rounded-[16px] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-card)]">
         <div
-          role="button"
-          tabIndex={0}
-          onClick={() => setCoverPickerOpen(true)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setCoverPickerOpen(true);
-            }
-          }}
-          aria-label="Abrir opções da capa do perfil"
-          className="relative aspect-[16/5] min-h-[140px] max-h-[240px] w-full cursor-pointer bg-[var(--bg-muted)]"
+          className="relative aspect-[16/5] min-h-[140px] max-h-[240px] w-full bg-[var(--bg-muted)]"
         >
           {coverBackdrop ? (
             <img

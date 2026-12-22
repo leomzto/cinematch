@@ -241,6 +241,15 @@ textarea::placeholder {
   touch-action: manipulation;
 }
 
+@supports not (aspect-ratio: 1 / 1) {
+  [data-tv-card] > div:first-child {
+    min-height: 210px;
+  }
+  [data-tv-search-card="true"] > button > div:first-child {
+    min-height: 180px;
+  }
+}
+
 [role="dialog"] button:active {
   opacity: 0.85;
 }

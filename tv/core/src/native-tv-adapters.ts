@@ -170,6 +170,13 @@ export function initNativeTvAdapters(): void {
     });
     window.addEventListener('pagehide', () => {
       document.documentElement.dataset.tvWindowFocused = 'false';
+      if (w.tizen || isWebOsEnv) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+        } catch {
+          // ignore
+        }
+      }
     });
     window.addEventListener('pageshow', (ev: PageTransitionEvent) => {
       ensureTvFocusReady();

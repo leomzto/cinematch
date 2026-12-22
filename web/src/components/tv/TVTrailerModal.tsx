@@ -117,13 +117,22 @@ export function TVTrailerModal({
         toggleMute();
         return;
       }
-      if (k === 'ArrowLeft') {
+      if (kc === 23) {
+        const activeBtn = btnRefs.current[focusedIdx];
+        if (activeBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          activeBtn.click();
+        }
+        return;
+      }
+      if (k === 'ArrowLeft' || k === 'ArrowUp') {
         e.preventDefault();
         e.stopPropagation();
         const next = (focusedIdx - 1 + 3) % 3;
         setFocusedIdx(next);
         btnRefs.current[next]?.focus();
-      } else if (k === 'ArrowRight') {
+      } else if (k === 'ArrowRight' || k === 'ArrowDown') {
         e.preventDefault();
         e.stopPropagation();
         const next = (focusedIdx + 1) % 3;
