@@ -943,7 +943,7 @@ export default function ColecaoDetailPage() {
                     disabled={busy || idx === 0}
                     aria-label={`Mover ${item.content.title} para cima`}
                     onClick={() => void handleMoveItem(idx, -1)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)] disabled:opacity-40"
+                    className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)] disabled:opacity-40"
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -952,7 +952,7 @@ export default function ColecaoDetailPage() {
                     disabled={busy || idx === includedItems.length - 1}
                     aria-label={`Mover ${item.content.title} para baixo`}
                     onClick={() => void handleMoveItem(idx, 1)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)] disabled:opacity-40"
+                    className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)] disabled:opacity-40"
                   >
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -961,7 +961,7 @@ export default function ColecaoDetailPage() {
                     disabled={busy}
                     aria-label={`Remover ${item.content.title} da coleção`}
                     onClick={() => void handleRemoveItem(item)}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)] disabled:opacity-40"
+                    className="inline-flex h-8 touch-manipulation items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)] disabled:opacity-40"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Remover

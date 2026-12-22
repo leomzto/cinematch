@@ -476,9 +476,9 @@ export function TVSettingsView({
                   {addon.canUninstall && (
                     <button
                       type="button"
-                      aria-label={`Remover ${addon.name}`}
+                      aria-label={`Remover addon ${addon.name}`}
                       onClick={() => void handleRemoveAddon(addon)}
-                      className="rounded-lg bg-rose-500/15 p-1.5 text-rose-400 hover:bg-rose-500/25"
+                      className="touch-manipulation rounded-lg bg-rose-500/15 p-1.5 text-rose-400 hover:bg-rose-500/25"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -504,7 +504,7 @@ export function TVSettingsView({
                   defaultQuality: e.target.value as TVPreferences['defaultQuality'],
                 })
               }
-              className={`w-full rounded-xl border p-2.5 text-sm font-semibold ${
+              className={`w-full touch-manipulation rounded-xl border p-2.5 text-sm font-semibold ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >
@@ -526,7 +526,7 @@ export function TVSettingsView({
                   preferredAudio: mode === 'legendado' ? 'en' : 'pt-BR',
                 });
               }}
-              className={`w-full rounded-xl border p-2.5 text-sm font-semibold ${
+              className={`w-full touch-manipulation rounded-xl border p-2.5 text-sm font-semibold ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >
@@ -545,7 +545,7 @@ export function TVSettingsView({
                   subtitleLanguage: e.target.value as TVPreferences['subtitleLanguage'],
                 })
               }
-              className={`w-full rounded-xl border p-2.5 text-sm font-semibold ${
+              className={`w-full touch-manipulation rounded-xl border p-2.5 text-sm font-semibold ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >
@@ -565,7 +565,7 @@ export function TVSettingsView({
                   subtitleSize: e.target.value as 'sm' | 'md' | 'lg',
                 })
               }
-              className={`w-full rounded-xl border p-2.5 text-sm font-semibold ${
+              className={`w-full touch-manipulation rounded-xl border p-2.5 text-sm font-semibold ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >

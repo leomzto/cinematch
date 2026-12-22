@@ -127,6 +127,7 @@ export function initNativeTvAdapters(): void {
       const detail = (ev as CustomEvent<{ visibility?: boolean }>).detail;
       const visible = Boolean(detail?.visibility);
       document.documentElement.dataset.webosCursor = visible ? 'visible' : 'hidden';
+      window.dispatchEvent(new CustomEvent('claquet:webos-cursor', { detail: { visible } }));
       if (!visible) {
         ensureTvFocusReady();
       }

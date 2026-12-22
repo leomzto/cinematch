@@ -1133,6 +1133,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             HttpURLConnection conn = (HttpURLConnection) u.openConnection();
             conn.setRequestMethod(method);
             conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(20000);
 
