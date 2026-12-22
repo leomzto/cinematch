@@ -55,6 +55,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
   return (
     <section
       data-tv-hero-banner="true"
+      aria-label={`Destaque: ${current.title}`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -73,7 +74,8 @@ export const TVHeroBanner = memo(function TVHeroBanner({
       )}
 
       <div
-        className={`absolute inset-0 ${
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 ${
           isLightTheme
             ? 'bg-gradient-to-t from-slate-950 via-slate-950/65 to-slate-950/20 md:bg-gradient-to-r md:from-slate-950 md:via-slate-950/75 md:to-transparent'
             : 'bg-gradient-to-t from-[#050811] via-[#050811]/70 to-[#050811]/20 md:bg-gradient-to-r md:from-[#050811] md:via-[#050811]/75 md:to-transparent'

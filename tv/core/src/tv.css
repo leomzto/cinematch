@@ -194,7 +194,8 @@ textarea::placeholder {
   pointer-events: none;
 }
 
-[data-tv-hero="true"] {
+[data-tv-hero="true"],
+[data-tv-hero-banner="true"] {
   contain: layout style;
 }
 

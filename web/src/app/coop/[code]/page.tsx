@@ -1207,7 +1207,7 @@ export default function CoopRoomPage() {
                         id="coop-age"
                         value={maxBrAge}
                         onChange={(e) => setMaxBrAge(e.target.value)}
-                        className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+                        className="w-full touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
                       >
                         <option value="">Sem limite</option>
                         {BR_AGE_SCALE.map((age) => (
@@ -1265,7 +1265,7 @@ export default function CoopRoomPage() {
                               type="button"
                               aria-pressed={selected}
                               onClick={() => toggleGenre(g.id)}
-                              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                              className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                                 selected
                                   ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
                                   : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -1279,7 +1279,7 @@ export default function CoopRoomPage() {
                     </div>
                   ) : null}
 
-                  <Button type="submit" disabled={startingRound}>
+                  <Button type="submit" disabled={startingRound} className="touch-manipulation">
                     <Play className="h-4 w-4" aria-hidden="true" />
                     {startingRound ? 'Iniciando rodada...' : 'Iniciar rodada'}
                   </Button>

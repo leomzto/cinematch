@@ -1314,6 +1314,8 @@ public class ClaquetDlnaPlugin extends Plugin {
         if (lower.contains(".m3u8")) return "application/vnd.apple.mpegurl";
         if (lower.contains(".mpd")) return "application/dash+xml";
         if (lower.contains(".mkv")) return "video/x-matroska";
+        if (lower.contains(".webm")) return "video/webm";
+        if (lower.contains(".ts")) return "video/mp2t";
         return "video/mp4";
     }
 
