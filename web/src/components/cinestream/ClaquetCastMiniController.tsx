@@ -211,7 +211,7 @@ export function ClaquetCastMiniController() {
               disabled={session.loadingEpisode}
               aria-label="Próximo episódio na TV"
               title={`Próximo: T${nextEpisode.seasonNumber}E${nextEpisode.episodeNumber}`}
-              className="inline-flex h-8 items-center gap-1 rounded-[7px] border border-[var(--primary)]/40 bg-[var(--primary)]/15 px-2 text-[11px] font-semibold text-[#c5d0ff] hover:bg-[var(--primary)]/30 disabled:opacity-50"
+              className="inline-flex h-8 touch-manipulation items-center gap-1 rounded-[7px] border border-[var(--primary)]/40 bg-[var(--primary)]/15 px-2 text-[11px] font-semibold text-[#c5d0ff] hover:bg-[var(--primary)]/30 disabled:opacity-50"
             >
               {session.loadingEpisode ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -227,8 +227,9 @@ export function ClaquetCastMiniController() {
               type="button"
               onClick={() => setEpisodesOpen((prev) => !prev)}
               aria-label="Episódios da série"
+              aria-expanded={episodesOpen}
               title="Episódios"
-              className={`inline-flex h-8 items-center gap-1 rounded-[7px] border px-2 text-[11px] font-semibold transition-colors ${
+              className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-[7px] border px-2 text-[11px] font-semibold transition-colors ${
                 episodesOpen
                   ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
                   : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/15'

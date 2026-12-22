@@ -517,6 +517,12 @@ public class ClaquetDlnaPlugin extends Plugin {
         }
     }
 
+    @Override
+    protected void handleOnDestroy() {
+        stopLocalProxy();
+        super.handleOnDestroy();
+    }
+
     private synchronized void stopLocalProxy() {
         if (localProxyServer != null) {
             try {

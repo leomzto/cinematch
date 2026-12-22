@@ -127,6 +127,11 @@ export function initNativeTvAdapters(): void {
         ensureTvFocusReady();
       }
     });
+    document.addEventListener('webkitvisibilitychange', () => {
+      if (!(document as Document & { webkitHidden?: boolean }).webkitHidden) {
+        ensureTvFocusReady();
+      }
+    });
     window.addEventListener('focus', ensureTvFocusReady);
     window.addEventListener('pageshow', ensureTvFocusReady);
     window.addEventListener('online', () => {

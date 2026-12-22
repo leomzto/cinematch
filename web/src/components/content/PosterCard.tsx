@@ -108,7 +108,7 @@ export function PosterCard({
           href={targetHref}
           onClick={handleLinkClick}
           draggable={false}
-          className="block h-full w-full"
+          className="block h-full w-full touch-manipulation"
         >
           <img
             src={getTmdbPosterUrl(item.posterPath, 'w342')}
@@ -163,7 +163,7 @@ export function PosterCard({
       </div>
 
       {showSubtitle ? (
-        <Link href={targetHref} onClick={handleLinkClick} className="mt-2 block space-y-0.5">
+        <Link href={targetHref} onClick={handleLinkClick} className="mt-2 block touch-manipulation space-y-0.5">
           <p className="line-clamp-1 text-[13px] font-semibold text-[var(--text)] transition-colors group-hover:text-[var(--primary)]">
             {item.title}
           </p>
