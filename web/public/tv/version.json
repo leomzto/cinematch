@@ -1,22 +1,22 @@
 {
-  "version": "1.9.3",
-  "versionCode": 134,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.3/Claquet-TV-v1.9.3-AndroidTV.apk",
-  "sha256": "398b30bde95e6ffc6acd3ea927570cd4a1a1313c7d9050bda9dc9e045d384f66",
+  "version": "1.9.4",
+  "versionCode": 135,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.4/Claquet-TV-v1.9.4-AndroidTV.apk",
+  "sha256": "64593bcc30ccafa1f2cf7513cc8ee2f5fd54049264478684e9da66603e95e5d3",
   "mandatory": false,
-  "changelog": "v1.9.3: Descoberta anti-fadiga de gênero (/descoberta), TVNavigationSidebar com contador da Minha Lista e seta D-Pad, Em Alta nos Streamings reativo ao foco (/tv), TVTrailerModal com troca entre múltiplos trailers e fallback guiado permission_required_tv no ClaquetUpdaterPlugin.",
+  "changelog": "v1.9.4: atalho Assistir agora pós-match no Coop (/coop/[code]), Dual Subtitles (2ª legenda simultânea no topo) no TVPlayerOverlay, card Coop na TV com pôster (TVProfileView) e evento claquet:tv-deep-link no webOSRelaunch.",
   "tv": {
-    "version": "1.9.3",
-    "versionCode": 134,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.3/Claquet-TV-v1.9.3-AndroidTV.apk",
-    "sha256": "398b30bde95e6ffc6acd3ea927570cd4a1a1313c7d9050bda9dc9e045d384f66",
+    "version": "1.9.4",
+    "versionCode": 135,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.4/Claquet-TV-v1.9.4-AndroidTV.apk",
+    "sha256": "64593bcc30ccafa1f2cf7513cc8ee2f5fd54049264478684e9da66603e95e5d3",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.9.3",
-    "versionCode": 134,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.3/Claquet-v1.9.3-Android-Mobile.apk",
-    "sha256": "59e8977a13be2bc2bf8c5569689190f38386b7cbcb76b02bcb953235dfd3e01f",
+    "version": "1.9.4",
+    "versionCode": 135,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.4/Claquet-v1.9.4-Android-Mobile.apk",
+    "sha256": "3f4bb9e8a72698e98681a310453ae335ef0ed87f05824c3b5df5483fa6860f3b",
     "mandatory": false
   }
 }

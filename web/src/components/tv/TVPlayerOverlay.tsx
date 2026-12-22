@@ -397,6 +397,9 @@ export function TVPlayerOverlay({
   const [activeDrawer, setActiveDrawer] = useState<DrawerType>('none');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(preferences.subtitleLanguage !== 'off');
   const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState(0);
+  const [secondarySubtitleIndex, setSecondarySubtitleIndex] = useState<number | null>(null);
+  const [activeSecondarySubtitleLines, setActiveSecondarySubtitleLines] = useState<string[]>([]);
+  const lastSecondarySubtitleTextRef = useRef<string>('');
   const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>(() => {
     if (typeof window !== 'undefined' && window.localStorage.getItem('claquet:subtitle-settings:v1')) {
       const saved = loadSubtitleSettings();
@@ -626,6 +629,20 @@ export function TVPlayerOverlay({
       if (joined !== lastSubtitleTextRef.current) {
         lastSubtitleTextRef.current = joined;
         setActiveSubtitleLines(lines);
+      }
+
+      if (secondarySubtitleIndex !== null && secondarySubtitleIndex !== selectedSubtitleIndex) {
+        const secCues = parsedSubtitleCues[secondarySubtitleIndex] ?? [];
+        const secLines =
+          secCues.length > 0 ? getActiveSubtitleCues(secCues, timeSeconds, subtitleDelaySeconds) : [];
+        const secJoined = secLines.join('\n');
+        if (secJoined !== lastSecondarySubtitleTextRef.current) {
+          lastSecondarySubtitleTextRef.current = secJoined;
+          setActiveSecondarySubtitleLines(secLines);
+        }
+      } else if (lastSecondarySubtitleTextRef.current !== '') {
+        lastSecondarySubtitleTextRef.current = '';
+        setActiveSecondarySubtitleLines([]);
       }
     },
     [subtitlesEnabled, parsedSubtitleCues, selectedSubtitleIndex, subtitleDelaySeconds],
@@ -1465,6 +1482,21 @@ export function TVPlayerOverlay({
           })}
       </video>
 
+      {subtitlesEnabled && activeSecondarySubtitleLines.length > 0 && !screensaverActive && (
+        <div
+          data-tv-subtitle-secondary="true"
+          className="pointer-events-none fixed inset-x-0 top-12 z-25 flex justify-center px-8 transition-none"
+        >
+          <div className="max-w-[78%] rounded-xl bg-black/70 px-4 py-1.5 text-center text-sm font-semibold text-slate-200">
+            {activeSecondarySubtitleLines.map((line, idx) => (
+              <div key={`sec-${idx}`} className="whitespace-pre-line">
+                {line}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {subtitlesEnabled && activeSubtitleLines.length > 0 && !screensaverActive && (
         <div
           data-tv-subtitle-overlay="true"
@@ -1944,6 +1976,41 @@ export function TVPlayerOverlay({
                   </p>
                 )}
               </div>
+
+              {subtitleTracks.length > 1 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    2ª Legenda Simultânea (Topo)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSecondarySubtitleIndex(null)}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        secondarySubtitleIndex === null
+                          ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
+                          : 'border-white/10 bg-white/5 text-slate-300'
+                      }`}
+                    >
+                      Desativada
+                    </button>
+                    {subtitleTracks.map((track, i) => (
+                      <button
+                        key={`sec-sub-${track.code}-${i}`}
+                        type="button"
+                        onClick={() => setSecondarySubtitleIndex(i)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          secondarySubtitleIndex === i
+                            ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
+                            : 'border-white/10 bg-white/5 text-slate-300'
+                        }`}
+                      >
+                        {track.label || track.code.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Tamanho */}
               <div className="space-y-2">

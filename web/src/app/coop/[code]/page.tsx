@@ -1093,12 +1093,20 @@ export default function CoopRoomPage() {
                           </p>
                         </div>
                       </div>
-                      <Link
-                        href={`/conteudo/${chosenMatch.content.id}`}
-                        className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
-                      >
-                        Abrir detalhes
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/stream/${chosenMatch.content.id}`}
+                          className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+                        >
+                          Assistir agora
+                        </Link>
+                        <Link
+                          href={`/conteudo/${chosenMatch.content.id}`}
+                          className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-[12px] font-bold text-[var(--text)] hover:border-[var(--primary)]/50"
+                        >
+                          Abrir detalhes
+                        </Link>
+                      </div>
                     </div>
                   ) : null}
                 </div>

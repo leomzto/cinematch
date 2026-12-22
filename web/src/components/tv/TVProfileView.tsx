@@ -20,6 +20,7 @@ import { MediaCard } from './MediaCard';
 import {
   isItemInWatchlist,
   resolveUserBadge,
+  tmdbImageUrl,
   type TVCatalogRailItem,
   type TVUserBadgesMap,
 } from './tv-types';
@@ -794,6 +795,14 @@ export function TVProfileView({
                     return (
                       <div className={`rounded-3xl border p-5 space-y-4 ${cardSurface}`}>
                         <div className="flex flex-wrap items-center gap-4">
+                          {nextCard.content.posterPath && (
+                            <img
+                              src={tmdbImageUrl(nextCard.content.posterPath, 'w342') ?? ''}
+                              alt={nextCard.content.title}
+                              decoding="async"
+                              className="h-32 w-22 shrink-0 rounded-xl object-cover border border-white/15"
+                            />
+                          )}
                           <div className="flex-1 min-w-[220px] space-y-1">
                             <p className="text-xs font-bold uppercase tracking-wider text-[#3b82f6]">
                               Rodada #{round.number}
