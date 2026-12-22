@@ -170,15 +170,16 @@ export function initNativeTvAdapters(): void {
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       } else {
         document.documentElement.dataset.tvWindowFocused = 'false';
-        if (w.tizen || isWebOsEnv) {
-          try {
-            window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));
+          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+          if (w.tizen || isWebOsEnv) {
             document.querySelectorAll('video').forEach((v) => {
               if (!v.paused) v.pause();
             });
-          } catch {
-            // ignore
           }
+        } catch {
+          // ignore
         }
       }
     });
@@ -188,15 +189,16 @@ export function initNativeTvAdapters(): void {
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       } else {
         document.documentElement.dataset.tvWindowFocused = 'false';
-        if (w.tizen || isWebOsEnv) {
-          try {
-            window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));
+          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+          if (w.tizen || isWebOsEnv) {
             document.querySelectorAll('video').forEach((v) => {
               if (!v.paused) v.pause();
             });
-          } catch {
-            // ignore
           }
+        } catch {
+          // ignore
         }
       }
     });
@@ -206,12 +208,11 @@ export function initNativeTvAdapters(): void {
     });
     window.addEventListener('pagehide', () => {
       document.documentElement.dataset.tvWindowFocused = 'false';
-      if (w.tizen || isWebOsEnv) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
-        } catch {
-          // ignore
-        }
+      try {
+        window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));
+        window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+      } catch {
+        // ignore
       }
     });
     window.addEventListener('pageshow', (ev: PageTransitionEvent) => {

@@ -136,6 +136,17 @@ export function TVTitleDetailModal({
   const [loadingTrailer, setLoadingTrailer] = useState(false);
   const [trailerReturnEl, setTrailerReturnEl] = useState<HTMLElement | null>(null);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [preferPtBrAudio, setPreferPtBrAudio] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const raw = window.localStorage.getItem('claquet_tv_prefs');
+      if (!raw) return true;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return parsed.autoSelectPtBr !== false;
+    } catch {
+      return true;
+    }
+  });
   const [manualCollections, setManualCollections] = useState<CollectionSummaryDto[]>([]);
   const [loadingCollections, setLoadingCollections] = useState(false);
   const [addedCollectionIds, setAddedCollectionIds] = useState<Set<string>>(() => new Set());
@@ -620,16 +631,41 @@ export function TVTitleDetailModal({
                 }
                 className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
               >
-                {loadingStreams ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Play className="mr-2 h-4 w-4 fill-white" />
-                )}
-                {item.type === 'SERIES'
-                  ? `Assistir T${selectedSeason} · E${selectedEpisode}`
-                  : 'Assistir Agora'}
-              </button>
+              {loadingStreams ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Play className="mr-2 h-4 w-4 fill-white" />
+              )}
+              {item.type === 'SERIES'
+                ? `Assistir T${selectedSeason} · E${selectedEpisode}`
+                : 'Assistir Agora'}
+            </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !preferPtBrAudio;
+                setPreferPtBrAudio(next);
+                try {
+                  const raw = window.localStorage.getItem('claquet_tv_prefs');
+                  const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+                  window.localStorage.setItem(
+                    'claquet_tv_prefs',
+                    JSON.stringify({ ...parsed, autoSelectPtBr: next }),
+                  );
+                } catch {
+                  // ignore
+                }
+              }}
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                isLightTheme
+                  ? 'border-slate-300 bg-slate-100 text-slate-800'
+                  : 'border-white/20 bg-white/10 text-white'
+              }`}
+            >
+              Áudio: {preferPtBrAudio ? 'PT-BR / Dublado' : 'Original / Leg.'}
+            </button>
 
             <button
               type="button"

@@ -953,6 +953,22 @@ export function TVPlayerOverlay({
   }, [flushCurrentProgress, onClose]);
 
   useEffect(() => {
+    const onPauseIfPlaying = () => {
+      const video = videoRef.current;
+      if (video && !video.paused) {
+        video.pause();
+      }
+      flushCurrentProgress();
+    };
+    window.addEventListener('claquet:tv-pause-if-playing', onPauseIfPlaying);
+    window.addEventListener('claquet:tv-flush-progress', flushCurrentProgress);
+    return () => {
+      window.removeEventListener('claquet:tv-pause-if-playing', onPauseIfPlaying);
+      window.removeEventListener('claquet:tv-flush-progress', flushCurrentProgress);
+    };
+  }, [flushCurrentProgress]);
+
+  useEffect(() => {
     if (!nextEpisode || !preferences.autoplayNextEpisode) {
       setNextEpCountdown(null);
     }

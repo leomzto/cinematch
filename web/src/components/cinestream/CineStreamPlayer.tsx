@@ -182,6 +182,21 @@ export function CineStreamPlayer({
       }
     };
   }, []);
+
+  const [nextEpCountdown, setNextEpCountdown] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (nextEpCountdown === null || !hasNextEpisode || !onNextEpisode) return;
+    if (nextEpCountdown <= 0) {
+      setNextEpCountdown(null);
+      onNextEpisode();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setNextEpCountdown((prev) => (prev !== null ? prev - 1 : null));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [nextEpCountdown, hasNextEpisode, onNextEpisode]);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [screenLocked, setScreenLocked] = useState(false);
@@ -1454,6 +1469,9 @@ export function CineStreamPlayer({
             onEnded={() => {
               setPlaying(false);
               handleMarkComplete();
+              if (hasNextEpisode && onNextEpisode) {
+                setNextEpCountdown(5);
+              }
             }}
             onError={() =>
               tryFallbackSource(`Não foi possível reproduzir ${activeSource.format} nesta fonte.`)
@@ -1478,6 +1496,28 @@ export function CineStreamPlayer({
               <span className="rounded-full bg-black/75 px-4 py-2 text-sm font-bold text-white shadow-lg">
                 {gestureHud ?? tapSeekBadge}
               </span>
+            </div>
+          )}
+          {nextEpCountdown !== null && hasNextEpisode && onNextEpisode && (
+            <div className="absolute bottom-20 right-4 z-30 flex items-center gap-3 rounded-2xl border border-white/20 bg-black/85 px-4 py-3 text-xs text-white shadow-2xl backdrop-blur-md">
+              <span className="font-semibold">Próximo episódio em {nextEpCountdown}s</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setNextEpCountdown(null);
+                  onNextEpisode();
+                }}
+                className="rounded-lg bg-[var(--primary)] px-3 py-1.5 font-bold text-white"
+              >
+                Assistir Agora
+              </button>
+              <button
+                type="button"
+                onClick={() => setNextEpCountdown(null)}
+                className="rounded-lg border border-white/20 px-2.5 py-1.5 text-white/80"
+              >
+                Cancelar
+              </button>
             </div>
           )}
           {screenLocked && (

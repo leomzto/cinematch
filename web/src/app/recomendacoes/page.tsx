@@ -127,6 +127,7 @@ export default function RecomendacoesPage() {
   const [history, setHistory] = useState<RecommendationHistoryItemDto[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | ContentType>('ALL');
+  const [shortOnly, setShortOnly] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -553,6 +554,18 @@ export default function RecomendacoesPage() {
                 );
               })}
             </div>
+            <button
+              type="button"
+              aria-pressed={shortOnly}
+              onClick={() => setShortOnly((prev) => !prev)}
+              className={`touch-manipulation rounded-[6px] border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                shortOnly
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
+                  : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Sessão rápida (≤ 100 min)
+            </button>
           </div>
         </div>
 
@@ -770,7 +783,9 @@ export default function RecomendacoesPage() {
               </div>
 
               <div className="grid gap-5 md:grid-cols-2">
-                {section.items.map((item) => {
+                {section.items
+                  .filter((item) => !shortOnly || !item.content.runtimeMinutes || item.content.runtimeMinutes <= 100)
+                  .map((item) => {
                   const levelMeta = LEVEL_STYLES[item.level] ?? LEVEL_STYLES.MEDIUM;
                   const flagBadges = extractFlagLabels(item.flags);
                   const expanded = Boolean(expandedWhyIds[item.id]);

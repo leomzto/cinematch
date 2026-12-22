@@ -1,22 +1,22 @@
 {
-  "version": "1.9.7",
-  "versionCode": 138,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.7/Claquet-TV-v1.9.7-AndroidTV.apk",
-  "sha256": "c6fbe9dc1e78f286fdd0df8ec1e5329e718a58081c2ff428458cc1c1309ab98b",
+  "version": "1.9.8",
+  "versionCode": 139,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.8/Claquet-TV-v1.9.8-AndroidTV.apk",
+  "sha256": "f39612299518d05125d56fe253159a4f6395e57c0625008e84acc55a884b836c",
   "mandatory": false,
-  "changelog": "v1.9.7: gestos verticais de brilho e volume no CineStreamPlayer mobile, Claquet Wrapped (/estatisticas), barra rápida de gêneros abaixo do TVHeroBanner, CTA Assistir Agora no TVTrailerModal, salto ±5 em trilhos por FastForward/Rewind e tecla física Search nativa para busca por voz no Android TV.",
+  "changelog": "v1.9.8: filtro Sessão rápida (<=100 min) em /recomendacoes, contagem regressiva de 5s para próximo episódio no CineStreamPlayer, alternância rápida de áudio PT-BR/Original no TVTitleDetailModal e proteção unificada claquet:tv-pause-if-playing em segundo plano para Smart TVs.",
   "tv": {
-    "version": "1.9.7",
-    "versionCode": 138,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.7/Claquet-TV-v1.9.7-AndroidTV.apk",
-    "sha256": "c6fbe9dc1e78f286fdd0df8ec1e5329e718a58081c2ff428458cc1c1309ab98b",
+    "version": "1.9.8",
+    "versionCode": 139,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.8/Claquet-TV-v1.9.8-AndroidTV.apk",
+    "sha256": "f39612299518d05125d56fe253159a4f6395e57c0625008e84acc55a884b836c",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.9.7",
-    "versionCode": 138,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.7/Claquet-v1.9.7-Android-Mobile.apk",
-    "sha256": "d5193f1909228a737e82f6037ce46b688d0d8902ff6392c3348764c4d9e22cc8",
+    "version": "1.9.8",
+    "versionCode": 139,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.8/Claquet-v1.9.8-Android-Mobile.apk",
+    "sha256": "de9a9e5426529ca40a5d686e5c4d59eef16dde7c69ffd53c89cf325363660a47",
     "mandatory": false
   }
 }
