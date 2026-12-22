@@ -309,6 +309,21 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
+      if (ev.key === 'Search' || ev.key === 'BrowserSearch' || kc === 84) {
+        const bridge = w.ClaquetNativeApp as
+          | (Record<string, unknown> & { startVoiceSearch?: () => void })
+          | undefined;
+        if (typeof bridge?.startVoiceSearch === 'function') {
+          ev.preventDefault();
+          bridge.startVoiceSearch();
+        } else {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'yellow' } }));
+          } catch {
+            // ignore
+          }
+        }
+      }
       if (isWebOsEnv && kc === 461 && ev.key !== 'GoBack') {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));

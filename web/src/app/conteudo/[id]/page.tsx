@@ -69,6 +69,7 @@ import {
   getContentDetail,
   getProviderLogoUrl,
   getRelatedContents,
+  getSettings,
   getTmdbBackdropUrl,
   getTmdbLogoUrl,
   getTmdbPosterUrl,
@@ -241,6 +242,7 @@ export default function ConteudoDetailPage() {
   const [externalRatings, setExternalRatings] = useState<ExternalRatingItem[] | null>(null);
   const [externalRatingsLoading, setExternalRatingsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [userProviderIds, setUserProviderIds] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -291,6 +293,24 @@ export default function ConteudoDetailPage() {
   const [editNote, setEditNote] = useState('');
 
   const contentSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUserProviderIds(new Set());
+      return;
+    }
+    let cancelled = false;
+    getSettings()
+      .then((s) => {
+        if (!cancelled) {
+          setUserProviderIds(new Set((s.streamingProviders ?? []).map((p) => p.providerId)));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   const loadContent = useCallback(
     async (silent = false) => {
@@ -1654,7 +1674,10 @@ export default function ConteudoDetailPage() {
         ) : (
           <>
             <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
-              {brProviders.map((p) => {
+              {[...brProviders]
+                .sort((a, b) => Number(userProviderIds.has(b.providerId)) - Number(userProviderIds.has(a.providerId)))
+                .map((p) => {
+                const isUserProvider = userProviderIds.has(p.providerId);
                 const logoUrl = getProviderLogoUrl(p.logoPath) ?? getTmdbLogoUrl(p.logoPath, 'w92');
                 const priceLabel =
                   typeof p.price === 'number' && p.price > 0
@@ -1687,7 +1710,12 @@ export default function ConteudoDetailPage() {
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isUserProvider ? (
+                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-400 border border-emerald-500/30">
+                            Seu streaming
+                          </span>
+                        ) : null}
                         {p.format ? (
                           <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
                             {p.format}
@@ -1704,6 +1732,10 @@ export default function ConteudoDetailPage() {
                   </>
                 );
 
+                const cardBorderClass = isUserProvider
+                  ? 'border-emerald-500/50 bg-emerald-500/[0.06]'
+                  : 'border-[var(--border)] bg-[var(--bg)]';
+
                 if (p.webUrl) {
                   return (
                     <a
@@ -1712,7 +1744,7 @@ export default function ConteudoDetailPage() {
                       target="_blank"
                       rel="noopener noreferrer"
                       title={`Assistir em ${p.providerName}`}
-                      className="w-44 shrink-0 snap-start rounded-[12px] border border-[var(--border)] bg-[var(--bg)] p-3 transition-colors hover:border-[var(--primary)]/60 hover:bg-[var(--bg-hover)]"
+                      className={`w-44 shrink-0 snap-start rounded-[12px] border p-3 transition-colors hover:border-[var(--primary)]/60 hover:bg-[var(--bg-hover)] ${cardBorderClass}`}
                     >
                       {inner}
                     </a>
@@ -1722,7 +1754,7 @@ export default function ConteudoDetailPage() {
                 return (
                   <div
                     key={`${p.kind}-${p.providerId}`}
-                    className="w-44 shrink-0 snap-start rounded-[12px] border border-[var(--border)] bg-[var(--bg)] p-3"
+                    className={`w-44 shrink-0 snap-start rounded-[12px] border p-3 ${cardBorderClass}`}
                   >
                     {inner}
                   </div>

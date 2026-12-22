@@ -1,22 +1,22 @@
 {
-  "version": "1.9.5",
-  "versionCode": 136,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.5/Claquet-TV-v1.9.5-AndroidTV.apk",
-  "sha256": "a23daca8a6ce801495991c82190b19ebe4f2ce33653004668adbbce224a65941",
+  "version": "1.9.6",
+  "versionCode": 137,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.6/Claquet-TV-v1.9.6-AndroidTV.apk",
+  "sha256": "0155eaae86ac78b8b6d028529cfbf238c935bc11575841ebbdcda20a52bd459f",
   "mandatory": false,
-  "changelog": "v1.9.5: exportação JSON de estatísticas (/estatisticas), seletor de gêneros em grade 2D inline no TVSearchView (Claquet TV+) e ponte nativa de busca por voz (startVoiceSearch + claquet:tv-voice-query) no Android TV.",
+  "changelog": "v1.9.6: destaque 'Seu streaming' na página de conteúdo (/conteudo/[id]), QR Code Second-Screen para salas Co-op no TVProfileView, botão/listener de busca por voz no TVSearchView e tecla Search/Voice unificada em native-tv-adapters.ts.",
   "tv": {
-    "version": "1.9.5",
-    "versionCode": 136,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.5/Claquet-TV-v1.9.5-AndroidTV.apk",
-    "sha256": "a23daca8a6ce801495991c82190b19ebe4f2ce33653004668adbbce224a65941",
+    "version": "1.9.6",
+    "versionCode": 137,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.6/Claquet-TV-v1.9.6-AndroidTV.apk",
+    "sha256": "0155eaae86ac78b8b6d028529cfbf238c935bc11575841ebbdcda20a52bd459f",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.9.5",
-    "versionCode": 136,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.5/Claquet-v1.9.5-Android-Mobile.apk",
-    "sha256": "694ea85dc99b369ef6ad111db3ab7e4ffa2272e9241e44adb65d73ee69cc6249",
+    "version": "1.9.6",
+    "versionCode": 137,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.6/Claquet-v1.9.6-Android-Mobile.apk",
+    "sha256": "b9461b120b57e155c88b677427fd026858f52ca457578da98de76c2a9540fd29",
     "mandatory": false
   }
 }

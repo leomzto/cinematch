@@ -9,6 +9,7 @@ import {
   Delete,
   Film,
   Loader2,
+  Mic,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -225,7 +226,18 @@ export function TVSearchView({
       }
     };
     window.addEventListener('keydown', onPhysicalKeyDown);
-    return () => window.removeEventListener('keydown', onPhysicalKeyDown);
+    const onVoiceQuery = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ query?: string }>).detail;
+      const spoken = typeof detail?.query === 'string' ? detail.query.trim() : '';
+      if (spoken) {
+        setQuery(spoken.slice(0, 64));
+      }
+    };
+    window.addEventListener('claquet:tv-voice-query', onVoiceQuery);
+    return () => {
+      window.removeEventListener('keydown', onPhysicalKeyDown);
+      window.removeEventListener('claquet:tv-voice-query', onVoiceQuery);
+    };
   }, []);
 
   const fetchSearchPage = useCallback(
@@ -468,7 +480,7 @@ export function TVSearchView({
           </span>
         </div>
 
-        {/* Limpar + Autocompletar instantâneo (Smart Typeahead TV) */}
+        {/* Limpar + Voz (Android TV) + Autocompletar instantâneo (Smart Typeahead TV) */}
         <div data-tv-nav-row="search-actions" className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -478,6 +490,19 @@ export function TVSearchView({
             <X className="mr-1.5 h-3.5 w-3.5" />
             Limpar
           </button>
+          {typeof window !== 'undefined' &&
+          typeof (window as Window & { ClaquetNativeApp?: { startVoiceSearch?: () => void } }).ClaquetNativeApp?.startVoiceSearch === 'function' ? (
+            <button
+              type="button"
+              onClick={() => {
+                (window as Window & { ClaquetNativeApp?: { startVoiceSearch?: () => void } }).ClaquetNativeApp?.startVoiceSearch?.();
+              }}
+              className="inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 transition-colors duration-75 hover:bg-sky-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+            >
+              <Mic className="mr-1.5 h-3.5 w-3.5" />
+              Voz
+            </button>
+          ) : null}
           {query.trim().length >= 2 &&
             (() => {
               const qLow = query.trim().toLowerCase();

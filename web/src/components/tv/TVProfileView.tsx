@@ -767,14 +767,26 @@ export function TVProfileView({
             ) : (
               <div className="space-y-4">
                 <div data-tv-nav-row="coop-room-header" className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${cardSurface}`}>
-                  <div>
-                    <p className="text-sm font-extrabold">Sala #{activeCoopRoom.code}</p>
-                    <p className="text-xs opacity-70">
-                      {activeCoopRoom.participants.length} participantes ·{' '}
-                      {activeCoopRoom.activeRound
-                        ? `${activeCoopRoom.activeRound.matchCount} match(es)`
-                        : 'Aguardando rodada'}
-                    </p>
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(`https://cinematch-azure.vercel.app/coop/${activeCoopRoom.code}`)}`}
+                      alt={`QR Code da sala ${activeCoopRoom.code}`}
+                      width={64}
+                      height={64}
+                      className="h-16 w-16 shrink-0 rounded-xl bg-white p-1"
+                    />
+                    <div>
+                      <p className="text-sm font-extrabold">Sala #{activeCoopRoom.code}</p>
+                      <p className="text-xs opacity-70">
+                        {activeCoopRoom.participants.length} participantes ·{' '}
+                        {activeCoopRoom.activeRound
+                          ? `${activeCoopRoom.activeRound.matchCount} match(es)`
+                          : 'Aguardando rodada'}
+                      </p>
+                      <p className="mt-1 text-[11px] font-mono text-sky-300">
+                        Escaneie para votar pelo celular: /coop/{activeCoopRoom.code}
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
