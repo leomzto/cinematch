@@ -18,7 +18,11 @@ export function initNativeTvAdapters(): void {
   const w = window as Window & {
     tizen?: TizenGlobal;
     webOS?: WebOSGlobal;
-    ClaquetNativeApp?: { exitApp?: () => void; hideSplash?: () => void };
+    ClaquetNativeApp?: {
+      exitApp?: () => void;
+      hideSplash?: () => void;
+      getFlavor?: () => string;
+    };
   };
 
   // Samsung Tizen: registra teclas de mídia do controle remoto
@@ -118,6 +122,7 @@ export function initNativeTvAdapters(): void {
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)
   if (!w.ClaquetNativeApp) {
     w.ClaquetNativeApp = {
+      getFlavor: () => 'tv',
       hideSplash: () => {},
       exitApp: () => {
         try {

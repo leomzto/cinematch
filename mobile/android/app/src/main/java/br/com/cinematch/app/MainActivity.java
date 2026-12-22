@@ -170,6 +170,11 @@ public class MainActivity extends BridgeActivity {
 
     public class NativeAppBridge {
         @JavascriptInterface
+        public String getFlavor() {
+            return BuildConfig.FLAVOR;
+        }
+
+        @JavascriptInterface
         public void hideSplash() {
             hideNativeSplashSafe();
         }

@@ -114,7 +114,7 @@ export function ClaquetCastMiniController() {
         type="button"
         onClick={() => setMinimized(false)}
         aria-label="Abrir controlador de transmissão Claquet Cast"
-        className="fixed right-3 bottom-20 z-40 inline-flex items-center gap-2 rounded-full border border-[var(--primary)]/50 bg-[#070d1c]/95 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_14px_36px_-10px_rgba(0,0,0,0.9)] backdrop-blur-md transition-transform hover:scale-105 md:bottom-4"
+        className="fixed right-3 bottom-20 z-40 inline-flex touch-manipulation items-center gap-2 rounded-full border border-[var(--primary)]/50 bg-[#070d1c]/95 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_14px_36px_-10px_rgba(0,0,0,0.9)] backdrop-blur-md transition-transform hover:scale-105 md:bottom-4"
       >
         <Cast className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
         <span className="max-w-[160px] truncate">{session.device.friendlyName}</span>
@@ -167,7 +167,7 @@ export function ClaquetCastMiniController() {
             type="button"
             onClick={() => void seek(Math.max(0, session.positionSeconds - 10))}
             aria-label="Retroceder 10 segundos na TV"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-100 hover:bg-white/15"
+            className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-100 hover:bg-white/15"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -176,7 +176,7 @@ export function ClaquetCastMiniController() {
             type="button"
             onClick={() => void (isPlaying ? pause() : play())}
             aria-label={isPlaying ? 'Pausar na TV' : 'Reproduzir na TV'}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-md hover:bg-[var(--primary-hover)]"
+            className="inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-md hover:bg-[var(--primary-hover)]"
           >
             {isPlaying ? (
               <Pause className="h-4 w-4" aria-hidden="true" />
@@ -189,7 +189,7 @@ export function ClaquetCastMiniController() {
             type="button"
             onClick={() => void seek(displayedPosition + 10)}
             aria-label="Avançar 10 segundos na TV"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-100 hover:bg-white/15"
+            className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-100 hover:bg-white/15"
           >
             <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -199,7 +199,7 @@ export function ClaquetCastMiniController() {
             onClick={() => void seek(displayedPosition + 30)}
             aria-label="Avançar 30 segundos na TV"
             title="+30s"
-            className="hidden h-8 items-center justify-center rounded-full border border-white/15 bg-white/5 px-2 text-[10px] font-bold text-slate-100 hover:bg-white/15 sm:inline-flex"
+            className="hidden h-8 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-white/5 px-2 text-[10px] font-bold text-slate-100 hover:bg-white/15 sm:inline-flex"
           >
             +30s
           </button>
@@ -244,7 +244,7 @@ export function ClaquetCastMiniController() {
             onClick={() => void disconnect(true)}
             aria-label="Parar reprodução na TV"
             title="Parar reprodução na TV"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-200 hover:bg-white/15"
+            className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-200 hover:bg-white/15"
           >
             <Square className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -254,7 +254,7 @@ export function ClaquetCastMiniController() {
             onClick={() => setConfirmDisconnectOpen((prev) => !prev)}
             aria-label="Desconectar controle da TV"
             title="Desconectar da TV"
-            className="inline-flex h-8 items-center gap-1 rounded-[7px] border border-red-500/35 bg-red-500/10 px-2.5 text-[11px] font-semibold text-red-200 hover:bg-red-500/20"
+            className="inline-flex h-8 touch-manipulation items-center gap-1 rounded-[7px] border border-red-500/35 bg-red-500/10 px-2.5 text-[11px] font-semibold text-red-200 hover:bg-red-500/20"
           >
             <Unplug className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Desconectar</span>
