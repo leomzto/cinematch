@@ -176,6 +176,11 @@ export function initNativeTvAdapters(): void {
     window.addEventListener('offline', () => {
       window.dispatchEvent(new CustomEvent('claquet:network-lost'));
     });
+    document.addEventListener('contextmenu', (ev: Event) => {
+      if (w.tizen || w.webOS) {
+        ev.preventDefault();
+      }
+    });
   }
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)

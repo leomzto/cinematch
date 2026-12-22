@@ -221,6 +221,7 @@ textarea::placeholder {
 
 [data-tv-row] {
   scroll-margin-top: 24px;
+  scroll-margin-bottom: 24px;
 }
 
 [role="dialog"] {

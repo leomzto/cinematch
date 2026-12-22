@@ -985,7 +985,7 @@ export default function CoopRoomPage() {
                               variant="secondary"
                               disabled={votingContentId !== null}
                               onClick={() => void handleVote(false)}
-                              className="flex-1 border-[var(--danger-text)]/40 hover:bg-[var(--danger-bg)]"
+                              className="flex-1 touch-manipulation border-[var(--danger-text)]/40 hover:bg-[var(--danger-bg)]"
                             >
                               <ThumbsDown className="h-4 w-4 text-[var(--danger-text)]" aria-hidden="true" />
                               Não gostei (←)
@@ -994,7 +994,7 @@ export default function CoopRoomPage() {
                               variant="secondary"
                               disabled={votingContentId !== null}
                               onClick={() => void handleSkip()}
-                              className="flex-1 border-amber-500/40 hover:bg-amber-500/10"
+                              className="flex-1 touch-manipulation border-amber-500/40 hover:bg-amber-500/10"
                             >
                               <SkipForward className="h-4 w-4 text-amber-400" aria-hidden="true" />
                               Pular (↓)
@@ -1002,7 +1002,7 @@ export default function CoopRoomPage() {
                             <Button
                               disabled={votingContentId !== null}
                               onClick={() => void handleVote(true)}
-                              className="flex-1"
+                              className="flex-1 touch-manipulation"
                             >
                               <ThumbsUp className="h-4 w-4" aria-hidden="true" />
                               Curtir (→)

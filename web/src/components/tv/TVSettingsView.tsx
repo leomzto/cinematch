@@ -790,7 +790,7 @@ export function TVSettingsView({
         </div>
 
         {recentErrors.length > 0 ? (
-          <div className="space-y-1 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-[11px]">
+          <div aria-live="polite" className="space-y-1 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-[11px]">
             <p className="font-bold text-rose-300">Últimos erros recentes ({recentErrors.length}):</p>
             {recentErrors.slice(0, 4).map((err) => (
               <p key={err.id} className="truncate opacity-85">

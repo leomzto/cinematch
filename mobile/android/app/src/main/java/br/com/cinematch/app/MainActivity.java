@@ -197,7 +197,11 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void exitApp() {
-            runOnUiThread(() -> finishAffinity());
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    finishAffinity();
+                }
+            });
         }
 
         @JavascriptInterface
@@ -242,7 +246,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStop() {
         super.onStop();
-        CookieManager.getInstance().flush();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {}
     }
 
     @Override
