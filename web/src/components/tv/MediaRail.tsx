@@ -100,6 +100,7 @@ export const MediaRail = memo(function MediaRail({
         <div className="hidden md:flex items-center opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100">
           <button
             type="button"
+            tabIndex={-1}
             aria-label={`Rolar ${title} para esquerda`}
             onClick={() => scrollByAmount('left')}
             className={`mr-1.5 flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border transition-transform duration-150 active:scale-95 ${
@@ -112,6 +113,7 @@ export const MediaRail = memo(function MediaRail({
           </button>
           <button
             type="button"
+            tabIndex={-1}
             aria-label={`Rolar ${title} para direita`}
             onClick={() => scrollByAmount('right')}
             className={`flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border transition-transform duration-150 active:scale-95 ${

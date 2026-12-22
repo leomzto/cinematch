@@ -249,7 +249,7 @@ public class MainActivity extends BridgeActivity {
         applyTvImmersiveBars();
         CookieManager.getInstance().flush();
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-        if (webView != null) {
+        if (webView != null && !isFinishing() && !isDestroyed()) {
             webView.requestFocus();
             if (!"tv".equals(BuildConfig.FLAVOR) && pendingAuthResumeReload && !handledAppLinkOnResume) {
                 pendingAuthResumeReload = false;
