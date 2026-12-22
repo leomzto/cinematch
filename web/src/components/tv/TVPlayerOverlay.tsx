@@ -818,10 +818,19 @@ export function TVPlayerOverlay({
         setExitConfirmOpen(true);
         return;
       }
-      if (key === 'MediaTrackNext' && nextEpisode && onSelectEpisode) {
+      if ((key === 'MediaTrackNext' || keyCode === 10233) && nextEpisode && onSelectEpisode) {
         e.preventDefault();
         stopAndCommitSeekHold();
         onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
+        return;
+      }
+      if (key === 'Info' || key === 'i' || key === 'I' || keyCode === 457) {
+        e.preventDefault();
+        if (hudVisible) {
+          setHudVisible(false);
+        } else {
+          showHudTemporarily();
+        }
         return;
       }
 

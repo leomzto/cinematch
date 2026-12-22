@@ -164,6 +164,8 @@ function CarouselPosterItem({
           <img
             src={getTmdbPosterUrl(item.posterPath, 'w342')}
             alt={`Pôster de ${item.title}`}
+            loading="lazy"
+            decoding="async"
             draggable={false}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
@@ -1158,6 +1160,8 @@ export default function BibliotecaPage() {
                       <img
                         src={getTmdbPosterUrl(content.posterPath, 'w342')}
                         alt={`Pôster de ${content.title}`}
+                        loading="lazy"
+                        decoding="async"
                         className="h-28 w-20 rounded-[5px] object-cover"
                       />
                     </Link>

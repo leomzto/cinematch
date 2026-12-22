@@ -840,6 +840,8 @@ export default function HistoricoPage() {
                           <img
                             src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                             alt={`Pôster de ${item.content.title}`}
+                            loading="lazy"
+                            decoding="async"
                             className="h-14 w-10 rounded-[5px] border border-[var(--border)] object-cover"
                           />
                           {isWatchEvent ? (
@@ -940,6 +942,8 @@ export default function HistoricoPage() {
                           <img
                             src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                             alt={`Pôster de ${item.content.title}`}
+                            loading="lazy"
+                            decoding="async"
                             className="h-24 w-16 rounded-[6px] border border-[var(--border)] object-cover"
                           />
                         </Link>
@@ -1045,6 +1049,8 @@ export default function HistoricoPage() {
                             <img
                               src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                               alt={`Pôster de ${item.content.title}`}
+                              loading="lazy"
+                              decoding="async"
                               className="h-[84px] w-[57px] rounded-[4px] border border-[var(--border)] object-cover"
                             />
                           </Link>
@@ -1382,6 +1388,8 @@ export default function HistoricoPage() {
                             <img
                               src={getTmdbPosterUrl(entry.content.posterPath, 'w342')}
                               alt={`Pôster de ${entry.content.title}`}
+                              loading="lazy"
+                              decoding="async"
                               className="h-20 w-14 rounded-lg border border-[var(--border)] object-cover"
                             />
                           </Link>
