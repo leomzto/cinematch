@@ -425,18 +425,21 @@ export function TVSearchView({
           : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
     }`;
 
-  const kbdKeyCls = `flex h-10 items-center justify-center rounded-lg border text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+  const kbdKeyCls = `flex h-8 md:h-9 lg:h-10 items-center justify-center rounded-lg border text-xs md:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
     isLightTheme
       ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200 focus:bg-[#0064FF] focus:text-white'
       : 'border-white/15 bg-white/[0.08] text-white hover:bg-white/20 focus:bg-[#0064FF] focus:border-white'
   }`;
 
   return (
-    <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
+    <div
+      data-tv-search-split="true"
+      className="flex flex-col md:flex-row md:items-start"
+    >
       {/* COLUNA ESQUERDA (~33%): Visor não-editável (zero IME) + Teclado 6x6 + Sugestões */}
       <aside
         data-tv-split-pane="left"
-        className={`w-full shrink-0 space-y-3 rounded-2xl border p-4 lg:w-[34%] xl:w-[32%] ${
+        className={`mb-4 w-full shrink-0 space-y-2.5 rounded-2xl border p-3.5 md:mb-0 md:mr-5 md:w-[36%] lg:w-[34%] xl:w-[31%] ${
           isLightTheme ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.03]'
         }`}
       >
@@ -584,7 +587,7 @@ export function TVSearchView({
         ref={rightPaneRef}
         data-tv-split-pane="right"
         data-tv-scroll-container="true"
-        className="min-w-0 flex-1 space-y-4 lg:max-h-[calc(100vh-3.5rem)] lg:overflow-y-auto lg:pr-2"
+        className="min-w-0 flex-1 space-y-4 md:max-h-[calc(100vh-3.5rem)] md:overflow-y-auto md:pr-2"
       >
         {/* Barra de Filtros (Todos/Filmes/Séries + 8 filtros SVG) */}
         <div

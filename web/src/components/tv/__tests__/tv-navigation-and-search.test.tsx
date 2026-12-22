@@ -402,9 +402,10 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     expect(versionJson.tv.versionCode).toBe(versionJson.versionCode);
     expect(versionJson.mobile.versionCode).toBe(versionJson.versionCode);
 
-    const prefix = 'https://github.com/leomzto/cinematch/releases/latest/download/';
+    const prefix = `https://github.com/leomzto/cinematch/releases/download/v${expectedVersion}/`;
     for (const url of [versionJson.apkUrl, versionJson.tv.apkUrl, versionJson.mobile.apkUrl]) {
       expect(url.startsWith(prefix)).toBe(true);
+      expect(url).not.toContain('/releases/latest/download/');
       expect(url).toContain(`v${expectedVersion}`);
     }
 
@@ -564,5 +565,24 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
 
     document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: false } }));
     expect(document.documentElement.dataset.webosCursor).toBe('hidden');
+  });
+
+  it('v1.8.20 (P0): TVSearchView mantém layout lateral de 2 colunas em telas >= md (Android TV/Smart TV)', () => {
+    const { container } = render(
+      <TVSearchView
+        genres={[]}
+        watchlistIds={new Set()}
+        userBadges={{}}
+        initialSuggestions={[sampleItem]}
+        onSelectItem={vi.fn()}
+      />,
+    );
+
+    const split = container.querySelector('[data-tv-search-split="true"]');
+    const leftPane = container.querySelector('[data-tv-split-pane="left"]');
+    const rightPane = container.querySelector('[data-tv-split-pane="right"]');
+    expect(split).toHaveClass('md:flex-row');
+    expect(leftPane).toHaveClass('md:w-[36%]');
+    expect(rightPane).not.toBeNull();
   });
 });

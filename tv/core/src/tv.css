@@ -43,6 +43,23 @@ body {
     padding: 24px 36px;
     box-sizing: border-box;
   }
+
+  /* Busca 10-foot UI: garante teclado na lateral esquerda e resultados na direita em Tizen/webOS/Android TV */
+  [data-tv-search-split="true"] {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  [data-tv-split-pane="left"] {
+    width: 35%;
+    max-width: 420px;
+    flex-shrink: 0;
+    margin-right: 20px;
+  }
+  [data-tv-split-pane="right"] {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
 }
 
 /* Scrollbar discreta para WebViews de Smart TV */
