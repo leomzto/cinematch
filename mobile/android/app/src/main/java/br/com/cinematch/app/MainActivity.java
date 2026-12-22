@@ -196,6 +196,11 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean isTv() {
+            return "tv".equals(BuildConfig.FLAVOR);
+        }
+
+        @JavascriptInterface
         public void hideSplash() {
             hideNativeSplashSafe();
         }

@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { Check, MoreHorizontal, Star } from 'lucide-react';
-import { getTmdbPosterUrl } from '@/lib/api';
+import { getTmdbPosterUrl, syncTmdbContent } from '@/lib/api';
 import type { ContentCardDto, LibraryItemDto } from '@/lib/types';
 
 export function libraryItemToContentCard(item: LibraryItemDto): ContentCardDto {
@@ -40,6 +40,7 @@ export function PosterCard({
   subtitleText,
   className = '',
 }: PosterCardProps) {
+  const [syncing, setSyncing] = useState(false);
   const timerRef = useRef<number | null>(null);
   const startPointRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -87,10 +88,24 @@ export function PosterCard({
     onQuickActions(item);
   }
 
-  function handleLinkClick(event: MouseEvent<HTMLAnchorElement>) {
+  async function handleLinkClick(event: MouseEvent<HTMLAnchorElement>) {
     if (longPressTriggeredRef.current) {
       event.preventDefault();
       longPressTriggeredRef.current = false;
+      return;
+    }
+    if (!href && item.id <= 0 && item.tmdbId > 0) {
+      event.preventDefault();
+      if (syncing) return;
+      setSyncing(true);
+      try {
+        const synced = await syncTmdbContent(item.type, item.tmdbId);
+        window.location.assign(`/conteudo/${synced.id}`);
+      } catch {
+        window.location.assign(`/busca?q=${encodeURIComponent(item.title)}`);
+      } finally {
+        setSyncing(false);
+      }
     }
   }
 

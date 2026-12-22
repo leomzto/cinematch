@@ -162,7 +162,7 @@ export function initNativeTvAdapters(): void {
     // Samsung Tizen / webOS: recupera foco espacial ao retornar do Smart Hub / Launcher / Overlays
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        ensureTvFocusReady();
+        requestAnimationFrame(() => ensureTvFocusReady());
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       } else {
         document.documentElement.dataset.tvWindowFocused = 'false';

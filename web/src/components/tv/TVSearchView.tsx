@@ -240,7 +240,7 @@ export function TVSearchView({
       if (selectedGenreId) qs.set('genreIds', String(selectedGenreId));
       if (yr?.from) qs.set('yearFrom', String(yr.from));
       if (yr?.to) qs.set('yearTo', String(yr.to));
-      if (audioFilter !== 'all' && audioFilter !== 'pt-BR') qs.set('language', audioFilter);
+      if (audioFilter !== 'all') qs.set('language', audioFilter === 'pt-BR' ? 'pt' : audioFilter);
       if (providerId > 0) qs.set('providerIds', String(providerId));
       if (minRating > 0) qs.set('minTmdbRating', String(minRating));
       if (maxBrAge >= 0) qs.set('maxBrAge', String(maxBrAge));

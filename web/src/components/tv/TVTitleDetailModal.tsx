@@ -699,7 +699,11 @@ export function TVTitleDetailModal({
                   Nenhuma coleção manual encontrada. Crie uma na aba Perfil → Coleções.
                 </p>
               ) : (
-                <div className="flex flex-wrap gap-2">
+                <div
+                  data-tv-nav-row="detail-collections"
+                  data-tv-nav-wrap="true"
+                  className="flex flex-wrap gap-2"
+                >
                   {manualCollections.map((col) => {
                     const added = addedCollectionIds.has(col.id);
                     return (
