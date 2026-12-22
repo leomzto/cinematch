@@ -581,6 +581,8 @@ export default function WatchlistPage() {
                         <img
                           src={getTmdbPosterUrl(card.posterPath, 'w342')}
                           alt={`Pôster de ${card.title}`}
+                          loading="lazy"
+                          decoding="async"
                           className="h-11 w-8 shrink-0 rounded-[3px] object-cover"
                         />
                         <div className="min-w-0">
@@ -733,6 +735,8 @@ export default function WatchlistPage() {
                 <img
                   src={getTmdbPosterUrl(drawnItem.content.posterPath, 'w342')}
                   alt={`Pôster de ${drawnItem.content.title}`}
+                  loading="lazy"
+                  decoding="async"
                   className="h-20 w-14 rounded-[4px] object-cover"
                 />
                 <div>
@@ -980,6 +984,8 @@ export default function WatchlistPage() {
                         <img
                           src={getTmdbPosterUrl(alert.content.posterPath, 'w342')}
                           alt={`Pôster de ${alert.content.title}`}
+                          loading="lazy"
+                          decoding="async"
                           className="h-[94px] w-[64px] rounded-[4px] border border-[var(--border)] object-cover"
                         />
                       </Link>
@@ -1108,6 +1114,8 @@ export default function WatchlistPage() {
                       <img
                         src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                         alt={`Pôster de ${item.content.title}`}
+                        loading="lazy"
+                        decoding="async"
                         className="h-20 w-14 rounded-[5px] border border-[var(--border)] object-cover"
                       />
                     </Link>
@@ -1228,6 +1236,8 @@ export default function WatchlistPage() {
                         <img
                           src={heroImg}
                           alt={`Imagem de ${item.content.title}`}
+                          loading="lazy"
+                          decoding="async"
                           className="h-[225px] w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
                         />
                       </Link>
@@ -1341,6 +1351,8 @@ export default function WatchlistPage() {
                           <img
                             src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                             alt={`Pôster de ${item.content.title}`}
+                            loading="lazy"
+                            decoding="async"
                             className="h-[94px] w-[64px] rounded-[4px] border border-[var(--border)] object-cover"
                           />
                         </Link>

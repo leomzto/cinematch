@@ -1,19 +1,19 @@
 {
-  "version": "1.8.13",
-  "versionCode": 38,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.13-AndroidTV.apk",
+  "version": "1.8.14",
+  "versionCode": 39,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.14-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.13: cobertura dos 3 pilares — loading=lazy e decoding=async em /series (App Padrão), contrato automatizado dos 5 manifestos + adaptadores nativos de TV (Web/Testes), registro de teclas Search/Info e visibilitychange no Tizen, Magic Remote cursorStateChange no webOS, scroll-padding-top no tv.css e NUMPAD_ENTER/SEARCH/INFO/MEDIA_NEXT/PREVIOUS no MainActivity.java do Android TV.",
+  "changelog": "v1.8.14: cobertura 3 pilares — loading=lazy e decoding=async na Watchlist (/watchlist), atalho Search/BrowserSearch/barra no /tv, reconexão automática de sessão TV (online/visibilitychange), guarda idempotente de listeners em native-tv-adapters.ts e onCheckIsTextEditor no ClaquetWebView.java (Android TV).",
   "tv": {
-    "version": "1.8.13",
-    "versionCode": 38,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.13-AndroidTV.apk",
+    "version": "1.8.14",
+    "versionCode": 39,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.14-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.13",
-    "versionCode": 38,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.13-Android-Mobile.apk",
+    "version": "1.8.14",
+    "versionCode": 39,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.14-Android-Mobile.apk",
     "mandatory": false
   }
 }

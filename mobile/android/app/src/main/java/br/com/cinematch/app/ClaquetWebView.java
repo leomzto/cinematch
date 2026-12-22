@@ -26,6 +26,14 @@ public class ClaquetWebView extends CapacitorWebView {
     }
 
     @Override
+    public boolean onCheckIsTextEditor() {
+        if ("tv".equals(BuildConfig.FLAVOR) && softInputSuppressed) {
+            return false;
+        }
+        return super.onCheckIsTextEditor();
+    }
+
+    @Override
     public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
         if ("tv".equals(BuildConfig.FLAVOR) && softInputSuppressed) {
             return null;

@@ -533,7 +533,14 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
       tvinputdevice: { registerKey },
     };
 
+    const addDocListenerSpy = vi.spyOn(document, 'addEventListener');
     initNativeTvAdapters();
+    initNativeTvAdapters();
+
+    const cursorListeners = addDocListenerSpy.mock.calls.filter(
+      ([eventName]) => eventName === 'cursorStateChange',
+    );
+    expect(cursorListeners).toHaveLength(1);
 
     expect(registerKey).toHaveBeenCalledWith('MediaPlayPause');
     expect(registerKey).toHaveBeenCalledWith('MediaStop');

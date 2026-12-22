@@ -94,9 +94,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       void refreshUser(detail?.user ?? null);
     };
+    const onOnline = () => {
+      if (getTvSessionToken()) {
+        void refreshUser();
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && getTvSessionToken()) {
+        void refreshUser();
+      }
+    };
     window.addEventListener('claquet-tv-auth-changed', onAuthChanged);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('claquet-tv-auth-changed', onAuthChanged);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [refreshUser]);
 

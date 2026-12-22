@@ -798,6 +798,26 @@ export default function ClaquetTvPage() {
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       if (isTextInput && e.key === 'Backspace') return;
+      const isSearchShortcut =
+        e.key === 'Search' ||
+        e.key === 'BrowserSearch' ||
+        e.key === '/' ||
+        code === 10225 ||
+        code === 84;
+      if (
+        isSearchShortcut &&
+        !isTextInput &&
+        !detailItem &&
+        !playerState &&
+        !heroTrailer &&
+        !pairModalOpen &&
+        !cardActionsState
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        navigateToSection('search');
+        return;
+      }
       const isBackKey =
         e.key === 'Escape' ||
         e.key === 'Backspace' ||
@@ -822,7 +842,7 @@ export default function ClaquetTvPage() {
       if (win.__claquetHandleBack) delete win.__claquetHandleBack;
       window.removeEventListener('keydown', onBackKeyDown);
     };
-  }, [handleBackAction, cardActionsState, detailItem, playerState, heroTrailer, pairModalOpen]);
+  }, [handleBackAction, navigateToSection, cardActionsState, detailItem, playerState, heroTrailer, pairModalOpen]);
 
   useTVGridNavigation({
     enabled:

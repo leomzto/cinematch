@@ -11,6 +11,8 @@ interface WebOSGlobal {
   platformBack?: () => void;
 }
 
+let tvListenersBound = false;
+
 export function initNativeTvAdapters(): void {
   if (typeof window === 'undefined') return;
   const w = window as Window & {
@@ -67,30 +69,34 @@ export function initNativeTvAdapters(): void {
   };
 
   ensureTvFocusReady();
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', ensureTvFocusReady, { once: true });
+
+  if (!tvListenersBound) {
+    tvListenersBound = true;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', ensureTvFocusReady, { once: true });
+    }
+
+    // LG webOS: suporte nativo ao evento webOSRelaunch e cursorStateChange (Magic Remote)
+    document.addEventListener('webOSRelaunch', () => {
+      ensureTvFocusReady();
+    });
+
+    document.addEventListener('cursorStateChange', (ev: Event) => {
+      const detail = (ev as CustomEvent<{ visibility?: boolean }>).detail;
+      const visible = Boolean(detail?.visibility);
+      document.documentElement.dataset.webosCursor = visible ? 'visible' : 'hidden';
+      if (!visible) {
+        ensureTvFocusReady();
+      }
+    });
+
+    // Samsung Tizen / webOS: recupera foco espacial ao retornar do Smart Hub / Launcher
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        ensureTvFocusReady();
+      }
+    });
   }
-
-  // LG webOS: suporte nativo ao evento webOSRelaunch e cursorStateChange (Magic Remote)
-  document.addEventListener('webOSRelaunch', () => {
-    ensureTvFocusReady();
-  });
-
-  document.addEventListener('cursorStateChange', (ev: Event) => {
-    const detail = (ev as CustomEvent<{ visibility?: boolean }>).detail;
-    const visible = Boolean(detail?.visibility);
-    document.documentElement.dataset.webosCursor = visible ? 'visible' : 'hidden';
-    if (!visible) {
-      ensureTvFocusReady();
-    }
-  });
-
-  // Samsung Tizen / webOS: recupera foco espacial ao retornar do Smart Hub / Launcher
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      ensureTvFocusReady();
-    }
-  });
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)
   if (!w.ClaquetNativeApp) {
