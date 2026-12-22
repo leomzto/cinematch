@@ -1,22 +1,22 @@
 {
-  "version": "1.10.0",
-  "versionCode": 141,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.0/Claquet-TV-v1.10.0-AndroidTV.apk",
-  "sha256": "acfdc32fc0121d31f2be91d5180b5d17abe5b3c59fbbb744ccc526a409ac5f7e",
+  "version": "1.10.1",
+  "versionCode": 142,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.1/Claquet-TV-v1.10.1-AndroidTV.apk",
+  "sha256": "5168175947d6a01ef85a702f03a97a4e8658b09a5d1c8b75f685b3b71e8dd66f",
   "mandatory": false,
-  "changelog": "v1.10.0: clonar coleções compartilhadas (/compartilhar/colecao/[token]), Meta Anual de Filmes (/estatisticas), faixa contextual de preview em foco no MediaRail, botão Voltar ao teclado no TVSearchView e registro de teclas Info/Guide/Track/Search no Samsung Tizen.",
+  "changelog": "v1.10.1: filtro Sessão curta (<= 100m) em /descoberta, seletor de velocidade de reprodução (0.75x-1.5x) no CineStreamPlayer, contador de slide e duração Xh Ym no TVHeroBanner, flush de progresso no exitApp e webOSLaunch em native-tv-adapters.ts e recuperação de foco claquet:tv-visible no onResume do Android TV.",
   "tv": {
-    "version": "1.10.0",
-    "versionCode": 141,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.0/Claquet-TV-v1.10.0-AndroidTV.apk",
-    "sha256": "acfdc32fc0121d31f2be91d5180b5d17abe5b3c59fbbb744ccc526a409ac5f7e",
+    "version": "1.10.1",
+    "versionCode": 142,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.1/Claquet-TV-v1.10.1-AndroidTV.apk",
+    "sha256": "5168175947d6a01ef85a702f03a97a4e8658b09a5d1c8b75f685b3b71e8dd66f",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.0",
-    "versionCode": 141,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.0/Claquet-v1.10.0-Android-Mobile.apk",
-    "sha256": "fe0594b2c530417afe4c0332c91d2160e1b947e93f97b1e88d8543ab41c24415",
+    "version": "1.10.1",
+    "versionCode": 142,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.1/Claquet-v1.10.1-Android-Mobile.apk",
+    "sha256": "df972b01155cd9e3b5b8a1343944cea65fc0780d3c1e46199ace71ed56b32efd",
     "mandatory": false
   }
 }

@@ -86,12 +86,17 @@ export const TVHeroBanner = memo(function TVHeroBanner({
       <div className="relative z-10 w-full max-w-2xl p-5 sm:p-8 md:p-10 text-white">
         <div className="mb-3 flex flex-wrap items-center text-xs font-semibold text-slate-200">
           <span className="mr-2 mb-1 rounded-full bg-[#0064FF] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
-            Em Destaque
+            Em Destaque{candidates.length > 1 ? ` · ${(activeIndex % candidates.length) + 1}/${candidates.length}` : ''}
           </span>
           <span className="mr-2 mb-1">{current.type === 'SERIES' ? 'Série' : 'Filme'}</span>
           {current.releaseYear && <span className="mr-2 mb-1">• {current.releaseYear}</span>}
           {current.runtimeMinutes && current.type === 'MOVIE' && (
-            <span className="mr-2 mb-1">• {current.runtimeMinutes} min</span>
+            <span className="mr-2 mb-1">
+              •{' '}
+              {current.runtimeMinutes >= 60
+                ? `${Math.floor(current.runtimeMinutes / 60)}h ${current.runtimeMinutes % 60}m`
+                : `${current.runtimeMinutes}m`}
+            </span>
           )}
           {typeof current.effectiveBrAge === 'number' && (
             <span className="mr-2 mb-1 rounded border border-white/30 px-1.5 py-0.5 text-[11px] font-bold">

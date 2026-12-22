@@ -332,6 +332,10 @@ public class MainActivity extends BridgeActivity {
         if (webView != null && !isFinishing() && !isDestroyed()) {
             if ("tv".equals(BuildConfig.FLAVOR)) {
                 webView.onResume();
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('claquet:tv-visible'));",
+                    null
+                );
             }
             webView.requestFocus();
             if (!"tv".equals(BuildConfig.FLAVOR) && pendingAuthResumeReload && !handledAppLinkOnResume) {

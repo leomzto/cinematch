@@ -1776,6 +1776,15 @@ export function CineStreamPlayer({
                 </button>
                 <button
                   type="button"
+                  onClick={handleCyclePlaybackRate}
+                  aria-label="Alterar velocidade de reprodução"
+                  title="Velocidade de reprodução"
+                  className="inline-flex h-8 px-2 touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-black/40 text-[11px] font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9"
+                >
+                  {playbackRate}x
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
                     if (v && typeof v.requestPictureInPicture === 'function') {

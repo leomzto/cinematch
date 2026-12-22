@@ -93,6 +93,7 @@ export default function DescobertaPage() {
   const [genres, setGenres] = useState<GenreDto[]>([]);
   const [providers, setProviders] = useState<StreamingProviderDto[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [shortSessionOnly, setShortSessionOnly] = useState(false);
 
   const [filters, setFilters] = useState<FilterState>(() => ({
     genreIds: [],
@@ -456,7 +457,14 @@ export default function DescobertaPage() {
     return settingsMaxAge;
   }, [filters.maxAge, settingsMaxAge]);
 
-  const topCard = deck[0] ?? null;
+  const visibleDeck = useMemo(
+    () =>
+      shortSessionOnly
+        ? deck.filter((d) => !d.runtimeMinutes || d.runtimeMinutes <= 100)
+        : deck,
+    [deck, shortSessionOnly],
+  );
+  const topCard = visibleDeck[0] ?? null;
 
   useEffect(() => {
     resetDragState(false);
@@ -970,6 +978,18 @@ export default function DescobertaPage() {
             <Filter className="h-3.5 w-3.5" aria-hidden="true" />
             Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           </Button>
+          <button
+            type="button"
+            aria-pressed={shortSessionOnly}
+            onClick={() => setShortSessionOnly((prev) => !prev)}
+            className={`inline-flex h-[38px] touch-manipulation items-center gap-1.5 rounded-[6px] border px-3 text-[12px] font-semibold transition-colors ${
+              shortSessionOnly
+                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
+                : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Sessão curta (≤ 100m)
+          </button>
         </div>
       </div>
 
