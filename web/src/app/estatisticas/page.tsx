@@ -223,6 +223,31 @@ export default function EstatisticasPage() {
         </Card>
       ) : overview ? (
         <>
+          {/* Claquet Wrapped — Cartão Resumo Compartilhável */}
+          <Card className="flex flex-wrap items-center justify-between gap-4 border-[var(--primary)]/30 bg-gradient-to-r from-[var(--primary)]/10 via-[var(--surface)] to-emerald-500/10 p-5">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">
+                Claquet Wrapped · {overview.year ?? currentYear}
+              </p>
+              <p className="text-sm font-semibold text-[var(--text)]">
+                {overview.yearTotals?.watchedMovies ?? overview.totals.watchedMovies} filmes ·{' '}
+                {overview.totals.watchedSeries} séries ({overview.totals.watchedEpisodes} episódios) ·{' '}
+                {overview.totals.favoritesCount} favoritos
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const summary = `🎬 Meu Claquet Wrapped (${overview.year ?? currentYear}): ${overview.yearTotals?.watchedMovies ?? overview.totals.watchedMovies} filmes no ano (${overview.totals.watchedMovies} no total), ${overview.totals.watchedSeries} séries (${overview.totals.watchedEpisodes} eps) e ${overview.totals.favoritesCount} favoritos!`;
+                if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(summary);
+                }
+              }}
+            >
+              Copiar Resumo Wrapped
+            </Button>
+          </Card>
+
           {/* Summary KPI Cards */}
           <section aria-labelledby="kpi-heading" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -675,7 +675,9 @@ export default function ClaquetTvPage() {
     title: string;
     language?: string | null;
     returnFocusEl: HTMLElement | null;
+    item?: CinestreamCatalogItem;
   } | null>(null);
+  const [homeGenreFilter, setHomeGenreFilter] = useState<string>('Todos');
 
   useEffect(() => {
     if (
@@ -1899,6 +1901,7 @@ export default function ClaquetTvPage() {
                           videoKey: item.trailerKey,
                           title: item.title,
                           returnFocusEl: triggerEl,
+                          item,
                         });
                         return;
                       }
@@ -1913,6 +1916,7 @@ export default function ClaquetTvPage() {
                             title: item.title,
                             language: best.language,
                             returnFocusEl: triggerEl,
+                            item,
                           });
                         }
                       } catch {
@@ -1923,6 +1927,32 @@ export default function ClaquetTvPage() {
                     onToggleWatchlist={(item) => void handleToggleWatchlist(item)}
                     onMoveLeftToSidebar={handleOpenSidebar}
                   />
+
+                  {/* Chips rápidos de gênero/humor abaixo do Hero Banner */}
+                  <div
+                    data-tv-nav-row="home-genre-chips"
+                    className="flex flex-wrap items-center gap-2 px-10 pb-2 pt-3"
+                  >
+                    {['Todos', 'Ação', 'Comédia', 'Drama', 'Terror', 'Ficção', 'Animação'].map((chip) => {
+                      const active = homeGenreFilter === chip;
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => setHomeGenreFilter(chip)}
+                          className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                            active
+                              ? 'bg-[#0064FF] text-white shadow-[0_0_16px_rgba(0,100,255,0.45)]'
+                              : isLight
+                                ? 'border border-slate-300 bg-white/80 text-slate-800 hover:bg-slate-100'
+                                : 'border border-white/15 bg-white/5 text-white/80 hover:bg-white/15'
+                          }`}
+                        >
+                          {chip}
+                        </button>
+                      );
+                    })}
+                  </div>
 
                   {/* Continuar Assistindo */}
                   {continueRailItems.length > 0 && (
@@ -1967,7 +1997,17 @@ export default function ClaquetTvPage() {
                     )}
 
                   {/* Trilhos do Catálogo */}
-                  {shelves.map((shelf) => (
+                  {shelves
+                    .map((shelf) => {
+                      if (homeGenreFilter === 'Todos') return shelf;
+                      const token = homeGenreFilter.toLowerCase();
+                      const filtered = shelf.items.filter((it) =>
+                        (it.genres ?? []).some((g) => g.name.toLowerCase().includes(token)),
+                      );
+                      return filtered.length > 0 ? { ...shelf, items: filtered } : null;
+                    })
+                    .filter((s): s is NonNullable<typeof s> => s !== null)
+                    .map((shelf) => (
                     <MediaRail
                       key={shelf.id}
                       id={shelf.id}
@@ -2747,6 +2787,7 @@ export default function ClaquetTvPage() {
           title={heroTrailer.title}
           language={heroTrailer.language}
           returnFocusEl={heroTrailer.returnFocusEl}
+          onPlay={heroTrailer.item ? () => void handleDirectPlay(heroTrailer.item!) : undefined}
           onClose={() => setHeroTrailer(null)}
         />
       )}

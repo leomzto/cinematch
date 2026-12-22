@@ -235,21 +235,25 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void startVoiceSearch() {
-            runOnUiThread(() -> {
-                try {
-                    Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                    intent.putExtra(
-                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                    );
-                    intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
-                    intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Fale o nome do filme ou série");
-                    startActivityForResult(intent, 4201);
-                } catch (Throwable ignored) {
-                    // Dispositivo sem reconhecimento de voz nativo
-                }
-            });
+            launchVoiceSearch();
         }
+    }
+
+    private void launchVoiceSearch() {
+        runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(
+                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                );
+                intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+                intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Fale o nome do filme ou série");
+                startActivityForResult(intent, 4201);
+            } catch (Throwable ignored) {
+                // Dispositivo sem reconhecimento de voz nativo
+            }
+        });
     }
 
     @Override
@@ -387,6 +391,12 @@ public class MainActivity extends BridgeActivity {
                     event.getSource()
                 );
                 return webView.dispatchKeyEvent(enterEvent);
+            }
+            if ("tv".equals(BuildConfig.FLAVOR) && keyCode == KeyEvent.KEYCODE_SEARCH) {
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    launchVoiceSearch();
+                }
+                return true;
             }
             if ("tv".equals(BuildConfig.FLAVOR) && (
                 keyCode == KeyEvent.KEYCODE_DPAD_UP ||

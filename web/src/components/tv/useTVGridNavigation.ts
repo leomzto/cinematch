@@ -429,6 +429,37 @@ export function useTVGridNavigation({
         return;
       }
 
+      if (
+        e.key === 'MediaFastForward' ||
+        e.key === 'FastForward' ||
+        e.key === 'MediaTrackNext' ||
+        code === 417 ||
+        code === 228 ||
+        e.key === 'MediaRewind' ||
+        e.key === 'Rewind' ||
+        e.key === 'MediaTrackPrevious' ||
+        code === 412 ||
+        code === 227
+      ) {
+        const root = getRoot();
+        const matrix = getCachedMatrix(root, null, true);
+        const coord = findInMatrix(matrix, active);
+        if (coord && matrix[coord.row].length > 1) {
+          e.preventDefault();
+          const forward =
+            e.key === 'MediaFastForward' ||
+            e.key === 'FastForward' ||
+            e.key === 'MediaTrackNext' ||
+            code === 417 ||
+            code === 228;
+          const nextCol = forward
+            ? Math.min(matrix[coord.row].length - 1, coord.col + 5)
+            : Math.max(0, coord.col - 5);
+          focusCoord(matrix, coord.row, nextCol);
+        }
+        return;
+      }
+
       const key = normalizeTVDirection(e);
       if (key !== 'ArrowUp') {
         clearUpHold();

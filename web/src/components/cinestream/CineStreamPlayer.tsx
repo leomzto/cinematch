@@ -187,6 +187,15 @@ export function CineStreamPlayer({
   const [screenLocked, setScreenLocked] = useState(false);
   const [tapSeekBadge, setTapSeekBadge] = useState<string | null>(null);
   const tapSeekTimerRef = useRef<number | null>(null);
+  const [brightnessLevel, setBrightnessLevel] = useState(1);
+  const [gestureHud, setGestureHud] = useState<string | null>(null);
+  const touchGestureRef = useRef<{
+    startX: number;
+    startY: number;
+    side: 'left' | 'right' | null;
+    startVal: number;
+    active: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -1310,6 +1319,47 @@ export function CineStreamPlayer({
             ref={videoRef}
             playsInline
             preload="metadata"
+            style={{ filter: brightnessLevel < 0.99 ? `brightness(${brightnessLevel.toFixed(2)})` : undefined }}
+            onTouchStart={(e) => {
+              if (screenLocked || e.touches.length !== 1) return;
+              const t = e.touches[0];
+              const rect = e.currentTarget.getBoundingClientRect();
+              const relX = rect.width > 0 ? (t.clientX - rect.left) / rect.width : 0.5;
+              const side = relX < 0.3 ? 'left' : relX > 0.7 ? 'right' : null;
+              if (!side) return;
+              touchGestureRef.current = {
+                startX: t.clientX,
+                startY: t.clientY,
+                side,
+                startVal: side === 'left' ? brightnessLevel : (videoRef.current?.volume ?? 1),
+                active: false,
+              };
+            }}
+            onTouchMove={(e) => {
+              const g = touchGestureRef.current;
+              if (!g || screenLocked || e.touches.length !== 1) return;
+              const t = e.touches[0];
+              const dy = g.startY - t.clientY;
+              const dx = Math.abs(t.clientX - g.startX);
+              if (!g.active && (Math.abs(dy) < 18 || dx > Math.abs(dy))) return;
+              g.active = true;
+              const delta = dy / 180;
+              const nextVal = Math.max(g.side === 'left' ? 0.3 : 0, Math.min(1, g.startVal + delta));
+              if (g.side === 'left') {
+                setBrightnessLevel(nextVal);
+                setGestureHud(`Brilho: ${Math.round(nextVal * 100)}%`);
+              } else if (videoRef.current) {
+                videoRef.current.volume = nextVal;
+                videoRef.current.muted = nextVal === 0;
+                setGestureHud(`Volume: ${Math.round(nextVal * 100)}%`);
+              }
+            }}
+            onTouchEnd={() => {
+              if (touchGestureRef.current?.active) {
+                window.setTimeout(() => setGestureHud(null), 650);
+              }
+              touchGestureRef.current = null;
+            }}
             onClick={() => {
               if (screenLocked) return;
               toggleControlsVisibility();
@@ -1423,10 +1473,10 @@ export function CineStreamPlayer({
           </video>
 
           {/* Custom styled subtitle overlay (always confined inside the video frame) */}
-          {tapSeekBadge && (
+          {(tapSeekBadge || gestureHud) && (
             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
               <span className="rounded-full bg-black/75 px-4 py-2 text-sm font-bold text-white shadow-lg">
-                {tapSeekBadge}
+                {gestureHud ?? tapSeekBadge}
               </span>
             </div>
           )}

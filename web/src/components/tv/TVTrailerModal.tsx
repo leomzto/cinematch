@@ -9,6 +9,7 @@ interface TVTrailerModalProps {
   title: string;
   language?: string | null;
   returnFocusEl?: HTMLElement | null;
+  onPlay?: () => void;
   onClose: () => void;
 }
 
@@ -18,6 +19,7 @@ export function TVTrailerModal({
   title,
   language,
   returnFocusEl,
+  onPlay,
   onClose,
 }: TVTrailerModalProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -235,6 +237,20 @@ export function TVTrailerModal({
           {muted ? <VolumeX className="mr-2 h-4 w-4" /> : <Volume2 className="mr-2 h-4 w-4" />}
           {muted ? 'Ativar Som' : 'Silenciar'}
         </button>
+
+        {onPlay && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onPlay();
+            }}
+            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-5 py-2.5 text-sm font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
+          >
+            <Play className="mr-2 h-4 w-4 fill-current" />
+            Assistir Agora
+          </button>
+        )}
 
         {allKeys.length > 1 && (
           <button
