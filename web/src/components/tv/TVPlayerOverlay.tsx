@@ -375,6 +375,10 @@ export function TVPlayerOverlay({
   initialPositionRef.current = initialPositionSeconds;
   const resumeOverridePositionRef = useRef<number | null>(null);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [nightModeAudio, setNightModeAudio] = useState(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const compressorRef = useRef<DynamicsCompressorNode | null>(null);
+  const mediaSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(initialSourceIndex);
   const [sourceAvailability, setSourceAvailability] = useState<
@@ -805,7 +809,7 @@ export function TVPlayerOverlay({
           onSelectedAudioIndex: setSelectedInternalAudioIndex,
           onFatalError: handleSourceFailure,
           onStreamInitialized: seekAndPlay,
-          autoSelectPtBr: false,
+          autoSelectPtBr: preferences.preferredAudioMode !== 'legendado',
         });
         return;
       }
@@ -822,7 +826,7 @@ export function TVPlayerOverlay({
           onFatalError: handleSourceFailure,
           onManifestParsed: seekAndPlay,
           onNativeFallback: seekAndPlay,
-          autoSelectPtBr: false,
+          autoSelectPtBr: preferences.preferredAudioMode !== 'legendado',
         });
         return;
       }
@@ -1768,6 +1772,55 @@ export function TVPlayerOverlay({
                   className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   {playbackRate}x
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={nightModeAudio}
+                  onClick={() => {
+                    const next = !nightModeAudio;
+                    setNightModeAudio(next);
+                    const v = videoRef.current;
+                    if (!v) return;
+                    try {
+                      if (!audioCtxRef.current && typeof AudioContext !== 'undefined') {
+                        const ctx = new AudioContext();
+                        const srcNode = ctx.createMediaElementSource(v);
+                        const comp = ctx.createDynamicsCompressor();
+                        comp.threshold.value = -24;
+                        comp.knee.value = 30;
+                        comp.ratio.value = 8;
+                        comp.attack.value = 0.003;
+                        comp.release.value = 0.25;
+                        audioCtxRef.current = ctx;
+                        mediaSourceRef.current = srcNode;
+                        compressorRef.current = comp;
+                      }
+                      const ctx = audioCtxRef.current;
+                      const srcNode = mediaSourceRef.current;
+                      const comp = compressorRef.current;
+                      if (ctx && srcNode && comp) {
+                        void ctx.resume().catch(() => {});
+                        srcNode.disconnect();
+                        comp.disconnect();
+                        if (next) {
+                          srcNode.connect(comp);
+                          comp.connect(ctx.destination);
+                        } else {
+                          srcNode.connect(ctx.destination);
+                        }
+                      }
+                    } catch {
+                      // ignore cross-origin CORS restrictions on Web Audio
+                    }
+                  }}
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white ${
+                    nightModeAudio
+                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                      : 'border-white/20 bg-white/10 text-white'
+                  }`}
+                >
+                  Modo Noturno
                 </button>
 
                 {showNextEpisodeButton && nextEpisode && onSelectEpisode && (

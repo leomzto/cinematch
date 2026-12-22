@@ -1,22 +1,22 @@
 {
-  "version": "1.9.1",
-  "versionCode": 132,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.1/Claquet-TV-v1.9.1-AndroidTV.apk",
-  "sha256": "f2b16378201645db9dd8a2682e6235a7ebd364888933d9c0129c482c13ec4f8d",
+  "version": "1.9.2",
+  "versionCode": 133,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.2/Claquet-TV-v1.9.2-AndroidTV.apk",
+  "sha256": "e3edb44305b831aae545e7dfc2e6d2b633e67dde6a68788c4d94689b25ec220d",
   "mandatory": false,
-  "changelog": "v1.9.1: Planejador de Maratona em /series (episódios restantes + tempo estimado), duplo toque ±10s e bloqueio de tela no CineStreamPlayer, Smart Source Handoff + Pular Abertura (+85s) + Velocidade no TVPlayerOverlay, retomada automática de episódio no TVTitleDetailModal, zapping PageUp/ChannelUp + hold 1.8s no D-Pad e atalhos coloridos unificados em native-tv-adapters.ts.",
+  "changelog": "v1.9.2: Diário contextual direto da Timeline (/historico), PiP e Media Session no CineStreamPlayer, Smart Typeahead no visor do TVSearchView, Áudio Inteligente + Modo Noturno (Web Audio Compressor) no TVPlayerOverlay, atalhos coloridos na /tv e helper suppressNativeSoftKeyboard em native-tv-adapters.ts.",
   "tv": {
-    "version": "1.9.1",
-    "versionCode": 132,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.1/Claquet-TV-v1.9.1-AndroidTV.apk",
-    "sha256": "f2b16378201645db9dd8a2682e6235a7ebd364888933d9c0129c482c13ec4f8d",
+    "version": "1.9.2",
+    "versionCode": 133,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.2/Claquet-TV-v1.9.2-AndroidTV.apk",
+    "sha256": "e3edb44305b831aae545e7dfc2e6d2b633e67dde6a68788c4d94689b25ec220d",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.9.1",
-    "versionCode": 132,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.1/Claquet-v1.9.1-Android-Mobile.apk",
-    "sha256": "71d048f28d149ebb056831c46443de9d9dddb02901344891e996c8e2999cfbcf",
+    "version": "1.9.2",
+    "versionCode": 133,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.2/Claquet-v1.9.2-Android-Mobile.apk",
+    "sha256": "74b582ec80e7163eb7288c563add56cf3aa8b741097af96083c00e428af5e50f",
     "mandatory": false
   }
 }

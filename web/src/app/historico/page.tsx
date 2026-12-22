@@ -355,6 +355,16 @@ export default function HistoricoPage() {
     }
   }
 
+  function openDiaryFromActivity(item: TimelineItemDto) {
+    setActiveTab('diary');
+    setCreateOpen(true);
+    setNewEntryDate(item.occurredAt.slice(0, 10));
+    if (item.content) {
+      setNewContentId(String(item.content.id));
+      setDiaryTitleQuery(item.content.title);
+    }
+  }
+
   async function handleRestoreActivity(activityId: string) {
     setBusyActivityId(activityId);
     setError(null);
@@ -1162,16 +1172,29 @@ export default function HistoricoPage() {
                             Restaurar
                           </Button>
                         ) : (
-                          <button
-                            type="button"
-                            aria-label={`Remover atividade ${typeLabel}`}
-                            disabled={busyActivityId === item.id}
-                            onClick={() => void handleDeleteActivity(item)}
-                            className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--danger-text)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Remover
-                          </button>
+                          <>
+                            {item.content ? (
+                              <button
+                                type="button"
+                                onClick={() => openDiaryFromActivity(item)}
+                                title="Anotar no Diário"
+                                className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+                              >
+                                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span className="hidden sm:inline">Diário</span>
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              aria-label={`Remover atividade ${typeLabel}`}
+                              disabled={busyActivityId === item.id}
+                              onClick={() => void handleDeleteActivity(item)}
+                              className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--danger-text)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Remover
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>

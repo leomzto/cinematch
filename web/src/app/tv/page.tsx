@@ -907,6 +907,23 @@ export default function ClaquetTvPage() {
   }, [pairModalOpen]);
 
   useEffect(() => {
+    const onShortcut = (ev: Event) => {
+      const color = (ev as CustomEvent<{ color?: string }>).detail?.color;
+      if (color === 'yellow') {
+        navigateToSection('search');
+      } else if (color === 'green') {
+        navigateToSection('profile');
+      } else if (color === 'blue') {
+        navigateToSection('watchlist');
+      } else if (color === 'red' && heroItems[0]) {
+        void handleToggleWatchlist(heroItems[0]);
+      }
+    };
+    window.addEventListener('claquet:tv-shortcut', onShortcut);
+    return () => window.removeEventListener('claquet:tv-shortcut', onShortcut);
+  }, [heroItems, navigateToSection]);
+
+  useEffect(() => {
     if (!directEnglishModal.open) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
       const code = e.keyCode || e.which;

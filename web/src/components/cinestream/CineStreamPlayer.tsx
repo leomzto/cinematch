@@ -187,6 +187,29 @@ export function CineStreamPlayer({
   const [screenLocked, setScreenLocked] = useState(false);
   const [tapSeekBadge, setTapSeekBadge] = useState<string | null>(null);
   const tapSeekTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      const MediaMeta = (window as unknown as { MediaMetadata?: new (init: MediaMetadataInit) => MediaMetadata }).MediaMetadata;
+      if (MediaMeta) {
+        navigator.mediaSession.metadata = new MediaMeta({
+          title,
+          artist: subtitle || 'Claquet',
+        });
+      }
+      navigator.mediaSession.setActionHandler('play', () => void videoRef.current?.play());
+      navigator.mediaSession.setActionHandler('pause', () => videoRef.current?.pause());
+      navigator.mediaSession.setActionHandler('seekbackward', () => {
+        if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+      });
+      navigator.mediaSession.setActionHandler('seekforward', () => {
+        if (videoRef.current) videoRef.current.currentTime = videoRef.current.currentTime + 10;
+      });
+    } catch {
+      // ignore unsupported mediaSession actions
+    }
+  }, [subtitle, title]);
   const [isLandscapeLocked, setIsLandscapeLocked] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -1660,6 +1683,20 @@ export function CineStreamPlayer({
                     className={`h-3.5 w-3.5 transition-transform ${isLandscapeLocked ? 'rotate-0' : 'rotate-90'}`}
                     aria-hidden="true"
                   />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
+                    if (v && typeof v.requestPictureInPicture === 'function') {
+                      void v.requestPictureInPicture().catch(() => {});
+                    }
+                  }}
+                  aria-label="Picture-in-Picture"
+                  title="Picture-in-Picture (PiP)"
+                  className="inline-flex h-8 px-2 touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-black/40 text-[11px] font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9"
+                >
+                  PiP
                 </button>
                 <button
                   type="button"

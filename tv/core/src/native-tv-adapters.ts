@@ -381,3 +381,21 @@ export function initNativeTvAdapters(): void {
     };
   }
 }
+
+export function suppressNativeSoftKeyboard(suppressed: boolean): void {
+  if (typeof window === 'undefined') return;
+  const bridge = (
+    window as unknown as {
+      ClaquetNativeApp?: {
+        setSoftInputSuppressed?: (s: boolean) => void;
+        hideSoftKeyboard?: () => void;
+      };
+    }
+  ).ClaquetNativeApp;
+  try {
+    bridge?.setSoftInputSuppressed?.(suppressed);
+    if (suppressed) bridge?.hideSoftKeyboard?.();
+  } catch {
+    // ignore
+  }
+}

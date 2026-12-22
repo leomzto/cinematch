@@ -467,28 +467,53 @@ export function TVSearchView({
           </span>
         </div>
 
-        {/* Ações rápidas do visor */}
-        <div data-tv-nav-row="search-actions" className="flex items-center">
-          <button
-            type="button"
-            onClick={() => setQuery((q) => q.slice(0, -1))}
-            className={`mr-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-              isLightTheme
-                ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-200'
-                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            <Delete className="mr-1.5 h-3.5 w-3.5" />
-            Apagar
-          </button>
+        {/* Limpar + Autocompletar instantâneo (Smart Typeahead TV) */}
+        <div data-tv-nav-row="search-actions" className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setQuery('')}
-            className="inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+            className="inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
           >
             <X className="mr-1.5 h-3.5 w-3.5" />
             Limpar
           </button>
+          {query.trim().length >= 2 &&
+            (() => {
+              const qLow = query.trim().toLowerCase();
+              const candidates: string[] = [];
+              const pushUnique = (label: string) => {
+                if (
+                  label &&
+                  label.toLowerCase() !== qLow &&
+                  !candidates.some((c) => c.toLowerCase() === label.toLowerCase())
+                ) {
+                  candidates.push(label);
+                }
+              };
+              for (const r of recentSearches) {
+                if (r.toLowerCase().includes(qLow)) pushUnique(r);
+              }
+              for (const item of results) {
+                if (item.title.toLowerCase().includes(qLow)) pushUnique(item.title);
+              }
+              for (const g of genres) {
+                if (g.name.toLowerCase().includes(qLow)) pushUnique(g.name);
+              }
+              return candidates.slice(0, 3).map((sug) => (
+                <button
+                  key={`typeahead-${sug}`}
+                  type="button"
+                  onClick={() => setQuery(sug)}
+                  className={`truncate max-w-[140px] rounded-xl border px-2.5 py-2 text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    isLightTheme
+                      ? 'border-slate-300 bg-white text-slate-800'
+                      : 'border-white/15 bg-white/10 text-slate-100'
+                  }`}
+                >
+                  {sug}
+                </button>
+              ));
+            })()}
         </div>
 
         {/* Teclado Alfanumérico 6x6 (A-Z, 0-9) */}
