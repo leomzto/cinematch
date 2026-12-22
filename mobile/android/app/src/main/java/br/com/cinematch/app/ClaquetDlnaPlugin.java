@@ -576,6 +576,19 @@ public class ClaquetDlnaPlugin extends Plugin {
                 }
             }
 
+            if ("OPTIONS".equals(method)) {
+                OutputStream out = client.getOutputStream();
+                String preflight = "HTTP/1.1 204 No Content\r\n"
+                    + "Access-Control-Allow-Origin: *\r\n"
+                    + "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n"
+                    + "Access-Control-Allow-Headers: Range, Content-Type\r\n"
+                    + "Content-Length: 0\r\n"
+                    + "Connection: close\r\n\r\n";
+                out.write(preflight.getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                return;
+            }
+
             String target = resolveProxyTargetFromPath(reqPath);
             if (target == null || target.isEmpty()) return;
 

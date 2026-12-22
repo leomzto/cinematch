@@ -214,6 +214,11 @@ textarea::placeholder {
   overscroll-behavior: contain;
 }
 
+[role="dialog"] button,
+[data-tv-nav-wrap="true"] {
+  touch-action: manipulation;
+}
+
 [role="dialog"] button:active {
   opacity: 0.85;
 }

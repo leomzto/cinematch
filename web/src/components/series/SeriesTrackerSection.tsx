@@ -950,7 +950,7 @@ export function SeriesTrackerSection({
                                               )}.`,
                                             )
                                           }
-                                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text)] hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
+                                          className="inline-flex touch-manipulation items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text)] hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
                                         >
                                           <FastForward className="h-3 w-3" aria-hidden="true" />
                                           Marcar até este ep
@@ -965,7 +965,7 @@ export function SeriesTrackerSection({
                                             [ep.id]: !prev[ep.id],
                                           }))
                                         }
-                                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+                                        className="inline-flex touch-manipulation items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
                                       >
                                         <MessageSquare className="h-3 w-3" aria-hidden="true" />
                                         {ep.comment ? 'Editar comentário' : 'Comentário'}

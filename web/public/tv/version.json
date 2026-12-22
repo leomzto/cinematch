@@ -1,19 +1,19 @@
 {
-  "version": "1.8.70",
-  "versionCode": 95,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.70/Claquet-TV-v1.8.70-AndroidTV.apk",
+  "version": "1.8.71",
+  "versionCode": 96,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.71/Claquet-TV-v1.8.71-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.70: SeriesTrackerSection com touch-manipulation e lazy/async em episódios; TVPlayerOverlay com touch-manipulation no modal de saída; Tizen/webOS com evento claquet:network-lost; webOS/TV CSS com touch-action: manipulation em [data-tv-nav-row]; Android DLNA proxy enviando Access-Control-Allow-Origin: *.",
+  "changelog": "v1.8.71: SeriesTrackerSection com touch-manipulation em botões de episódios/comentários; TVProfileView com role='tablist' e aria-label na watchlist; Tizen/webOS atualizando tvWindowFocused='false' em visibilitychange/webkitvisibilitychange oculto; TV CSS com touch-action: manipulation em diálogos e grades; Android DLNA proxy respondendo preflight OPTIONS (204).",
   "tv": {
-    "version": "1.8.70",
-    "versionCode": 95,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.70/Claquet-TV-v1.8.70-AndroidTV.apk",
+    "version": "1.8.71",
+    "versionCode": 96,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.71/Claquet-TV-v1.8.71-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.70",
-    "versionCode": 95,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.70/Claquet-v1.8.70-Android-Mobile.apk",
+    "version": "1.8.71",
+    "versionCode": 96,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.71/Claquet-v1.8.71-Android-Mobile.apk",
     "mandatory": false
   }
 }

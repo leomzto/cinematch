@@ -136,12 +136,16 @@ export function initNativeTvAdapters(): void {
       if (document.visibilityState === 'visible') {
         ensureTvFocusReady();
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
+      } else {
+        document.documentElement.dataset.tvWindowFocused = 'false';
       }
     });
     document.addEventListener('webkitvisibilitychange', () => {
       if (!(document as Document & { webkitHidden?: boolean }).webkitHidden) {
         ensureTvFocusReady();
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
+      } else {
+        document.documentElement.dataset.tvWindowFocused = 'false';
       }
     });
     window.addEventListener('focus', ensureTvFocusReady);

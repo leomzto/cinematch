@@ -184,7 +184,7 @@ export function TVProfileView({
           </div>
 
           {activeSubPage === 'watchlist' && (
-            <div data-tv-nav-row="profile-wl-tabs" className="flex items-center">
+            <div data-tv-nav-row="profile-wl-tabs" role="tablist" aria-label="Filtrar watchlist" className="flex items-center">
               {(
                 [
                   { id: 'ALL', label: 'Todos' },
