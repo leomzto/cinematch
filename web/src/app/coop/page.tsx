@@ -25,6 +25,7 @@ export default function CoopLobbyPage() {
   const [rooms, setRooms] = useState<CoopRoomSummaryWithAutoClose[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
+  const [copiedRoomCode, setCopiedRoomCode] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [joinCode, setJoinCode] = useState('');
@@ -323,12 +324,18 @@ export default function CoopLobbyPage() {
                       type="button"
                       onClick={() => {
                         if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                          void navigator.clipboard.writeText(room.code);
+                          void navigator.clipboard
+                            .writeText(room.code)
+                            .then(() => {
+                              setCopiedRoomCode(room.code);
+                              window.setTimeout(() => setCopiedRoomCode(null), 2000);
+                            })
+                            .catch(() => {});
                         }
                       }}
                       className="inline-flex h-[40px] items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
                     >
-                      Copiar código
+                      {copiedRoomCode === room.code ? 'Copiado!' : 'Copiar código'}
                     </button>
                     <Link
                       href={`/coop/${encodeURIComponent(room.code)}`}

@@ -238,6 +238,8 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               <button
                 key={`${c.id}-${idx}`}
                 type="button"
+                tabIndex={-1}
+                data-tv-ignore="true"
                 aria-label={`Destaque ${idx + 1}: ${c.title}`}
                 aria-current={idx === activeIndex ? 'true' : undefined}
                 onClick={() => setActiveIndex(idx)}

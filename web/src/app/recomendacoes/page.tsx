@@ -766,26 +766,25 @@ export default function RecomendacoesPage() {
         )
       ) : (
         <div className="space-y-10">
-          {data.sections.map((section) => (
-            <section
-              key={section.key}
-              aria-labelledby={`section-${section.key}`}
-              className="space-y-5"
-            >
-              <div className="flex items-baseline justify-between gap-2">
-                <h2
-                  id={`section-${section.key}`}
-                  className="font-display text-[30px] font-medium text-[var(--text)]"
-                >
-                  {section.title}
-                </h2>
-                <Badge>{section.items.length} títulos</Badge>
-              </div>
+          {data.sections.map((section) => {
+            const visibleSectionItems = section.items.filter(
+              (item) => !shortOnly || !item.content.runtimeMinutes || item.content.runtimeMinutes <= 100,
+            );
+            if (visibleSectionItems.length === 0) return null;
+            return (
+              <section key={section.key} aria-labelledby={`section-${section.key}`} className="space-y-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2
+                      id={`section-${section.key}`}
+                      className="font-display text-[30px] font-medium text-[var(--text)]"
+                    >
+                      {section.title}
+                    </h2>
+                    <Badge>{visibleSectionItems.length} títulos</Badge>
+                  </div>
 
-              <div className="grid gap-5 md:grid-cols-2">
-                {section.items
-                  .filter((item) => !shortOnly || !item.content.runtimeMinutes || item.content.runtimeMinutes <= 100)
-                  .map((item) => {
+                  <div className="grid gap-5 md:grid-cols-2">
+                    {visibleSectionItems.map((item) => {
                   const levelMeta = LEVEL_STYLES[item.level] ?? LEVEL_STYLES.MEDIUM;
                   const flagBadges = extractFlagLabels(item.flags);
                   const expanded = Boolean(expandedWhyIds[item.id]);
@@ -1007,7 +1006,8 @@ export default function RecomendacoesPage() {
                 })}
               </div>
             </section>
-          ))}
+            );
+          })}
 
           {/* Faixa inferior Figma 07 */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-6 text-[12px]">

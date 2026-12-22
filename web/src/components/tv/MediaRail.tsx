@@ -97,15 +97,17 @@ export const MediaRail = memo(function MediaRail({
               {subtitle}
             </p>
           )}
-          {focusedPreview && (
-            <p className="mt-1 truncate text-xs font-semibold text-sky-300">
-              {focusedPreview.title}
-              {focusedPreview.releaseYear ? ` · ${focusedPreview.releaseYear}` : ''}
-              {typeof focusedPreview.tmdbRating === 'number' && focusedPreview.tmdbRating > 0
-                ? ` · ★ ${focusedPreview.tmdbRating.toFixed(1)}`
-                : ''}
-            </p>
-          )}
+          <p className="mt-1 min-h-[1.25rem] truncate text-xs font-semibold text-sky-300">
+            {focusedPreview ? (
+              <>
+                {focusedPreview.title}
+                {focusedPreview.releaseYear ? ` · ${focusedPreview.releaseYear}` : ''}
+                {typeof focusedPreview.tmdbRating === 'number' && focusedPreview.tmdbRating > 0
+                  ? ` · ★ ${focusedPreview.tmdbRating.toFixed(1)}`
+                  : ''}
+              </>
+            ) : null}
+          </p>
         </div>
 
         <div className="hidden md:flex items-center opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100">

@@ -144,6 +144,7 @@ export default function ClaquetTvPage() {
   const navigateToSection = useCallback((next: TVSection) => {
     setSection((prev) => {
       if (prev === next) return prev;
+      lastFocusedCardRef.current = null;
       if (next !== 'profile') {
         setProfileSubPage('hub');
       }

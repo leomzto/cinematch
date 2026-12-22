@@ -403,7 +403,7 @@ export default function ColecoesPage() {
               aria-label="Visualização em lista"
               aria-pressed={viewMode === 'LIST'}
               onClick={() => void handleToggleViewMode('LIST')}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+              className={`inline-flex touch-manipulation items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
                 viewMode === 'LIST'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]'

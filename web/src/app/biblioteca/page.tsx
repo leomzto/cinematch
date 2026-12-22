@@ -1165,7 +1165,7 @@ export default function BibliotecaPage() {
           <h2 className="font-display text-[26px] font-medium text-[var(--text)]">
             {items.length === 0
               ? 'Nenhum título nesta lista ainda'
-              : 'Nenhum título assistido com esse filtro'}
+              : 'Nenhum título encontrado com esse filtro'}
           </h2>
           <p className="text-[13px] text-[var(--text-muted)]">
             {tab === 'rated'

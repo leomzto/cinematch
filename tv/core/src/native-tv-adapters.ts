@@ -150,6 +150,7 @@ export function initNativeTvAdapters(): void {
     });
 
     // Samsung Tizen: tecla dedicada Exit (10182) encerra o app nativo de forma limpa
+    (w as Window & { __claquetTvAdapterReady?: boolean }).__claquetTvAdapterReady = true;
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
       if (ev.keyCode === 10182 || ev.key === 'Exit') {
         ev.preventDefault();

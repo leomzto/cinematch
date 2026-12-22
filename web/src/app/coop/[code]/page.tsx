@@ -430,6 +430,28 @@ export default function CoopRoomPage() {
       const parsedYearTo = Number(yearTo);
       const parsedLimit = Number(deckLimit);
 
+      if (!Number.isInteger(parsedTarget) || parsedTarget < 1 || parsedTarget > 10) {
+        setError('A meta de matches deve estar entre 1 e 10.');
+        setStartingRound(false);
+        return;
+      }
+      if (!Number.isInteger(parsedLimit) || parsedLimit < 5 || parsedLimit > 50) {
+        setError('O tamanho do deck deve estar entre 5 e 50 títulos.');
+        setStartingRound(false);
+        return;
+      }
+      if (
+        yearFrom &&
+        yearTo &&
+        Number.isInteger(parsedYearFrom) &&
+        Number.isInteger(parsedYearTo) &&
+        parsedYearFrom > parsedYearTo
+      ) {
+        setError('O ano inicial não pode ser maior que o ano final.');
+        setStartingRound(false);
+        return;
+      }
+
       const updated = (await startCoopRound(room.code, {
         targetMatches: Number.isInteger(parsedTarget) && parsedTarget > 0 ? parsedTarget : 3,
         filters: {
@@ -1361,7 +1383,7 @@ export default function CoopRoomPage() {
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-muted)]">
             {confirmModal?.kind === 'end-round'
-              ? 'Deseja encerrar a rodada atual do Coop Match?'
+              ? 'Deseja encerrar a rodada atual do Claquet Match?'
               : confirmModal?.kind === 'kick'
                 ? 'Remover este participante da sala?'
                 : confirmModal?.kind === 'transfer'

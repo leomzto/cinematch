@@ -60,6 +60,7 @@ export default function EstatisticasPage() {
   const [overview, setOverview] = useState<StatsOverviewDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedWrapped, setCopiedWrapped] = useState(false);
   const statsSeqRef = useRef(0);
 
   const loadData = useCallback(async () => {
@@ -246,11 +247,19 @@ export default function EstatisticasPage() {
               onClick={() => {
                 const summary = `🎬 Meu Claquet Wrapped (${overview.year ?? currentYear}): ${overview.yearTotals?.watchedMovies ?? overview.totals.watchedMovies} filmes no ano (${overview.totals.watchedMovies} no total), ${overview.totals.watchedSeries} séries (${overview.totals.watchedEpisodes} eps) e ${overview.totals.favoritesCount} favoritos!`;
                 if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                  void navigator.clipboard.writeText(summary);
+                  void navigator.clipboard
+                    .writeText(summary)
+                    .then(() => {
+                      setCopiedWrapped(true);
+                      window.setTimeout(() => setCopiedWrapped(false), 2000);
+                    })
+                    .catch(() => {
+                      setError('Não foi possível copiar o resumo.');
+                    });
                 }
               }}
             >
-              Copiar Resumo Wrapped
+              {copiedWrapped ? 'Resumo copiado!' : 'Copiar Resumo Wrapped'}
             </Button>
           </Card>
 
