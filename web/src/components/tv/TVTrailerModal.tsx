@@ -25,15 +25,17 @@ export function TVTrailerModal({
   const [focusedIdx, setFocusedIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [trailerIdx, setTrailerIdx] = useState(0);
 
   const allKeys = Array.from(new Set([videoKey, ...fallbackKeys].filter(Boolean)));
+  const activeKey = allKeys[trailerIdx % Math.max(1, allKeys.length)] ?? videoKey;
   const isPackagedOrigin =
     process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
     (typeof window !== 'undefined' &&
       (!window.location.origin.startsWith('http') || window.location.hostname === 'localhost'));
   const trailerBase = isPackagedOrigin ? 'https://cinematch-azure.vercel.app' : '';
   // Wrapper hospedado (HTML ES5 + YT.Player) com fallback entre chaves: funciona em Web, Android TV, Tizen e webOS.
-  const embedSrc = `${trailerBase}/tv/trailer?v=${encodeURIComponent(allKeys[0] ?? videoKey)}&keys=${encodeURIComponent(
+  const embedSrc = `${trailerBase}/tv/trailer?v=${encodeURIComponent(activeKey)}&keys=${encodeURIComponent(
     allKeys.join(','),
   )}&title=${encodeURIComponent(title)}`;
 
@@ -233,6 +235,16 @@ export function TVTrailerModal({
           {muted ? <VolumeX className="mr-2 h-4 w-4" /> : <Volume2 className="mr-2 h-4 w-4" />}
           {muted ? 'Ativar Som' : 'Silenciar'}
         </button>
+
+        {allKeys.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setTrailerIdx((prev) => (prev + 1) % allKeys.length)}
+            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          >
+            Trocar Trailer ({(trailerIdx % allKeys.length) + 1}/{allKeys.length})
+          </button>
+        )}
 
         <button
           ref={(el) => {

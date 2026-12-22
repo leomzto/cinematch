@@ -1,22 +1,22 @@
 {
-  "version": "1.9.2",
-  "versionCode": 133,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.2/Claquet-TV-v1.9.2-AndroidTV.apk",
-  "sha256": "e3edb44305b831aae545e7dfc2e6d2b633e67dde6a68788c4d94689b25ec220d",
+  "version": "1.9.3",
+  "versionCode": 134,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.3/Claquet-TV-v1.9.3-AndroidTV.apk",
+  "sha256": "398b30bde95e6ffc6acd3ea927570cd4a1a1313c7d9050bda9dc9e045d384f66",
   "mandatory": false,
-  "changelog": "v1.9.2: Diário contextual direto da Timeline (/historico), PiP e Media Session no CineStreamPlayer, Smart Typeahead no visor do TVSearchView, Áudio Inteligente + Modo Noturno (Web Audio Compressor) no TVPlayerOverlay, atalhos coloridos na /tv e helper suppressNativeSoftKeyboard em native-tv-adapters.ts.",
+  "changelog": "v1.9.3: Descoberta anti-fadiga de gênero (/descoberta), TVNavigationSidebar com contador da Minha Lista e seta D-Pad, Em Alta nos Streamings reativo ao foco (/tv), TVTrailerModal com troca entre múltiplos trailers e fallback guiado permission_required_tv no ClaquetUpdaterPlugin.",
   "tv": {
-    "version": "1.9.2",
-    "versionCode": 133,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.2/Claquet-TV-v1.9.2-AndroidTV.apk",
-    "sha256": "e3edb44305b831aae545e7dfc2e6d2b633e67dde6a68788c4d94689b25ec220d",
+    "version": "1.9.3",
+    "versionCode": 134,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.3/Claquet-TV-v1.9.3-AndroidTV.apk",
+    "sha256": "398b30bde95e6ffc6acd3ea927570cd4a1a1313c7d9050bda9dc9e045d384f66",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.9.2",
-    "versionCode": 133,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.2/Claquet-v1.9.2-Android-Mobile.apk",
-    "sha256": "74b582ec80e7163eb7288c563add56cf3aa8b741097af96083c00e428af5e50f",
+    "version": "1.9.3",
+    "versionCode": 134,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.3/Claquet-v1.9.3-Android-Mobile.apk",
+    "sha256": "59e8977a13be2bc2bf8c5569689190f38386b7cbcb76b02bcb953235dfd3e01f",
     "mandatory": false
   }
 }

@@ -20,6 +20,7 @@ interface TVNavigationSidebarProps {
   onExpandedChange: (expanded: boolean) => void;
   userName?: string | null;
   userAvatarUrl?: string | null;
+  watchlistCount?: number;
   isLightTheme?: boolean;
   onReturnFocus?: () => void;
 }
@@ -49,6 +50,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
   onExpandedChange,
   userName,
   userAvatarUrl,
+  watchlistCount = 0,
   isLightTheme = false,
   onReturnFocus,
 }: TVNavigationSidebarProps) {
@@ -278,7 +280,19 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
                 <span className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#0064FF]" />
               )}
               <Icon className="h-5 w-5 shrink-0" />
-              {expanded && <span className="ml-3.5 truncate text-sm font-semibold">{item.label}</span>}
+              {expanded && (
+                <span className="ml-3.5 flex flex-1 items-center justify-between truncate text-sm font-semibold">
+                  <span className="truncate">{item.label}</span>
+                  {item.id === 'watchlist' && watchlistCount > 0 && (
+                    <span className="ml-2 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold">
+                      {watchlistCount}
+                    </span>
+                  )}
+                </span>
+              )}
+              {!expanded && active && (
+                <span className="ml-1 text-[10px] opacity-60" aria-hidden="true">‹</span>
+              )}
             </button>
           );
         })}

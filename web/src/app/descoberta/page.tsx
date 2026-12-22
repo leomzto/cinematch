@@ -114,6 +114,8 @@ export default function DescobertaPage() {
   const undoToastTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [antiFatigueGenre, setAntiFatigueGenre] = useState<{ id: number; name: string } | null>(null);
+  const genreStreakRef = useRef<{ genreId: number | null; count: number }>({ genreId: null, count: 0 });
   const [overviewExpanded, setOverviewExpanded] = useState(false);
 
   // Post-watched rating modal (RF015)
@@ -520,6 +522,20 @@ export default function DescobertaPage() {
       setFeedback(`"${current.title}" marcado como: ${SWIPE_LABELS[action]}.`);
       showUndoToast();
       resetDragState(false);
+
+      if ((action === 'SKIP' || action === 'WATCHED_DISLIKED') && current.genres?.[0]) {
+        const g = current.genres[0];
+        if (genreStreakRef.current.genreId === g.id) {
+          genreStreakRef.current.count += 1;
+        } else {
+          genreStreakRef.current = { genreId: g.id, count: 1 };
+        }
+        if (genreStreakRef.current.count >= 3) {
+          setAntiFatigueGenre({ id: g.id, name: g.name });
+        }
+      } else {
+        genreStreakRef.current = { genreId: null, count: 0 };
+      }
 
       const isReleased =
         !current.releaseDate ||
@@ -1138,6 +1154,38 @@ export default function DescobertaPage() {
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
+      {antiFatigueGenre ? (
+        <div className="mx-auto mb-3 flex max-w-xl items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs">
+          <span className="text-[var(--text-muted)]">
+            Vários pulos seguidos em <strong className="text-[var(--text)]">{antiFatigueGenre.name}</strong>.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const gid = antiFatigueGenre.id;
+                setDeck((prev) => prev.filter((c) => !c.genres?.some((g) => g.id === gid)));
+                setAntiFatigueGenre(null);
+                genreStreakRef.current = { genreId: null, count: 0 };
+                setFeedback(`Títulos de ${antiFatigueGenre.name} ocultados nesta sessão.`);
+              }}
+              className="rounded-[6px] bg-[var(--primary)] px-3 py-1 font-semibold text-[var(--primary-foreground)]"
+            >
+              Pular {antiFatigueGenre.name}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAntiFatigueGenre(null);
+                genreStreakRef.current = { genreId: null, count: 0 };
+              }}
+              className="text-[var(--text-muted)] hover:text-[var(--text)]"
+            >
+              Dispensar
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Main 2-column Discovery Stage (Figma 03 Desktop & 13 Mobile) */}
       {loadingDeck || (!topCard && hasMore) ? (

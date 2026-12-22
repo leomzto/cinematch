@@ -235,19 +235,25 @@ public class ClaquetUpdaterPlugin extends Plugin {
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                     !appContext.getPackageManager().canRequestPackageInstalls()
                 ) {
-                    String permissionMsg =
-                        "Autorize a instalação de apps desconhecidos para o Claquet nas Configurações e toque em Atualizar Agora novamente.";
+                    String permissionMsg = "tv".equals(BuildConfig.FLAVOR)
+                        ? "Autorize a instalação de fontes desconhecidas para o Claquet TV+ em Configurações > Segurança da Android TV e tente novamente."
+                        : "Autorize a instalação de apps desconhecidos para o Claquet nas Configurações e toque em Atualizar Agora novamente.";
                     Intent settingsIntent = new Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + appContext.getPackageName())
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     MAIN_HANDLER.post(() -> {
+                        boolean openedSettings = false;
                         try {
                             appContext.startActivity(settingsIntent);
+                            openedSettings = true;
                         } catch (Exception ignored) {
                             // Alguns aparelhos TV podem não abrir a tela diretamente; exibe a instrução mesmo assim.
                         }
-                        emitProgress(webView, listener, 0, "error", permissionMsg);
+                        String emitStatus = (!openedSettings && "tv".equals(BuildConfig.FLAVOR))
+                            ? "permission_required_tv"
+                            : "error";
+                        emitProgress(webView, listener, 0, emitStatus, permissionMsg);
                         if (call != null) {
                             call.reject(permissionMsg);
                         }

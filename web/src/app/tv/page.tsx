@@ -193,6 +193,7 @@ export default function ClaquetTvPage() {
   const [loadingExploreMore, setLoadingExploreMore] = useState(false);
   const [exploreError, setExploreError] = useState<string | null>(null);
   const exploreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const streamingFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchLoadMoreRef = useRef<(() => void) | null>(null);
   const pendingProgressSyncRef = useRef<Promise<unknown> | null>(null);
   const [backToTopProgress, setBackToTopProgress] = useState<number | null>(null);
@@ -1805,6 +1806,7 @@ export default function ClaquetTvPage() {
         onExpandedChange={setSidebarExpanded}
         userName={user?.displayName ?? user?.email}
         userAvatarUrl={user?.avatarUrl}
+        watchlistCount={watchlistItems.length}
         isLightTheme={isLight}
         onReturnFocus={() => {
           const el = lastFocusedCardRef.current;
@@ -2072,7 +2074,20 @@ export default function ClaquetTvPage() {
                             <button
                               key={svc.catalogId}
                               type="button"
-                              onClick={() => setSelectedStreamingId(svc.catalogId)}
+                              onFocus={() => {
+                                if (streamingFocusTimerRef.current) {
+                                  clearTimeout(streamingFocusTimerRef.current);
+                                }
+                                streamingFocusTimerRef.current = setTimeout(() => {
+                                  setSelectedStreamingId(svc.catalogId);
+                                }, 280);
+                              }}
+                              onClick={() => {
+                                if (streamingFocusTimerRef.current) {
+                                  clearTimeout(streamingFocusTimerRef.current);
+                                }
+                                setSelectedStreamingId(svc.catalogId);
+                              }}
                               className={`mr-2 last:mr-0 inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                                 active
                                   ? 'border-[#0064FF] bg-[#0064FF] text-white'
