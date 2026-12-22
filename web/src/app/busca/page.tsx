@@ -510,6 +510,7 @@ function BuscaPageContent() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
+const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Search results
   const [items, setItems] = useState<ContentCardDto[]>([]);
@@ -561,6 +562,21 @@ function BuscaPageContent() {
       if (event.key === 'Escape') {
         setSuggestionsOpen(false);
         setActivePill(null);
+        return;
+      }
+      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const active = document.activeElement as HTMLElement | null;
+        if (
+          active &&
+          (active.tagName === 'INPUT' ||
+            active.tagName === 'TEXTAREA' ||
+            active.tagName === 'SELECT' ||
+            active.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        searchInputRef.current?.focus();
       }
     }
     document.addEventListener('mousedown', handleMouseDown);
@@ -1198,6 +1214,7 @@ function BuscaPageContent() {
                 aria-hidden="true"
               />
               <input
+                ref={searchInputRef}
                 type="search"
                 aria-label="Buscar títulos, pessoas ou franquias"
                 value={queryText}

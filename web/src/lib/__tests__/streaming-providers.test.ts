@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLAQUET_STREAMING_CATALOG_SERVICES,
   partitionStreamingProviders,
   sortStreamingProviders,
 } from '../streaming-providers';
@@ -42,5 +43,17 @@ describe('streaming-providers (Watchmode API attributes)', () => {
       ...featured.map((p) => p.name),
       ...others.map((p) => p.name),
     ]);
+  });
+
+  it('expõe CLAQUET_STREAMING_CATALOG_SERVICES compartilhado com 8 serviços válidos', () => {
+    expect(CLAQUET_STREAMING_CATALOG_SERVICES).toHaveLength(8);
+    const ids = new Set<string>();
+    for (const svc of CLAQUET_STREAMING_CATALOG_SERVICES) {
+      expect(svc.catalogId.startsWith('streaming.')).toBe(true);
+      expect(svc.name.length).toBeGreaterThan(0);
+      expect(svc.logoUrl.startsWith('https://')).toBe(true);
+      ids.add(svc.catalogId);
+    }
+    expect(ids.size).toBe(8);
   });
 });

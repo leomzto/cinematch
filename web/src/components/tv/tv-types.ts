@@ -1,6 +1,7 @@
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
+import { CLAQUET_STREAMING_CATALOG_SERVICES } from '@/lib/streaming-providers';
 
-export const CLAQUET_APP_VERSION = 'v1.8.8';
+export const CLAQUET_APP_VERSION = 'v1.8.9';
 
 export type TVSection = 'home' | 'movies' | 'series' | 'watchlist' | 'search' | 'profile' | 'settings';
 
@@ -57,48 +58,7 @@ export function saveTVPreferences(prefs: TVPreferences): void {
   }
 }
 
-export const TV_STREAMING_SERVICES = [
-  {
-    catalogId: 'streaming.nfx',
-    name: 'Netflix',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg',
-  },
-  {
-    catalogId: 'streaming.amp',
-    name: 'Prime Video',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/pvske1MyAoymrs5bguRfVqYiM9a.jpg',
-  },
-  {
-    catalogId: 'streaming.dnp',
-    name: 'Disney+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/97yvRBw1GzX7fXprcF80er19ot.jpg',
-  },
-  {
-    catalogId: 'streaming.hbm',
-    name: 'HBO Max',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/jbe4gVSfRlbPTdESXhEKpornsfu.jpg',
-  },
-  {
-    catalogId: 'streaming.atp',
-    name: 'Apple TV+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/2E03IAZsX4ZaUqM7tXlctEPMGWS.jpg',
-  },
-  {
-    catalogId: 'streaming.pmp',
-    name: 'Paramount+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/h5DcR0J2EESLitnhR8xLG1QymTE.jpg',
-  },
-  {
-    catalogId: 'streaming.gop',
-    name: 'Globoplay',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/7rwgEs15tFwyR9NPQ5vpzxTj19Q.jpg',
-  },
-  {
-    catalogId: 'streaming.cru',
-    name: 'Crunchyroll',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/fzN5Jok5Ig1eJ7gyNGoMhnLSCfh.jpg',
-  },
-] as const;
+export const TV_STREAMING_SERVICES = CLAQUET_STREAMING_CATALOG_SERVICES;
 
 export function tmdbImageUrl(path: string | null | undefined, size = 'w500'): string | null {
   if (!path) return null;

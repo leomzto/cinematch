@@ -48,6 +48,7 @@ import {
   getTmdbPosterUrl,
   updateLibraryItem,
 } from '@/lib/api';
+import { CLAQUET_STREAMING_CATALOG_SERVICES } from '@/lib/streaming-providers';
 import {
   getCinestreamAddonCatalog,
   importCinestreamAddon,
@@ -151,6 +152,7 @@ function AddonPosterCard({
             src={item.posterUrl}
             alt={`Pôster de ${item.title}`}
             loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
@@ -280,6 +282,8 @@ function ContinueWatchingCard({
             }
             alt={entry.title}
             draggable={false}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/15" />
@@ -403,48 +407,7 @@ function StreamCarouselRow({
   );
 }
 
-const DEFAULT_STREAMING_SERVICES = [
-  {
-    catalogId: 'streaming.nfx',
-    name: 'Netflix',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg',
-  },
-  {
-    catalogId: 'streaming.amp',
-    name: 'Prime Video',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/pvske1MyAoymrs5bguRfVqYiM9a.jpg',
-  },
-  {
-    catalogId: 'streaming.dnp',
-    name: 'Disney+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/97yvRBw1GzX7fXprcF80er19ot.jpg',
-  },
-  {
-    catalogId: 'streaming.hbm',
-    name: 'HBO Max',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/jbe4gVSfRlbPTdESXhEKpornsfu.jpg',
-  },
-  {
-    catalogId: 'streaming.atp',
-    name: 'Apple TV+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/2E03IAZsX4ZaUqM7tXlctEPMGWS.jpg',
-  },
-  {
-    catalogId: 'streaming.pmp',
-    name: 'Paramount+',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/h5DcR0J2EESLitnhR8xLG1QymTE.jpg',
-  },
-  {
-    catalogId: 'streaming.gop',
-    name: 'Globoplay',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/7rwgEs15tFwyR9NPQ5vpzxTj19Q.jpg',
-  },
-  {
-    catalogId: 'streaming.cru',
-    name: 'Crunchyroll',
-    logoUrl: 'https://image.tmdb.org/t/p/w92/fzN5Jok5Ig1eJ7gyNGoMhnLSCfh.jpg',
-  },
-];
+const DEFAULT_STREAMING_SERVICES = CLAQUET_STREAMING_CATALOG_SERVICES;
 
 export default function CineStreamHomePage() {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
@@ -1287,6 +1250,7 @@ export default function CineStreamHomePage() {
                         <img
                           src={service.logoUrl}
                           alt={service.name}
+                          decoding="async"
                           className="h-7 w-7 shrink-0 rounded-[6px] object-cover"
                         />
                       ) : null}

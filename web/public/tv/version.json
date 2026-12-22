@@ -1,19 +1,19 @@
 {
-  "version": "1.8.8",
-  "versionCode": 33,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.8-AndroidTV.apk",
+  "version": "1.8.9",
+  "versionCode": 34,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.9-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.8: paridade LG webOS em RatingPopcornSelector e TVTitleDetailModal, duração e classificação indicativa BR no modal de detalhes e atributos aria-pressed nos 6 baldes de pipoca.",
+  "changelog": "v1.8.9: reuso modular de CLAQUET_STREAMING_CATALOG_SERVICES entre App Padrão (/stream) e Web /tv, atalho / na busca principal (/busca) e decodificação assíncrona de imagens em Streaming Mobile/Web.",
   "tv": {
-    "version": "1.8.8",
-    "versionCode": 33,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.8-AndroidTV.apk",
+    "version": "1.8.9",
+    "versionCode": 34,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.9-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.8",
-    "versionCode": 33,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.8-Android-Mobile.apk",
+    "version": "1.8.9",
+    "versionCode": 34,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.9-Android-Mobile.apk",
     "mandatory": false
   }
 }
