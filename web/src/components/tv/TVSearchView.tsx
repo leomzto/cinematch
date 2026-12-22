@@ -685,16 +685,34 @@ export function TVSearchView({
               ))}
             </div>
 
-            {activeFilterCount > 0 && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={resetAllFilters}
-                className="mb-2 inline-flex touch-manipulation items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                onClick={() => {
+                  const kbBtn = document.querySelector<HTMLElement>(
+                    '[data-tv-nav-row="search-actions"] button',
+                  );
+                  kbBtn?.focus();
+                }}
+                className={`mb-2 rounded-full border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  isLightTheme
+                    ? 'border-slate-300 bg-slate-100 text-slate-700'
+                    : 'border-white/15 bg-white/10 text-slate-200'
+                }`}
+              >
+                Voltar ao teclado
+              </button>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="mb-2 inline-flex touch-manipulation items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Limpar filtros ({activeFilterCount})
               </button>
-            )}
+              )}
+            </div>
           </div>
 
           <div

@@ -117,6 +117,12 @@ export default function EstatisticasPage() {
     return Math.max(1, ...list.map((m) => m.movies + m.episodes + m.sessions));
   }, [overview]);
 
+  const [annualGoal, setAnnualGoal] = useState<number>(() => {
+    if (typeof window === 'undefined') return 50;
+    const saved = Number(window.localStorage.getItem('claquet_annual_movie_goal'));
+    return Number.isFinite(saved) && saved >= 10 ? saved : 50;
+  });
+
   if (authLoading) {
     return (
       <div className="mx-auto max-w-2xl py-12 text-center text-sm text-[var(--text-muted)]">
@@ -246,6 +252,57 @@ export default function EstatisticasPage() {
             >
               Copiar Resumo Wrapped
             </Button>
+          </Card>
+
+          {/* Meta Anual de Cinema */}
+          <Card className="space-y-3 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Meta Anual de Filmes ({overview.year ?? currentYear})
+                </p>
+                <p className="text-sm font-semibold text-[var(--text)]">
+                  {overview.yearTotals?.watchedMovies ?? 0} de {annualGoal} filmes assistidos (
+                  {Math.min(
+                    100,
+                    Math.round(((overview.yearTotals?.watchedMovies ?? 0) / Math.max(1, annualGoal)) * 100),
+                  )}
+                  %)
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {[20, 50, 100].map((target) => (
+                  <button
+                    key={target}
+                    type="button"
+                    onClick={() => {
+                      setAnnualGoal(target);
+                      if (typeof window !== 'undefined') {
+                        window.localStorage.setItem('claquet_annual_movie_goal', String(target));
+                      }
+                    }}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
+                      annualGoal === target
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                        : 'border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {target}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round(((overview.yearTotals?.watchedMovies ?? 0) / Math.max(1, annualGoal)) * 100),
+                  )}%`,
+                }}
+              />
+            </div>
           </Card>
 
           {/* Summary KPI Cards */}

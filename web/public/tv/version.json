@@ -1,22 +1,22 @@
 {
-  "version": "1.9.9",
-  "versionCode": 140,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.9/Claquet-TV-v1.9.9-AndroidTV.apk",
-  "sha256": "dcfc6723673d4f2724cc2156f7922318d9f5f9402743a354fbc368cc4f7a7562",
+  "version": "1.10.0",
+  "versionCode": 141,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.0/Claquet-TV-v1.10.0-AndroidTV.apk",
+  "sha256": "acfdc32fc0121d31f2be91d5180b5d17abe5b3c59fbbb744ccc526a409ac5f7e",
   "mandatory": false,
-  "changelog": "v1.9.9: presets rápidos no Sorteio (/sorteio), heatmap de atividade de 30 dias (/historico), trilho contextual 'Porque você assistiu' no /tv, limpar histórico recente no TVSearchView e suporte unificado às teclas Info/Guide em Tizen, webOS e Android TV.",
+  "changelog": "v1.10.0: clonar coleções compartilhadas (/compartilhar/colecao/[token]), Meta Anual de Filmes (/estatisticas), faixa contextual de preview em foco no MediaRail, botão Voltar ao teclado no TVSearchView e registro de teclas Info/Guide/Track/Search no Samsung Tizen.",
   "tv": {
-    "version": "1.9.9",
-    "versionCode": 140,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.9/Claquet-TV-v1.9.9-AndroidTV.apk",
-    "sha256": "dcfc6723673d4f2724cc2156f7922318d9f5f9402743a354fbc368cc4f7a7562",
+    "version": "1.10.0",
+    "versionCode": 141,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.0/Claquet-TV-v1.10.0-AndroidTV.apk",
+    "sha256": "acfdc32fc0121d31f2be91d5180b5d17abe5b3c59fbbb744ccc526a409ac5f7e",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.9.9",
-    "versionCode": 140,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.9/Claquet-v1.9.9-Android-Mobile.apk",
-    "sha256": "7d7657ab5c8f247373753f6695b8222bba9560244f707389409e0f8be76190a2",
+    "version": "1.10.0",
+    "versionCode": 141,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.0/Claquet-v1.10.0-Android-Mobile.apk",
+    "sha256": "fe0594b2c530417afe4c0332c91d2160e1b947e93f97b1e88d8543ab41c24415",
     "mandatory": false
   }
 }

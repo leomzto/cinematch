@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaCard } from './MediaCard';
 import { resolveUserBadge, type TVCatalogRailItem, type TVUserBadgesMap } from './tv-types';
@@ -38,6 +38,7 @@ export const MediaRail = memo(function MediaRail({
 }: MediaRailProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const loadedMoreRef = useRef(false);
+  const [focusedPreview, setFocusedPreview] = useState<TVCatalogRailItem | null>(null);
   const itemsRef = useRef(items);
   const onLoadMoreRef = useRef(onLoadMore);
   const onFocusCardRef = useRef(onFocusCard);
@@ -51,6 +52,7 @@ export const MediaRail = memo(function MediaRail({
   }, [id, items.length]);
 
   const handleFocusCard = useCallback((el: HTMLButtonElement, focusedItem: TVCatalogRailItem) => {
+    setFocusedPreview(focusedItem);
     const list = itemsRef.current;
     const loadMore = onLoadMoreRef.current;
     if (loadMore && !loadedMoreRef.current && list.length > 0) {
@@ -93,6 +95,15 @@ export const MediaRail = memo(function MediaRail({
           {subtitle && (
             <p className={`text-xs ${isLightTheme ? 'text-slate-500' : 'text-slate-400'}`}>
               {subtitle}
+            </p>
+          )}
+          {focusedPreview && (
+            <p className="mt-1 truncate text-xs font-semibold text-sky-300">
+              {focusedPreview.title}
+              {focusedPreview.releaseYear ? ` · ${focusedPreview.releaseYear}` : ''}
+              {typeof focusedPreview.tmdbRating === 'number' && focusedPreview.tmdbRating > 0
+                ? ` · ★ ${focusedPreview.tmdbRating.toFixed(1)}`
+                : ''}
             </p>
           )}
         </div>

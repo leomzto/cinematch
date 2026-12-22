@@ -1,25 +1,29 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { Calendar, Check, Copy, ExternalLink, Lock, Star } from 'lucide-react';
+import { Calendar, Check, Copy, ExternalLink, FolderPlus, Lock, Star } from 'lucide-react';
 import { CollectionCoverPreview } from '@/components/collections/CollectionCoverPreview';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Card } from '@/components/ui/Card';
-import { ApiError, getSharedCollection, getTmdbPosterUrl } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError, createCollection, getSharedCollection, getTmdbPosterUrl } from '@/lib/api';
 import type { SharedCollectionDto } from '@/lib/types';
 
 export default function SharedCollectionPage() {
   const params = useParams<{ token: string }>();
+  const router = useRouter();
   const token = params?.token ?? '';
+  const { isAuthenticated } = useAuth();
 
   const [collection, setCollection] = useState<SharedCollectionDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [cloning, setCloning] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -151,6 +155,37 @@ export default function SharedCollectionPage() {
                 {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
                 {copiedLink ? 'Link copiado' : 'Copiar link'}
               </button>
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  disabled={cloning}
+                  onClick={() => {
+                    if (!collection || cloning) return;
+                    setCloning(true);
+                    void createCollection({
+                      name: `${collection.name} (Cópia)`,
+                      description: collection.description ?? undefined,
+                      kind: 'MANUAL',
+                      initialContentIds: sortedItems.map((it) => it.content.id),
+                    })
+                      .then((created) => {
+                        router.push(`/colecoes/${created.id}`);
+                      })
+                      .catch((err) => {
+                        setError(
+                          err instanceof ApiError
+                            ? err.message
+                            : 'Não foi possível clonar esta coleção agora.',
+                        );
+                      })
+                      .finally(() => setCloning(false));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-60"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {cloning ? 'Clonando...' : 'Clonar coleção'}
+                </button>
+              ) : null}
               <Link
                 href="/colecoes"
                 className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"

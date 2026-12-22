@@ -241,6 +241,11 @@ export function initNativeTvAdapters(): void {
         'MediaStop',
         'MediaRewind',
         'MediaFastForward',
+        'MediaTrackNext',
+        'MediaTrackPrevious',
+        'Info',
+        'Guide',
+        'Search',
       ];
       for (const k of mediaKeys) {
         try {
