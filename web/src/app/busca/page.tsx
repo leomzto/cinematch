@@ -1144,7 +1144,7 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
       suggestions.franchises.length > 0);
 
   const pillClass = (active: boolean, open: boolean) =>
-    `inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-colors ${
+    `inline-flex h-9 shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-colors ${
       open
         ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)] ring-1 ring-[var(--primary)]/40'
         : active
@@ -1169,7 +1169,7 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                 aria-label="Visualização em grade"
                 aria-pressed={viewMode === 'GRID'}
                 onClick={() => void handleToggleViewMode('GRID')}
-                className={`inline-flex items-center gap-1 rounded-[5px] px-2.5 py-1.5 text-xs font-medium ${
+                className={`inline-flex touch-manipulation items-center gap-1 rounded-[5px] px-2.5 py-1.5 text-xs font-medium ${
                   viewMode === 'GRID'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -1183,7 +1183,7 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                 aria-label="Visualização em lista"
                 aria-pressed={viewMode === 'LIST'}
                 onClick={() => void handleToggleViewMode('LIST')}
-                className={`inline-flex items-center gap-1 rounded-[5px] px-2.5 py-1.5 text-xs font-medium ${
+                className={`inline-flex touch-manipulation items-center gap-1 rounded-[5px] px-2.5 py-1.5 text-xs font-medium ${
                   viewMode === 'LIST'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text)]'

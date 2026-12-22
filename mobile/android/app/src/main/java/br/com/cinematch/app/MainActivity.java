@@ -323,6 +323,7 @@ public class MainActivity extends BridgeActivity {
                 keyCode == KeyEvent.KEYCODE_PROG_GREEN ||
                 keyCode == KeyEvent.KEYCODE_PROG_YELLOW ||
                 keyCode == KeyEvent.KEYCODE_PROG_BLUE ||
+                keyCode == KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK ||
                 keyCode == KeyEvent.KEYCODE_CAPTIONS ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||

@@ -1511,7 +1511,7 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
                     setFocusZone('drawer');
                   }}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <Layers className="mr-1.5 h-4 w-4" />
                   Fontes ({sources.length})
@@ -1531,7 +1531,7 @@ export function TVPlayerOverlay({
                       setActiveDrawer((d) => (d === 'episodes' ? 'none' : 'episodes'));
                       setFocusZone('drawer');
                     }}
-                    className="mr-2 sm:mr-3 mb-2 inline-flex items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <ListVideo className="mr-1.5 h-4 w-4" />
                     Episódios
@@ -1551,7 +1551,7 @@ export function TVPlayerOverlay({
                     onClick={() =>
                       onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
                     }
-                    className="mb-2 inline-flex items-center rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2.5 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mb-2 inline-flex touch-manipulation items-center rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2.5 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <SkipForward className="mr-1.5 h-4 w-4" />
                     Próximo Episódio
@@ -1584,7 +1584,7 @@ export function TVPlayerOverlay({
                 setActiveDrawer('none');
                 setFocusZone('buttons');
               }}
-              className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+              className="touch-manipulation rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
             >
               Fechar
             </button>
