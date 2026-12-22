@@ -749,10 +749,10 @@ export function TVSearchView({
             </div>
           )}
 
-          <div ref={sentinelRef} className="mt-6 flex flex-col items-center gap-3 pb-6">
+          <div ref={sentinelRef} className="mt-6 flex flex-col items-center space-y-3 pb-6">
             {loadingMore && (
-              <div className="flex items-center gap-2 text-xs font-semibold opacity-75">
-                <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />
+              <div className="flex items-center text-xs font-semibold opacity-75">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#0064FF]" />
                 Carregando mais títulos...
               </div>
             )}
@@ -760,7 +760,7 @@ export function TVSearchView({
               <button
                 type="button"
                 onClick={() => void fetchSearchPage(page + 1, true)}
-                className="rounded-xl border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-bold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-bold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
               >
                 Carregar mais títulos (página {page + 1} de {totalPages})
               </button>

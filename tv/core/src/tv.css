@@ -72,6 +72,7 @@ body {
   [data-tv-split-pane="right"] {
     flex: 1 1 0%;
     min-width: 0;
+    overscroll-behavior: contain;
   }
   [data-tv-search-card="true"] {
     width: 33.333333%;

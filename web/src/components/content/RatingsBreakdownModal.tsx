@@ -262,7 +262,7 @@ export function RatingsBreakdownModal({
                       onClose();
                       onOpenFullReview();
                     }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline"
+                    className="inline-flex touch-manipulation items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline"
                   >
                     Avaliação completa
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -276,7 +276,7 @@ export function RatingsBreakdownModal({
               <Link
                 href="/login"
                 onClick={onClose}
-                className="font-semibold text-[var(--primary)] hover:underline"
+                className="touch-manipulation font-semibold text-[var(--primary)] hover:underline"
               >
                 Entrar
               </Link>

@@ -116,6 +116,7 @@ export function initNativeTvAdapters(): void {
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
       if (ev.keyCode === 10182 || ev.key === 'Exit') {
         ev.preventDefault();
+        ev.stopPropagation();
         w.ClaquetNativeApp?.exitApp?.();
       }
     });

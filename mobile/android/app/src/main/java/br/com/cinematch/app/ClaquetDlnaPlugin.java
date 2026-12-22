@@ -351,6 +351,9 @@ public class ClaquetDlnaPlugin extends Plugin {
                 res.put("ok", true);
                 call.resolve(res);
             } catch (Exception e) {
+                lastStatus = "error";
+                lastError = e.getMessage();
+                lastUpdatedAt = System.currentTimeMillis();
                 call.reject("Falha ao retomar reprodução na TV: " + e.getMessage(), e);
             }
         });
@@ -372,6 +375,9 @@ public class ClaquetDlnaPlugin extends Plugin {
                 res.put("ok", true);
                 call.resolve(res);
             } catch (Exception e) {
+                lastStatus = "error";
+                lastError = e.getMessage();
+                lastUpdatedAt = System.currentTimeMillis();
                 call.reject("Falha ao pausar reprodução na TV: " + e.getMessage(), e);
             }
         });
@@ -394,6 +400,9 @@ public class ClaquetDlnaPlugin extends Plugin {
                 res.put("ok", true);
                 call.resolve(res);
             } catch (Exception e) {
+                lastStatus = "error";
+                lastError = e.getMessage();
+                lastUpdatedAt = System.currentTimeMillis();
                 call.reject("Falha ao parar reprodução na TV: " + e.getMessage(), e);
             }
         });
