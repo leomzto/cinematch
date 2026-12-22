@@ -792,6 +792,20 @@ export function TVProfileView({
                     <button
                       type="button"
                       onClick={() => {
+                        const url = `https://cinematch-azure.vercel.app/coop/${activeCoopRoom.code}`;
+                        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                          void navigator.clipboard.writeText(url).then(() => {
+                            setCoopNotice(`Link copiado: /coop/${activeCoopRoom.code}`);
+                          });
+                        }
+                      }}
+                      className="rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                    >
+                      Copiar Link
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
                         void getCoopRoom(activeCoopRoom.code)
                           .then((fresh) => {
                             setActiveCoopRoom(fresh);

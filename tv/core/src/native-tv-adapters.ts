@@ -249,6 +249,9 @@ export function initNativeTvAdapters(): void {
         'Info',
         'Guide',
         'Search',
+        'ChannelUp',
+        'ChannelDown',
+        'Exit',
       ];
       for (const k of mediaKeys) {
         try {

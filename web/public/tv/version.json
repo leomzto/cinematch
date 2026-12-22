@@ -1,22 +1,22 @@
 {
-  "version": "1.10.5",
-  "versionCode": 146,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.5/Claquet-TV-v1.10.5-AndroidTV.apk",
-  "sha256": "b75db4ba41aafd7d7fe8a101be8b98957a9e8102b591b27397c42ba8d1235323",
+  "version": "1.10.6",
+  "versionCode": 147,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.6/Claquet-TV-v1.10.6-AndroidTV.apk",
+  "sha256": "8769c73685a98d99379b3c9ff7c6fc44754118d2f1097f57ad7c23fff3430d0d",
   "mandatory": false,
-  "changelog": "v1.10.5: preset rápido Aclamados (>= 7.5) em /busca, guia visual de Atalhos do Controle Remoto em TVSettingsView e suporte à tecla KEYCODE_BUTTON_Y para busca por voz em controles Android TV.",
+  "changelog": "v1.10.6: filtro Somente fixadas em /colecoes, botão Copiar Link da sala Co-op no TVProfileView e registro das teclas ChannelUp, ChannelDown e Exit no Samsung Tizen.",
   "tv": {
-    "version": "1.10.5",
-    "versionCode": 146,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.5/Claquet-TV-v1.10.5-AndroidTV.apk",
-    "sha256": "b75db4ba41aafd7d7fe8a101be8b98957a9e8102b591b27397c42ba8d1235323",
+    "version": "1.10.6",
+    "versionCode": 147,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.6/Claquet-TV-v1.10.6-AndroidTV.apk",
+    "sha256": "8769c73685a98d99379b3c9ff7c6fc44754118d2f1097f57ad7c23fff3430d0d",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.5",
-    "versionCode": 146,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.5/Claquet-v1.10.5-Android-Mobile.apk",
-    "sha256": "77f44966573f87efc4cd637d0ee3febcfff4f478b49b6399b634ff0f9f7db676",
+    "version": "1.10.6",
+    "versionCode": 147,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.6/Claquet-v1.10.6-Android-Mobile.apk",
+    "sha256": "e98a9a6e14452e041753967fdfbd95871846a8e7bce91a71ac1a3856760cba99",
     "mandatory": false
   }
 }

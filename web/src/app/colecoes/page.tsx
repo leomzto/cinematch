@@ -70,6 +70,7 @@ export default function ColecoesPage() {
   const { isAuthenticated, isLoading: authLoading, settings, setSettingsState } = useAuth();
 
   const [tab, setTab] = useState<CollectionFilterTab>('ALL');
+  const [onlyPinned, setOnlyPinned] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('GRID');
   const [viewInitialized, setViewInitialized] = useState(false);
 
@@ -155,14 +156,14 @@ export default function ColecoesPage() {
     const filtered =
       tab === 'TRASH'
         ? collections.filter((c) => Boolean(c.deletedAt))
-        : collections.filter((c) => !c.deletedAt);
+        : collections.filter((c) => !c.deletedAt && (!onlyPinned || c.pinned));
 
     return [...filtered].sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
       return a.name.localeCompare(b.name, 'pt-BR');
     });
-  }, [collections, tab]);
+  }, [collections, tab, onlyPinned]);
 
   const pendingSuggestions = useMemo(
     () => suggestions.filter((s) => s.status === 'PENDING'),
@@ -445,6 +446,20 @@ export default function ColecoesPage() {
             </button>
           );
         })}
+        {tab !== 'TRASH' && (
+          <button
+            type="button"
+            aria-pressed={onlyPinned}
+            onClick={() => setOnlyPinned((prev) => !prev)}
+            className={`rounded-[6px] border px-3.5 py-2 text-sm font-medium transition-colors ${
+              onlyPinned
+                ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Somente fixadas
+          </button>
+        )}
       </div>
 
       {/* Collections grid/list */}
