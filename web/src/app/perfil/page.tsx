@@ -419,7 +419,7 @@ export default function PerfilPage() {
             </Link>
             <Link
               href="/cadastro"
-              className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-[13px] font-semibold text-[var(--text)]"
+              className="touch-manipulation rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-[13px] font-semibold text-[var(--text)]"
             >
               Criar conta
             </Link>

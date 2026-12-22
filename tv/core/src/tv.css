@@ -89,6 +89,9 @@ body {
 [data-tv-split-pane="left"]::-webkit-scrollbar {
   width: 4px;
 }
+[data-tv-split-pane="right"]::-webkit-scrollbar {
+  width: 5px;
+}
 
 /* Foco visível compatível com Chromium 53-76 (Tizen) sem depender de --tw-ring-shadow/@property e sem blur pesado */
 button:focus,

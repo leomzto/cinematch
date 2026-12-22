@@ -607,8 +607,9 @@ export function TVSearchView({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={typeFilter === tab.id}
                   onClick={() => setTypeFilter(tab.id)}
-                  className={`mr-2 mb-2 rounded-full px-4 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-2 mb-2 touch-manipulation rounded-full px-4 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     typeFilter === tab.id
                       ? 'bg-[#0064FF] text-white'
                       : isLightTheme
@@ -625,7 +626,7 @@ export function TVSearchView({
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                className="mb-2 inline-flex touch-manipulation items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Limpar filtros ({activeFilterCount})
@@ -701,7 +702,7 @@ export function TVSearchView({
                       setQuery('');
                       resetAllFilters();
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2 text-xs font-bold text-white hover:bg-[#0064FF]/35 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                    className="inline-flex touch-manipulation items-center gap-1.5 rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2 text-xs font-bold text-white hover:bg-[#0064FF]/35 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     Limpar busca e filtros
