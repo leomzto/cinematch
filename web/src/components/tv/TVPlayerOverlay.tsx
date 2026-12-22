@@ -779,13 +779,42 @@ export function TVPlayerOverlay({
       video.src = activeSource.url;
       video.load();
       const startPos = initialPositionRef.current;
-      if (startPos > 3) {
-        const onMeta = () => {
+      const onMeta = () => {
+        if (startPos > 3) {
           video.currentTime = startPos;
-          video.removeEventListener('loadedmetadata', onMeta);
-        };
-        video.addEventListener('loadedmetadata', onMeta);
-      }
+        }
+        const nativeTracks = (
+          video as HTMLVideoElement & {
+            audioTracks?: {
+              length: number;
+              [i: number]: { id?: string; label?: string; language?: string; enabled: boolean };
+            };
+          }
+        ).audioTracks;
+        if (nativeTracks && nativeTracks.length > 0) {
+          const mapped: InternalAudioTrackOption[] = [];
+          let enabledIdx: number | null = null;
+          for (let i = 0; i < nativeTracks.length; i += 1) {
+            const t = nativeTracks[i];
+            if (!t) continue;
+            const code = normalizeStreamingLanguageCode(t.language, t.label) || t.language || 'und';
+            const label = t.label || code.toUpperCase();
+            mapped.push({
+              id: `native-${t.id ?? i}`,
+              index: i,
+              engine: 'native',
+              code,
+              label,
+              isDubbed: isPtBrLanguage(code, label),
+            });
+            if (t.enabled) enabledIdx = i;
+          }
+          setInternalAudioTracks(mapped);
+          setSelectedInternalAudioIndex(enabledIdx);
+        }
+        video.removeEventListener('loadedmetadata', onMeta);
+      };
+      video.addEventListener('loadedmetadata', onMeta);
       void video.play().catch(() => {});
     };
 
@@ -1911,7 +1940,18 @@ export function TVPlayerOverlay({
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
-                            if (hlsRef.current) {
+                            if (track.engine === 'native' && videoRef.current) {
+                              const nativeTracks = (
+                                videoRef.current as HTMLVideoElement & {
+                                  audioTracks?: { length: number; [i: number]: { enabled: boolean } };
+                                }
+                              ).audioTracks;
+                              if (nativeTracks) {
+                                for (let i = 0; i < nativeTracks.length; i += 1) {
+                                  if (nativeTracks[i]) nativeTracks[i].enabled = i === track.index;
+                                }
+                              }
+                            } else if (hlsRef.current) {
                               hlsRef.current.audioTrack = track.index;
                             }
                             setSelectedInternalAudioIndex(track.index);

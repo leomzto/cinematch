@@ -93,6 +93,7 @@ export default function TendenciasPage() {
   const [typeFilter, setTypeFilter] = useState<'ALL' | ContentType>('ALL');
   const [category, setCategory] = useState<TrendsCategory>('ALL');
   const [data, setData] = useState<TrendsResponseDto | null>(null);
+  const [limit, setLimit] = useState(12);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
@@ -102,14 +103,14 @@ export default function TendenciasPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await getTrends({ type: typeFilter, category, limit: 12 });
+      const res = await getTrends({ type: typeFilter, category, limit });
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível carregar as tendências.');
     } finally {
       setLoading(false);
     }
-  }, [typeFilter, category]);
+  }, [typeFilter, category, limit]);
 
   useEffect(() => {
     void loadTrends();
@@ -141,7 +142,10 @@ export default function TendenciasPage() {
               key={opt.value}
               type="button"
               aria-pressed={typeFilter === opt.value}
-              onClick={() => setTypeFilter(opt.value)}
+              onClick={() => {
+                setTypeFilter(opt.value);
+                setLimit(12);
+              }}
               className={`touch-manipulation rounded-[6px] border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 typeFilter === opt.value
                   ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
@@ -160,7 +164,10 @@ export default function TendenciasPage() {
               type="button"
               role="tab"
               aria-selected={category === tab.value}
-              onClick={() => setCategory(tab.value)}
+              onClick={() => {
+                setCategory(tab.value);
+                setLimit(12);
+              }}
               className={`touch-manipulation rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 category === tab.value
                   ? 'bg-[var(--primary-tint)] font-semibold text-[var(--gold)]'
@@ -187,7 +194,7 @@ export default function TendenciasPage() {
       ) : null}
 
       {data ? (
-        <div className="space-y-10">
+        <div className={`space-y-10 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {showSection('TRENDING') ? (
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
@@ -260,6 +267,23 @@ export default function TendenciasPage() {
                 onQuickActions={setQuickActionItem}
               />
             </section>
+          ) : null}
+
+          {(data.sections.trending.items.length >= limit ||
+            data.sections.popular.items.length >= limit ||
+            data.sections.anticipated.items.length >= limit ||
+            data.sections.nowPlaying.items.length >= limit) &&
+          limit < 48 ? (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setLimit((prev) => Math.min(48, prev + 12))}
+                className="inline-flex h-10 touch-manipulation items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-5 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)] disabled:opacity-50"
+              >
+                {loading ? 'Carregando...' : 'Ver mais títulos'}
+              </button>
+            </div>
           ) : null}
         </div>
       ) : null}

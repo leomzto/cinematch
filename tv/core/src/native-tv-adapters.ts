@@ -30,6 +30,12 @@ export function initNativeTvAdapters(): void {
 
   try {
     document.documentElement.dataset.tvPlatform = w.tizen ? 'tizen' : isWebOsEnv ? 'webos' : 'web';
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const lowCores = typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 2;
+    const lowMem = typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2;
+    if ((w.tizen || isWebOsEnv) && (lowCores || lowMem)) {
+      document.documentElement.dataset.tvLowSpec = 'true';
+    }
   } catch {
     // ignore
   }

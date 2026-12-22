@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -469,6 +469,7 @@ function hydrateFiltersFromSaved(raw: Record<string, unknown> | null | undefined
 }
 
 function BuscaPageContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { isAuthenticated, isLoading: authLoading, settings, setSettingsState } = useAuth();
 
@@ -1257,6 +1258,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                 aria-autocomplete="list"
                 aria-expanded={Boolean(suggestionsOpen && queryText.trim().length >= 2)}
                 aria-controls="busca-suggestions-listbox"
+                aria-activedescendant={
+                  activeSuggestionIndex >= 0 ? `busca-sug-opt-${activeSuggestionIndex}` : undefined
+                }
                 aria-label="Buscar títulos, pessoas ou franquias"
                 value={queryText}
                 onFocus={() => {
@@ -1293,7 +1297,7 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                       const c = suggestions.contents[activeSuggestionIndex];
                       if (c) {
                         setSuggestionsOpen(false);
-                        window.location.assign(`/conteudo/${c.id}`);
+                        router.push(`/conteudo/${c.id}`);
                       }
                     } else if (
                       activeSuggestionIndex <
@@ -1346,12 +1350,17 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                         Títulos
                       </p>
                       <ul className="space-y-1">
-                        {suggestions.contents.map((c) => (
+                        {suggestions.contents.map((c, idx) => {
+                          const isActive = activeSuggestionIndex === idx;
+                          return (
                           <li key={`sug-c-${c.id}`}>
                             <Link
+                              id={`busca-sug-opt-${idx}`}
+                              role="option"
+                              aria-selected={isActive}
                               href={`/conteudo/${c.id}`}
                               onClick={() => setSuggestionsOpen(false)}
-                              className="flex items-center gap-3 rounded-[6px] px-2 py-1.5 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                              className={`flex items-center gap-3 rounded-[6px] px-2 py-1.5 text-sm text-[var(--text)] hover:bg-[var(--bg-muted)] ${isActive ? 'bg-[var(--bg-muted)] ring-1 ring-[var(--primary)]' : ''}`}
                             >
                               <img
                                 src={getTmdbPosterUrl(c.posterPath, 'w342')}
@@ -1369,7 +1378,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                               </div>
                             </Link>
                           </li>
-                        ))}
+                          );
+                        })}
                       </ul>
                     </div>
                   ) : null}
@@ -1380,12 +1390,18 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                         Pessoas
                       </p>
                       <ul className="space-y-1">
-                        {suggestions.people.map((person) => (
+                        {suggestions.people.map((person, pIdx) => {
+                          const optIdx = suggestions.contents.length + pIdx;
+                          const isActive = activeSuggestionIndex === optIdx;
+                          return (
                           <li key={`sug-p-${person.id}`}>
                             <button
+                              id={`busca-sug-opt-${optIdx}`}
+                              role="option"
+                              aria-selected={isActive}
                               type="button"
                               onClick={() => void handleOpenPerson(person.id, person.name)}
-                              className="flex w-full items-center gap-3 rounded-[6px] px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                              className={`flex w-full items-center gap-3 rounded-[6px] px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--bg-muted)] ${isActive ? 'bg-[var(--bg-muted)] ring-1 ring-[var(--primary)]' : ''}`}
                             >
                               {getTmdbProfileUrl(person.profilePath, 'w185') ? (
                                 <img
@@ -1403,7 +1419,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                               <span className="truncate font-medium">{person.name}</span>
                             </button>
                           </li>
-                        ))}
+                          );
+                        })}
                       </ul>
                     </div>
                   ) : null}
@@ -1414,18 +1431,25 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                         Franquias e Coleções
                       </p>
                       <ul className="space-y-1">
-                        {suggestions.franchises.map((fr) => (
+                        {suggestions.franchises.map((fr, fIdx) => {
+                          const optIdx = suggestions.contents.length + suggestions.people.length + fIdx;
+                          const isActive = activeSuggestionIndex === optIdx;
+                          return (
                           <li key={`sug-f-${fr.id}`}>
                             <button
+                              id={`busca-sug-opt-${optIdx}`}
+                              role="option"
+                              aria-selected={isActive}
                               type="button"
                               onClick={() => void handleOpenFranchise(fr.id)}
-                              className="flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                              className={`flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--bg-muted)] ${isActive ? 'bg-[var(--bg-muted)] ring-1 ring-[var(--primary)]' : ''}`}
                             >
                               <Layers className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                               <span className="truncate font-medium">{fr.name}</span>
                             </button>
                           </li>
-                        ))}
+                          );
+                        })}
                       </ul>
                     </div>
                   ) : null}
