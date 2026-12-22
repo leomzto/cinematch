@@ -321,6 +321,7 @@ public class MainActivity extends BridgeActivity {
                 keyCode == KeyEvent.KEYCODE_SETTINGS ||
                 keyCode == KeyEvent.KEYCODE_MENU ||
                 keyCode == KeyEvent.KEYCODE_ESCAPE ||
+                keyCode == KeyEvent.KEYCODE_BUTTON_B ||
                 keyCode == KeyEvent.KEYCODE_CHANNEL_UP ||
                 keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN ||
                 keyCode == KeyEvent.KEYCODE_PAGE_UP ||

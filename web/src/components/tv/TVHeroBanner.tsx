@@ -200,7 +200,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
                 onClick={() =>
                   setActiveIndex((prev) => (prev - 1 + candidates.length) % candidates.length)
                 }
-                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white last:mr-0 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
                 <span className="sr-only">Destaque anterior</span>
@@ -211,7 +211,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
                 aria-label="Próximo destaque"
                 title="Próximo destaque"
                 onClick={() => setActiveIndex((prev) => (prev + 1) % candidates.length)}
-                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white last:mr-0 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
                 <span className="sr-only">Próximo destaque</span>

@@ -175,6 +175,10 @@ textarea::placeholder {
   touch-action: manipulation;
 }
 
+[data-tv-nav] {
+  touch-action: manipulation;
+}
+
 [data-tv-seekbar-focused="true"] {
   touch-action: manipulation;
 }

@@ -1080,7 +1080,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 />
                 <button
                   type="submit"
-                  className="h-10 rounded-[6px] bg-[var(--primary)] px-3.5 text-xs font-bold text-[var(--primary-foreground)]"
+                  className="h-10 touch-manipulation rounded-[6px] bg-[var(--primary)] px-3.5 text-xs font-bold text-[var(--primary-foreground)]"
                 >
                   Buscar
                 </button>
@@ -1117,7 +1117,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <Link
                   href="/perfil"
                   onClick={() => setMenuOpen(false)}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] p-1 transition-colors hover:bg-[var(--bg-muted)]"
+                  className="flex min-w-0 flex-1 touch-manipulation items-center gap-2.5 rounded-[6px] p-1 transition-colors hover:bg-[var(--bg-muted)]"
                 >
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]">
                     {resolvedAvatarUrl ? (
@@ -1138,7 +1138,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--danger-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--danger-text)]"
+                  className="inline-flex touch-manipulation items-center gap-1.5 rounded-[6px] bg-[var(--danger-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--danger-text)]"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   Sair
