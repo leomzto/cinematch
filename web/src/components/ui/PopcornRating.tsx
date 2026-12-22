@@ -51,7 +51,7 @@ export function PopcornRating({
                   if (readOnly || disabled || !onChange) return;
                   onChange(exact ? null : score);
                 }}
-                className={`group flex h-[74px] flex-col items-center justify-center gap-2 rounded-[5px] border transition-all ${
+                className={`group flex h-[74px] touch-manipulation flex-col items-center justify-center gap-2 rounded-[5px] border transition-all ${
                   readOnly
                     ? 'cursor-default'
                     : 'cursor-pointer hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50'
@@ -67,6 +67,7 @@ export function PopcornRating({
                   src={active ? '/icons/popcorn-filled.svg' : '/icons/popcorn-empty.svg'}
                   width={24}
                   height={29}
+                  decoding="async"
                   alt=""
                   aria-hidden="true"
                   className="h-[29px] w-[24px] shrink-0 transition-transform group-hover:scale-105"
@@ -100,7 +101,7 @@ export function PopcornRating({
                 onClick={() => onChange(null)}
                 aria-label="Limpar nota"
                 title="Limpar nota"
-                className="inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+                className="inline-flex touch-manipulation items-center gap-1 rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
                 Limpar
@@ -133,7 +134,7 @@ export function PopcornRating({
               if (readOnly || disabled || !onChange) return;
               onChange(current === score ? null : score);
             }}
-            className={`inline-flex items-center justify-center rounded-[5px] transition-all ${btnPadding} ${
+            className={`inline-flex touch-manipulation items-center justify-center rounded-[5px] transition-all ${btnPadding} ${
               readOnly
                 ? 'cursor-default'
                 : 'hover:scale-110 disabled:cursor-not-allowed disabled:opacity-50'
@@ -149,6 +150,7 @@ export function PopcornRating({
               src={active ? '/icons/popcorn-filled.svg' : '/icons/popcorn-empty.svg'}
               width={iconDims.w}
               height={iconDims.h}
+              decoding="async"
               alt=""
               aria-hidden="true"
               className={`${iconDims.cls} shrink-0`}
@@ -163,7 +165,7 @@ export function PopcornRating({
           onClick={() => onChange(null)}
           aria-label="Limpar nota"
           title="Limpar nota"
-          className="ml-0.5 inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+          className="ml-0.5 inline-flex touch-manipulation items-center rounded-[4px] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
         >
           <X className="h-3 w-3" aria-hidden="true" />
         </button>

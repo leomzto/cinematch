@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.30`** (`versionCode 55` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.31`** (`versionCode 56` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-22` (`v1.8.31`):** Cobertura Total 3 Pilares — Pilar A (`Switch.tsx` & `PopcornRating.tsx`): `touch-manipulation` e `decoding="async"` nos seletores de pipoca e interruptores; Pilar B (`TVUpdateModal.tsx`): `role="progressbar"` ARIA, `touch-manipulation` e remoção de `flex-gap` para paridade LG webOS; Pilar C (Smart TVs): `setJavaScriptCanOpenWindowsAutomatically(false)` no flavor `tv` (`MainActivity.java`) e `overscroll-behavior: contain` no painel lateral de busca (`tv/core/src/tv.css`).
 - **`2026-12-22` (`v1.8.30`):** Cobertura Total 3 Pilares — Pilar A (`/busca`): `loading="lazy"` e `decoding="async"` em 6 imagens de pôster/pessoa/provedor + `touch-manipulation` no botão de ações rápidas; Pilar B (`MediaRail.tsx`): remoção de `flex-gap` no cabeçalho e controles de rolagem para paridade LG webOS + `touch-manipulation`; Pilar C (Smart TVs & Android): rejeição de resposta `text/html` no download OTA em `ClaquetUpdaterPlugin.java` (Android TV & Mobile) e `img { -webkit-user-drag: none; }` em `tv/core/src/tv.css` (Tizen/webOS).
 - **`2026-12-22` (`v1.8.29`):** Cobertura Total 3 Pilares — Pilar A (`ClaquetCastMiniController.tsx`): `touch-manipulation` nos botões de transporte/minimizar do mini-controlador DLNA/Cast; Pilar B (`TVHeroBanner.tsx`): `aria-pressed={inWatchlist}` e `touch-manipulation` nos botões de ação do Hero + cobertura Vitest de registro de `Menu`/`Tools`/`Exit`; Pilar C (Smart TVs): `getFlavor()` em `NativeAppBridge` (`MainActivity.java`) e no polyfill `ClaquetNativeApp` (`native-tv-adapters.ts`) para paridade entre Android TV, Tizen e webOS.
 - **`2026-12-22` (`v1.8.28`):** Cobertura Total 3 Pilares — Pilar A (`Button.tsx` & `Modal.tsx`): `touch-manipulation` nos botões base e fechamento de modal + `overscroll-contain` no conteúdo rolável; Pilar B (`TVNavigationSidebar.tsx`): remoção dos últimos `flex-gap` no item de perfil e botões de navegação para paridade LG webOS; Pilar C (Smart TVs): `TVErrorBoundary` 10-foot UI com botão D-Pad de recarga em `tv/core/src/main.tsx` (Tizen/webOS/Android TV) e `CookieManager.flush()` em `onStop()` no `MainActivity.java` (Android TV & Mobile).

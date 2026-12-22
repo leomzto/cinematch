@@ -385,7 +385,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
             type="button"
             onClick={handleDismiss}
             aria-label="Fechar"
-            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/70 transition hover:bg-white/15 hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="absolute right-4 top-4 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/70 transition hover:bg-white/15 hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <X className="h-4 w-4" />
           </button>
@@ -419,7 +419,13 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
               </span>
               <span>{progress}%</span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              role="progressbar"
+              aria-valuenow={progress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-2.5 w-full overflow-hidden rounded-full bg-white/10"
+            >
               <div
                 className="h-full rounded-full bg-blue-500 transition-all duration-200"
                 style={{ width: `${progress}%` }}
@@ -440,16 +446,16 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
             type="button"
             disabled={isBusy}
             onClick={() => void startUpdate()}
-            className="mr-3 mb-2 inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-white disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+            className="mr-3 mb-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-white disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
           >
             {status === 'error' ? (
               <>
-                <RefreshCw className="h-4 w-4" />
+                <RefreshCw className="mr-2 h-4 w-4" />
                 Tentar Novamente
               </>
             ) : (
               <>
-                <ArrowDownToLine className="h-4 w-4" />
+                <ArrowDownToLine className="mr-2 h-4 w-4" />
                 {isBusy ? 'Atualizando...' : 'Atualizar Agora'}
               </>
             )}
@@ -460,7 +466,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
               ref={laterBtnRef}
               type="button"
               onClick={handleDismiss}
-              className="mr-3 mb-2 inline-flex flex-1 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-200 transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white sm:flex-none"
+              className="mr-3 mb-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-200 transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white sm:flex-none"
             >
               Mais Tarde
             </button>

@@ -75,6 +75,7 @@ public class MainActivity extends BridgeActivity {
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 webView.setVerticalScrollBarEnabled(false);
                 webView.setHorizontalScrollBarEnabled(false);
+                settings.setJavaScriptCanOpenWindowsAutomatically(false);
                 int widthPx = Math.max(
                     getResources().getDisplayMetrics().widthPixels,
                     getResources().getDisplayMetrics().heightPixels

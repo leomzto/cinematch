@@ -1,19 +1,19 @@
 {
-  "version": "1.8.30",
-  "versionCode": 55,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.30/Claquet-TV-v1.8.30-AndroidTV.apk",
+  "version": "1.8.31",
+  "versionCode": 56,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.31/Claquet-TV-v1.8.31-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.30: /busca com loading=lazy/decoding=async e touch-manipulation, MediaRail sem flex-gap para paridade LG webOS, validação de Content-Type no download OTA Android (ClaquetUpdaterPlugin) e -webkit-user-drag: none em imagens no tv.css.",
+  "changelog": "v1.8.31: Switch e PopcornRating com touch-manipulation e decoding=async no App Padrão/Mobile, TVUpdateModal com progressbar ARIA e paridade LG webOS, bloqueio de popups JS automáticos na Android TV (MainActivity) e overscroll-behavior: contain no painel lateral de busca TV.",
   "tv": {
-    "version": "1.8.30",
-    "versionCode": 55,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.30/Claquet-TV-v1.8.30-AndroidTV.apk",
+    "version": "1.8.31",
+    "versionCode": 56,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.31/Claquet-TV-v1.8.31-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.30",
-    "versionCode": 55,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.30/Claquet-v1.8.30-Android-Mobile.apk",
+    "version": "1.8.31",
+    "versionCode": 56,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.31/Claquet-v1.8.31-Android-Mobile.apk",
     "mandatory": false
   }
 }
