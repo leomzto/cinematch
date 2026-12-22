@@ -35,6 +35,7 @@ import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
@@ -117,6 +118,13 @@ export default function CoopRoomPage() {
   const [maxBrAge, setMaxBrAge] = useState('');
   const [deckLimit, setDeckLimit] = useState('20');
   const [startingRound, setStartingRound] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<
+    | { kind: 'end-round' }
+    | { kind: 'kick'; participantId: string }
+    | { kind: 'transfer'; participantId: string }
+    | { kind: 'close-room' }
+    | null
+  >(null);
 
   // Action states
   const [votingContentId, setVotingContentId] = useState<number | null>(null);
@@ -441,11 +449,14 @@ export default function CoopRoomPage() {
     }
   }
 
-  async function handleEndRound() {
+  function handleEndRound() {
     if (!room || !activeRound) return;
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm('Deseja encerrar a rodada atual do Coop Match?')) return;
-    }
+    setConfirmModal({ kind: 'end-round' });
+  }
+
+  async function executeEndRound() {
+    if (!room || !activeRound) return;
+    setConfirmModal(null);
     setBusyAction('end-round');
     setError(null);
     try {
@@ -478,11 +489,14 @@ export default function CoopRoomPage() {
     }
   }
 
-  async function handleKick(participantId: string) {
+  function handleKick(participantId: string) {
     if (!room) return;
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm('Remover este participante da sala?')) return;
-    }
+    setConfirmModal({ kind: 'kick', participantId });
+  }
+
+  async function executeKick(participantId: string) {
+    if (!room) return;
+    setConfirmModal(null);
     setBusyAction(`kick-${participantId}`);
     setError(null);
     try {
@@ -496,11 +510,14 @@ export default function CoopRoomPage() {
     }
   }
 
-  async function handleTransferOwner(participantId: string) {
+  function handleTransferOwner(participantId: string) {
     if (!room) return;
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm('Transferir a liderança da sala para este participante?')) return;
-    }
+    setConfirmModal({ kind: 'transfer', participantId });
+  }
+
+  async function executeTransferOwner(participantId: string) {
+    if (!room) return;
+    setConfirmModal(null);
     setBusyAction(`transfer-${participantId}`);
     setError(null);
     try {
@@ -527,11 +544,14 @@ export default function CoopRoomPage() {
     }
   }
 
-  async function handleCloseRoom() {
+  function handleCloseRoom() {
     if (!room) return;
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm('Encerrar esta sala permanentemente para todos os participantes?')) return;
-    }
+    setConfirmModal({ kind: 'close-room' });
+  }
+
+  async function executeCloseRoom() {
+    if (!room) return;
+    setConfirmModal(null);
     setBusyAction('close');
     setError(null);
     try {
@@ -1301,6 +1321,51 @@ export default function CoopRoomPage() {
           ) : null}
         </div>
       </div>
+
+      <Modal
+        open={confirmModal !== null}
+        onClose={() => setConfirmModal(null)}
+        title={
+          confirmModal?.kind === 'end-round'
+            ? 'Encerrar rodada'
+            : confirmModal?.kind === 'kick'
+              ? 'Remover participante'
+              : confirmModal?.kind === 'transfer'
+                ? 'Transferir liderança'
+                : 'Encerrar sala'
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-muted)]">
+            {confirmModal?.kind === 'end-round'
+              ? 'Deseja encerrar a rodada atual do Coop Match?'
+              : confirmModal?.kind === 'kick'
+                ? 'Remover este participante da sala?'
+                : confirmModal?.kind === 'transfer'
+                  ? 'Transferir a liderança da sala para este participante?'
+                  : 'Encerrar esta sala permanentemente para todos os participantes?'}
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmModal(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busyAction !== null}
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => {
+                if (!confirmModal) return;
+                if (confirmModal.kind === 'end-round') void executeEndRound();
+                else if (confirmModal.kind === 'kick') void executeKick(confirmModal.participantId);
+                else if (confirmModal.kind === 'transfer') void executeTransferOwner(confirmModal.participantId);
+                else void executeCloseRoom();
+              }}
+            >
+              Confirmar
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

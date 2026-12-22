@@ -492,6 +492,7 @@ function BuscaPageContent() {
   );
 
   const [queryText, setQueryText] = useState(urlQuery);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const lastExecutedUrlQueryRef = useRef<string | null>(null);
   const [filters, setFilters] = useState<SearchFilterState>(initialParsedFilters);
   const [activePill, setActivePill] = useState<ActivePillKey>(null);
@@ -696,6 +697,12 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
         const maxAgeNum =
           activeFilters.maxBrAge !== '' ? Number(activeFilters.maxBrAge) : undefined;
 
+        let releaseDateFrom = activeFilters.releaseDateFrom || undefined;
+        let releaseDateTo = activeFilters.releaseDateTo || undefined;
+        if (releaseDateFrom && releaseDateTo && releaseDateFrom > releaseDateTo) {
+          [releaseDateFrom, releaseDateTo] = [releaseDateTo, releaseDateFrom];
+        }
+
         const params: SearchQueryParams = {
           q: activeQ.trim() || undefined,
           type: activeFilters.type,
@@ -718,8 +725,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           minImdbRating: Number.isFinite(minImdbNum) ? minImdbNum : undefined,
           yearFrom: Number.isFinite(yearFromNum) ? yearFromNum : undefined,
           yearTo: Number.isFinite(yearToNum) ? yearToNum : undefined,
-          releaseDateFrom: activeFilters.releaseDateFrom || undefined,
-          releaseDateTo: activeFilters.releaseDateTo || undefined,
+          releaseDateFrom,
+          releaseDateTo,
           minRuntime: Number.isFinite(minRuntimeNum) ? minRuntimeNum : undefined,
           maxRuntime: Number.isFinite(maxRuntimeNum) ? maxRuntimeNum : undefined,
           country: activeFilters.country.trim() || undefined,
@@ -770,10 +777,11 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
     if (lastExecutedUrlQueryRef.current === urlQuery) return;
     lastExecutedUrlQueryRef.current = urlQuery;
     setQueryText(urlQuery);
+    const initialPage = Math.max(1, Number(effectiveSearchParams?.get('page')) || 1);
     void executeSearch({
       q: urlQuery,
       nextFilters: filters,
-      nextPage: 1,
+      nextPage: initialPage,
       saveHistory: Boolean(urlQuery),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1245,6 +1253,10 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
               <input
                 ref={searchInputRef}
                 type="search"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={Boolean(suggestionsOpen && queryText.trim().length >= 2)}
+                aria-controls="busca-suggestions-listbox"
                 aria-label="Buscar títulos, pessoas ou franquias"
                 value={queryText}
                 onFocus={() => {
@@ -1252,10 +1264,53 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                 }}
                 onChange={(event) => {
                   setQueryText(event.target.value);
+                  setActiveSuggestionIndex(-1);
                   if (event.target.value.trim().length >= 2) {
                     setSuggestionsOpen(true);
                   } else {
                     setSuggestionsOpen(false);
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (!suggestionsOpen || !suggestions) return;
+                  const totalSug =
+                    suggestions.contents.length +
+                    suggestions.people.length +
+                    suggestions.franchises.length;
+                  if (totalSug === 0) return;
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setActiveSuggestionIndex((prev) => (prev + 1) % totalSug);
+                  } else if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setActiveSuggestionIndex((prev) => (prev <= 0 ? totalSug - 1 : prev - 1));
+                  } else if (event.key === 'Escape') {
+                    setSuggestionsOpen(false);
+                    setActiveSuggestionIndex(-1);
+                  } else if (event.key === 'Enter' && activeSuggestionIndex >= 0) {
+                    event.preventDefault();
+                    if (activeSuggestionIndex < suggestions.contents.length) {
+                      const c = suggestions.contents[activeSuggestionIndex];
+                      if (c) {
+                        setSuggestionsOpen(false);
+                        window.location.assign(`/conteudo/${c.id}`);
+                      }
+                    } else if (
+                      activeSuggestionIndex <
+                      suggestions.contents.length + suggestions.people.length
+                    ) {
+                      const p =
+                        suggestions.people[activeSuggestionIndex - suggestions.contents.length];
+                      if (p) void handleOpenPerson(p.id, p.name);
+                    } else {
+                      const f =
+                        suggestions.franchises[
+                          activeSuggestionIndex -
+                            suggestions.contents.length -
+                            suggestions.people.length
+                        ];
+                      if (f) void handleOpenFranchise(f.id);
+                    }
                   }
                 }}
                 placeholder="Ex.: Interestelar, Christopher Nolan, Matrix..."
@@ -1272,7 +1327,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           {/* Autocomplete Dropdown */}
           {suggestionsOpen && queryText.trim().length >= 2 ? (
             <div
-              role="region"
+              id="busca-suggestions-listbox"
+              role="listbox"
               aria-label="Sugestões de busca"
               className="absolute right-0 left-0 z-30 mt-2 max-h-96 overflow-y-auto rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3 shadow-2xl"
             >
@@ -2703,9 +2759,18 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
 
       {/* Results Grid / List */}
       {loading ? (
-        <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
-          Carregando resultados da busca...
-        </Card>
+        <div
+          aria-busy="true"
+          aria-label="Carregando resultados da busca"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+        >
+          {Array.from({ length: 10 }).map((_, idx) => (
+            <div
+              key={`search-skel-${idx}`}
+              className="aspect-[2/3] animate-pulse rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)]"
+            />
+          ))}
+        </div>
       ) : items.length === 0 ? (
         <Card className="space-y-3 py-12 text-center">
           <p className="text-base font-semibold text-[var(--text)]">

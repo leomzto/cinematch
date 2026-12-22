@@ -31,6 +31,7 @@ import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
@@ -90,6 +91,7 @@ export default function ColecaoDetailPage() {
 
   // Share
   const [copiedShare, setCopiedShare] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'revoke-share' | 'soft-delete' | null>(null);
 
   const loadDetail = useCallback(
     async (silent = false) => {
@@ -394,11 +396,14 @@ export default function ColecaoDetailPage() {
     }
   }
 
-  async function handleRevokeShare() {
+  function handleRevokeShare() {
     if (!collection) return;
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm('Revogar o link público desta coleção? Quem tiver o link perderá o acesso.')) return;
-    }
+    setConfirmAction('revoke-share');
+  }
+
+  async function executeRevokeShare() {
+    if (!collection) return;
+    setConfirmAction(null);
     setBusy(true);
     setError(null);
     try {
@@ -423,11 +428,14 @@ export default function ColecaoDetailPage() {
     }
   }
 
-  async function handleSoftDelete() {
+  function handleSoftDelete() {
     if (!collection) return;
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm(`Mover "${collection.name}" para a lixeira?`)) return;
-    }
+    setConfirmAction('soft-delete');
+  }
+
+  async function executeSoftDelete() {
+    if (!collection) return;
+    setConfirmAction(null);
     setBusy(true);
     setError(null);
     try {
@@ -1031,6 +1039,43 @@ export default function ColecaoDetailPage() {
           </div>
         </section>
       ) : null}
+
+      <Modal
+        open={confirmAction !== null}
+        onClose={() => setConfirmAction(null)}
+        title={
+          confirmAction === 'revoke-share'
+            ? 'Revogar link público'
+            : 'Mover coleção para a lixeira'
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-muted)]">
+            {confirmAction === 'revoke-share'
+              ? 'Revogar o link público desta coleção? Quem tiver o link perderá o acesso.'
+              : `Mover "${collection?.name ?? ''}" para a lixeira?`}
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmAction(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy}
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => {
+                if (confirmAction === 'revoke-share') {
+                  void executeRevokeShare();
+                } else {
+                  void executeSoftDelete();
+                }
+              }}
+            >
+              Confirmar
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

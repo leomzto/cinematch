@@ -168,6 +168,7 @@ export default function PerfilPage() {
   const [loadingLiked, setLoadingLiked] = useState(false);
   const [favSearch, setFavSearch] = useState('');
   const [savingFavSlot, setSavingFavSlot] = useState(false);
+  const [loadingShowcase, setLoadingShowcase] = useState(false);
 
   useEffect(() => {
     if (!editProfileOpen || !user) return;
@@ -228,56 +229,64 @@ export default function PerfilPage() {
   }, [editUsername, editProfileOpen, currentUsernameLower]);
 
   const loadProfileShowcase = useCallback(async () => {
-    if (!isAuthenticated) return;
-    const [statsRes, favRes, seriesRes, moviesRes, colsRes] = await Promise.all([
-      typeof getStatsOverview === 'function' ? getStatsOverview().catch(() => null) : null,
-      typeof getLibrary === 'function'
-        ? getLibrary({ tab: 'favorites', page: 1, limit: 8 }).catch(() => null)
-        : null,
-      typeof getLibrary === 'function'
-        ? getLibrary({ tab: 'watched', type: 'SERIES', page: 1, limit: 12 }).catch(() => null)
-        : null,
-      typeof getLibrary === 'function'
-        ? getLibrary({ tab: 'watched', type: 'MOVIE', page: 1, limit: 12 }).catch(() => null)
-        : null,
-      typeof getCollections === 'function'
-        ? getCollections({ includeDeleted: false }).catch(() => [])
-        : [],
-    ]);
+    if (!isAuthenticated) {
+      setLoadingShowcase(false);
+      return;
+    }
+    setLoadingShowcase(true);
+    try {
+      const [statsRes, favRes, seriesRes, moviesRes, colsRes] = await Promise.all([
+        typeof getStatsOverview === 'function' ? getStatsOverview().catch(() => null) : null,
+        typeof getLibrary === 'function'
+          ? getLibrary({ tab: 'favorites', page: 1, limit: 8 }).catch(() => null)
+          : null,
+        typeof getLibrary === 'function'
+          ? getLibrary({ tab: 'watched', type: 'SERIES', page: 1, limit: 12 }).catch(() => null)
+          : null,
+        typeof getLibrary === 'function'
+          ? getLibrary({ tab: 'watched', type: 'MOVIE', page: 1, limit: 12 }).catch(() => null)
+          : null,
+        typeof getCollections === 'function'
+          ? getCollections({ includeDeleted: false }).catch(() => [])
+          : [],
+      ]);
 
-    if (statsRes) setStats(statsRes);
-    if (favRes?.items) {
-      const uniqueFavs = favRes.items.filter(
-        (item, idx, arr) => arr.findIndex((x) => x.content.id === item.content.id) === idx,
-      );
-      let ordered = uniqueFavs;
-      if (typeof window !== 'undefined' && user?.id) {
-        try {
-          const savedRaw = window.localStorage.getItem(`cinematch:top4:${user.id}`);
-          if (savedRaw) {
-            const savedIds = JSON.parse(savedRaw) as number[];
-            if (Array.isArray(savedIds) && savedIds.length > 0) {
-              const byId = new Map(uniqueFavs.map((i) => [i.content.id, i]));
-              const prioritized = savedIds
-                .map((id) => byId.get(id))
-                .filter((i): i is LibraryItemDto => Boolean(i));
-              const rest = uniqueFavs.filter((i) => !savedIds.includes(i.content.id));
-              ordered = [...prioritized, ...rest];
+      if (statsRes) setStats(statsRes);
+      if (favRes?.items) {
+        const uniqueFavs = favRes.items.filter(
+          (item, idx, arr) => arr.findIndex((x) => x.content.id === item.content.id) === idx,
+        );
+        let ordered = uniqueFavs;
+        if (typeof window !== 'undefined' && user?.id) {
+          try {
+            const savedRaw = window.localStorage.getItem(`cinematch:top4:${user.id}`);
+            if (savedRaw) {
+              const savedIds = JSON.parse(savedRaw) as number[];
+              if (Array.isArray(savedIds) && savedIds.length > 0) {
+                const byId = new Map(uniqueFavs.map((i) => [i.content.id, i]));
+                const prioritized = savedIds
+                  .map((id) => byId.get(id))
+                  .filter((i): i is LibraryItemDto => Boolean(i));
+                const rest = uniqueFavs.filter((i) => !savedIds.includes(i.content.id));
+                ordered = [...prioritized, ...rest];
+              }
             }
+          } catch {
+            // ignore localStorage errors
           }
-        } catch {
-          // ignore localStorage errors
         }
+        setFavorites(ordered.slice(0, 4));
       }
-      setFavorites(ordered.slice(0, 4));
+      if (seriesRes?.items) {
+        setWatchedSeries(seriesRes.items.filter((i) => i.content.type === 'SERIES'));
+      }
+      if (moviesRes?.items) {
+        setWatchedMovies(moviesRes.items.filter((i) => i.content.type === 'MOVIE'));
+      }
+      if (Array.isArray(colsRes)) setCollectionsCount(colsRes.length);
+    } finally {
+      setLoadingShowcase(false);
     }
-    if (seriesRes?.items) {
-      setWatchedSeries(seriesRes.items.filter((i) => i.content.type === 'SERIES'));
-    }
-    if (moviesRes?.items) {
-      setWatchedMovies(moviesRes.items.filter((i) => i.content.type === 'MOVIE'));
-    }
-    if (Array.isArray(colsRes)) setCollectionsCount(colsRes.length);
   }, [isAuthenticated, user?.id]);
 
   useEffect(() => {
@@ -388,9 +397,9 @@ export default function PerfilPage() {
       : 'Seu repertório cinematográfico em construção.';
   }, [stats]);
 
-  if (authLoading) {
+  if (authLoading || (isAuthenticated && loadingShowcase && !stats)) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6" aria-busy="true" aria-label="Carregando perfil">
         <div className="h-24 animate-pulse rounded-[14px] bg-[var(--bg-elevated)]" />
         <div className="h-64 animate-pulse rounded-[14px] bg-[var(--bg-elevated)]" />
       </div>
@@ -882,6 +891,7 @@ export default function PerfilPage() {
                     <button
                       type="button"
                       onClick={() => void openFavPicker(slotIndex)}
+                      aria-label={`Trocar destaque ${slotIndex + 1}: ${item.content.title}`}
                       className="rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
                     >
                       Trocar

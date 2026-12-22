@@ -411,5 +411,13 @@ public class ClaquetUpdaterPlugin extends Plugin {
         public void downloadAndInstall(String apkUrl) {
             startDownloadAndInstall(context, apkUrl, webView, null, null);
         }
+
+        @JavascriptInterface
+        public void downloadAndInstall(String apkUrl, String expectedSha256) {
+            String normalized = expectedSha256 != null && !expectedSha256.trim().isEmpty()
+                ? expectedSha256.trim()
+                : null;
+            startDownloadAndInstall(context, apkUrl, normalized, webView, null, null);
+        }
     }
 }

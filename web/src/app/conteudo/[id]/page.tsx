@@ -290,6 +290,8 @@ export default function ConteudoDetailPage() {
   const [editRating, setEditRating] = useState<number | null>(null);
   const [editNote, setEditNote] = useState('');
 
+  const contentSeqRef = useRef(0);
+
   const loadContent = useCallback(
     async (silent = false) => {
       if (!Number.isInteger(contentId) || contentId <= 0) {
@@ -298,6 +300,8 @@ export default function ConteudoDetailPage() {
         setRelatedLoading(false);
         return;
       }
+
+      const seq = ++contentSeqRef.current;
 
       if (!silent) {
         setLoading(true);
@@ -308,19 +312,22 @@ export default function ConteudoDetailPage() {
       // Dispara relacionados em paralelo sem bloquear o conteúdo principal
       const relatedPromise = getRelatedContents(contentId)
         .then((rel) => {
-          setRelated(rel);
+          if (seq === contentSeqRef.current) setRelated(rel);
         })
         .catch(() => {
-          if (!silent) setRelated([]);
+          if (!silent && seq === contentSeqRef.current) setRelated([]);
         })
         .finally(() => {
-          setRelatedLoading(false);
+          if (seq === contentSeqRef.current) setRelatedLoading(false);
         });
 
       try {
         const item = await getContentDetail(contentId);
+        if (seq !== contentSeqRef.current) return;
         setDetail(item);
-        setGeneralNote(item.userState?.note ?? item.userNote ?? '');
+        if (!silent) {
+          setGeneralNote(item.userState?.note ?? item.userNote ?? '');
+        }
 
         if (!silent && typeof getAggregatedRatings === 'function') {
           const mediaType = item.type === 'SERIES' ? 'series' : 'movie';
@@ -329,24 +336,25 @@ export default function ConteudoDetailPage() {
             setExternalRatingsLoading(true);
             void getAggregatedRatings(mediaType, ratingLookupId)
               .then((agg) => {
-                if (agg?.ratings && agg.ratings.length > 0) {
+                if (seq === contentSeqRef.current && agg?.ratings && agg.ratings.length > 0) {
                   setExternalRatings(agg.ratings);
                 }
               })
               .catch(() => undefined)
               .finally(() => {
-                setExternalRatingsLoading(false);
+                if (seq === contentSeqRef.current) setExternalRatingsLoading(false);
               });
           }
         }
       } catch (err) {
+        if (seq !== contentSeqRef.current) return;
         setError(
           err instanceof ApiError
             ? err.message
             : 'Não foi possível carregar os detalhes do título.',
         );
       } finally {
-        if (!silent) {
+        if (!silent && seq === contentSeqRef.current) {
           setLoading(false);
         }
         void relatedPromise;
@@ -1033,7 +1041,7 @@ export default function ConteudoDetailPage() {
             </div>
 
             {/* Barra de 5 ações rápidas compactas */}
-            <div className="grid grid-cols-5 gap-2 pt-1 sm:max-w-lg">
+            <div className="grid grid-cols-3 gap-2 pt-1 sm:max-w-lg sm:grid-cols-5">
               <button
                 type="button"
                 disabled={savingUserState || (isUnreleased && !userState?.isWatched)}

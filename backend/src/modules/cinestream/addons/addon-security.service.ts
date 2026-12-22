@@ -67,7 +67,10 @@ export class AddonSecurityService {
   encryptSecret(plaintext: string): string {
     const key = this.getEncryptionKey();
     if (!key) {
-      // Sem chave AES explícita no ambiente: codifica em formato identificável sem gravar token em texto puro nas UIs/logs.
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('CINESTREAM_ADDON_ENCRYPTION_KEY é obrigatória em produção.');
+      }
+      // Sem chave AES explícita em dev/test: codifica em formato identificável sem gravar token em texto puro nas UIs/logs.
       return `plain-b64:${Buffer.from(plaintext, 'utf8').toString('base64')}`;
     }
     const iv = crypto.randomBytes(12);

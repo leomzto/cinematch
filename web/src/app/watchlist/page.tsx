@@ -34,6 +34,7 @@ import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PopcornRating } from '@/components/ui/PopcornRating';
 import { useAuth } from '@/context/AuthContext';
@@ -75,6 +76,8 @@ export default function WatchlistPage() {
   const [selectedProviderIds, setSelectedProviderIds] = useState<number[]>([]);
   const [items, setItems] = useState<LibraryItemDto[]>([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [releaseAlerts, setReleaseAlerts] = useState<ReleaseAlertItemDto[]>([]);
   const [activeAlertIds, setActiveAlertIds] = useState<Set<number>>(() => new Set());
   const [loading, setLoading] = useState(false);
@@ -111,11 +114,26 @@ export default function WatchlistPage() {
   }, []);
 
   useEffect(() => {
-    if (settings && !viewInitialized) {
+    if (viewInitialized) return;
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('claquet:watchlist:viewMode');
+      if (saved === 'GRID' || saved === 'LIST') {
+        setViewMode(saved);
+        setViewInitialized(true);
+        return;
+      }
+    }
+    if (settings) {
       setViewMode(settings.listViewMode ?? 'GRID');
       setViewInitialized(true);
     }
   }, [settings, viewInitialized]);
+
+  useEffect(() => {
+    if (viewInitialized && typeof window !== 'undefined') {
+      window.localStorage.setItem('claquet:watchlist:viewMode', viewMode);
+    }
+  }, [viewMode, viewInitialized]);
 
   function startLongPress(item: LibraryItemDto) {
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
@@ -177,6 +195,7 @@ export default function WatchlistPage() {
       ]);
       setItems(res.items ?? []);
       setTotal(res.total ?? res.items.length);
+      setPage(1);
       const loadedAlerts = Array.isArray(alertsRes) ? alertsRes : [];
       setReleaseAlerts(loadedAlerts);
       setActiveAlertIds(new Set(loadedAlerts.map((entry) => entry.contentId)));
@@ -188,6 +207,36 @@ export default function WatchlistPage() {
       setLoading(false);
     }
   }, [isAuthenticated, typeTab, sortBy, order, selectedProviderIds]);
+
+  const loadMoreWatchlist = useCallback(async () => {
+    if (!isAuthenticated || loadingMore || items.length >= total) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    try {
+      const res = await getLibrary({
+        tab: 'wishlist',
+        type: typeTab === 'MOVIE' || typeTab === 'SERIES' ? typeTab : undefined,
+        sortBy,
+        order,
+        page: nextPage,
+        limit: 48,
+        providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
+      });
+      setItems((prev) => {
+        const seen = new Set(prev.map((x) => x.content.id));
+        const appended = (res.items ?? []).filter((x) => !seen.has(x.content.id));
+        return [...prev, ...appended];
+      });
+      setTotal(res.total ?? total);
+      setPage(nextPage);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível carregar mais títulos.',
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [isAuthenticated, loadingMore, items.length, total, page, typeTab, sortBy, order, selectedProviderIds]);
 
   useEffect(() => {
     void loadWatchlist();
@@ -1452,40 +1501,36 @@ export default function WatchlistPage() {
               </div>
             </section>
           ) : null}
+
+          {items.length < total ? (
+            <div className="flex justify-center pt-2">
+              <Button
+                variant="secondary"
+                disabled={loadingMore}
+                onClick={() => void loadMoreWatchlist()}
+              >
+                {loadingMore
+                  ? 'Carregando mais...'
+                  : `Carregar mais (${items.length} de ${total})`}
+              </Button>
+            </div>
+          ) : null}
         </>
       )}
 
-      {pendingMarkWatched ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="watchlist-mark-watched-title"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              setPendingMarkWatched(null);
-              setSelectedBucketRating(null);
-            }
-          }}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
-              setPendingMarkWatched(null);
-              setSelectedBucketRating(null);
-            }
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#060912]/70 p-4 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-md space-y-5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl">
-            <div className="space-y-1">
-              <h2
-                id="watchlist-mark-watched-title"
-                className="text-[18px] font-bold text-[var(--text)]"
-              >
-                Avaliar &ldquo;{pendingMarkWatched.content.title}&rdquo;
-              </h2>
-              <p className="text-[12px] text-[var(--text-muted)]">
-                Escolha sua avaliação de 1 a {MAX_RATING_BUCKETS} baldes de pipoca ou selecione &ldquo;Não avaliar&rdquo; para concluir.
-              </p>
-            </div>
+      <Modal
+        open={Boolean(pendingMarkWatched)}
+        onClose={() => {
+          setPendingMarkWatched(null);
+          setSelectedBucketRating(null);
+        }}
+        title={pendingMarkWatched ? `Avaliar "${pendingMarkWatched.content.title}"` : ''}
+      >
+        {pendingMarkWatched ? (
+          <div className="space-y-5">
+            <p className="text-[12px] text-[var(--text-muted)]">
+              Escolha sua avaliação de 1 a {MAX_RATING_BUCKETS} baldes de pipoca ou selecione &ldquo;Não avaliar&rdquo; para concluir.
+            </p>
 
             <div className="flex flex-col items-center gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-4">
               <PopcornRating
@@ -1543,8 +1588,8 @@ export default function WatchlistPage() {
               </Button>
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </Modal>
 
       <QuickActionsSheet
         open={Boolean(quickActionItem)}

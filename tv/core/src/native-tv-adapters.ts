@@ -233,6 +233,13 @@ export function initNativeTvAdapters(): void {
         // ignore
       }
     });
+    window.addEventListener('lowmemory', () => {
+      try {
+        window.dispatchEvent(new CustomEvent('claquet:tv-low-memory'));
+      } catch {
+        // ignore
+      }
+    });
   }
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)

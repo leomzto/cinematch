@@ -98,7 +98,16 @@ export default function SeriesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SeriesSortBy>('recent');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
-  const [viewMode, setViewMode] = useState<ViewMode>('GRID');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    if (typeof window === 'undefined') return 'GRID';
+    return window.localStorage.getItem('claquet:series:viewMode') === 'LIST' ? 'LIST' : 'GRID';
+  });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('claquet:series:viewMode', viewMode);
+    }
+  }, [viewMode]);
 
   const [items, setItems] = useState<SeriesListItemDto[]>([]);
   const [counts, setCounts] = useState<Record<SeriesStatus, number>>({
@@ -167,9 +176,11 @@ export default function SeriesPage() {
       setCounts(res.counts);
     } catch (err) {
       if (seq !== seriesSeqRef.current) return;
-      setError(
-        err instanceof ApiError ? err.message : 'Não foi possível carregar suas séries.',
-      );
+      if (!silent) {
+        setError(
+          err instanceof ApiError ? err.message : 'Não foi possível carregar suas séries.',
+        );
+      }
     } finally {
       if (seq === seriesSeqRef.current && !silent) setLoading(false);
     }
@@ -447,7 +458,18 @@ export default function SeriesPage() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setStatusFilter(tab.id)}
+                  onClick={() => {
+                    setStatusFilter(tab.id);
+                    if (typeof window !== 'undefined' && window.history?.replaceState) {
+                      const nextUrl = new URL(window.location.href);
+                      if (tab.id === 'ALL') {
+                        nextUrl.searchParams.delete('status');
+                      } else {
+                        nextUrl.searchParams.set('status', tab.id);
+                      }
+                      window.history.replaceState(null, '', `${nextUrl.pathname}${nextUrl.search}`);
+                    }
+                  }}
                   className={`inline-flex touch-manipulation items-center gap-2 rounded-[6px] border px-3.5 py-2 text-xs font-medium transition-colors ${
                     active
                       ? 'border-[var(--primary)] bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'

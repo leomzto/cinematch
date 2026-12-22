@@ -12,6 +12,7 @@ export interface AppUpdateInfo {
   version: string;
   versionCode: number;
   apkUrl: string;
+  sha256?: string;
   mandatory: boolean;
   changelog: string;
 }
@@ -30,7 +31,7 @@ interface UpdateProgressEvent {
 
 interface ClaquetUpdaterCapacitorPlugin {
   getAppInfo(): Promise<NativeAppInfo>;
-  downloadAndInstall(options: { apkUrl: string }): Promise<{ started?: boolean }>;
+  downloadAndInstall(options: { apkUrl: string; sha256?: string }): Promise<{ started?: boolean }>;
   addListener?(
     eventName: 'updateProgress',
     listenerFunc: (event: UpdateProgressEvent) => void,
@@ -39,7 +40,7 @@ interface ClaquetUpdaterCapacitorPlugin {
 
 interface ClaquetNativeUpdaterBridge {
   getAppInfo(): string;
-  downloadAndInstall(apkUrl: string): void;
+  downloadAndInstall(apkUrl: string, sha256?: string): void;
 }
 
 declare global {
@@ -130,10 +131,11 @@ export async function checkAndroidAppUpdate(
         version?: string;
         versionCode?: number;
         apkUrl?: string;
+        sha256?: string;
         mandatory?: boolean;
         changelog?: string;
-        tv?: { version?: string; versionCode?: number; apkUrl?: string; mandatory?: boolean };
-        mobile?: { version?: string; versionCode?: number; apkUrl?: string; mandatory?: boolean };
+        tv?: { version?: string; versionCode?: number; apkUrl?: string; sha256?: string; mandatory?: boolean };
+        mobile?: { version?: string; versionCode?: number; apkUrl?: string; sha256?: string; mandatory?: boolean };
       };
     } catch {
       return null;
@@ -152,6 +154,8 @@ export async function checkAndroidAppUpdate(
     const latestVersion = target.version || data.version || '';
     const latestVersionCode = Number(target.versionCode ?? data.versionCode ?? 0);
     const apkUrl = target.apkUrl || data.apkUrl || '';
+    const rawSha = target.sha256 ?? data.sha256;
+    const sha256 = typeof rawSha === 'string' && rawSha.trim() ? rawSha.trim() : undefined;
     const mandatory = Boolean(target.mandatory ?? data.mandatory ?? false);
     const changelog = data.changelog || '';
 
@@ -186,6 +190,7 @@ export async function checkAndroidAppUpdate(
       version: latestVersion,
       versionCode: latestVersionCode,
       apkUrl,
+      sha256,
       mandatory,
       changelog,
     };
@@ -298,7 +303,11 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
     const capPlugin = window.Capacitor?.Plugins?.ClaquetUpdater;
     if (capPlugin?.downloadAndInstall) {
       try {
-        await capPlugin.downloadAndInstall({ apkUrl: updateInfo.apkUrl });
+        await capPlugin.downloadAndInstall(
+          updateInfo.sha256
+            ? { apkUrl: updateInfo.apkUrl, sha256: updateInfo.sha256 }
+            : { apkUrl: updateInfo.apkUrl },
+        );
         return;
       } catch (err) {
         setStatus('error');
@@ -310,7 +319,11 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
     const jsBridge = window.ClaquetNativeUpdater;
     if (jsBridge?.downloadAndInstall) {
       try {
-        jsBridge.downloadAndInstall(updateInfo.apkUrl);
+        if (updateInfo.sha256) {
+          jsBridge.downloadAndInstall(updateInfo.apkUrl, updateInfo.sha256);
+        } else {
+          jsBridge.downloadAndInstall(updateInfo.apkUrl);
+        }
         return;
       } catch (err) {
         setStatus('error');
@@ -321,7 +334,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
 
     setStatus('error');
     setErrorMessage('Atualizador nativo indisponível neste dispositivo.');
-  }, [updateInfo.apkUrl]);
+  }, [updateInfo.apkUrl, updateInfo.sha256]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

@@ -212,7 +212,9 @@ export function TVTitleDetailModal({
         setApiTrailer(res.trailer ?? pickBestTrailer(res.content.videos));
       })
       .catch(() => {
-        // fallback para dados básicos do item
+        if (active) {
+          setStreamError('Não foi possível carregar todos os detalhes deste título.');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -384,6 +386,7 @@ export function TVTitleDetailModal({
       setLocalWatchlist(!next);
       onWatchlistChange(item.id, !next);
       onUserStateChange?.(item.id, { inWishlist: !next });
+      setStreamError('Não foi possível atualizar sua lista no momento.');
     } finally {
       setSavingLibrary(false);
     }
