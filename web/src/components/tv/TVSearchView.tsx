@@ -152,6 +152,7 @@ export function TVSearchView({
   const [selectedGenreId, setSelectedGenreId] = useState<number | undefined>(undefined);
   const [audioFilter, setAudioFilter] = useState<(typeof AUDIO_OPTIONS)[number]['id']>('all');
   const [subtitleFilter, setSubtitleFilter] = useState<(typeof SUBTITLE_OPTIONS)[number]['id']>('all');
+  const [genrePickerOpen, setGenrePickerOpen] = useState(false);
   const [yearRangeId, setYearRangeId] = useState<string>('all');
   const [providerId, setProviderId] = useState<number>(0);
   const [minRating, setMinRating] = useState<number>(0);
@@ -675,7 +676,12 @@ export function TVSearchView({
               Ano: {yearLabel}
             </button>
 
-            <button type="button" onClick={cycleGenre} className={`mr-2 mb-2 ${filterChipCls(Boolean(selectedGenreId))}`}>
+            <button
+              type="button"
+              aria-expanded={genrePickerOpen}
+              onClick={() => setGenrePickerOpen((prev) => !prev)}
+              className={`mr-2 mb-2 ${filterChipCls(Boolean(selectedGenreId) || genrePickerOpen)}`}
+            >
               <Film className="h-3.5 w-3.5" />
               Gênero: {genreLabel}
             </button>
@@ -700,6 +706,42 @@ export function TVSearchView({
               Ordem: {sortLabel}
             </button>
           </div>
+
+          {genrePickerOpen && (
+            <div
+              data-tv-nav-row="search-genre-grid"
+              data-tv-nav-wrap="true"
+              className="flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-white/5 p-3"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedGenreId(undefined);
+                  setGenrePickerOpen(false);
+                }}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  selectedGenreId === undefined ? 'bg-[#0064FF] text-white' : 'bg-white/10 text-slate-200'
+                }`}
+              >
+                Todos os gêneros
+              </button>
+              {genres.map((g) => (
+                <button
+                  key={`genre-pick-${g.id}`}
+                  type="button"
+                  onClick={() => {
+                    setSelectedGenreId(g.id);
+                    setGenrePickerOpen(false);
+                  }}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    selectedGenreId === g.id ? 'bg-[#0064FF] text-white' : 'bg-white/10 text-slate-200'
+                  }`}
+                >
+                  {g.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Cabeçalho e Grade de Resultados */}

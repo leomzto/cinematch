@@ -1,22 +1,22 @@
 {
-  "version": "1.9.4",
-  "versionCode": 135,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.4/Claquet-TV-v1.9.4-AndroidTV.apk",
-  "sha256": "64593bcc30ccafa1f2cf7513cc8ee2f5fd54049264478684e9da66603e95e5d3",
+  "version": "1.9.5",
+  "versionCode": 136,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.5/Claquet-TV-v1.9.5-AndroidTV.apk",
+  "sha256": "a23daca8a6ce801495991c82190b19ebe4f2ce33653004668adbbce224a65941",
   "mandatory": false,
-  "changelog": "v1.9.4: atalho Assistir agora pós-match no Coop (/coop/[code]), Dual Subtitles (2ª legenda simultânea no topo) no TVPlayerOverlay, card Coop na TV com pôster (TVProfileView) e evento claquet:tv-deep-link no webOSRelaunch.",
+  "changelog": "v1.9.5: exportação JSON de estatísticas (/estatisticas), seletor de gêneros em grade 2D inline no TVSearchView (Claquet TV+) e ponte nativa de busca por voz (startVoiceSearch + claquet:tv-voice-query) no Android TV.",
   "tv": {
-    "version": "1.9.4",
-    "versionCode": 135,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.4/Claquet-TV-v1.9.4-AndroidTV.apk",
-    "sha256": "64593bcc30ccafa1f2cf7513cc8ee2f5fd54049264478684e9da66603e95e5d3",
+    "version": "1.9.5",
+    "versionCode": 136,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.5/Claquet-TV-v1.9.5-AndroidTV.apk",
+    "sha256": "a23daca8a6ce801495991c82190b19ebe4f2ce33653004668adbbce224a65941",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.9.4",
-    "versionCode": 135,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.4/Claquet-v1.9.4-Android-Mobile.apk",
-    "sha256": "3f4bb9e8a72698e98681a310453ae335ef0ed87f05824c3b5df5483fa6860f3b",
+    "version": "1.9.5",
+    "versionCode": 136,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.5/Claquet-v1.9.5-Android-Mobile.apk",
+    "sha256": "694ea85dc99b369ef6ad111db3ab7e4ffa2272e9241e44adb65d73ee69cc6249",
     "mandatory": false
   }
 }

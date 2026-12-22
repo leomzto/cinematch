@@ -191,6 +191,26 @@ export default function EstatisticasPage() {
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
               Atualizar
             </Button>
+            {overview ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const blob = new Blob([JSON.stringify(overview, null, 2)], {
+                    type: 'application/json;charset=utf-8',
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `claquet-estatisticas-${selectedYear || overview.year || currentYear}.json`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  URL.revokeObjectURL(url);
+                }}
+              >
+                Exportar JSON
+              </Button>
+            ) : null}
           </>
         }
       />

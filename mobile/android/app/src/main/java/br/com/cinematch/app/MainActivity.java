@@ -232,6 +232,42 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void startVoiceSearch() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    intent.putExtra(
+                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                    );
+                    intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+                    intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Fale o nome do filme ou série");
+                    startActivityForResult(intent, 4201);
+                } catch (Throwable ignored) {
+                    // Dispositivo sem reconhecimento de voz nativo
+                }
+            });
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 4201 && resultCode == RESULT_OK && data != null) {
+            java.util.ArrayList<String> matches = data.getStringArrayListExtra(
+                android.speech.RecognizerIntent.EXTRA_RESULTS
+            );
+            if (matches != null && !matches.isEmpty() && getBridge() != null && getBridge().getWebView() != null) {
+                String spoken = matches.get(0).replace("\\", "\\\\").replace("'", "\\'");
+                WebView wv = getBridge().getWebView();
+                wv.post(() -> wv.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('claquet:tv-voice-query', { detail: { query: '" + spoken + "' } }));",
+                    null
+                ));
+            }
+        }
     }
 
     @Override
