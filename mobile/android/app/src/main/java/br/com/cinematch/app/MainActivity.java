@@ -74,6 +74,7 @@ public class MainActivity extends BridgeActivity {
             settings.setTextZoom(100);
             if ("tv".equals(BuildConfig.FLAVOR)) {
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                webView.setKeepScreenOn(true);
                 webView.setVerticalScrollBarEnabled(false);
                 webView.setHorizontalScrollBarEnabled(false);
                 webView.setHapticFeedbackEnabled(false);

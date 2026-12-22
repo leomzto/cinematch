@@ -149,3 +149,8 @@ textarea {
 video {
   background-color: #000000;
 }
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(148, 163, 184, 0.72);
+}

@@ -1432,9 +1432,9 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(0);
                   }}
                   onClick={togglePlayPause}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-white" />}
+                  {playing ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4 fill-white" />}
                   {playing ? 'Pausar' : 'Reproduzir'}
                 </button>
 
@@ -1449,9 +1449,9 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(1);
                   }}
                   onClick={() => seekBarRef.current?.seekBy(-15)}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  <RotateCcw className="h-4 w-4" />
+                  <RotateCcw className="mr-1.5 h-4 w-4" />
                   -15s
                 </button>
 
@@ -1466,7 +1466,7 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(2);
                   }}
                   onClick={() => seekBarRef.current?.seekBy(15)}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCw className="mr-1.5 h-4 w-4" />
                   +15s
@@ -1488,7 +1488,7 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'subtitles' ? 'none' : 'subtitles'));
                     setFocusZone('drawer');
                   }}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex items-center rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
                     subtitlesEnabled
                       ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
                       : 'border-white/20 bg-white/10 text-slate-300'
