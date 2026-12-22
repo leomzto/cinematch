@@ -225,32 +225,32 @@ function MediaCardImpl({
             </div>
           )}
 
-          <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1">
-            <div className="flex flex-col items-start gap-1">
+          <div className="absolute top-2 left-2 right-2 flex items-start justify-between">
+            <div className="mr-1 flex flex-col items-start">
               {typeof item.tmdbRating === 'number' && item.tmdbRating > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-black/85 px-1.5 py-0.5 text-[11px] font-bold text-amber-400">
-                  <Star className="h-3 w-3 fill-amber-400" />
+                <span className="mb-1 last:mb-0 inline-flex items-center rounded-md bg-black/85 px-1.5 py-0.5 text-[11px] font-bold text-amber-400">
+                  <Star className="mr-1 h-3 w-3 fill-amber-400" />
                   {item.tmdbRating.toFixed(1)}
                 </span>
               ) : null}
               {upcomingYear !== null ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-indigo-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
-                  <CalendarClock className="h-2.5 w-2.5" />
+                <span className="mb-1 last:mb-0 inline-flex items-center rounded-md bg-indigo-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+                  <CalendarClock className="mr-1 h-2.5 w-2.5" />
                   EM BREVE - {upcomingYear}
                 </span>
               ) : isWatchedMovie ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
-                  <CheckCircle2 className="h-2.5 w-2.5" />
+                <span className="mb-1 last:mb-0 inline-flex items-center rounded-md bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+                  <CheckCircle2 className="mr-1 h-2.5 w-2.5" />
                   ASSISTIDO
                 </span>
               ) : isCompletedSeries ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
-                  <CheckCircle2 className="h-2.5 w-2.5" />
+                <span className="mb-1 last:mb-0 inline-flex items-center rounded-md bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+                  <CheckCircle2 className="mr-1 h-2.5 w-2.5" />
                   CONCLUÍDA
                 </span>
               ) : isInProgressSeries ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-[#0064FF]/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
-                  <Clock className="h-2.5 w-2.5" />
+                <span className="mb-1 last:mb-0 inline-flex items-center rounded-md bg-[#0064FF]/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+                  <Clock className="mr-1 h-2.5 w-2.5" />
                   EM PROGRESSO
                 </span>
               ) : null}

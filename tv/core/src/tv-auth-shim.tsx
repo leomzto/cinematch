@@ -113,10 +113,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener('claquet-tv-auth-changed', onAuthChanged);
     window.addEventListener('online', onOnline);
+    window.addEventListener('claquet:tv-relaunch', onOnline);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('claquet-tv-auth-changed', onAuthChanged);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('claquet:tv-relaunch', onOnline);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [refreshUser]);

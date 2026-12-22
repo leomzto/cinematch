@@ -1449,9 +1449,9 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(2);
                   }}
                   onClick={() => seekBarRef.current?.seekBy(15)}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  <RotateCw className="h-4 w-4" />
+                  <RotateCw className="mr-1.5 h-4 w-4" />
                   +15s
                 </button>
               </div>
@@ -1471,13 +1471,13 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'subtitles' ? 'none' : 'subtitles'));
                     setFocusZone('drawer');
                   }}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex items-center rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
                     subtitlesEnabled
                       ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
                       : 'border-white/20 bg-white/10 text-slate-300'
                   }`}
                 >
-                  <Captions className="h-4 w-4" />
+                  <Captions className="mr-1.5 h-4 w-4" />
                   Configurar Legenda
                 </button>
 
@@ -1494,9 +1494,9 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
                     setFocusZone('drawer');
                   }}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  <Layers className="h-4 w-4" />
+                  <Layers className="mr-1.5 h-4 w-4" />
                   Fontes ({sources.length})
                 </button>
 
@@ -1514,9 +1514,9 @@ export function TVPlayerOverlay({
                       setActiveDrawer((d) => (d === 'episodes' ? 'none' : 'episodes'));
                       setFocusZone('drawer');
                     }}
-                    className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mr-2 sm:mr-3 mb-2 inline-flex items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                   >
-                    <ListVideo className="h-4 w-4" />
+                    <ListVideo className="mr-1.5 h-4 w-4" />
                     Episódios
                   </button>
                 )}
@@ -1534,9 +1534,9 @@ export function TVPlayerOverlay({
                     onClick={() =>
                       onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
                     }
-                    className="mb-2 inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2.5 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mb-2 inline-flex items-center rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2.5 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
                   >
-                    <SkipForward className="h-4 w-4" />
+                    <SkipForward className="mr-1.5 h-4 w-4" />
                     Próximo Episódio
                   </button>
                 )}
@@ -1583,6 +1583,7 @@ export function TVPlayerOverlay({
                 <button
                   type="button"
                   data-drawer-initial="true"
+                  aria-pressed={subtitlesEnabled}
                   onClick={() => setSubtitlesEnabled((v) => !v)}
                   className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     subtitlesEnabled
