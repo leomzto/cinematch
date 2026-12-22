@@ -157,6 +157,7 @@ export function TVProfileView({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [coopRooms, setCoopRooms] = useState<CoopRoomSummaryDto[]>([]);
   const [coopCodeInput, setCoopCodeInput] = useState('');
+  const [coopImeUnlocked, setCoopImeUnlocked] = useState(false);
   const [activeCoopRoom, setActiveCoopRoom] = useState<CoopRoomDetailDto | null>(null);
   const [coopLoading, setCoopLoading] = useState(false);
   const [coopError, setCoopError] = useState<string | null>(null);
@@ -731,9 +732,18 @@ export function TVProfileView({
                 <div data-tv-nav-row="coop-join-row" className={`flex flex-wrap items-center gap-3 rounded-2xl border p-4 ${cardSurface}`}>
                   <input
                     type="text"
+                    readOnly={!coopImeUnlocked}
                     value={coopCodeInput}
                     onChange={(e) => setCoopCodeInput(e.target.value.toUpperCase().slice(0, 8))}
-                    placeholder="Código da sala (ex: ABC123)"
+                    onClick={() => setCoopImeUnlocked(true)}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.keyCode === 23) && !coopImeUnlocked) {
+                        e.preventDefault();
+                        setCoopImeUnlocked(true);
+                      }
+                    }}
+                    onBlur={() => setCoopImeUnlocked(false)}
+                    placeholder="Código da sala (OK para editar)"
                     className="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm font-bold text-white placeholder:text-slate-400 focus:border-[#0064FF] focus:outline-none"
                   />
                   <button

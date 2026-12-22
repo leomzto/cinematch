@@ -140,6 +140,7 @@ export default function PerfilPage() {
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [returnToEditOnPickerClose, setReturnToEditOnPickerClose] = useState(false);
   const [shareCardOpen, setShareCardOpen] = useState(false);
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
 
@@ -310,7 +311,7 @@ export default function PerfilPage() {
     } finally {
       setLoadingShowcase(false);
     }
-  }, [isAuthenticated, user?.id]);
+  }, [isAuthenticated, user?.id, settings?.recommendationSectionLayout]);
 
   useEffect(() => {
     void loadProfileShowcase();
@@ -1068,7 +1069,13 @@ export default function PerfilPage() {
         open={avatarPickerOpen}
         currentAvatarUrl={user.avatarUrl ?? null}
         saving={savingMedia === 'avatar'}
-        onClose={() => setAvatarPickerOpen(false)}
+        onClose={() => {
+          setAvatarPickerOpen(false);
+          if (returnToEditOnPickerClose) {
+            setReturnToEditOnPickerClose(false);
+            setEditProfileOpen(true);
+          }
+        }}
         onSelectAvatar={handleSaveAvatar}
       />
 
@@ -1079,7 +1086,13 @@ export default function PerfilPage() {
         currentPositionX={user.coverPositionX ?? 50}
         currentPositionY={user.coverPositionY ?? 50}
         saving={savingMedia === 'cover'}
-        onClose={() => setCoverPickerOpen(false)}
+        onClose={() => {
+          setCoverPickerOpen(false);
+          if (returnToEditOnPickerClose) {
+            setReturnToEditOnPickerClose(false);
+            setEditProfileOpen(true);
+          }
+        }}
         onSaveCover={handleSaveCover}
       />
 
@@ -1128,6 +1141,7 @@ export default function PerfilPage() {
                 aria-label="Trocar imagem da capa"
                 title="Trocar imagem da capa"
                 onClick={() => {
+                  setReturnToEditOnPickerClose(true);
                   setEditProfileOpen(false);
                   setCoverPickerOpen(true);
                 }}
@@ -1159,6 +1173,7 @@ export default function PerfilPage() {
                     aria-label="Trocar foto ou avatar"
                     title="Trocar foto ou avatar"
                     onClick={() => {
+                      setReturnToEditOnPickerClose(true);
                       setEditProfileOpen(false);
                       setAvatarPickerOpen(true);
                     }}

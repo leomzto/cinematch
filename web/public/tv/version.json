@@ -1,22 +1,22 @@
 {
-  "version": "1.10.24",
-  "versionCode": 165,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.24/Claquet-TV-v1.10.24-AndroidTV.apk",
-  "sha256": "1a905c109d1c41c31b622fb2a1d6cb017c8020603c49bcb2cfd9e79d6fc3d17e",
+  "version": "1.10.25",
+  "versionCode": 166,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.25/Claquet-TV-v1.10.25-AndroidTV.apk",
+  "sha256": "4426500fa72bebc4c762b0f8425e6e5a20699498ac153d0aee465b702897a581",
   "mandatory": false,
-  "changelog": "v1.10.24: polimento final 10/10 — SmartCriteriaFields (clamp no onBlur), /perfil (normalizeSocialHref para website legado), /colecoes (merge de settings + erro visível), /historico (título editorial anual), CineStreamPlayer (touchAction pan-x/none), TVSettingsView (readOnly até Enter/OK nos inputs para suprimir IME automático na TV) e ClaquetUpdaterPlugin (SHA-256 obrigatório em downloadAndInstallWithHash).",
+  "changelog": "v1.10.25: polimento final 10/10 — /historico (autocomplete de título na edição do diário + legenda exata do heatmap), /perfil (preservação de rascunho ao trocar capa/avatar + reatividade ao layout das configurações), TVProfileView (readOnly até Enter/OK em coopCodeInput para suprimir IME na TV).",
   "tv": {
-    "version": "1.10.24",
-    "versionCode": 165,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.24/Claquet-TV-v1.10.24-AndroidTV.apk",
-    "sha256": "1a905c109d1c41c31b622fb2a1d6cb017c8020603c49bcb2cfd9e79d6fc3d17e",
+    "version": "1.10.25",
+    "versionCode": 166,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.25/Claquet-TV-v1.10.25-AndroidTV.apk",
+    "sha256": "4426500fa72bebc4c762b0f8425e6e5a20699498ac153d0aee465b702897a581",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.24",
-    "versionCode": 165,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.24/Claquet-v1.10.24-Android-Mobile.apk",
-    "sha256": "d6a4e077b880213596be1d49b9dd969c369eb6578568e8f21c883d9338696b58",
+    "version": "1.10.25",
+    "versionCode": 166,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.25/Claquet-v1.10.25-Android-Mobile.apk",
+    "sha256": "4f9667531eacd957098b1b311f92be762c495c7a0be961897bcdeea49c6c4cb6",
     "mandatory": false
   }
 }

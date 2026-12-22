@@ -200,10 +200,11 @@ export default function HistoricoPage() {
     Array<{ id: number; title: string; type: string; releaseYear: number | null }>
   >([]);
   const [newBody, setNewBody] = useState('');
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
 
   useEffect(() => {
     const q = diaryTitleQuery.trim();
-    if (!createOpen || q.length < 2 || typeof getSearchSuggestions !== 'function') {
+    if ((!createOpen && !editingEntryId) || q.length < 2 || typeof getSearchSuggestions !== 'function') {
       setDiaryTitleSuggestions([]);
       return;
     }
@@ -221,12 +222,12 @@ export default function HistoricoPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [createOpen, diaryTitleQuery]);
+  }, [createOpen, editingEntryId, diaryTitleQuery]);
 
   // Edit diary state
-  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editDate, setEditDate] = useState('');
   const [editContentId, setEditContentId] = useState('');
+  const [editContentTitle, setEditContentTitle] = useState('');
   const [editBody, setEditBody] = useState('');
 
   const limit = 20;
@@ -419,6 +420,8 @@ export default function HistoricoPage() {
     setEditingEntryId(entry.id);
     setEditDate(entry.entryDate.slice(0, 10));
     setEditContentId(entry.contentId ? String(entry.contentId) : '');
+    setEditContentTitle(entry.content?.title ?? '');
+    setDiaryTitleQuery('');
     setEditBody(entry.body);
   }
 
@@ -561,7 +564,7 @@ export default function HistoricoPage() {
       {timelineItems.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5">
           <span className="text-xs font-semibold text-[var(--text-muted)]">
-            Atividade nos últimos 30 dias
+            Atividade exibida (últimos 30 dias)
           </span>
           <div className="flex items-center gap-1" aria-label="Mapa de atividade dos últimos 30 dias">
             {Array.from({ length: 30 }).map((_, idx) => {
@@ -1469,14 +1472,60 @@ export default function HistoricoPage() {
                           value={editDate}
                           onChange={(event) => setEditDate(event.target.value)}
                         />
-                        <Input
-                          label="ID do título vinculado (opcional)"
-                          name={`edit-content-${entry.id}`}
-                          type="number"
-                          min="1"
-                          value={editContentId}
-                          onChange={(event) => setEditContentId(event.target.value)}
-                        />
+                        <div className="relative space-y-1.5">
+                          <Input
+                            label="Título vinculado (opcional)"
+                            name={`edit-content-${entry.id}`}
+                            value={editContentTitle || diaryTitleQuery}
+                            onChange={(event) => {
+                              setEditContentId('');
+                              setEditContentTitle('');
+                              setDiaryTitleQuery(event.target.value);
+                            }}
+                            placeholder="Busque pelo nome do filme ou série..."
+                          />
+                          {editContentId ? (
+                            <div className="flex items-center justify-between rounded-[6px] border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300">
+                              <span className="truncate">
+                                Vinculado: {editContentTitle || `Título #${editContentId}`} (#{editContentId})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditContentId('');
+                                  setEditContentTitle('');
+                                  setDiaryTitleQuery('');
+                                }}
+                                className="ml-2 font-semibold underline"
+                              >
+                                Remover
+                              </button>
+                            </div>
+                          ) : null}
+                          {!editContentId && diaryTitleSuggestions.length > 0 ? (
+                            <div className="absolute z-20 max-h-44 w-full overflow-y-auto rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-lg">
+                              {diaryTitleSuggestions.map((sug) => (
+                                <button
+                                  key={sug.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setEditContentId(String(sug.id));
+                                    setEditContentTitle(sug.title);
+                                    setDiaryTitleQuery('');
+                                    setDiaryTitleSuggestions([]);
+                                  }}
+                                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                                >
+                                  <span className="truncate font-medium">{sug.title}</span>
+                                  <span className="ml-2 shrink-0 text-[10px] text-[var(--text-muted)]">
+                                    {sug.type === 'SERIES' ? 'Série' : 'Filme'}
+                                    {sug.releaseYear ? ` · ${sug.releaseYear}` : ''}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
                       <textarea
                         aria-label="Editar texto da entrada do diário"
