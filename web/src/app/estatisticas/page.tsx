@@ -131,13 +131,13 @@ export default function EstatisticasPage() {
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
             href="/login"
-            className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
+            className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -168,7 +168,7 @@ export default function EstatisticasPage() {
               aria-label="Selecionar ano das estatísticas"
               value={selectedYear}
               onChange={(event) => setSelectedYear(event.target.value)}
-              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+              className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
             >
               <option value="">Padrão ({overview?.year ?? currentYear})</option>
               {yearOptions.map((y) => (

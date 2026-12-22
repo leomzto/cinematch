@@ -1,19 +1,19 @@
 {
-  "version": "1.8.35",
-  "versionCode": 60,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.35/Claquet-TV-v1.8.35-AndroidTV.apk",
+  "version": "1.8.36",
+  "versionCode": 61,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.36/Claquet-TV-v1.8.36-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.35: /tendencias com touch-manipulation nos filtros e calendário, RatingPopcornSelector com touch-manipulation e paridade flex LG webOS, TVErrorBoundary com componentDidCatch/touch-manipulation, onTrimMemory no MainActivity (Android TV/Mobile) e metadados nativos em Tizen/webOS.",
+  "changelog": "v1.8.36: /estatisticas com touch-manipulation no seletor de ano e links de auth, TVProfileView com touch-manipulation nos controles de subpágina/watchlist, text-shadow nas legendas customizadas (Android TV/Tizen/webOS), guarda de Activity em ClaquetDlnaPlugin.setOrientation e feature network.internet no Tizen.",
   "tv": {
-    "version": "1.8.35",
-    "versionCode": 60,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.35/Claquet-TV-v1.8.35-AndroidTV.apk",
+    "version": "1.8.36",
+    "versionCode": 61,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.36/Claquet-TV-v1.8.36-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.35",
-    "versionCode": 60,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.35/Claquet-v1.8.35-Android-Mobile.apk",
+    "version": "1.8.36",
+    "versionCode": 61,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.36/Claquet-v1.8.36-Android-Mobile.apk",
     "mandatory": false
   }
 }

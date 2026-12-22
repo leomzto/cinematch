@@ -84,6 +84,10 @@ public class ClaquetDlnaPlugin extends Plugin {
             return;
         }
         getActivity().runOnUiThread(() -> {
+            if (getActivity() == null || getActivity().isFinishing()) {
+                call.reject("Activity indisponível.");
+                return;
+            }
             WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
                 getActivity().getWindow(),
                 getActivity().getWindow().getDecorView()

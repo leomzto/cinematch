@@ -175,7 +175,7 @@ export function TVProfileView({
               type="button"
               autoFocus
               onClick={() => setSubPage('hub')}
-              className={`mr-3 inline-flex items-center rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+              className={`mr-3 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
             >
               <ArrowLeft className="mr-2 h-4 w-4" />
               Voltar ao Perfil
@@ -197,7 +197,7 @@ export function TVProfileView({
                   type="button"
                   aria-pressed={watchlistTab === tab.id}
                   onClick={() => setWatchlistTab(tab.id)}
-                  className={`mr-2 last:mr-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-2 last:mr-0 touch-manipulation rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     watchlistTab === tab.id
                       ? 'bg-[#0064FF] text-white'
                       : isLightTheme
