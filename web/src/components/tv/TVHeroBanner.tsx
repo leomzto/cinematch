@@ -48,6 +48,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
 
   return (
     <section
+      data-tv-hero-banner="true"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}

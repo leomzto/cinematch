@@ -1,0 +1,232 @@
+import '@testing-library/jest-dom/vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { TVHeroBanner } from '../TVHeroBanner';
+import { TVSearchView } from '../TVSearchView';
+import { useTVGridNavigation } from '../useTVGridNavigation';
+import type { TVCatalogRailItem } from '../tv-types';
+
+vi.mock('@/lib/api', () => ({
+  apiRequest: vi.fn().mockResolvedValue({
+    items: [],
+    page: 1,
+    limit: 25,
+    total: 0,
+    totalPages: 1,
+  }),
+}));
+
+const sampleItem: TVCatalogRailItem = {
+  id: 101,
+  tmdbId: 101,
+  type: 'MOVIE',
+  title: 'Filme Destaque',
+  originalTitle: 'Featured Movie',
+  overview: 'Sinopse do filme destaque para teste de scroll.',
+  posterPath: '/poster.jpg',
+  backdropPath: '/backdrop.jpg',
+  releaseYear: 2025,
+  releaseDate: '2025-01-15',
+  runtimeMinutes: 120,
+  tmdbRating: 8.4,
+  imdbRating: 8.1,
+  effectiveBrAge: 14,
+  genres: [{ id: 28, name: 'Ação' }],
+  hasDirectPlayback: true,
+  hasPtBrSubtitles: true,
+  hasPtBrAudio: true,
+  officialLinksCount: 0,
+};
+
+function HeroAndRailsHarness() {
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+
+  useTVGridNavigation({
+    enabled: true,
+    sidebarExpanded,
+    onOpenSidebar: () => setSidebarExpanded(true),
+    onCloseSidebar: () => setSidebarExpanded(false),
+  });
+
+  return (
+    <main data-tv-main="true">
+      <TVHeroBanner
+        items={[sampleItem]}
+        watchlistIds={new Set()}
+        onPlay={vi.fn()}
+        onDetails={vi.fn()}
+        onToggleWatchlist={vi.fn()}
+      />
+      <div data-tv-nav-row="rail-1" data-tv-rail="true">
+        <button type="button">Card L1-1</button>
+        <button type="button">Card L1-2</button>
+      </div>
+      <div data-tv-nav-row="rail-2" data-tv-rail="true">
+        <button type="button">Card L2-1</button>
+        <button type="button">Card L2-2</button>
+      </div>
+    </main>
+  );
+}
+
+describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
+  const originalOffsetParent = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    'offsetParent',
+  );
+  const originalIntersectionObserver = globalThis.IntersectionObserver;
+
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+      configurable: true,
+      get() {
+        return document.body;
+      },
+    });
+    if (!globalThis.IntersectionObserver) {
+      globalThis.IntersectionObserver = class MockIntersectionObserver {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+        takeRecords = vi.fn().mockReturnValue([]);
+        root = null;
+        rootMargin = '';
+        thresholds = [];
+      } as unknown as typeof IntersectionObserver;
+    }
+  });
+
+  afterEach(() => {
+    if (originalOffsetParent) {
+      Object.defineProperty(HTMLElement.prototype, 'offsetParent', originalOffsetParent);
+    }
+    globalThis.IntersectionObserver = originalIntersectionObserver;
+    vi.restoreAllMocks();
+  });
+
+  it('P0.2: rola integralmente até o topo (0) ao subir dos cards para o Hero Banner', () => {
+    const scrollToSpy = vi.fn();
+    const scrollBySpy = vi.fn();
+    Object.defineProperty(window, 'scrollTo', {
+      configurable: true,
+      value: scrollToSpy,
+      writable: true,
+    });
+    Object.defineProperty(window, 'scrollBy', {
+      configurable: true,
+      value: scrollBySpy,
+      writable: true,
+    });
+
+    render(<HeroAndRailsHarness />);
+
+    const heroPlayBtn = screen.getByRole('button', { name: /Assistir/i });
+    const cardL1 = screen.getByRole('button', { name: 'Card L1-1' });
+    const cardL2 = screen.getByRole('button', { name: 'Card L2-1' });
+
+    // Simula Hero parcialmente rolado para cima, mas botão ainda em top >= 24 (cenário do bug!)
+    vi.spyOn(heroPlayBtn, 'getBoundingClientRect').mockReturnValue({
+      top: 40,
+      bottom: 88,
+      left: 40,
+      right: 180,
+      width: 140,
+      height: 48,
+      x: 40,
+      y: 40,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(cardL1, 'getBoundingClientRect').mockReturnValue({
+      top: 320,
+      bottom: 520,
+      left: 40,
+      right: 180,
+      width: 140,
+      height: 200,
+      x: 40,
+      y: 320,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(cardL2, 'getBoundingClientRect').mockReturnValue({
+      top: 620,
+      bottom: 820,
+      left: 40,
+      right: 180,
+      width: 140,
+      height: 200,
+      x: 40,
+      y: 620,
+      toJSON: () => ({}),
+    });
+
+    act(() => {
+      heroPlayBtn.focus();
+    });
+    scrollToSpy.mockClear();
+
+    // Hero -> Linha 1 -> Linha 2 -> Linha 1 -> Hero
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(cardL1);
+
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(cardL2);
+
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(cardL1);
+
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(heroPlayBtn);
+
+    expect(scrollToSpy).toHaveBeenCalled();
+    const lastCall = scrollToSpy.mock.calls[scrollToSpy.mock.calls.length - 1];
+    expect(
+      (lastCall[0] === 0 && lastCall[1] === 0) ||
+        (typeof lastCall[0] === 'object' && lastCall[0]?.top === 0),
+    ).toBe(true);
+  });
+
+  it('P0.1: TVSearchView suprime IME nativo, não usa <input>/textbox e responde a teclado 6x6 + Backspace', () => {
+    const setSoftInputSuppressed = vi.fn();
+    const hideSoftKeyboard = vi.fn();
+    (
+      window as Window & {
+        ClaquetNativeApp?: {
+          setSoftInputSuppressed?: (v: boolean) => void;
+          hideSoftKeyboard?: () => void;
+        };
+      }
+    ).ClaquetNativeApp = {
+      setSoftInputSuppressed,
+      hideSoftKeyboard,
+    };
+
+    const { container, unmount } = render(
+      <TVSearchView
+        genres={[{ id: 28, name: 'Ação' }]}
+        watchlistIds={new Set()}
+        initialSuggestions={[]}
+        onSelectItem={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('input, textarea')).toBeNull();
+    expect(container.querySelector('[role="textbox"]')).toBeNull();
+    expect(setSoftInputSuppressed).toHaveBeenCalledWith(true);
+    expect(hideSoftKeyboard).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'M' }));
+    fireEvent.click(screen.getByRole('button', { name: 'A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'T' }));
+
+    const visor = screen.getByLabelText('Texto da busca');
+    expect(visor).toHaveTextContent('MAT');
+
+    fireEvent.keyDown(window, { key: 'Backspace' });
+    expect(visor).toHaveTextContent('MA');
+
+    unmount();
+    expect(setSoftInputSuppressed).toHaveBeenCalledWith(false);
+    delete (window as Window & { ClaquetNativeApp?: unknown }).ClaquetNativeApp;
+  });
+});

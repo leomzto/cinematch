@@ -1,5 +1,6 @@
 package br.com.cinematch.app;
 
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
@@ -10,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
@@ -36,6 +38,10 @@ public class MainActivity extends BridgeActivity {
         // Android TV fica sempre em paisagem; Mobile permite rotação automática/paisagem no player
         if ("tv".equals(BuildConfig.FLAVOR)) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            );
         } else {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
@@ -163,6 +169,27 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void exitApp() {
             runOnUiThread(() -> finishAffinity());
+        }
+
+        @JavascriptInterface
+        public void setSoftInputSuppressed(boolean suppressed) {
+            runOnUiThread(() -> {
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv instanceof ClaquetWebView) {
+                    ((ClaquetWebView) wv).setSoftInputSuppressed(suppressed);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void hideSoftKeyboard() {
+            runOnUiThread(() -> {
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null && wv != null && wv.getWindowToken() != null) {
+                    imm.hideSoftInputFromWindow(wv.getWindowToken(), 0);
+                }
+            });
         }
     }
 

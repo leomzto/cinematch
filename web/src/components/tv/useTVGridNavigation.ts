@@ -97,7 +97,7 @@ function tvScrollBehavior(): ScrollBehavior {
     : 'smooth';
 }
 
-function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true) {
+function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true, isTopRow = false) {
   const behavior = tvScrollBehavior();
   const margin = 24;
 
@@ -116,6 +116,10 @@ function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true
 
   const scrollBox = el.closest<HTMLElement>('[data-tv-scroll-container="true"]');
   if (scrollBox) {
+    if (isTopRow) {
+      scrollBox.scrollTop = 0;
+      return;
+    }
     const elRect = el.getBoundingClientRect();
     const boxRect = scrollBox.getBoundingClientRect();
     if (elRect.top < boxRect.top + margin) {
@@ -129,10 +133,29 @@ function ensureElementVisibleInContainer(el: HTMLElement, movedVertically = true
   if (!movedVertically) return;
 
   if (typeof window !== 'undefined') {
+    const isHeroOrTop =
+      isTopRow ||
+      Boolean(
+        el.closest(
+          '[data-tv-hero-banner="true"], [data-tv-nav-row="hero"], [data-tv-nav-row="guest-login"]',
+        ),
+      );
+    if (isHeroOrTop) {
+      if (behavior === 'auto') {
+        window.scrollTo(0, 0);
+        if (document.documentElement) document.documentElement.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
+      } else {
+        window.scrollTo({ top: 0, behavior });
+      }
+      return;
+    }
+
     const elRect = el.getBoundingClientRect();
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-    if (elRect.top < margin) {
-      const delta = elRect.top - margin;
+    const topMargin = el.closest('[data-tv-rail]') ? 92 : margin;
+    if (elRect.top < topMargin) {
+      const delta = elRect.top - topMargin;
       if (behavior === 'auto') {
         window.scrollBy(0, delta);
       } else {
@@ -191,12 +214,14 @@ export function focusFirstInTVMain(containerSelector = '[data-tv-main="true"]'):
     const leftMat = buildMatrixForScope(left);
     if (leftMat[0]?.[0]) {
       leftMat[0][0].focus({ preventScroll: true });
+      ensureElementVisibleInContainer(leftMat[0][0], true, true);
       return true;
     }
   }
   const mat = buildMatrixForScope(root);
   if (mat[0]?.[0]) {
     mat[0][0].focus({ preventScroll: true });
+    ensureElementVisibleInContainer(mat[0][0], true, true);
     return true;
   }
   return false;
@@ -315,7 +340,7 @@ export function useTVGridNavigation({
       if (!el || !el.isConnected) return;
       lastCoordRef.current = { row, col: clampedCol, pane };
       el.focus({ preventScroll: true });
-      ensureElementVisibleInContainer(el, movedVertically);
+      ensureElementVisibleInContainer(el, movedVertically, row === 0);
 
       if (
         onNearBottom &&

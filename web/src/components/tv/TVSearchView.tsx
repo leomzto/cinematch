@@ -174,9 +174,31 @@ export function TVSearchView({
   const requestIdRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
+  const queryRef = useRef(query);
+
+  useEffect(() => {
+    queryRef.current = query;
+  }, [query]);
 
   useEffect(() => {
     setRecentSearches(loadRecentSearches());
+  }, []);
+
+  // Suprime teclado virtual nativo (IME) enquanto a busca da TV estiver montada
+  useEffect(() => {
+    const nativeApp = (
+      window as Window & {
+        ClaquetNativeApp?: {
+          setSoftInputSuppressed?: (suppressed: boolean) => void;
+          hideSoftKeyboard?: () => void;
+        };
+      }
+    ).ClaquetNativeApp;
+    nativeApp?.setSoftInputSuppressed?.(true);
+    nativeApp?.hideSoftKeyboard?.();
+    return () => {
+      nativeApp?.setSoftInputSuppressed?.(false);
+    };
   }, []);
 
   // Suporte opcional a teclado físico no Desktop sem jamais focar <input> (bloqueia IME em TVs)
@@ -193,7 +215,7 @@ export function TVSearchView({
       }
 
       if (e.key === 'Backspace') {
-        if (query.length > 0) {
+        if (queryRef.current.length > 0) {
           e.preventDefault();
           setQuery((q) => q.slice(0, -1));
         }
@@ -431,8 +453,8 @@ export function TVSearchView({
 
         {/* Visor visual não-editável (nunca abre teclado nativo do sistema / IME) */}
         <div
-          role="textbox"
-          aria-readonly="true"
+          role="status"
+          aria-live="polite"
           aria-label="Texto da busca"
           className={`flex min-h-[46px] items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${
             isLightTheme

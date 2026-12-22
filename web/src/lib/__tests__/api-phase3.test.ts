@@ -47,7 +47,7 @@ describe('Phase 3 API helpers', () => {
     const sentForm = init?.body as FormData;
     expect(sentForm.get('file')).toBe(file);
 
-    const headers = init?.headers as Headers;
+    const headers = new Headers(init?.headers as HeadersInit);
     expect(headers.get('Content-Type')).toBeNull();
     expect(headers.get('Authorization')).toBe('Bearer test-token');
   });
@@ -74,7 +74,7 @@ describe('Phase 3 API helpers', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toContain('/collections/shared/share-abc');
-    const headers = init?.headers as Headers;
+    const headers = new Headers(init?.headers as HeadersInit);
     expect(headers.get('Authorization')).toBeNull();
   });
 

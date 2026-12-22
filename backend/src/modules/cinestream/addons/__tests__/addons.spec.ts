@@ -316,7 +316,18 @@ describe('CineStream Add-ons Platform', () => {
         .mockImplementation(async (rawUrl: string) => new URL(rawUrl));
       jest.spyOn(manifestService, 'fetchAndValidateManifest').mockImplementation(async (url: string) => {
         if (url.includes('fenixhub')) {
+          if (url.includes('king-cine')) {
           return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
+            catalogs: [],
+            idPrefixes: ['tt'],
+          };
+        }
+        return {
             id: 'com.fenixflix',
             version: '1.3.2',
             name: 'FenixFlix',
@@ -327,12 +338,34 @@ describe('CineStream Add-ons Platform', () => {
           };
         }
         if (url.includes('subdl.strem.top')) {
+          if (url.includes('king-cine')) {
           return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
+            catalogs: [],
+            idPrefixes: ['tt'],
+          };
+        }
+        return {
             id: 'subdl.ptbr',
             version: '1.0.0',
             name: 'SubDL',
             types: ['movie', 'series'],
             resources: ['subtitles'],
+            catalogs: [],
+            idPrefixes: ['tt'],
+          };
+        }
+        if (url.includes('king-cine')) {
+          return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
             catalogs: [],
             idPrefixes: ['tt'],
           };
@@ -353,12 +386,13 @@ describe('CineStream Add-ons Platform', () => {
       const firstRun = await defaultAddons.syncDefaults();
       const secondRun = await defaultAddons.syncDefaults();
 
-      expect(firstRun).toHaveLength(3);
-      expect(secondRun).toHaveLength(3);
-      expect(store.size).toBe(3);
+      expect(firstRun).toHaveLength(4);
+      expect(secondRun).toHaveLength(4);
+      expect(store.size).toBe(4);
       expect(store.get('global:com.fenixflix')?.status).toBe('ACTIVE');
       expect(store.get('global:subdl.ptbr')?.status).toBe('ACTIVE');
       expect(store.get('global:streailer.ptbr')?.status).toBe('ACTIVE');
+      expect(store.get('global:com.kingcine')?.status).toBe('ACTIVE');
       expect(store.get('global:tmdb-addon')).toBeUndefined();
       expect(store.get('global:com.bxstreams')).toBeUndefined();
       expect((prismaMock.cineStreamAddon.deleteMany as jest.Mock).mock.calls[0]?.[0]).toEqual(
@@ -435,8 +469,30 @@ describe('CineStream Add-ons Platform', () => {
           throw new Error('Timeout remoto');
         }
         if (url.includes('/catalog/')) {
+          if (url.includes('king-cine')) {
           return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
+            catalogs: [],
+            idPrefixes: ['tt'],
+          };
+        }
+        return {
             metas: [{ id: 'tt0137523', type: 'movie', name: 'Fight Club', releaseInfo: '1999' }],
+          };
+        }
+        if (url.includes('king-cine')) {
+          return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
+            catalogs: [],
+            idPrefixes: ['tt'],
           };
         }
         return {
@@ -628,7 +684,18 @@ describe('CineStream Add-ons Platform', () => {
           throw new Error('The operation was aborted due to timeout');
         }
         if (url.includes('/catalog/movie/streaming.nfx.json')) {
+          if (url.includes('king-cine')) {
           return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
+            catalogs: [],
+            idPrefixes: ['tt'],
+          };
+        }
+        return {
             metas: [
               { id: 'tmdb:550', type: 'movie', name: 'Clube da Luta' },
               { id: 'tmdb:1396', type: 'series', name: 'Série Infiltrada' },
@@ -636,13 +703,46 @@ describe('CineStream Add-ons Platform', () => {
           };
         }
         if (url.includes('/catalog/series/streaming.nfx.json')) {
+          if (url.includes('king-cine')) {
           return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
+            catalogs: [],
+            idPrefixes: ['tt'],
+          };
+        }
+        return {
             metas: [{ id: 'tmdb:1396', type: 'series', name: 'Breaking Bad' }],
           };
         }
         if (url.includes('/catalog/movie/tmdb.latest.json')) {
+          if (url.includes('king-cine')) {
           return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
+            catalogs: [],
+            idPrefixes: ['tt'],
+          };
+        }
+        return {
             metas: [{ id: 'tmdb:600', type: 'movie', name: 'Filme Recente' }],
+          };
+        }
+        if (url.includes('king-cine')) {
+          return {
+            id: 'com.kingcine',
+            version: '1.0.0',
+            name: 'King Cine',
+            types: ['movie', 'series'],
+            resources: ['stream'],
+            catalogs: [],
+            idPrefixes: ['tt'],
           };
         }
         return {

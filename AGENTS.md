@@ -1,55 +1,41 @@
-# CineMatch AI Engineering System
+# AGENTS.md — Regras Permanentes de Operação
 
-Sistema permanente de engenharia de software otimizado para **baixo consumo de tokens/créditos** e alta precisão técnica no monorepo CineMatch.
+Estas regras têm prioridade absoluta sobre qualquer tarefa, refatoração ou ciclo autônomo neste repositório.
 
-## 1. Contexto Permanente (Progressive Disclosure)
-- Antes de explorar o repositório do zero, consulte `.agents/skills/cinematch-project-context/SKILL.md`.
-- Atualize o contexto **apenas** quando houver mudança estrutural relevante (novos módulos, versões, regras de negócio ou infra).
+## 1. Travas de Segurança (Inegociáveis)
+- **Banco de Dados (Neon):** PROIBIDO apagar banco, tabelas ou dados de produção. Nunca execute `DROP`, `TRUNCATE`, resets ou migrações destrutivas. Alterações de schema devem ser estritamente aditivas e retrocompatíveis.
+- **Produção (Vercel & `main`):** Nenhum commit na `main` pode quebrar build, tipagem, lint, variáveis de ambiente ou rotas em produção. Se qualquer validação falhar, corrija ou reverta antes de commitar.
+- **Backup + Release Obrigatória na `main`:** Todo commit na `main` exige obrigatoriamente:
+  1. Criação prévia da branch de segurança `backup-vX.X.X`.
+  2. Versão `vX.X.X` sincronizada em todas as plataformas (Web, Android Mobile, Android TV, Tizen e webOS).
+  3. Publicação da Release `vX.X.X` contendo os downloads atualizados e íntegros de **Android Mobile (`.apk`)**, **Android TV (`.apk`)**, **webOS (`.ipk`)** e **Tizen (`.wgt`)**.
+  4. Descrição da Release com **Update Notes** estruturadas (Novidades, Correções, Melhorias de Performance/UX e Arquivos Disponíveis).
+- **Higiene do Repositório:** Nunca commite segredos, `.env`, logs de debug, arquivos temporários ou binários soltos fora do fluxo oficial de release.
 
-## 2. Três Modos de Operação
-Identifique o modo pelo prefixo ou automaticamente pela intenção da solicitação:
+## 2. Arquitetura, Modularidade e Plataformas
+- **Escopo Multiplataforma:** Toda alteração deve preservar compatibilidade e comportamento nativo em **Web (Vercel)**, **Tizen (`.wgt`)**, **webOS (`.ipk`)**, **Android Mobile (`.apk`)** e **Android TV (`.apk`)**.
+- **Reuso Obrigatório:** O módulo de streaming DEVE reutilizar módulos compartilhados do app padrão (estado, serviços/APIs, autenticação, utilitários, tokens e componentes base). Não duplique lógica entre app padrão e streaming.
+- **Código Limpo:** Sempre remova duplicatas, imports não utilizados, arquivos órfãos e código morto ao tocar em um módulo.
+- **Regras Críticas de UX Nativa (TV & Mobile):**
+  - **Android TV (Busca):** Nunca permitir teclado virtual em modo fullscreen (`extract UI`) cobrindo a busca/resultados; manter campo de entrada e resultados visíveis e navegáveis por D-Pad.
+  - **Smart TVs (Foco & Hero Banner):** Ao retornar o foco dos cards para o Hero Banner/topo, garantir scroll completo até o topo (`scrollTop = 0`) sem cortar a arte ou limitar a exibição apenas às caixas de texto.
+  - **Navegação Nativa:** Garantir foco espacial visível, botão Voltar (Back) previsível e fluidez de resposta em dispositivos de TV.
 
-1. **`EXECUTAR:`** — Transforma a ideia/tarefa em implementação real.
-   - Fluxo único e enxuto: `Analisar → Implementar → Validar → Corrigir → Resumir`.
-   - Não gere prompt intermediário nem peça confirmações para decisões técnicas reversíveis e seguras.
-2. **`GERAR PROMPT:`** — Transforma uma ideia em prompt técnico pronto para outra IA executar.
-   - **Proibido alterar código** neste modo (salvo pedido expresso).
-   - Entregue somente o prompt: específico, alinhado ao CineMatch, citando módulos/arquivos prováveis, resultado esperado, critérios de aceitação, testes e restrições de baixo consumo.
-3. **`CONSULTORIA:`** — Analisa dúvidas, arquitetura, bugs, comparações de APIs/tecnologias, riscos e recomendações.
-   - **Proibido alterar código** neste modo (salvo pedido expresso).
+## 3. Autonomia e Coordenação Multiagente
+- **Execução Autônoma:** Não pause para fazer perguntas ou pedir confirmação. Em ambiguidades técnicas, escolha a opção mais segura, modular e testável e prossiga.
+- **Qualidade de Streaming:** Em fluxos de descoberta, carrosséis, busca, detalhes e player, adote padrões de fluidez, clareza e ergonomia equivalentes a Netflix, Amazon Prime Video e Paramount+.
+- **Validação por Agentes Usuários:** Antes de novas features, priorize estabilidade, correção de travamentos e fricções apontadas nas avaliações dos Agentes Usuários consolidadas pelo Agente Observador.
 
-## 3. Regras Obrigatórias de Economia de Recursos
-1. Um único agente coordenador (`Orchestrator`) resolve tarefas simples/médias sozinho.
-2. Acione especialistas (`.agents/skills/cinematch-specialists/SKILL.md`) apenas quando houver ganho técnico claro; nunca acione múltiplos agentes para a mesma análise.
-3. Use sempre o menor modelo suficiente (`flash_lite`/`flash` para tarefas simples/formatação/docs; `inherit` ou `pro` apenas para arquitetura crítica, segurança ou bugs complexos).
-4. Não consulte múltiplos modelos quando uma única análise bastar.
-5. Prefira conhecimento local do projeto antes de buscas web externas.
-6. Faça buscas direcionadas (`Select-String`/`rg`) e leia apenas os trechos necessários (evite ler arquivos grandes inteiros).
-7. Reaproveite análises, decisões e resultados já obtidos na conversa; nunca reanalise arquivos intactos nem faça varreduras repetidas.
-8. Agrupe leituras, edições e validações por etapa; não rode a suíte inteira a cada pequena edição.
-9. Seja conciso: nada de relatórios extensos, planos longos ou explicações redundantes.
-10. Tome decisões técnicas seguras sem interromper para confirmações desnecessárias.
-11. Encerre/descarte contextos especializados assim que entregarem seu resultado.
+## 4. Economia Estrita de Créditos
+- **Leitura Cirúrgica:** Use buscas por símbolo/`grep` e leia apenas os trechos necessários; evite carregar arquivos extensos por completo sem necessidade.
+- **Handoffs Compactos:** Comunicação entre subagentes deve ser telegráfica (`Arquivo | Linha | Problema | Ação`), sem explicações redundantes.
+- **Consolidação por Sprint:** Como cada commit na `main` exige empacotamento completo e publicação de Release, nunca faça micro-commits isolados na `main`; agrupe melhorias coesas em sprints e use typecheck/testes rápidos durante o desenvolvimento.
+- **Progresso Garantido:** Feche cada sprint validada com `backup-vX.X.X` -> commit na `main` -> Release `vX.X.X` publicada para não perder trabalho quando os créditos expirarem.
 
-## 4. Regras de Execução e Segurança
-- Priorize soluções simples, incrementais e compatíveis com a arquitetura existente.
-- Não adicione dependências sem necessidade real (especialmente nunca adicionar SDKs de IA/Gemini para o sistema de engenharia).
-- Não reescreva módulos funcionais nem altere código fora do escopo pedido.
-- Preserve dados de usuário, histórico, migrations e compatibilidade de API/contratos.
-- Nunca exponha segredos, tokens ou arquivos `.env`; mantenha `notas/` fora do Git.
-- Não execute `git commit`, `git push`, deploy, reset de banco ou ações com custo externo sem solicitação explícita.
-
-## 5. Especialistas Sob Demanda
-Carregue `cinematch-specialists` apenas se precisar delegar:
-- **Prompt Engineer** (geração de prompts)
-- **Software Architect** (decisões estruturais/contratos)
-- **Full-stack Engineer** (implementação cross-layer)
-- **UI/UX Designer** (tokens Figma, Dark/Light/OLED, responsividade)
-- **Performance Engineer** (queries Prisma, cache Redis, bundle/latência)
-- **QA Engineer** (regressões, Vitest/Jest/Playwright)
-- **Security Engineer** (Clerk JWT, guards, OWASP, rate limit)
-- **Research Engineer** (docs oficiais TMDB/Trakt/Watchmode/Vercel)
-
-## 6. Workflows Disponíveis (`/nome-do-workflow`)
-- `/idea-to-implementation` · `/feature-development` · `/bug-investigation` · `/prompt-generation`
-- `/architecture-review` · `/ui-ux-improvement` · `/performance-audit` · `/security-audit` · `/full-qa` · `/release-and-deploy`
+## 5. Portão Obrigatório Antes de Commitar na `main`
+1. Zero alterações destrutivas no Neon.
+2. Typecheck, lint, testes automatizados e build Web/Vercel 100% verdes.
+3. Nenhuma regressão nos fluxos de Android TV, Android Mobile, Tizen e webOS.
+4. Sem código morto ou duplicado introduzido no diff.
+5. Pacotes `.apk` (Mobile e TV), `.ipk` e `.wgt` gerados, atualizados e íntegros para a nova `vX.X.X`.
+6. Branch `backup-vX.X.X` criada -> Commit + Tag `vX.X.X` na `main` -> Release `vX.X.X` publicada com os 4 downloads e Update Notes.
