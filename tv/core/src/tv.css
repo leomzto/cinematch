@@ -186,3 +186,8 @@ textarea::placeholder {
 [role="dialog"] button:active {
   opacity: 0.85;
 }
+
+::selection {
+  background: rgba(0, 100, 255, 0.4);
+  color: #ffffff;
+}

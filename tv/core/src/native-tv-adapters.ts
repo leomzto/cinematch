@@ -38,6 +38,7 @@ export function initNativeTvAdapters(): void {
         'FastForward',
         'Rewind',
         'MediaStop',
+        'Stop',
         'MediaTrackNext',
         'MediaTrackPrevious',
         'MediaNext',

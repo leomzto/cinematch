@@ -428,6 +428,11 @@ export function TVProfileView({
           role="dialog"
           aria-modal="true"
           aria-label="Confirmar saída da conta"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setConfirmLogout(false);
+            }
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
         >
           <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl">

@@ -86,6 +86,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 settings.setJavaScriptCanOpenWindowsAutomatically(false);
                 settings.setGeolocationEnabled(false);
+                settings.setNeedInitialFocus(false);
                 int widthPx = Math.max(
                     getResources().getDisplayMetrics().widthPixels,
                     getResources().getDisplayMetrics().heightPixels

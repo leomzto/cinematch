@@ -793,7 +793,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setSidebarAccountMenuOpen((prev) => !prev)}
-              className="flex w-full items-center gap-2.5 rounded-[6px] p-1.5 text-left transition-colors hover:bg-[var(--bg-muted)]/60"
+              aria-expanded={sidebarAccountMenuOpen}
+              className="flex w-full touch-manipulation items-center gap-2.5 rounded-[6px] p-1.5 text-left transition-colors hover:bg-[var(--bg-muted)]/60"
             >
               <span className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]">
                 {resolvedAvatarUrl ? (
@@ -820,7 +821,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <Link
                   href="/perfil"
                   role="menuitem"
-                  className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                  className="flex touch-manipulation items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
                 >
                   <User className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
                   Meu perfil
@@ -828,7 +829,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <Link
                   href="/perfil/gosto"
                   role="menuitem"
-                  className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                  className="flex touch-manipulation items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
                   Perfil de gosto
@@ -836,7 +837,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <Link
                   href="/configuracoes"
                   role="menuitem"
-                  className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                  className="flex touch-manipulation items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
                 >
                   <Settings className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
                   Configurações
@@ -845,7 +846,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   type="button"
                   role="menuitem"
                   onClick={() => void handleLogout()}
-                  className="mt-1 flex w-full items-center gap-2 rounded-[5px] px-3 py-2 text-left text-[12px] text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                  className="mt-1 flex w-full touch-manipulation items-center gap-2 rounded-[5px] px-3 py-2 text-left text-[12px] text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   Sair
@@ -948,7 +949,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     <Link
                       href="/perfil"
                       role="menuitem"
-                      className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                      className="flex touch-manipulation items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
                     >
                       <User className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
                       Meu perfil
@@ -956,7 +957,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     <Link
                       href="/perfil/gosto"
                       role="menuitem"
-                      className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                      className="flex touch-manipulation items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
                     >
                       <SlidersHorizontal className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
                       Perfil de Gosto
@@ -964,7 +965,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     <Link
                       href="/configuracoes"
                       role="menuitem"
-                      className="flex items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                      className="flex touch-manipulation items-center gap-2 rounded-[5px] px-3 py-2 text-[12px] text-[var(--text)] hover:bg-[var(--bg-muted)]"
                     >
                       <Settings className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
                       Configurações
