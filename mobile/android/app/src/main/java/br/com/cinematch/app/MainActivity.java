@@ -396,7 +396,7 @@ public class MainActivity extends BridgeActivity {
                 );
                 return webView.dispatchKeyEvent(enterEvent);
             }
-            if ("tv".equals(BuildConfig.FLAVOR) && keyCode == KeyEvent.KEYCODE_SEARCH) {
+            if ("tv".equals(BuildConfig.FLAVOR) && (keyCode == KeyEvent.KEYCODE_SEARCH || keyCode == KeyEvent.KEYCODE_BUTTON_Y)) {
                 if (event.getAction() == KeyEvent.ACTION_UP) {
                     launchVoiceSearch();
                 }

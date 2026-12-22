@@ -1527,6 +1527,22 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
             onClick={() =>
               setFilters((prev) => ({
                 ...prev,
+                minTmdbRating: prev.minTmdbRating === '7.5' ? '' : '7.5',
+              }))
+            }
+            className={`touch-manipulation rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+              filters.minTmdbRating === '7.5'
+                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Aclamados (≥ 7.5)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setFilters((prev) => ({
+                ...prev,
                 watchedState: prev.watchedState === 'UNWATCHED' ? 'ALL' : 'UNWATCHED',
               }))
             }

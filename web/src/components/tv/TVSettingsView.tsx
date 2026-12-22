@@ -769,6 +769,23 @@ export function TVSettingsView({
         <p className="text-xs opacity-55">
           Plataforma: {platformLabel} • Versão Claquet TV+ {CLAQUET_APP_VERSION}
         </p>
+        <div
+          className={`rounded-2xl border px-4 py-3 text-xs ${
+            isLight ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-white/10 bg-black/25 text-slate-300'
+          }`}
+        >
+          <p className="mb-1.5 font-bold uppercase tracking-wider opacity-70">
+            Atalhos do Controle Remoto
+          </p>
+          <div className="flex flex-wrap gap-2 text-[11px]">
+            <span className="rounded bg-rose-500/20 px-2 py-0.5 font-semibold text-rose-300">Vermelho: Início</span>
+            <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">Verde: Minha Lista</span>
+            <span className="rounded bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-300">Amarelo: Buscar</span>
+            <span className="rounded bg-sky-500/20 px-2 py-0.5 font-semibold text-sky-300">Azul / Info: Perfil</span>
+            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">CH+/CH-: Pular 3 linhas</span>
+            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">[ / ]: Delay legenda</span>
+          </div>
+        </div>
       </section>
 
       {/* 4. Diagnóstico Técnico */}
