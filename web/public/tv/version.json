@@ -1,22 +1,22 @@
 {
-  "version": "1.10.22",
-  "versionCode": 163,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.22/Claquet-TV-v1.10.22-AndroidTV.apk",
-  "sha256": "0801c95823ae14b23dc96e8f8121727c4576bf3ca773687e16e9aa4325723ce4",
+  "version": "1.10.23",
+  "versionCode": 164,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.23/Claquet-TV-v1.10.23-AndroidTV.apk",
+  "sha256": "a816317a40d5032a80b25097b014ef11e95824d1616f0c413f2e4ad195e87ce7",
   "mandatory": false,
-  "changelog": "v1.10.22: polimento de UX e D-Pad — /stream/[id] (scroll automático ao clicar em Assistir), /colecoes (erro inline no modal), /historico (limpeza de busca no diário), /notificacoes (controle de concorrência), /descoberta (prefetch para Sessão Curta), /stream (área de toque do menu), TVPlayerOverlay (D-Pad completo nos botões extras do HUD), TVSearchView (retorno de foco ao clicar em sugestão) e Tizen CSP restrita.",
+  "changelog": "v1.10.23: fechamento completo dos 5 avaliadores — /descoberta (prefetch + debounce), /sorteio (excludeContentIds + labels SMART), /recomendacoes (empty state Sessão rápida), /series (cancelamento de long-press ao rolar), /conteudo/[id] (erros dentro dos modais), /historico (título vinculado), /coop/[code] (debounce Socket.IO), SmartCriteriaFields (clamp), /colecoes/[id], /configuracoes (abandonAfterDays), /biblioteca (likedFilter na busca), /watchlist (total), CineStreamPlayer (PiP nativo + double-tap touch + touchAction), TVPlayerOverlay (barra HUD completa no D-Pad), TVSearchView (id tv-search-clear-btn + foco Todos os gêneros), TVProfileView (D-Pad no modal de sorteio), ClaquetUpdaterPlugin e Tizen allow-navigation.",
   "tv": {
-    "version": "1.10.22",
-    "versionCode": 163,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.22/Claquet-TV-v1.10.22-AndroidTV.apk",
-    "sha256": "0801c95823ae14b23dc96e8f8121727c4576bf3ca773687e16e9aa4325723ce4",
+    "version": "1.10.23",
+    "versionCode": 164,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.23/Claquet-TV-v1.10.23-AndroidTV.apk",
+    "sha256": "a816317a40d5032a80b25097b014ef11e95824d1616f0c413f2e4ad195e87ce7",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.22",
-    "versionCode": 163,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.22/Claquet-v1.10.22-Android-Mobile.apk",
-    "sha256": "c5c40e0913131f9f65f4e208524be8d0a1c6eae311a99f89ba8eeabc51fc76e2",
+    "version": "1.10.23",
+    "versionCode": 164,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.23/Claquet-v1.10.23-Android-Mobile.apk",
+    "sha256": "77a1d93c4d88f6cf952bf0afa50c5ca27ad743774c673a63e1a3a6435cfb0c6e",
     "mandatory": false
   }
 }

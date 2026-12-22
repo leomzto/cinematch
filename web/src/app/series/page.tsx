@@ -145,14 +145,27 @@ export default function SeriesPage() {
     }
   }, []);
 
-  function startLongPress(card: ContentCardDto) {
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  function startLongPress(card: ContentCardDto, clientX: number, clientY: number) {
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressOriginRef.current = { x: clientX, y: clientY };
     longPressTimerRef.current = setTimeout(() => {
+      longPressOriginRef.current = null;
       setQuickActionItem(card);
     }, 450);
   }
 
+  function moveLongPress(clientX: number, clientY: number) {
+    const origin = longPressOriginRef.current;
+    if (!origin) return;
+    if (Math.hypot(clientX - origin.x, clientY - origin.y) > 8) {
+      cancelLongPress();
+    }
+  }
+
   function cancelLongPress() {
+    longPressOriginRef.current = null;
     if (longPressTimerRef.current) {
       clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
@@ -651,7 +664,8 @@ export default function SeriesPage() {
                 return (
                   <Card
                     key={item.content.id}
-                    onPointerDown={() => startLongPress(item.content)}
+                    onPointerDown={(e) => startLongPress(item.content, e.clientX, e.clientY)}
+                    onPointerMove={(e) => moveLongPress(e.clientX, e.clientY)}
                     onPointerUp={cancelLongPress}
                     onPointerLeave={cancelLongPress}
                     onPointerCancel={cancelLongPress}

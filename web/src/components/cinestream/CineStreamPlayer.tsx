@@ -204,6 +204,7 @@ export function CineStreamPlayer({
   const tapSeekTimerRef = useRef<number | null>(null);
   const [brightnessLevel, setBrightnessLevel] = useState(1);
   const [gestureHud, setGestureHud] = useState<string | null>(null);
+  const lastTouchTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
   const touchGestureRef = useRef<{
     startX: number;
     startY: number;
@@ -1334,7 +1335,10 @@ export function CineStreamPlayer({
             ref={videoRef}
             playsInline
             preload="metadata"
-            style={{ filter: brightnessLevel < 0.99 ? `brightness(${brightnessLevel.toFixed(2)})` : undefined }}
+            style={{
+              filter: brightnessLevel < 0.99 ? `brightness(${brightnessLevel.toFixed(2)})` : undefined,
+              touchAction: gestureHud ? 'none' : undefined,
+            }}
             onTouchStart={(e) => {
               if (screenLocked || e.touches.length !== 1) return;
               const t = e.touches[0];
@@ -1377,9 +1381,31 @@ export function CineStreamPlayer({
                 setGestureHud(`Volume: ${Math.round(nextVal * 100)}%`);
               }
             }}
-            onTouchEnd={() => {
-              if (touchGestureRef.current?.active) {
+            onTouchEnd={(e) => {
+              const wasActive = touchGestureRef.current?.active;
+              if (wasActive) {
                 window.setTimeout(() => setGestureHud(null), 650);
+              } else if (!screenLocked && e.changedTouches.length === 1) {
+                const t = e.changedTouches[0];
+                const rect = e.currentTarget.getBoundingClientRect();
+                const relX = rect.width > 0 ? (t.clientX - rect.left) / rect.width : 0.5;
+                if (relX < 0.35 || relX > 0.65) {
+                  const side: 'left' | 'right' = relX < 0.35 ? 'left' : 'right';
+                  const now = Date.now();
+                  if (
+                    lastTouchTapRef.current &&
+                    lastTouchTapRef.current.side === side &&
+                    now - lastTouchTapRef.current.time < 320
+                  ) {
+                    lastTouchTapRef.current = null;
+                    seekBy(side === 'left' ? -10 : 10);
+                    setTapSeekBadge(side === 'left' ? '-10s' : '+10s');
+                    if (tapSeekTimerRef.current) window.clearTimeout(tapSeekTimerRef.current);
+                    tapSeekTimerRef.current = window.setTimeout(() => setTapSeekBadge(null), 750);
+                  } else {
+                    lastTouchTapRef.current = { time: now, side };
+                  }
+                }
               }
               touchGestureRef.current = null;
             }}
@@ -1782,13 +1808,30 @@ export function CineStreamPlayer({
                     aria-hidden="true"
                   />
                 </button>
-                {typeof document !== 'undefined' && document.pictureInPictureEnabled && (
+                {((typeof document !== 'undefined' && document.pictureInPictureEnabled) ||
+                  (typeof window !== 'undefined' &&
+                    typeof (window as unknown as { ClaquetNativeApp?: { enterPip?: () => void } })
+                      .ClaquetNativeApp?.enterPip === 'function')) && (
                   <button
                     type="button"
                     onClick={() => {
-                      const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
-                      if (v && typeof v.requestPictureInPicture === 'function') {
-                        void v.requestPictureInPicture().catch(() => {});
+                      const nativeBridge = (
+                        window as unknown as { ClaquetNativeApp?: { enterPip?: () => void } }
+                      ).ClaquetNativeApp;
+                      const v = videoRef.current as
+                        | (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> })
+                        | null;
+                      if (
+                        v &&
+                        typeof document !== 'undefined' &&
+                        document.pictureInPictureEnabled &&
+                        typeof v.requestPictureInPicture === 'function'
+                      ) {
+                        void v.requestPictureInPicture().catch(() => {
+                          nativeBridge?.enterPip?.();
+                        });
+                      } else {
+                        nativeBridge?.enterPip?.();
                       }
                     }}
                     aria-label="Picture-in-Picture"

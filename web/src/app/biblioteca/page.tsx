@@ -385,7 +385,7 @@ export default function BibliotecaPage() {
           providerIds,
         });
         const collected = [...(first?.items ?? [])];
-        const totalPages = Math.min(5, Math.ceil((first?.total ?? collected.length) / 100));
+        const totalPages = Math.min(2, Math.ceil((first?.total ?? collected.length) / 100));
         if (totalPages > 1) {
           const rest = await Promise.all(
             Array.from({ length: totalPages - 1 }, (_, i) =>
@@ -650,7 +650,7 @@ export default function BibliotecaPage() {
     : items;
 
   const visibleItems = baseItems.filter((item) => {
-    if (!normalizedQuery && tab === 'watched' && likedFilter !== 'ALL') {
+    if (tab === 'watched' && likedFilter !== 'ALL') {
       if (likedFilter === 'LIKED' ? item.liked !== true : item.liked !== false) return false;
     }
     if (highRatedOnly && (typeof item.rating !== 'number' || item.rating < 4)) {

@@ -1750,8 +1750,8 @@ export function TVPlayerOverlay({
             />
 
             {/* Linha de botões (índices contínuos em buttonRefs) */}
-            <div className="flex flex-wrap items-center justify-between">
-              <div ref={hudButtonsBarRef} className="flex flex-wrap items-center">
+            <div ref={hudButtonsBarRef} className="flex flex-wrap items-center justify-between">
+              <div className="flex flex-wrap items-center">
                 <button
                   ref={(el) => {
                     buttonRefs.current[0] = el;

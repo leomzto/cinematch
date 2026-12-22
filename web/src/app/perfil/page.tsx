@@ -584,7 +584,10 @@ export default function PerfilPage() {
     if (editX.trim()) nextSocialLinks.x = editX.trim();
     if (editTiktok.trim()) nextSocialLinks.tiktok = editTiktok.trim();
     if (editLetterboxd.trim()) nextSocialLinks.letterboxd = editLetterboxd.trim();
-    if (editWebsite.trim()) nextSocialLinks.website = editWebsite.trim();
+    if (editWebsite.trim()) {
+      const rawSite = editWebsite.trim();
+      nextSocialLinks.website = /^https?:\/\//i.test(rawSite) ? rawSite : `https://${rawSite}`;
+    }
 
     setSavingProfileEdit(true);
     try {

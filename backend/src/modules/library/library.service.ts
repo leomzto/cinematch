@@ -784,6 +784,11 @@ export class LibraryService {
         runtimeMinutes: { not: null, lte: query.maxRuntimeMinutes },
       });
     }
+    if (query.excludeContentIds && query.excludeContentIds.length > 0) {
+      contentAnd.push({
+        id: { notIn: query.excludeContentIds },
+      });
+    }
 
     // Apply conservative BR age filter if query.maxBrAge or user settings limit is active
     if (query.maxBrAge !== undefined) {

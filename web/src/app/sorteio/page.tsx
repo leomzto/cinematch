@@ -75,7 +75,10 @@ export default function SorteioPage() {
       const drawFn =
         sourceMode === 'SMART'
           ? () => drawSmartRecommendation({ ...payload, excludeContentIds: excludeList })
-          : () => drawWishlistWithFilters(payload);
+          : () =>
+              drawWishlistWithFilters(
+                excludeList.length > 0 ? { ...payload, excludeContentIds: excludeList } : payload,
+              );
 
       let res = await drawFn();
       if (drawnItem && res.totalCandidates > 1 && res.item?.id === drawnItem.id) {
@@ -369,7 +372,11 @@ export default function SorteioPage() {
 
           <Button onClick={() => void handleDraw()} disabled={drawing} fullWidth>
             <Dices className={`h-4 w-4 ${drawing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {drawing ? 'Sorteando...' : 'Sortear da Watchlist'}
+            {drawing
+              ? 'Sorteando...'
+              : sourceMode === 'SMART'
+                ? 'Sortear com SMART'
+                : 'Sortear da Watchlist'}
           </Button>
         </Card>
 
@@ -383,7 +390,9 @@ export default function SorteioPage() {
               <div className="space-y-1">
                 <h2 className="text-xl font-bold text-[var(--text)]">Pronto para o sorteio?</h2>
                 <p className="mx-auto max-w-sm text-sm text-[var(--text-muted)]">
-                  Ajuste os filtros ao lado ou sorteie diretamente de toda a sua Watchlist.
+                  {sourceMode === 'SMART'
+                    ? 'Ajuste os filtros ao lado ou sorteie uma recomendação SMART personalizada para o seu perfil.'
+                    : 'Ajuste os filtros ao lado ou sorteie diretamente de toda a sua Watchlist.'}
                 </p>
               </div>
             </Card>

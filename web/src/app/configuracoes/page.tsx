@@ -341,6 +341,10 @@ export default function ConfiguracoesPage() {
   // Settings & v1.0.2 UI prefs state
   const [form, setForm] = useState<UserSettingsDto | null>(null);
   latestFormRef.current = form;
+  const [abandonDaysInput, setAbandonDaysInput] = useState('');
+  useEffect(() => {
+    setAbandonDaysInput(form?.abandonAfterDays != null ? String(form.abandonAfterDays) : '');
+  }, [form?.abandonAfterDays]);
   const [uiPrefs, setUiPrefs] = useState<ClaquetUiPrefs>(DEFAULT_UI_PREFS);
 
   // Genres & Providers & Notifications & Blocks
@@ -1941,13 +1945,28 @@ export default function ConfiguracoesPage() {
                         min={1}
                         aria-label="Dias para considerar série abandonada"
                         disabled={form.abandonAfterDays === null}
-                        value={form.abandonAfterDays === null ? '' : String(form.abandonAfterDays)}
+                        value={form.abandonAfterDays === null ? '' : abandonDaysInput}
                         placeholder="Desativado"
-                        onChange={(event) =>
-                          updateFormDebounced({
-                            abandonAfterDays: Math.max(1, Number(event.target.value) || 90),
-                          })
-                        }
+                        onChange={(event) => {
+                          const raw = event.target.value;
+                          setAbandonDaysInput(raw);
+                          const parsed = Number(raw);
+                          if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 1) {
+                            updateFormDebounced({ abandonAfterDays: Math.trunc(parsed) });
+                          }
+                        }}
+                        onBlur={() => {
+                          if (form.abandonAfterDays === null) return;
+                          const parsed = Number(abandonDaysInput);
+                          const normalized =
+                            abandonDaysInput.trim() !== '' && Number.isFinite(parsed) && parsed >= 1
+                              ? Math.trunc(parsed)
+                              : 90;
+                          setAbandonDaysInput(String(normalized));
+                          if (normalized !== form.abandonAfterDays) {
+                            updateFormDebounced({ abandonAfterDays: normalized });
+                          }
+                        }}
                         className="w-24 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)] disabled:opacity-50"
                       />
                       <Switch

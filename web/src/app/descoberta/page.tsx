@@ -268,10 +268,33 @@ export default function DescobertaPage() {
     [settings],
   );
 
+  const [debouncedNumericFilters, setDebouncedNumericFilters] = useState({
+    yearFrom: '',
+    yearTo: '',
+    minRating: '',
+  });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedNumericFilters({
+        yearFrom: filters.yearFrom,
+        yearTo: filters.yearTo,
+        minRating: filters.minRating,
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [filters.yearFrom, filters.yearTo, filters.minRating]);
+
   const buildDiscoveryParams = useCallback(() => {
-    const yearFromNum = filters.yearFrom.trim() ? Number(filters.yearFrom) : undefined;
-    const yearToNum = filters.yearTo.trim() ? Number(filters.yearTo) : undefined;
-    const minRatingNum = filters.minRating.trim() ? Number(filters.minRating) : undefined;
+    const yearFromNum = debouncedNumericFilters.yearFrom.trim()
+      ? Number(debouncedNumericFilters.yearFrom)
+      : undefined;
+    const yearToNum = debouncedNumericFilters.yearTo.trim()
+      ? Number(debouncedNumericFilters.yearTo)
+      : undefined;
+    const minRatingNum = debouncedNumericFilters.minRating.trim()
+      ? Number(debouncedNumericFilters.minRating)
+      : undefined;
 
     return {
       type: activeType,
@@ -284,7 +307,7 @@ export default function DescobertaPage() {
       smart: isAuthenticated ? filters.smart : false,
       limit: 20,
     };
-  }, [activeType, filters, isAuthenticated]);
+  }, [activeType, filters.genreIds, filters.providerIds, filters.maxAge, filters.smart, debouncedNumericFilters, isAuthenticated]);
 
   const filterEligibleItems = useCallback((items: DiscoveryItemDto[]) => {
     return items.filter(
@@ -433,9 +456,13 @@ export default function DescobertaPage() {
     }
     if (visibleDeck.length > 0 && visibleDeck.length <= 5) {
       void prefetchMoreDeck();
-    } else if (visibleDeck.length === 0 && deckEmptyRetriesRef.current < 2) {
-      deckEmptyRetriesRef.current += 1;
-      void loadDeck();
+    } else if (visibleDeck.length === 0) {
+      if (deckEmptyRetriesRef.current < 2) {
+        deckEmptyRetriesRef.current += 1;
+        void loadDeck();
+      } else {
+        setHasMore(false);
+      }
     }
   }, [
     authLoading,

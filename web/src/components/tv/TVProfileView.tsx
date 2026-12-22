@@ -306,6 +306,31 @@ export function TVProfileView({
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
+        const modalEl = document.querySelector('[data-tv-draw-modal="true"]');
+        const btns = modalEl
+          ? Array.from(modalEl.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+          : [];
+        if (btns.length > 0) {
+          const cur = btns.indexOf(document.activeElement as HTMLButtonElement);
+          const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp' || code === 37 || code === 38;
+          const next = cur < 0 ? 0 : (cur + (back ? -1 : 1) + btns.length) % btns.length;
+          btns[next]?.focus();
+        }
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const modalEl = document.querySelector('[data-tv-draw-modal="true"]');
+        const btns = modalEl
+          ? Array.from(modalEl.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+          : [];
+        const activeBtn =
+          document.activeElement instanceof HTMLButtonElement && btns.includes(document.activeElement)
+            ? document.activeElement
+            : btns[0];
+        activeBtn?.click();
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -1244,7 +1269,10 @@ export function TVProfileView({
           }}
           className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/80 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4">
+          <div
+            data-tv-draw-modal="true"
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4"
+          >
             <h3 className="text-lg font-extrabold">Sortear Título (Watchlist)</h3>
             <div className="space-y-2">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Formato</p>

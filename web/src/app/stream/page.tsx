@@ -984,7 +984,14 @@ export default function CineStreamHomePage() {
         />
       ) : streamMode === 'my-addons' ? (
         <div className="space-y-7">
-          {addonsError ? <AlertBanner variant="error" message={addonsError} /> : null}
+          {addonsError ? (
+            <div className="space-y-2">
+              <AlertBanner variant="error" message={addonsError} />
+              <Button variant="secondary" onClick={() => void fetchAddonsData()}>
+                Tentar novamente
+              </Button>
+            </div>
+          ) : null}
           {actionFeedback ? <AlertBanner variant="success" message={actionFeedback} /> : null}
 
           {/* Gerenciamento dos Add-ons instalados */}
@@ -1192,7 +1199,14 @@ export default function CineStreamHomePage() {
         </div>
       ) : (
         <div className="space-y-7">
-          {addonsError ? <AlertBanner variant="error" message={addonsError} /> : null}
+          {addonsError ? (
+            <div className="space-y-2">
+              <AlertBanner variant="error" message={addonsError} />
+              <Button variant="secondary" onClick={() => void fetchAddonsData()}>
+                Tentar novamente
+              </Button>
+            </div>
+          ) : null}
           {actionFeedback ? <AlertBanner variant="success" message={actionFeedback} /> : null}
 
           {(addonCatalog?.errors?.length ?? 0) > 0 && catalogSource === 'addons' ? (

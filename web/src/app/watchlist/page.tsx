@@ -538,7 +538,8 @@ export default function WatchlistPage() {
           <>
             {filteredItems.length > 0 ? (
               <span className="inline-flex h-[42px] items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-semibold text-[var(--text-muted)]">
-                {filteredItems.length} itens · ~
+                {filteredItems.length}
+                {total > items.length ? ` de ${total}` : ''} itens · ~
                 {Math.max(
                   1,
                   Math.round(

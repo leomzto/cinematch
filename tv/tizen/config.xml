@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://claquet.app/ClaquetTV" version="1.10.22" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://claquet.app/ClaquetTV" version="1.10.23" viewmodes="maximized">
   <tizen:application id="claquet001.ClaquetTV" package="claquet001" required_version="4.0" />
   <content src="index.html" />
   <feature name="http://tizen.org/feature/screen.size.normal.1080.1920" />
@@ -12,6 +12,6 @@
   <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable" />
   <tizen:metadata key="claquet.platform" value="tizen-tv" />
   <tizen:content-security-policy>default-src 'self' https://cinematch-azure.vercel.app https://*.clerk.accounts.dev https://*.tmdb.org https://image.tmdb.org https://www.youtube.com https://www.youtube-nocookie.com 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src * https: http: ws: wss:; img-src * data: blob:; frame-src * https://www.youtube.com https://www.youtube-nocookie.com https://cinematch-azure.vercel.app; media-src * blob: data: https://*.googlevideo.com;</tizen:content-security-policy>
-  <tizen:allow-navigation>*</tizen:allow-navigation>
+  <tizen:allow-navigation>https://cinematch-azure.vercel.app https://*.clerk.accounts.dev https://*.youtube.com https://*.youtube-nocookie.com</tizen:allow-navigation>
   <access origin="*" subdomains="true" />
 </widget>

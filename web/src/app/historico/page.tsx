@@ -361,7 +361,8 @@ export default function HistoricoPage() {
     setNewEntryDate(item.occurredAt.slice(0, 10));
     if (item.content) {
       setNewContentId(String(item.content.id));
-      setDiaryTitleQuery(item.content.title);
+      setNewContentTitle(item.content.title);
+      setDiaryTitleQuery('');
     }
   }
 
@@ -401,6 +402,7 @@ export default function HistoricoPage() {
       });
       setNewBody('');
       setNewContentId('');
+      setNewContentTitle('');
       setDiaryTitleQuery('');
       setCreateOpen(false);
       setDiaryPage(1);

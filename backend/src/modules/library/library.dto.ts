@@ -174,6 +174,17 @@ export const drawWishlistQuerySchema = z.object({
     })
     .optional(),
   maxRuntimeMinutes: z.coerce.number().int().positive().optional(),
+  excludeContentIds: z
+    .union([z.string(), z.array(z.union([z.string(), z.number()]))])
+    .optional()
+    .transform((val) => {
+      if (!val) return undefined;
+      const parts = Array.isArray(val) ? val : val.split(',');
+      const nums = parts
+        .map((p) => Number(String(p).trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      return nums.length > 0 ? [...new Set(nums)] : undefined;
+    }),
 });
 
 export const exportQuerySchema = z.object({

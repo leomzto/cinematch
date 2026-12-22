@@ -1069,7 +1069,11 @@ export default function ColecaoDetailPage() {
             <Button
               variant="primary"
               disabled={busy}
-              className="bg-red-600 text-white hover:bg-red-700"
+              className={
+                confirmAction === 'rotate-share'
+                  ? 'bg-[var(--primary)] text-white hover:opacity-90'
+                  : 'bg-red-600 text-white hover:bg-red-700'
+              }
               onClick={() => {
                 if (confirmAction === 'revoke-share') {
                   void executeRevokeShare();

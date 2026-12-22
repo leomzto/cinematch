@@ -1994,7 +1994,7 @@ export async function deactivateReleaseAlert(
 // =====================================================================
 
 export async function drawWishlistWithFilters(
-  params: WishlistDrawQueryParams = {},
+  params: WishlistDrawQueryParams & { excludeContentIds?: number[] } = {},
 ): Promise<WishlistDrawResponseDto> {
   const query = new URLSearchParams();
   if (params.type) query.set('type', params.type);
@@ -2007,6 +2007,9 @@ export async function drawWishlistWithFilters(
   if (params.maxBrAge !== undefined) query.set('maxBrAge', String(params.maxBrAge));
   if (params.maxRuntimeMinutes !== undefined) {
     query.set('maxRuntimeMinutes', String(params.maxRuntimeMinutes));
+  }
+  if (params.excludeContentIds && params.excludeContentIds.length > 0) {
+    query.set('excludeContentIds', params.excludeContentIds.join(','));
   }
   const qs = query.toString();
   const res = await apiRequest<WishlistDrawResponseDto>(`/library/draw${qs ? `?${qs}` : ''}`);

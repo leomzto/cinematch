@@ -136,9 +136,13 @@ export function SmartCriteriaFields({
             placeholder="Ex.: 7.5"
             onChange={(e) => {
               const raw = e.target.value.trim();
+              const parsed = raw === '' ? undefined : Number(raw);
               onChange({
                 ...criteria,
-                minTmdbRating: raw === '' ? undefined : Number(raw),
+                minTmdbRating:
+                  parsed !== undefined && Number.isFinite(parsed)
+                    ? Math.max(0, Math.min(10, parsed))
+                    : undefined,
               });
             }}
             className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
@@ -189,9 +193,18 @@ export function SmartCriteriaFields({
             placeholder="Ex.: 2010"
             onChange={(e) => {
               const raw = e.target.value.trim();
+              const parsed = raw === '' ? undefined : Number(raw);
+              const clamped =
+                parsed !== undefined && Number.isFinite(parsed)
+                  ? Math.max(1900, Math.min(2100, Math.trunc(parsed)))
+                  : undefined;
               onChange({
                 ...criteria,
-                yearFrom: raw === '' ? undefined : Number(raw),
+                yearFrom: clamped,
+                yearTo:
+                  clamped !== undefined && criteria.yearTo !== undefined && criteria.yearTo < clamped
+                    ? clamped
+                    : criteria.yearTo,
               });
             }}
             className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
@@ -214,9 +227,20 @@ export function SmartCriteriaFields({
             placeholder="Ex.: 2026"
             onChange={(e) => {
               const raw = e.target.value.trim();
+              const parsed = raw === '' ? undefined : Number(raw);
+              const clamped =
+                parsed !== undefined && Number.isFinite(parsed)
+                  ? Math.max(1900, Math.min(2100, Math.trunc(parsed)))
+                  : undefined;
               onChange({
                 ...criteria,
-                yearTo: raw === '' ? undefined : Number(raw),
+                yearTo: clamped,
+                yearFrom:
+                  clamped !== undefined &&
+                  criteria.yearFrom !== undefined &&
+                  criteria.yearFrom > clamped
+                    ? clamped
+                    : criteria.yearFrom,
               });
             }}
             className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
@@ -267,9 +291,13 @@ export function SmartCriteriaFields({
             placeholder="Ex.: 100"
             onChange={(e) => {
               const raw = e.target.value.trim();
+              const parsed = raw === '' ? undefined : Number(raw);
               onChange({
                 ...criteria,
-                maxRuntimeMinutes: raw === '' ? undefined : Number(raw),
+                maxRuntimeMinutes:
+                  parsed !== undefined && Number.isFinite(parsed)
+                    ? Math.max(1, Math.min(600, Math.trunc(parsed)))
+                    : undefined,
               });
             }}
             className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"

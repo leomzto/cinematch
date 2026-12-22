@@ -580,14 +580,17 @@ export default function ConteudoDetailPage() {
     }
   }
 
+  const [collectionModalError, setCollectionModalError] = useState<string | null>(null);
+
   async function handleOpenCollectionModal() {
     setCollectionModalOpen(true);
+    setCollectionModalError(null);
     setLoadingCollections(true);
     try {
       const list = await getCollections({ includeDeleted: false });
       setUserCollections(list.filter((c) => !c.deletedAt));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao carregar coleções.');
+      setCollectionModalError(err instanceof ApiError ? err.message : 'Erro ao carregar coleções.');
     } finally {
       setLoadingCollections(false);
     }
@@ -596,13 +599,16 @@ export default function ConteudoDetailPage() {
   async function handleAddToCollection(col: CollectionSummaryDto) {
     if (!detail) return;
     setAddingCollectionId(col.id);
+    setCollectionModalError(null);
     setError(null);
     try {
       await addCollectionItem(col.id, detail.id);
       setFeedback(`"${detail.title}" adicionado à coleção "${col.name}".`);
       setCollectionModalOpen(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Não foi possível adicionar à coleção.');
+      setCollectionModalError(
+        err instanceof ApiError ? err.message : 'Não foi possível adicionar à coleção.',
+      );
     } finally {
       setAddingCollectionId(null);
     }
@@ -614,6 +620,7 @@ export default function ConteudoDetailPage() {
     const trimmed = newCollectionName.trim();
     if (!trimmed) return;
     setAddingCollectionId('NEW');
+    setCollectionModalError(null);
     setError(null);
     try {
       const created = await createCollection({
@@ -625,7 +632,9 @@ export default function ConteudoDetailPage() {
       setFeedback(`Coleção "${created.name}" criada com "${detail.title}".`);
       setCollectionModalOpen(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Não foi possível criar a coleção.');
+      setCollectionModalError(
+        err instanceof ApiError ? err.message : 'Não foi possível criar a coleção.',
+      );
     } finally {
       setAddingCollectionId(null);
     }
@@ -690,6 +699,7 @@ export default function ConteudoDetailPage() {
       await loadContent(true);
       setFeedback('Filme removido de Assistidos. Sessões, notas e histórico preservados.');
     } catch (err) {
+      setRemoveModalOpen(false);
       setError(err instanceof ApiError ? err.message : 'Erro ao remover de Assistidos.');
     } finally {
       setRemovingWatched(false);
@@ -2541,11 +2551,15 @@ export default function ConteudoDetailPage() {
 
       <Modal
         open={collectionModalOpen}
-        onClose={() => setCollectionModalOpen(false)}
+        onClose={() => {
+          setCollectionModalOpen(false);
+          setCollectionModalError(null);
+        }}
         title="Adicionar à coleção"
         description={`Escolha uma coleção existente para "${detail.title}" ou crie uma nova.`}
       >
         <div className="space-y-4">
+          {collectionModalError ? <AlertBanner variant="error" message={collectionModalError} /> : null}
           {loadingCollections ? (
             <p className="py-4 text-center text-sm text-[var(--text-muted)]">
               Carregando coleções...

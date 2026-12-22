@@ -416,9 +416,10 @@ public class ClaquetUpdaterPlugin extends Plugin {
             }
         }
 
+        @Deprecated
         @JavascriptInterface
         public void downloadAndInstall(String apkUrl) {
-            startDownloadAndInstall(context, apkUrl, webView, null, null);
+            emitProgress(webView, null, 0, "error", "Atualização bloqueada: utilize downloadAndInstallWithHash com SHA-256 obrigatório.");
         }
 
         @JavascriptInterface

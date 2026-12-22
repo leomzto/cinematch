@@ -197,6 +197,8 @@ export default function CoopRoomPage() {
       setSocketStatus('disconnected');
     };
 
+    const socketReloadTimerRef = { current: null as number | null };
+
     const handleEvent = (
       eventName: string,
       payload?: { autoCloseAt?: string; reason?: string },
@@ -221,7 +223,13 @@ export default function CoopRoomPage() {
             : 'A sala foi encerrada pelo anfitrião.',
         );
       }
-      void loadRoom(true);
+      if (socketReloadTimerRef.current !== null) {
+        window.clearTimeout(socketReloadTimerRef.current);
+      }
+      socketReloadTimerRef.current = window.setTimeout(() => {
+        socketReloadTimerRef.current = null;
+        void loadRoom(true);
+      }, 200);
     };
 
     socket.on('connect', handleConnect);
@@ -238,6 +246,10 @@ export default function CoopRoomPage() {
     }
 
     return () => {
+      if (socketReloadTimerRef.current !== null) {
+        window.clearTimeout(socketReloadTimerRef.current);
+        socketReloadTimerRef.current = null;
+      }
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('connect_error', handleDisconnect);

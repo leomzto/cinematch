@@ -483,6 +483,7 @@ export function TVSearchView({
         {/* Limpar + Voz (Android TV) + Autocompletar instantâneo (Smart Typeahead TV) */}
         <div data-tv-nav-row="search-actions" className="flex flex-wrap items-center gap-2">
           <button
+            id="tv-search-clear-btn"
             type="button"
             onClick={() => setQuery('')}
             className="inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
@@ -783,6 +784,9 @@ export function TVSearchView({
                 onClick={() => {
                   setSelectedGenreId(undefined);
                   setGenrePickerOpen(false);
+                  window.requestAnimationFrame(() =>
+                    document.getElementById('tv-search-genre-btn')?.focus(),
+                  );
                 }}
                 className={`rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   selectedGenreId === undefined ? 'bg-[#0064FF] text-white' : 'bg-white/10 text-slate-200'

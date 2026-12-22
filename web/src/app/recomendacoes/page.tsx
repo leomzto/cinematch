@@ -769,6 +769,25 @@ export default function RecomendacoesPage() {
             </div>
           </Card>
         )
+      ) : data.sections.every(
+          (section) =>
+            section.items.filter(
+              (item) => !shortOnly || !item.content.runtimeMinutes || item.content.runtimeMinutes <= 100,
+            ).length === 0,
+        ) ? (
+        <Card className="space-y-3 py-10 text-center">
+          <p className="text-base font-medium text-[var(--text)]">
+            Nenhum título curto (≤ 100 min) encontrado nestas seções.
+          </p>
+          <p className="mx-auto max-w-md text-sm text-[var(--text-muted)]">
+            Desative o filtro &quot;Sessão rápida&quot; para visualizar todas as recomendações.
+          </p>
+          <div>
+            <Button variant="secondary" onClick={() => setShortOnly(false)}>
+              Mostrar todos os títulos
+            </Button>
+          </div>
+        </Card>
       ) : (
         <div className="space-y-10">
           {data.sections.map((section) => {
