@@ -219,6 +219,7 @@ export default function BibliotecaPage() {
 
   const [tab, setTab] = useState<LibraryTab>('watched');
   const [likedFilter, setLikedFilter] = useState<LikedFilter>('ALL');
+  const [highRatedOnly, setHighRatedOnly] = useState(false);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [sortBy, setSortBy] = useState<LibrarySortBy>('addedAt');
   const [order, setOrder] = useState<SortOrder>('desc');
@@ -648,10 +649,15 @@ export default function BibliotecaPage() {
       })
     : items;
 
-  const visibleItems =
-    !normalizedQuery && tab === 'watched' && likedFilter !== 'ALL'
-      ? baseItems.filter((item) => (likedFilter === 'LIKED' ? item.liked === true : item.liked === false))
-      : baseItems;
+  const visibleItems = baseItems.filter((item) => {
+    if (!normalizedQuery && tab === 'watched' && likedFilter !== 'ALL') {
+      if (likedFilter === 'LIKED' ? item.liked !== true : item.liked !== false) return false;
+    }
+    if (highRatedOnly && (typeof item.rating !== 'number' || item.rating < 4)) {
+      return false;
+    }
+    return true;
+  });
 
   const counts = summary?.counts;
   const recentSeries = summary?.recentSeries ?? [];
@@ -1129,6 +1135,18 @@ export default function BibliotecaPage() {
                 {opt.label}
               </button>
             ))}
+            <button
+              type="button"
+              aria-pressed={highRatedOnly}
+              onClick={() => setHighRatedOnly((prev) => !prev)}
+              className={`inline-flex items-center gap-1 rounded-[5px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                highRatedOnly
+                  ? 'border-[var(--gold)]/60 bg-[var(--gold-tint)] text-[var(--gold)]'
+                  : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Nota ≥ 4/6
+            </button>
           </div>
         ) : null}
       </div>

@@ -431,6 +431,11 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
         </h2>
         <p className="mt-1 text-sm font-medium text-zinc-400">
           v{updateInfo.currentVersion} → v{updateInfo.version}
+          {updateInfo.sha256 ? (
+            <span className="ml-2 font-mono text-[11px] text-zinc-500">
+              SHA-256: {updateInfo.sha256.slice(0, 12)}…
+            </span>
+          ) : null}
         </p>
 
         {updateInfo.changelog && (

@@ -402,6 +402,15 @@ public class MainActivity extends BridgeActivity {
                 }
                 return true;
             }
+            if ("tv".equals(BuildConfig.FLAVOR) && keyCode == KeyEvent.KEYCODE_BUTTON_X) {
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('claquet:tv-shortcut',{detail:{color:'blue'}}));",
+                        null
+                    );
+                }
+                return true;
+            }
             if ("tv".equals(BuildConfig.FLAVOR) && (
                 keyCode == KeyEvent.KEYCODE_DPAD_UP ||
                 keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
