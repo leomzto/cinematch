@@ -1,19 +1,19 @@
 {
-  "version": "1.8.21",
-  "versionCode": 46,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.21/Claquet-TV-v1.8.21-AndroidTV.apk",
+  "version": "1.8.22",
+  "versionCode": 47,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.22/Claquet-TV-v1.8.22-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.21: cobertura 3 pilares — touch-manipulation na navegação móvel do AppShell, teclado lateral compactado para caber inteiro em 720p no TVSearchView e modo imersivo sem barras de sistema na Android TV (MainActivity.java) + scroll seguro no painel esquerdo em tv.css.",
+  "changelog": "v1.8.22: grade de 3 colunas (3x∞) nos resultados da busca na Android TV/Smart TVs, QuickActionsSheet com touch-manipulation e decoding=async, TVSettingsView com aria-pressed/paridade webOS, applyTvImmersiveBars() no onResume do Android TV e overscroll-behavior: none no tv.css.",
   "tv": {
-    "version": "1.8.21",
-    "versionCode": 46,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.21/Claquet-TV-v1.8.21-AndroidTV.apk",
+    "version": "1.8.22",
+    "versionCode": 47,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.22/Claquet-TV-v1.8.22-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.21",
-    "versionCode": 46,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.21/Claquet-v1.8.21-Android-Mobile.apk",
+    "version": "1.8.22",
+    "versionCode": 47,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.22/Claquet-v1.8.22-Android-Mobile.apk",
     "mandatory": false
   }
 }

@@ -220,6 +220,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        applyTvImmersiveBars();
         CookieManager.getInstance().flush();
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {

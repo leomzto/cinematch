@@ -337,13 +337,14 @@ export function TVSettingsView({
               Todas as fontes instaladas são consultadas juntas e sincronizadas com sua conta
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center">
             <button
               type="button"
+              aria-pressed={storeOpen}
               onClick={() => setStoreOpen((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2 inline-flex items-center rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
             >
-              <Store className="h-4 w-4" />
+              <Store className="mr-2 h-4 w-4" />
               {storeOpen ? 'Fechar Loja' : 'Abrir Loja de Addons'}
             </button>
             <button
@@ -637,15 +638,16 @@ export function TVSettingsView({
         <div data-tv-nav-row="settings-theme" className="flex flex-wrap items-center">
           <button
             type="button"
+            aria-pressed={isLight}
             onClick={() =>
               onUpdatePreferences({
                 ...preferences,
                 theme: preferences.theme === 'dark' ? 'light' : 'dark',
               })
             }
-            className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
+            className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
           >
-            {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            {isLight ? <Moon className="mr-2 h-4 w-4" /> : <Sun className="mr-2 h-4 w-4" />}
             Tema: {isLight ? 'Light Mode' : 'Dark Mode'}
           </button>
 
@@ -657,26 +659,27 @@ export function TVSettingsView({
                 cardDensity: preferences.cardDensity === 'comfortable' ? 'compact' : 'comfortable',
               })
             }
-            className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
+            className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
           >
             Densidade: {preferences.cardDensity === 'comfortable' ? 'Confortável' : 'Compacta'}
           </button>
 
           <button
             type="button"
+            aria-pressed={preferences.introSplashEnabled}
             onClick={() =>
               onUpdatePreferences({
                 ...preferences,
                 introSplashEnabled: !preferences.introSplashEnabled,
               })
             }
-            className={`mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-3 mb-2 inline-flex items-center rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               preferences.introSplashEnabled
                 ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : 'border-white/15 bg-white/10 opacity-75'
             }`}
           >
-            <Volume2 className="h-4 w-4" />
+            <Volume2 className="mr-2 h-4 w-4" />
             Som e animação na abertura: {preferences.introSplashEnabled ? 'Ativado' : 'Desativado'}
           </button>
 

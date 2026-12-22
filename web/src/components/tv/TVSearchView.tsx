@@ -713,14 +713,19 @@ export function TVSearchView({
             <div
               data-tv-nav-row="search-grid"
               data-tv-nav-wrap="true"
-              className="flex flex-wrap p-1 pb-10"
+              className="flex flex-wrap -mx-1.5 p-1 pb-10"
             >
               {results.map((item, idx) => {
                 const badge = resolveUserBadge(userBadges, item);
                 return (
-                  <div key={`${item.id}-${idx}`} className="mr-3 mb-4">
+                  <div
+                    key={`${item.id}-${idx}`}
+                    data-tv-search-card="true"
+                    className="w-1/2 sm:w-1/3 2xl:w-1/4 px-1.5 mb-3 box-border"
+                  >
                     <MediaCard
                       item={item}
+                      fullWidth
                       inWatchlist={watchlistIds.has(item.id) || Boolean(badge?.inWishlist)}
                       userBadge={badge}
                       isLightTheme={isLightTheme}
@@ -731,11 +736,14 @@ export function TVSearchView({
                 );
               })}
               {loadingMore &&
-                Array.from({ length: 5 }).map((_, skIdx) => (
+                Array.from({ length: 6 }).map((_, skIdx) => (
                   <div
                     key={`sk-${skIdx}`}
-                    className="mr-3 mb-4 aspect-[2/3] w-36 shrink-0 animate-pulse rounded-xl bg-white/10 sm:w-44 md:w-48"
-                  />
+                    data-tv-search-card="true"
+                    className="w-1/2 sm:w-1/3 2xl:w-1/4 px-1.5 mb-3 box-border"
+                  >
+                    <div className="aspect-[2/3] w-full animate-pulse rounded-xl bg-white/10" />
+                  </div>
                 ))}
             </div>
           )}

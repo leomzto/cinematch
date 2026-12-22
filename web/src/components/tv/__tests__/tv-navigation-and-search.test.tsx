@@ -581,8 +581,10 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     const split = container.querySelector('[data-tv-search-split="true"]');
     const leftPane = container.querySelector('[data-tv-split-pane="left"]');
     const rightPane = container.querySelector('[data-tv-split-pane="right"]');
+    const searchCard = container.querySelector('[data-tv-search-card="true"]');
     expect(split).toHaveClass('md:flex-row');
     expect(leftPane).toHaveClass('md:w-[36%]');
     expect(rightPane).not.toBeNull();
+    expect(searchCard).toHaveClass('sm:w-1/3');
   });
 });

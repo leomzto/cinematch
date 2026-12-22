@@ -861,7 +861,7 @@ export function QuickActionsSheet({
         role="dialog"
         aria-modal="true"
         aria-label={`Ações rápidas para ${currentItem.title}`}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-[20px] border border-[var(--border)] bg-[var(--bg)] p-5 shadow-[var(--shadow-sheet)] sm:max-w-[440px] sm:rounded-[16px]"
+        className="max-h-[92vh] w-full touch-manipulation overflow-y-auto rounded-t-[20px] border border-[var(--border)] bg-[var(--bg)] p-5 shadow-[var(--shadow-sheet)] sm:max-w-[440px] sm:rounded-[16px]"
       >
         <div
           className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden"
@@ -883,6 +883,7 @@ export function QuickActionsSheet({
             <img
               src={getTmdbPosterUrl(currentItem.posterPath, 'w342')}
               alt={currentItem.title}
+              decoding="async"
               className="mb-2.5 h-20 w-14 rounded-[10px] border border-[var(--border)] object-cover shadow-md"
             />
             <h2 className="font-display line-clamp-2 text-xl font-semibold leading-tight text-[var(--text)]">
