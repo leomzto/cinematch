@@ -468,14 +468,22 @@ public class MainActivity extends BridgeActivity {
         if (data == null) return;
         String url = data.toString();
         String host = data.getHost();
+        if ("claquet".equalsIgnoreCase(data.getScheme())) {
+            String path = data.getPath() != null ? data.getPath() : "";
+            String query = data.getEncodedQuery() != null ? ("?" + data.getEncodedQuery()) : "";
+            String hostSegment = host != null && !host.isEmpty() ? ("/" + host) : "";
+            url = "https://cinematch-azure.vercel.app" + hostSegment + path + query;
+            host = "cinematch-azure.vercel.app";
+        }
         if ("cinematch-azure.vercel.app".equalsIgnoreCase(host) && getBridge() != null && getBridge().getWebView() != null) {
             pendingAuthResumeReload = false;
             handledAppLinkOnResume = true;
             CookieManager.getInstance().flush();
             WebView webView = getBridge().getWebView();
+            final String targetUrl = url;
             webView.post(() -> {
                 webView.stopLoading();
-                webView.loadUrl(url);
+                webView.loadUrl(targetUrl);
             });
         }
     }

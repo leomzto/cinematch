@@ -15,9 +15,11 @@ import { MarkWatchedModal } from '@/components/content/MarkWatchedModal';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
+  drawSmartRecommendation,
   drawWishlistWithFilters,
   getGenres,
   getTmdbPosterUrl,
+  sendRecommendationFeedback,
   updateLibraryItem,
 } from '@/lib/api';
 import type { ContentCardDto, ContentType, GenreDto } from '@/lib/types';
@@ -26,6 +28,8 @@ export default function SorteioPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
   const [genres, setGenres] = useState<GenreDto[]>([]);
+  const [sourceMode, setSourceMode] = useState<'WATCHLIST' | 'SMART'>('WATCHLIST');
+  const [rejectedIds, setRejectedIds] = useState<number[]>([]);
   const [type, setType] = useState<'ALL' | ContentType>('ALL');
   const [selectedGenreIds, setSelectedGenreIds] = useState<number[]>([]);
   const [maxBrAge, setMaxBrAge] = useState<string>('');
@@ -52,13 +56,14 @@ export default function SorteioPage() {
     );
   }
 
-  async function handleDraw() {
+  async function handleDraw(extraExcludeIds: number[] = []) {
     setDrawing(true);
     setError(null);
     setFeedback(null);
     try {
       const parsedRuntime = Number(maxRuntimeMinutes);
-      let res = await drawWishlistWithFilters({
+      const excludeList = Array.from(new Set([...rejectedIds, ...extraExcludeIds]));
+      const payload = {
         type,
         genreIds: selectedGenreIds.length > 0 ? selectedGenreIds : undefined,
         maxBrAge: maxBrAge !== '' ? Number(maxBrAge) : undefined,
@@ -66,28 +71,44 @@ export default function SorteioPage() {
           maxRuntimeMinutes && Number.isInteger(parsedRuntime) && parsedRuntime > 0
             ? parsedRuntime
             : undefined,
-      });
+      };
+      const drawFn =
+        sourceMode === 'SMART'
+          ? () => drawSmartRecommendation({ ...payload, excludeContentIds: excludeList })
+          : () => drawWishlistWithFilters(payload);
+
+      let res = await drawFn();
       if (drawnItem && res.totalCandidates > 1 && res.item?.id === drawnItem.id) {
-        res = await drawWishlistWithFilters({
-          type,
-          genreIds: selectedGenreIds.length > 0 ? selectedGenreIds : undefined,
-          maxBrAge: maxBrAge !== '' ? Number(maxBrAge) : undefined,
-          maxRuntimeMinutes:
-            maxRuntimeMinutes && Number.isInteger(parsedRuntime) && parsedRuntime > 0
-              ? parsedRuntime
-              : undefined,
-        });
+        res = await drawFn();
       }
       setDrawnItem(res.item);
       setTotalCandidates(res.totalCandidates);
       setHasDrawn(true);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : 'Não foi possível sortear da sua Watchlist.',
+        err instanceof ApiError
+          ? err.message
+          : sourceMode === 'SMART'
+            ? 'Não foi possível sortear recomendações SMART.'
+            : 'Não foi possível sortear da sua Watchlist.',
       );
     } finally {
       setDrawing(false);
     }
+  }
+
+  async function handleNotInMood() {
+    if (!drawnItem) return;
+    const rejectedId = drawnItem.id;
+    setRejectedIds((prev) => (prev.includes(rejectedId) ? prev : [...prev, rejectedId]));
+    if (sourceMode === 'SMART') {
+      try {
+        await sendRecommendationFeedback({ contentId: rejectedId, value: 'IRRELEVANT' });
+      } catch {
+        // segue para o próximo sorteio mesmo se feedback falhar
+      }
+    }
+    await handleDraw([rejectedId]);
   }
 
   async function handleConfirmMarkWatched(liked: boolean) {
@@ -182,6 +203,31 @@ export default function SorteioPage() {
         {/* Filters */}
         <Card className="space-y-5 lg:col-span-5">
           <h2 className="text-lg font-bold text-[var(--text)]">Filtros do sorteio</h2>
+
+          <div className="grid grid-cols-2 gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-1">
+            <button
+              type="button"
+              onClick={() => setSourceMode('WATCHLIST')}
+              className={`rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors ${
+                sourceMode === 'WATCHLIST'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Minha Watchlist
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceMode('SMART')}
+              className={`rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors ${
+                sourceMode === 'SMART'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Motor SMART
+            </button>
+          </div>
 
           <div className="flex flex-wrap gap-2">
             <button
@@ -430,6 +476,13 @@ export default function SorteioPage() {
                     >
                       <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
                       {markingWatched ? 'Salvando...' : 'Marcar como assistido'}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={drawing}
+                      onClick={() => void handleNotInMood()}
+                    >
+                      Não estou no clima
                     </Button>
                   </div>
                 </div>

@@ -67,3 +67,13 @@ export const recommendationFeedbackSchema = z.object({
 });
 
 export type RecommendationFeedbackDto = z.infer<typeof recommendationFeedbackSchema>;
+
+export const drawRecommendationSchema = z.object({
+  type: z.enum(['ALL', 'MOVIE', 'SERIES']).default('ALL'),
+  genreIds: z.array(z.number().int().positive()).max(20).optional(),
+  maxBrAge: z.number().int().min(0).max(18).optional(),
+  maxRuntimeMinutes: z.number().int().positive().max(600).optional(),
+  excludeContentIds: z.array(z.number().int().positive()).max(100).optional(),
+});
+
+export type DrawRecommendationDto = z.infer<typeof drawRecommendationSchema>;

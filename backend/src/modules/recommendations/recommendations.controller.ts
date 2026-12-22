@@ -17,6 +17,7 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import {
   contentIdParamSchema,
   createTasteProfileSchema,
+  drawRecommendationSchema,
   generateRecommendationsSchema,
   putTasteWeightsSchema,
   recommendationFeedbackSchema,
@@ -24,6 +25,7 @@ import {
   updateTasteProfileSchema,
   uuidParamSchema,
   type CreateTasteProfileDto,
+  type DrawRecommendationDto,
   type GenerateRecommendationsDto,
   type PutTasteWeightsDto,
   type RecommendationFeedbackDto,
@@ -120,6 +122,15 @@ export class RecommendationsController {
     @Body(new ZodValidationPipe(generateRecommendationsSchema)) dto: GenerateRecommendationsDto,
   ) {
     return this.recommendationsService.generateRecommendations(user.id, dto);
+  }
+
+  @Post('draw')
+  @HttpCode(HttpStatus.OK)
+  async draw(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(drawRecommendationSchema)) dto: DrawRecommendationDto,
+  ) {
+    return this.recommendationsService.drawRecommendation(user.id, dto);
   }
 
   @Post('feedback')

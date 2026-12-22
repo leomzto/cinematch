@@ -25,6 +25,7 @@ import { TmdbClient } from '../catalog/tmdb.client';
 import { TraktService } from '../trakt/trakt.service';
 import type {
   CreateTasteProfileDto,
+  DrawRecommendationDto,
   GenerateRecommendationsDto,
   PutTasteWeightsDto,
   RecommendationFeedbackDto,
@@ -1600,6 +1601,61 @@ export class RecommendationsService {
     });
 
     return this.hydrateBatchResponse(userId, batch, profile, settings, dto.limit);
+  }
+
+  async drawRecommendation(userId: string, dto: DrawRecommendationDto) {
+    let data = await this.getRecommendations(userId);
+    const excludeSet = new Set(dto.excludeContentIds ?? []);
+
+    const filterItems = (sections: typeof data.sections) => {
+      const seen = new Set<number>();
+      const out: Array<(typeof sections)[number]['items'][number]['content']> = [];
+      for (const section of sections) {
+        for (const rec of section.items) {
+          const c = rec.content;
+          if (!c || seen.has(c.id) || excludeSet.has(c.id)) continue;
+          seen.add(c.id);
+          if (dto.type !== 'ALL' && c.type !== dto.type) continue;
+          if (
+            dto.genreIds &&
+            dto.genreIds.length > 0 &&
+            !c.genres.some((g) => dto.genreIds!.includes(g.id))
+          ) {
+            continue;
+          }
+          if (
+            dto.maxBrAge !== undefined &&
+            c.effectiveBrAge !== null &&
+            c.effectiveBrAge > dto.maxBrAge
+          ) {
+            continue;
+          }
+          if (
+            dto.maxRuntimeMinutes !== undefined &&
+            c.runtimeMinutes !== null &&
+            c.runtimeMinutes > dto.maxRuntimeMinutes
+          ) {
+            continue;
+          }
+          out.push(c);
+        }
+      }
+      return out;
+    };
+
+    let candidates = filterItems(data.sections);
+    if (candidates.length === 0) {
+      data = await this.generateRecommendations(userId, { type: dto.type, limit: 36 });
+      candidates = filterItems(data.sections);
+    }
+    if (candidates.length === 0) {
+      return { item: null, totalCandidates: 0 };
+    }
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? candidates[0];
+    return {
+      item: chosen,
+      totalCandidates: candidates.length,
+    };
   }
 
   async submitFeedback(userId: string, dto: RecommendationFeedbackDto) {

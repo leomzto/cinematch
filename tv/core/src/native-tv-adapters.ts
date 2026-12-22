@@ -224,9 +224,17 @@ export function initNativeTvAdapters(): void {
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       }
     });
-    document.addEventListener('webOSRelaunch', () => {
+    document.addEventListener('webOSRelaunch', (ev: Event) => {
       ensureTvFocusReady();
       window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
+      const detail = (ev as CustomEvent<Record<string, unknown> | undefined>).detail;
+      if (detail && (detail.contentId || detail.url || detail.target)) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-deep-link', { detail }));
+        } catch {
+          // ignore
+        }
+      }
     });
     // LG webOS: restaura foco espacial ao fechar teclado virtual do sistema
     document.addEventListener('keyboardStateChange', (ev: Event) => {

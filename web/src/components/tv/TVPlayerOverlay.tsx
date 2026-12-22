@@ -850,7 +850,11 @@ export function TVPlayerOverlay({
 
       video.src = activeSource.url;
       video.load();
-      const startPos = initialPositionRef.current;
+      const startPos =
+        resumeOverridePositionRef.current !== null
+          ? resumeOverridePositionRef.current
+          : initialPositionRef.current;
+      resumeOverridePositionRef.current = null;
       const onMeta = () => {
         if (startPos > 3) {
           video.currentTime = startPos;

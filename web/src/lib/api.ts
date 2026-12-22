@@ -2016,6 +2016,25 @@ export async function drawWishlistWithFilters(
   };
 }
 
+export async function drawSmartRecommendation(
+  params: WishlistDrawQueryParams & { excludeContentIds?: number[] } = {},
+): Promise<WishlistDrawResponseDto> {
+  const res = await apiRequest<WishlistDrawResponseDto>('/recommendations/draw', {
+    method: 'POST',
+    body: {
+      type: params.type ?? 'ALL',
+      genreIds: params.genreIds,
+      maxBrAge: params.maxBrAge,
+      maxRuntimeMinutes: params.maxRuntimeMinutes,
+      excludeContentIds: params.excludeContentIds,
+    },
+  });
+  return {
+    item: res?.item ?? null,
+    totalCandidates: res?.totalCandidates ?? (res?.item ? 1 : 0),
+  };
+}
+
 export interface LinkedAuthAccountsDto {
   clerkUserId: string | null;
   username: string;
