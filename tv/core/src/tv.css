@@ -15,6 +15,7 @@ html,
 body {
   background-color: #09090b;
   color: #ffffff;
+  color-scheme: dark;
   scroll-behavior: auto !important;
   scroll-padding-top: 96px;
   overscroll-behavior: none;

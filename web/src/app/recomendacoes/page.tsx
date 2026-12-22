@@ -503,7 +503,7 @@ export default function RecomendacoesPage() {
               id="rec-profile-select"
               value={selectedProfileId}
               onChange={(e) => setSelectedProfileId(e.target.value)}
-              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
+              className="w-full touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-[13px] text-[var(--text)] focus:border-[var(--gold)] focus:outline-none"
             >
               {profiles.length === 0 && data?.profileUsed ? (
                 <option value={data.profileUsed.id}>
@@ -542,7 +542,7 @@ export default function RecomendacoesPage() {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setTypeFilter(opt.value)}
-                    className={`rounded-[5px] px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                    className={`touch-manipulation rounded-[5px] px-3 py-1.5 text-[12px] font-semibold transition-colors ${
                       selected
                         ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                         : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text)]'

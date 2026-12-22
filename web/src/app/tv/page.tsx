@@ -1787,8 +1787,8 @@ export default function ClaquetTvPage() {
                       </div>
                       <div ref={exploreSentinelRef} className="flex justify-center py-4">
                         {loadingExploreMore && (
-                          <span className="inline-flex items-center gap-2 text-xs opacity-75">
-                            <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />
+                          <span className="inline-flex items-center text-xs opacity-75">
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#0064FF]" />
                             Carregando mais títulos...
                           </span>
                         )}
@@ -1810,7 +1810,7 @@ export default function ClaquetTvPage() {
                     <button
                       type="button"
                       onClick={() => navigateToSection('home')}
-                      className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
+                      className="touch-manipulation rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
                     >
                       Explorar Catálogo
                     </button>
