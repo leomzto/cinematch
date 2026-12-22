@@ -372,6 +372,11 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
       role="dialog"
       aria-modal="true"
       aria-label="Nova Versão Disponível"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !updateInfo.mandatory && !isBusy) {
+          handleDismiss();
+        }
+      }}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md sm:p-8"
     >
       <div className="relative w-full max-w-xl rounded-2xl border border-white/15 bg-[#09090B] p-6 text-white shadow-2xl sm:p-8">
@@ -386,8 +391,8 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
           </button>
         )}
 
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-500/35 bg-blue-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-blue-300">
-          <Sparkles className="h-3.5 w-3.5" />
+        <div className="mb-4 inline-flex items-center rounded-full border border-blue-500/35 bg-blue-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-blue-300">
+          <Sparkles className="mr-2 h-3.5 w-3.5" />
           Nova Versão Disponível
         </div>
 

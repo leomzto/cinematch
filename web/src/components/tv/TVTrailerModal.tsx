@@ -115,12 +115,12 @@ export function TVTrailerModal({
       className="fixed inset-0 z-[70] flex flex-col bg-black text-white select-none"
     >
       {/* Top Bar */}
-      <div className="relative z-10 flex items-center justify-between gap-4 bg-gradient-to-b from-black/90 to-transparent px-6 py-5">
-        <div className="flex items-center gap-3">
+      <div className="relative z-10 flex items-center justify-between bg-gradient-to-b from-black/90 to-transparent px-6 py-5">
+        <div className="flex items-center">
           <button
             type="button"
             onClick={handleClose}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
+            className="mr-3 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
             aria-label="Voltar"
           >
             <ArrowLeft className="h-5 w-5" />

@@ -850,6 +850,8 @@ export default function ColecaoDetailPage() {
                       <img
                         src={getTmdbPosterUrl(item.posterPath, 'w342')}
                         alt={`Pôster de ${item.title}`}
+                        loading="lazy"
+                        decoding="async"
                         className="h-12 w-8 shrink-0 rounded-md object-cover"
                       />
                       <div className="min-w-0">
@@ -909,6 +911,8 @@ export default function ColecaoDetailPage() {
                   <img
                     src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                     alt={`Pôster de ${item.content.title}`}
+                    loading="lazy"
+                    decoding="async"
                     className="h-16 w-11 shrink-0 rounded-lg border border-[var(--border)] object-cover"
                   />
                   <div className="min-w-0 space-y-1">
@@ -995,6 +999,8 @@ export default function ColecaoDetailPage() {
                   <img
                     src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                     alt={`Pôster de ${item.content.title}`}
+                    loading="lazy"
+                    decoding="async"
                     className="h-12 w-8 shrink-0 rounded-md object-cover"
                   />
                   <div className="min-w-0">

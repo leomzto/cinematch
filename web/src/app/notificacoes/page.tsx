@@ -557,6 +557,8 @@ export default function NotificacoesPage() {
                     <img
                       src={getTmdbPosterUrl(alert.content.posterPath, 'w342')}
                       alt={`Pôster de ${alert.content.title}`}
+                      loading="lazy"
+                      decoding="async"
                       className="h-28 w-20 shrink-0 rounded-[6px] border border-[var(--border)] object-cover"
                     />
                     <div className="min-w-0 flex-1 space-y-1.5">
