@@ -433,7 +433,7 @@ export default function HistoricoPage() {
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -490,7 +490,7 @@ export default function HistoricoPage() {
         >
           <Link
             href="/watchlist"
-            className="inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+            className="inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
           >
             <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Lista de interesse</span>

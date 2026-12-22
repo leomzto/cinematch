@@ -242,8 +242,10 @@ public class MainActivity extends BridgeActivity {
             if (!"tv".equals(BuildConfig.FLAVOR) && pendingAuthResumeReload && !handledAppLinkOnResume) {
                 pendingAuthResumeReload = false;
                 webView.postDelayed(() -> {
-                    CookieManager.getInstance().flush();
-                    webView.reload();
+                    if (!isFinishing() && !isDestroyed()) {
+                        CookieManager.getInstance().flush();
+                        webView.reload();
+                    }
                 }, 150L);
             }
         }

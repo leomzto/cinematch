@@ -674,7 +674,7 @@ export function TVSettingsView({
                 introSplashEnabled: !preferences.introSplashEnabled,
               })
             }
-            className={`mr-3 mb-2 inline-flex items-center rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               preferences.introSplashEnabled
                 ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : 'border-white/15 bg-white/10 opacity-75'
@@ -688,9 +688,9 @@ export function TVSettingsView({
             type="button"
             disabled={checkingUpdate}
             onClick={() => void handleCheckUpdates()}
-            className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2.5 text-xs font-bold text-[#3b82f6] disabled:opacity-60"
+            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2.5 text-xs font-bold text-[#3b82f6] disabled:opacity-60"
           >
-            {checkingUpdate ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            {checkingUpdate ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             Verificar Atualizações
           </button>
 
@@ -701,9 +701,9 @@ export function TVSettingsView({
               setCacheClearedMsg(true);
               setTimeout(() => setCacheClearedMsg(false), 3000);
             }}
-            className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-400"
+            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-400"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className="mr-2 h-4 w-4" />
             Limpar cache local
           </button>
         </div>
@@ -732,7 +732,7 @@ export function TVSettingsView({
           <button
             type="button"
             onClick={() => void loadDiagnostics()}
-            className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold"
+            className="touch-manipulation rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold"
           >
             Atualizar
           </button>
