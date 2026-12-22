@@ -382,12 +382,23 @@ export default function SeriesPage() {
         subtitle="Controle de status, progresso de episódios exibidos, avanço rápido e próximos lançamentos."
         className="border-b border-[var(--border-subtle)] pb-5"
         actions={
-          <Link
-            href="/busca?type=SERIES"
-            className="inline-flex touch-manipulation items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
-          >
-            Buscar novas séries
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {items.length > 0 ? (
+              <span className="inline-flex items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-[12px] font-semibold text-[var(--text-muted)]">
+                {items.reduce(
+                  (sum, it) => sum + Math.max(0, it.totalAiredEpisodes - it.watchedEpisodesCount),
+                  0,
+                )}{' '}
+                eps pendentes
+              </span>
+            ) : null}
+            <Link
+              href="/busca?type=SERIES"
+              className="inline-flex touch-manipulation items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+            >
+              Buscar novas séries
+            </Link>
+          </div>
         }
       />
 

@@ -340,6 +340,15 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
+      if (ev.key === 'MediaStop' || kc === 413) {
+        try {
+          if (document.querySelector('video')) {
+            window.dispatchEvent(new CustomEvent('claquet:tv-back'));
+          }
+        } catch {
+          // ignore
+        }
+      }
       if (isWebOsEnv && kc === 461 && ev.key !== 'GoBack') {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));

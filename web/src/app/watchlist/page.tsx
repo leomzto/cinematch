@@ -536,6 +536,18 @@ export default function WatchlistPage() {
         subtitle="Uma boa história guardada para o momento certo."
         actions={
           <>
+            {filteredItems.length > 0 ? (
+              <span className="inline-flex h-[42px] items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-semibold text-[var(--text-muted)]">
+                {filteredItems.length} itens · ~
+                {Math.max(
+                  1,
+                  Math.round(
+                    filteredItems.reduce((sum, it) => sum + (it.content.runtimeMinutes ?? 100), 0) / 60,
+                  ),
+                )}
+                h
+              </span>
+            ) : null}
             <Link
               href="/historico"
               className="inline-flex h-[42px] touch-manipulation items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/45 hover:bg-[var(--bg-hover)]"

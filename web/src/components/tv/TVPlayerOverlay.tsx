@@ -1102,6 +1102,23 @@ export function TVPlayerOverlay({
         seekBarRef.current?.seekBy(15);
         return;
       }
+      if (key === '[') {
+        e.preventDefault();
+        showHudTemporarily();
+        setSubtitleDelaySeconds((prev) => Number(Math.max(-10, prev - 0.5).toFixed(1)));
+        return;
+      }
+      if (key === ']') {
+        e.preventDefault();
+        showHudTemporarily();
+        setSubtitleDelaySeconds((prev) => Number(Math.min(10, prev + 0.5).toFixed(1)));
+        return;
+      }
+      if (key === 'MediaStop' || key === 'Stop' || keyCode === 413) {
+        e.preventDefault();
+        handleClose();
+        return;
+      }
       if (key === 'MediaStepForward') {
         e.preventDefault();
         showHudTemporarily();

@@ -1,22 +1,22 @@
 {
-  "version": "1.10.1",
-  "versionCode": 142,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.1/Claquet-TV-v1.10.1-AndroidTV.apk",
-  "sha256": "5168175947d6a01ef85a702f03a97a4e8658b09a5d1c8b75f685b3b71e8dd66f",
+  "version": "1.10.2",
+  "versionCode": 143,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.2/Claquet-TV-v1.10.2-AndroidTV.apk",
+  "sha256": "69ed5b758830dd835e6b5e8297670c8c47c9d4d37872deb649cce0d9911aa7dc",
   "mandatory": false,
-  "changelog": "v1.10.1: filtro Sessão curta (<= 100m) em /descoberta, seletor de velocidade de reprodução (0.75x-1.5x) no CineStreamPlayer, contador de slide e duração Xh Ym no TVHeroBanner, flush de progresso no exitApp e webOSLaunch em native-tv-adapters.ts e recuperação de foco claquet:tv-visible no onResume do Android TV.",
+  "changelog": "v1.10.2: resumo de horas estimadas na Watchlist (/watchlist), contador de episódios pendentes em /series, atalhos [ / ] de sincronia de legenda e Stop (413) no TVPlayerOverlay e suporte global à tecla MediaStop em Tizen, webOS e Android TV.",
   "tv": {
-    "version": "1.10.1",
-    "versionCode": 142,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.1/Claquet-TV-v1.10.1-AndroidTV.apk",
-    "sha256": "5168175947d6a01ef85a702f03a97a4e8658b09a5d1c8b75f685b3b71e8dd66f",
+    "version": "1.10.2",
+    "versionCode": 143,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.2/Claquet-TV-v1.10.2-AndroidTV.apk",
+    "sha256": "69ed5b758830dd835e6b5e8297670c8c47c9d4d37872deb649cce0d9911aa7dc",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.1",
-    "versionCode": 142,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.1/Claquet-v1.10.1-Android-Mobile.apk",
-    "sha256": "df972b01155cd9e3b5b8a1343944cea65fc0780d3c1e46199ace71ed56b32efd",
+    "version": "1.10.2",
+    "versionCode": 143,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.2/Claquet-v1.10.2-Android-Mobile.apk",
+    "sha256": "6569bf925d5b329af2996450f3fc496b969b99a8ea37d221542dd235bd9eb714",
     "mandatory": false
   }
 }
