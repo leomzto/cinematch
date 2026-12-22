@@ -405,7 +405,15 @@ export default function ConteudoDetailPage() {
   }, [detail]);
 
   const youtubeVideos = useMemo(() => {
-    return (detail?.videos ?? []).filter((v) => v.site.toLowerCase() === 'youtube');
+    const list = (detail?.videos ?? []).filter((v) => v.site.toLowerCase() === 'youtube');
+    const langScore = (lang?: string | null) => {
+      const l = (lang ?? '').toLowerCase();
+      if (l === 'pt-br' || l === 'pt_br') return 0;
+      if (l.startsWith('pt')) return 1;
+      if (l.startsWith('en')) return 2;
+      return 3;
+    };
+    return [...list].sort((a, b) => langScore(a.language) - langScore(b.language));
   }, [detail]);
 
   const primaryTrailer = useMemo(() => {

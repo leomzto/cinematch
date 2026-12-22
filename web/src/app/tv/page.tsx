@@ -169,6 +169,7 @@ export default function ClaquetTvPage() {
   const [selectedStreamingId, setSelectedStreamingId] = useState<string>('streaming.nfx');
   const [streamingItems, setStreamingItems] = useState<CinestreamCatalogItem[]>([]);
   const [loadingStreaming, setLoadingStreaming] = useState(false);
+  const [streamingError, setStreamingError] = useState<string | null>(null);
   const [catalogPage, setCatalogPage] = useState(1);
 
   // Explorar Catálogo Infinito Vertical (7 colunas)
@@ -430,6 +431,7 @@ export default function ClaquetTvPage() {
 
   const loadStreamingShelf = useCallback(async (streamingId: string, targetSection: TVSection) => {
     setLoadingStreaming(true);
+    setStreamingError(null);
     const typeParam =
       targetSection === 'movies' ? 'MOVIE' : targetSection === 'series' ? 'SERIES' : 'ALL';
     try {
@@ -452,6 +454,7 @@ export default function ClaquetTvPage() {
       setStreamingItems(items);
     } catch {
       setStreamingItems([]);
+      setStreamingError('Não foi possível carregar este catálogo de streaming.');
     } finally {
       setLoadingStreaming(false);
     }
@@ -620,7 +623,11 @@ export default function ClaquetTvPage() {
       if (detail && detail.visible === false && !detailItem && !playerState && !pairModalOpen && !resumePrompt && !updateModalInfo) {
         const active = document.activeElement as HTMLElement | null;
         if (!active || active === document.body) {
-          focusFirstInTVMain('[data-tv-main="true"]');
+          if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+            lastFocusedCardRef.current.focus({ preventScroll: true });
+          } else {
+            focusFirstInTVMain('[data-tv-main="true"]');
+          }
         }
       }
     };
@@ -776,6 +783,13 @@ export default function ClaquetTvPage() {
     if (introActive) return 'handled';
     if (exitModalOpen) {
       setExitModalOpen(false);
+      setTimeout(() => {
+        if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+          lastFocusedCardRef.current.focus({ preventScroll: true });
+        } else {
+          focusFirstInTVMain('[data-tv-main="true"]');
+        }
+      }, 30);
       return 'handled';
     }
     if (heroTrailer) {
@@ -1804,6 +1818,17 @@ export default function ClaquetTvPage() {
                       <div className="flex items-center gap-2 py-6 text-xs opacity-70">
                         <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" /> Carregando
                         catálogo do streaming...
+                      </div>
+                    ) : streamingError ? (
+                      <div data-tv-nav-row="streaming-error" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200">
+                        <span>{streamingError}</span>
+                        <button
+                          type="button"
+                          onClick={() => void loadStreamingShelf(selectedStreamingId, section)}
+                          className="shrink-0 rounded-lg bg-[#0064FF] px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                        >
+                          Tentar novamente
+                        </button>
                       </div>
                     ) : (
                       <MediaRail

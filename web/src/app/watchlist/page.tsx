@@ -132,6 +132,15 @@ export default function WatchlistPage() {
   }
 
   useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
     if (typeof getProviders !== 'function') return () => { active = false; };
     void getProviders()

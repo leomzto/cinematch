@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, ChevronRight, Clock, Film, LogOut, Popcorn, Tv, User } from 'lucide-react';
-import { apiRequest } from '@/lib/api';
+import { ArrowLeft, Bookmark, ChevronRight, Clock, Dices, Film, FolderHeart, LogOut, Popcorn, Tv, User } from 'lucide-react';
+import { apiRequest, getCollections } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
+import type { CollectionSummaryDto } from '@/lib/types';
 import { MediaCard } from './MediaCard';
 import {
   isItemInWatchlist,
@@ -12,7 +13,7 @@ import {
   type TVUserBadgesMap,
 } from './tv-types';
 
-export type TVProfileSubPage = 'hub' | 'watchlist' | 'continue' | 'library';
+export type TVProfileSubPage = 'hub' | 'watchlist' | 'continue' | 'library' | 'collections';
 
 interface TVProfileViewProps {
   userName?: string | null;
@@ -84,6 +85,8 @@ export function TVProfileView({
   const [summary, setSummary] = useState<LibrarySummaryResponse | null>(null);
   const [library, setLibrary] = useState<CinestreamCatalogItem[] | null>(null);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
+  const [collections, setCollections] = useState<CollectionSummaryDto[] | null>(null);
+  const [loadingCollections, setLoadingCollections] = useState(false);
   const [watchlistTab, setWatchlistTab] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -104,7 +107,17 @@ export function TVProfileView({
 
   useEffect(() => {
     libraryFetchedRef.current = false;
+    setCollections(null);
   }, [userEmail, userName]);
+
+  useEffect(() => {
+    if (activeSubPage !== 'collections' || collections !== null) return;
+    setLoadingCollections(true);
+    getCollections({ includeDeleted: false })
+      .then((res) => setCollections(Array.isArray(res) ? res : []))
+      .catch(() => setCollections([]))
+      .finally(() => setLoadingCollections(false));
+  }, [activeSubPage, collections]);
 
   // Carrega a Biblioteca apenas sob demanda ao abrir a página dedicada (com cache em memória)
   useEffect(() => {
@@ -210,6 +223,7 @@ export function TVProfileView({
       watchlist: 'Watchlist',
       continue: 'Continuar Assistindo',
       library: 'Biblioteca',
+      collections: 'Minhas Coleções',
     };
 
     return (
@@ -328,6 +342,41 @@ export function TVProfileView({
                   </div>
                 );
               })}
+            </div>
+          ))}
+
+        {activeSubPage === 'collections' &&
+          (loadingCollections ? (
+            <div className="py-12 text-center text-sm opacity-70">Carregando coleções...</div>
+          ) : !collections || collections.length === 0 ? (
+            <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+              Você ainda não possui coleções criadas.
+            </div>
+          ) : (
+            <div data-tv-nav-row="profile-collections-grid" data-tv-nav-wrap="true" className="flex flex-wrap -mx-1.5">
+              {collections.map((col) => (
+                <div
+                  key={col.id}
+                  className={`w-full sm:w-1/2 lg:w-1/3 px-1.5 mb-3 box-border`}
+                >
+                  <div className={`rounded-2xl border p-4 h-full flex flex-col justify-between ${cardSurface}`}>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-extrabold truncate">{col.name}</span>
+                        <span className="shrink-0 rounded-full bg-[#0064FF]/20 px-2 py-0.5 text-[10px] font-bold text-[#3b82f6]">
+                          {col.kind === 'SMART' ? 'SMART' : 'Manual'}
+                        </span>
+                      </div>
+                      {col.description && (
+                        <p className="mt-1.5 line-clamp-2 text-xs opacity-65">{col.description}</p>
+                      )}
+                    </div>
+                    <p className="mt-3 text-xs font-semibold opacity-75">
+                      {col.itemCount} {col.itemCount === 1 ? 'título' : 'títulos'}
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
           ))}
       </div>
@@ -482,6 +531,48 @@ export function TVProfileView({
             </div>
             <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
           </button>
+
+          <button
+            type="button"
+            aria-label="Abrir Minhas Coleções"
+            onClick={() => setSubPage('collections')}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+          >
+            <div className="flex items-center">
+              <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-400">
+                <FolderHeart className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-base font-extrabold">Minhas Coleções</p>
+                <p className="text-xs opacity-65">Manuais e SMART</p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
+          </button>
+
+          {watchlistItems.length > 0 && (
+            <button
+              type="button"
+              aria-label="Sortear título da Minha Lista"
+              onClick={() => {
+                const idx = Math.floor(Math.random() * watchlistItems.length);
+                const picked = watchlistItems[idx];
+                if (picked) onSelectItem(picked);
+              }}
+              className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            >
+              <div className="flex items-center">
+                <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-pink-500/15 text-pink-400">
+                  <Dices className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-base font-extrabold">Sortear Título</p>
+                  <p className="text-xs opacity-65">Escolha aleatória da Watchlist</p>
+                </div>
+              </div>
+              <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
+            </button>
+          )}
         </div>
       </div>
 

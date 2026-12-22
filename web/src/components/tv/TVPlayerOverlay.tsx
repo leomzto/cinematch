@@ -373,11 +373,63 @@ export function TVPlayerOverlay({
   const [activeDrawer, setActiveDrawer] = useState<DrawerType>('none');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(preferences.subtitleLanguage !== 'off');
   const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState(0);
-  const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>(
-    preferences.subtitleSize === 'sm' ? 'small' : preferences.subtitleSize === 'lg' ? 'large' : 'medium',
-  );
-  const [subtitleColor, setSubtitleColor] = useState<SubtitleColor>('white');
-  const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState(preferences.subtitleOffsetSec ?? 0);
+  const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('claquet:subtitle-settings:v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { size?: SubtitleSize };
+          if (parsed.size === 'small' || parsed.size === 'medium' || parsed.size === 'large') {
+            return parsed.size;
+          }
+        }
+      } catch {}
+    }
+    return preferences.subtitleSize === 'sm' ? 'small' : preferences.subtitleSize === 'lg' ? 'large' : 'medium';
+  });
+  const [subtitleColor, setSubtitleColor] = useState<SubtitleColor>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('claquet:subtitle-settings:v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { color?: SubtitleColor };
+          if (parsed.color === 'white' || parsed.color === 'yellow') return parsed.color;
+        }
+      } catch {}
+    }
+    return 'white';
+  });
+  const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('claquet:subtitle-settings:v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { delaySeconds?: number };
+          if (typeof parsed.delaySeconds === 'number') return parsed.delaySeconds;
+        }
+      } catch {}
+    }
+    return preferences.subtitleOffsetSec ?? 0;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem('claquet:subtitle-settings:v1');
+      const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      window.localStorage.setItem(
+        'claquet:subtitle-settings:v1',
+        JSON.stringify({
+          ...prev,
+          size: subtitleSize,
+          color: subtitleColor,
+          delaySeconds: subtitleDelaySeconds,
+        }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [subtitleSize, subtitleColor, subtitleDelaySeconds]);
 
   useEffect(() => {
     setActiveSourceIndex(initialSourceIndex);

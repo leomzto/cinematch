@@ -35,6 +35,7 @@ const TV_PAIR_TTL_MS = 5 * 60_000;
 export class TvPairingController {
   private readonly logger = new Logger(TvPairingController.name);
   private tableReady = false;
+  private readonly approveFailures = new Map<string, { count: number; lockedUntil: number }>();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -152,6 +153,17 @@ export class TvPairingController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: { code?: string },
   ) {
+    const userId = user?.id;
+    if (!userId) {
+      throw new BadRequestException('Usuário não autenticado.');
+    }
+
+    const now = Date.now();
+    const failEntry = this.approveFailures.get(userId);
+    if (failEntry && failEntry.lockedUntil > now) {
+      throw new BadRequestException('Muitas tentativas inválidas. Aguarde 1 minuto.');
+    }
+
     await this.pruneExpired();
     const code = (body?.code ?? '').replace(/\D/g, '').slice(0, 6);
     if (code.length !== 6) {
@@ -163,13 +175,14 @@ export class TvPairingController {
       code,
     );
     if (!rows[0]) {
+      const nextCount = (failEntry?.count ?? 0) + 1;
+      this.approveFailures.set(userId, {
+        count: nextCount,
+        lockedUntil: nextCount >= 5 ? now + 60_000 : 0,
+      });
       throw new BadRequestException('Código expirado ou inválido. Gere um novo código na TV.');
     }
-
-    const userId = user?.id;
-    if (!userId) {
-      throw new BadRequestException('Usuário não autenticado.');
-    }
+    this.approveFailures.delete(userId);
 
     const dbUser = await this.prisma.user.findUnique({
       where: { id: userId },
