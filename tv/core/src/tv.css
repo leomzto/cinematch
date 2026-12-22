@@ -158,6 +158,7 @@ textarea {
 
 [data-tv-scroll-container="true"] {
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 }
 
 video {

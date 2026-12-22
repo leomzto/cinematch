@@ -369,6 +369,7 @@ export function TVProfileView({
         >
           <button
             type="button"
+            aria-label={`Abrir Watchlist (${wishlistCount} títulos salvos)`}
             onClick={() => setSubPage('watchlist')}
             className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
@@ -386,6 +387,7 @@ export function TVProfileView({
 
           <button
             type="button"
+            aria-label={`Abrir Continuar Assistindo (${continueItems.length} em andamento)`}
             onClick={() => setSubPage('continue')}
             className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >

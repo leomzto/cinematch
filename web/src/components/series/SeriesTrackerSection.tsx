@@ -1008,7 +1008,7 @@ export function SeriesTrackerSection({
                                       onClick={() =>
                                         setOpenComments((prev) => ({ ...prev, [ep.id]: false }))
                                       }
-                                      className="px-2.5 py-1 text-xs"
+                                      className="px-2.5 py-1 text-xs touch-manipulation"
                                     >
                                       Fechar
                                     </Button>
@@ -1026,7 +1026,7 @@ export function SeriesTrackerSection({
                                           setOpenComments((prev) => ({ ...prev, [ep.id]: false })),
                                         )
                                       }
-                                      className="px-2.5 py-1 text-xs"
+                                      className="px-2.5 py-1 text-xs touch-manipulation"
                                     >
                                       Salvar comentário
                                     </Button>
@@ -1049,7 +1049,7 @@ export function SeriesTrackerSection({
               <Button
                 variant="secondary"
                 onClick={() => setShowAllSeasons((prev) => !prev)}
-                className="px-4 py-2 text-xs"
+                className="px-4 py-2 text-xs touch-manipulation"
               >
                 {showAllSeasons
                   ? 'Mostrar apenas 5 temporadas'

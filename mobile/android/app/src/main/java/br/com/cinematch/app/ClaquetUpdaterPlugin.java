@@ -114,8 +114,11 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 File externalDownloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 File cacheUpdatesDir = new File(appContext.getCacheDir(), "updates");
                 File updatesDir = externalDownloadsDir != null ? externalDownloadsDir : cacheUpdatesDir;
-                if (!updatesDir.exists()) {
-                    updatesDir.mkdirs();
+                if (!updatesDir.exists() && !updatesDir.mkdirs()) {
+                    updatesDir = cacheUpdatesDir;
+                    if (!updatesDir.exists()) {
+                        updatesDir.mkdirs();
+                    }
                 }
                 cleanupOldApks(appContext.getCacheDir());
                 cleanupOldApks(cacheUpdatesDir);
