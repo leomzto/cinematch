@@ -148,6 +148,9 @@ export function initNativeTvAdapters(): void {
     window.addEventListener('blur', () => {
       document.documentElement.dataset.tvWindowFocused = 'false';
     });
+    window.addEventListener('pagehide', () => {
+      document.documentElement.dataset.tvWindowFocused = 'false';
+    });
     window.addEventListener('pageshow', ensureTvFocusReady);
     window.addEventListener('online', () => {
       ensureTvFocusReady();

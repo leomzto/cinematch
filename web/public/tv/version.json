@@ -1,19 +1,19 @@
 {
-  "version": "1.8.68",
-  "versionCode": 93,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.68/Claquet-TV-v1.8.68-AndroidTV.apk",
+  "version": "1.8.69",
+  "versionCode": 94,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.69/Claquet-TV-v1.8.69-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.68: SeriesTrackerSection com touch-manipulation e lazy/async em temporadas; TVPlayerOverlay com touch-manipulation em cor e sincronia de legenda; webOS PalmSystem.deactivate fallback em exitApp; TV CSS ocultando controles nativos de vídeo sobre o HUD; Android DLNA expondo flavor e versionName em getDiagnostics.",
+  "changelog": "v1.8.69: SeriesTrackerSection com touch-manipulation em marcar temporada; TVPlayerOverlay com touch-manipulation nas listas de fontes e episódios; Tizen/webOS atualizando tvWindowFocused em pagehide; webOS/TV CSS com touch-action: manipulation em links da sidebar; Android com flush de cookies em onDestroy.",
   "tv": {
-    "version": "1.8.68",
-    "versionCode": 93,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.68/Claquet-TV-v1.8.68-AndroidTV.apk",
+    "version": "1.8.69",
+    "versionCode": 94,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.69/Claquet-TV-v1.8.69-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.68",
-    "versionCode": 93,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.68/Claquet-v1.8.68-Android-Mobile.apk",
+    "version": "1.8.69",
+    "versionCode": 94,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.69/Claquet-v1.8.69-Android-Mobile.apk",
     "mandatory": false
   }
 }

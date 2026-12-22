@@ -246,6 +246,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onDestroy() {
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {}
+        super.onDestroy();
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         applyTvImmersiveBars();

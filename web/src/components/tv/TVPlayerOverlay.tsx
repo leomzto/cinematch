@@ -1794,7 +1794,7 @@ export function TVPlayerOverlay({
                       setActiveDrawer('none');
                       setFocusZone('buttons');
                     }}
-                    className={`flex w-full items-center justify-between rounded-xl border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       selected
                         ? 'border-[#0064FF] bg-[#0064FF]/20'
                         : 'border-white/10 bg-white/5 hover:bg-white/10'
@@ -1837,7 +1837,7 @@ export function TVPlayerOverlay({
                             setFocusZone('buttons');
                             onSelectEpisode?.(season.seasonNumber, ep.episodeNumber);
                           }}
-                          className={`flex w-full items-center justify-between rounded-xl border p-2.5 text-left text-xs transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-left text-xs transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             isCurrent
                               ? 'border-[#0064FF] bg-[#0064FF]/20 font-bold'
                               : 'border-white/10 bg-white/5 hover:bg-white/10'

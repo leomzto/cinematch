@@ -788,7 +788,7 @@ export function SeriesTrackerSection({
                                 `${seasonLabel} marcada como assistida.`,
                               );
                             }}
-                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-40"
+                            className="inline-flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <Plus className="h-4 w-4" aria-hidden="true" />
                           </button>
