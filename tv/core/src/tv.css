@@ -120,6 +120,9 @@ img {
 }
 
 button,
-a {
+a,
+select,
+input,
+textarea {
   touch-action: manipulation;
 }

@@ -321,7 +321,7 @@ export function TVProfileView({
         <button
           type="button"
           onClick={() => setConfirmLogout(true)}
-          className="inline-flex items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-400 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
+          className="inline-flex touch-manipulation items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-400 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
         >
           <LogOut className="mr-2 h-4 w-4" />
           Trocar conta / Sair
@@ -370,7 +370,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('watchlist')}
-            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center">
               <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
@@ -387,7 +387,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('continue')}
-            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center">
               <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0064FF]/15 text-[#3b82f6]">
@@ -404,7 +404,7 @@ export function TVProfileView({
           <button
             type="button"
             onClick={() => setSubPage('library')}
-            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
             <div className="flex items-center">
               <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
@@ -424,7 +424,12 @@ export function TVProfileView({
 
       {/* Confirmação de Logout */}
       {confirmLogout && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar saída da conta"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+        >
           <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl">
             <h3 className="text-lg font-extrabold">Deseja sair da conta?</h3>
             <p className="mt-2 text-sm text-slate-300">
@@ -435,7 +440,7 @@ export function TVProfileView({
                 type="button"
                 autoFocus
                 onClick={() => setConfirmLogout(false)}
-                className="mr-2.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-2.5 touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Cancelar
               </button>
@@ -445,7 +450,7 @@ export function TVProfileView({
                   setConfirmLogout(false);
                   onSignOut();
                 }}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="touch-manipulation rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Sair da conta
               </button>

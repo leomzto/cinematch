@@ -136,7 +136,7 @@ export default function CalendarioPage() {
         actions={
           <Link
             href="/configuracoes"
-            className="inline-flex h-[40px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--gold)]/55"
+            className="inline-flex h-[40px] touch-manipulation items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--gold)]/55"
           >
             <Settings className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
             <span>Notificações globais</span>
@@ -179,7 +179,7 @@ export default function CalendarioPage() {
               type="button"
               aria-pressed={typeFilter === opt.value}
               onClick={() => setTypeFilter(opt.value)}
-              className={`rounded-[6px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`touch-manipulation rounded-[6px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 typeFilter === opt.value
                   ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
                   : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -195,7 +195,7 @@ export default function CalendarioPage() {
                 type="button"
                 aria-pressed={onlyTracked}
                 onClick={() => setOnlyTracked((prev) => !prev)}
-                className={`ml-1 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`ml-1 touch-manipulation rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   onlyTracked
                     ? 'border-[var(--gold)] bg-[var(--primary-tint)] text-[var(--gold)]'
                     : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -207,7 +207,7 @@ export default function CalendarioPage() {
                 type="button"
                 aria-pressed={onlyCompatible}
                 onClick={() => setOnlyCompatible((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`inline-flex touch-manipulation items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   onlyCompatible
                     ? 'border-[var(--gold)] bg-[var(--primary-tint)] text-[var(--gold)]'
                     : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -227,7 +227,7 @@ export default function CalendarioPage() {
               type="button"
               aria-pressed={period === opt.value}
               onClick={() => setPeriod(opt.value)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`touch-manipulation rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 period === opt.value
                   ? 'bg-[var(--primary-tint)] font-semibold text-[var(--gold)]'
                   : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'

@@ -168,7 +168,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
                     out.flush();
                 }
 
-                if (!apkFile.exists() || apkFile.length() <= 0L) {
+                if (!apkFile.exists() || apkFile.length() < 65536L) {
                     throw new IllegalStateException("Arquivo APK baixado está vazio ou corrompido.");
                 }
                 if (contentLength > 0L && downloaded < contentLength) {
