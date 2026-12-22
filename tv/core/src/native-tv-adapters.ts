@@ -119,6 +119,10 @@ export function initNativeTvAdapters(): void {
     });
     window.addEventListener('focus', ensureTvFocusReady);
     window.addEventListener('pageshow', ensureTvFocusReady);
+    window.addEventListener('online', () => {
+      ensureTvFocusReady();
+      window.dispatchEvent(new CustomEvent('claquet:network-restored'));
+    });
   }
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)

@@ -116,13 +116,13 @@ export default function SorteioPage() {
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Link
             href="/login"
-            className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
+            className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -141,7 +141,7 @@ export default function SorteioPage() {
         actions={
           <Link
             href="/watchlist"
-            className="inline-flex w-fit items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
+            className="inline-flex w-fit touch-manipulation items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2.5 text-[12px] font-medium text-[var(--text)] hover:border-[var(--gold)]/60"
           >
             Ver minha Watchlist completa
           </Link>
@@ -164,7 +164,7 @@ export default function SorteioPage() {
               id="draw-type"
               value={type}
               onChange={(e) => setType(e.target.value as 'ALL' | ContentType)}
-              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+              className="w-full touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
             >
               <option value="ALL">Filmes e Séries</option>
               <option value="MOVIE">Somente Filmes</option>
@@ -180,7 +180,7 @@ export default function SorteioPage() {
               id="draw-max-age"
               value={maxBrAge}
               onChange={(e) => setMaxBrAge(e.target.value)}
-              className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+              className="w-full touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
             >
               <option value="">Sem limite de idade</option>
               {BR_AGE_SCALE.map((age) => (

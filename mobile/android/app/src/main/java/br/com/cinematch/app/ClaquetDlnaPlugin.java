@@ -345,6 +345,8 @@ public class ClaquetDlnaPlugin extends Plugin {
         EXECUTOR.execute(() -> {
             try {
                 sendSoapAction(controlUrl, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
+                lastStatus = "playing";
+                lastUpdatedAt = System.currentTimeMillis();
                 JSObject res = new JSObject();
                 res.put("ok", true);
                 call.resolve(res);
@@ -364,6 +366,8 @@ public class ClaquetDlnaPlugin extends Plugin {
         EXECUTOR.execute(() -> {
             try {
                 sendSoapAction(controlUrl, "Pause", "<InstanceID>0</InstanceID>");
+                lastStatus = "paused";
+                lastUpdatedAt = System.currentTimeMillis();
                 JSObject res = new JSObject();
                 res.put("ok", true);
                 call.resolve(res);
@@ -384,6 +388,8 @@ public class ClaquetDlnaPlugin extends Plugin {
             try {
                 sendSoapAction(controlUrl, "Stop", "<InstanceID>0</InstanceID>");
                 stopLocalProxy();
+                lastStatus = "stopped";
+                lastUpdatedAt = System.currentTimeMillis();
                 JSObject res = new JSObject();
                 res.put("ok", true);
                 call.resolve(res);

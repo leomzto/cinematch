@@ -342,7 +342,7 @@ export function TVSettingsView({
               type="button"
               aria-pressed={storeOpen}
               onClick={() => setStoreOpen((v) => !v)}
-              className="mr-2 inline-flex items-center rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
             >
               <Store className="mr-2 h-4 w-4" />
               {storeOpen ? 'Fechar Loja' : 'Abrir Loja de Addons'}
@@ -350,7 +350,7 @@ export function TVSettingsView({
             <button
               type="button"
               onClick={() => void loadAddons()}
-              className="rounded-xl border border-white/15 bg-white/10 p-2"
+              className="touch-manipulation rounded-xl border border-white/15 bg-white/10 p-2"
               aria-label="Atualizar add-ons"
             >
               <RefreshCw className="h-4 w-4" />
@@ -374,9 +374,9 @@ export function TVSettingsView({
           <button
             type="submit"
             disabled={importing}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0064FF] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60"
+            className="inline-flex touch-manipulation items-center justify-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60"
           >
-            {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            {importing ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}
             Instalar Manifesto
           </button>
         </form>
