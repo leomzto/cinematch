@@ -199,6 +199,7 @@ textarea::placeholder {
 
 [data-tv-focusable="true"] {
   touch-action: manipulation;
+  scroll-margin-bottom: 24px;
 }
 
 [data-tv-nav] {

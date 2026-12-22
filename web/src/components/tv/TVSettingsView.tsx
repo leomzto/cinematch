@@ -362,6 +362,7 @@ export function TVSettingsView({
         <form data-tv-nav-row="settings-import" onSubmit={(e) => void handleImportManifest(e)} className="flex flex-col sm:flex-row gap-2">
           <input
             type="url"
+            aria-label="URL do manifesto do add-on"
             value={manifestInput}
             onChange={(e) => setManifestInput(e.target.value)}
             placeholder="https://.../manifest.json"
@@ -394,6 +395,7 @@ export function TVSettingsView({
               <Search className="h-4 w-4 opacity-60" />
               <input
                 type="text"
+                aria-label="Buscar add-ons na loja"
                 value={storeSearch}
                 onChange={(e) => setStoreSearch(e.target.value)}
                 placeholder="Buscar na Loja de Addons (ex: Torrentio, Comet, Brazuca...)"

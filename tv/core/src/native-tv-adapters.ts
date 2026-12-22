@@ -25,6 +25,12 @@ export function initNativeTvAdapters(): void {
     };
   };
 
+  try {
+    document.documentElement.dataset.tvPlatform = w.tizen ? 'tizen' : w.webOS ? 'webos' : 'web';
+  } catch {
+    // ignore
+  }
+
   // Samsung Tizen: registra teclas de mídia do controle remoto
   try {
     if (w.tizen?.tvinputdevice?.registerKey) {

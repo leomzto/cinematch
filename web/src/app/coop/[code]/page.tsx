@@ -894,7 +894,7 @@ export default function CoopRoomPage() {
                     variant="secondary"
                     disabled={busyAction !== null}
                     onClick={() => void handleEndRound()}
-                    className="px-3 py-1.5 text-xs"
+                    className="px-3 py-1.5 text-xs touch-manipulation"
                   >
                     <StopCircle className="h-3.5 w-3.5 text-[var(--danger-text)]" aria-hidden="true" />
                     Encerrar rodada
