@@ -284,6 +284,9 @@ export default function ConfiguracoesPage() {
   const statusClearTimerRef = useRef<number | null>(null);
   const pendingSettingsFlushRef = useRef<(() => void) | null>(null);
   const pendingProfileFlushRef = useRef<(() => void) | null>(null);
+  const pendingGenresFlushRef = useRef<(() => void) | null>(null);
+  const pendingProvidersFlushRef = useRef<(() => void) | null>(null);
+  const pendingNotificationsFlushRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
@@ -295,9 +298,18 @@ export default function ConfiguracoesPage() {
         window.clearTimeout(profileTimerRef.current);
         pendingProfileFlushRef.current?.();
       }
-      if (genresTimerRef.current) window.clearTimeout(genresTimerRef.current);
-      if (providersTimerRef.current) window.clearTimeout(providersTimerRef.current);
-      if (notificationsTimerRef.current) window.clearTimeout(notificationsTimerRef.current);
+      if (genresTimerRef.current) {
+        window.clearTimeout(genresTimerRef.current);
+        pendingGenresFlushRef.current?.();
+      }
+      if (providersTimerRef.current) {
+        window.clearTimeout(providersTimerRef.current);
+        pendingProvidersFlushRef.current?.();
+      }
+      if (notificationsTimerRef.current) {
+        window.clearTimeout(notificationsTimerRef.current);
+        pendingNotificationsFlushRef.current?.();
+      }
       if (statusClearTimerRef.current) window.clearTimeout(statusClearTimerRef.current);
     };
   }, []);
@@ -685,9 +697,12 @@ export default function ConfiguracoesPage() {
     const nextModes = { ...genreModes, [genreId]: mode };
     setGenreModes(nextModes);
     if (genresTimerRef.current) window.clearTimeout(genresTimerRef.current);
-    genresTimerRef.current = window.setTimeout(() => {
+    const flush = () => {
+      pendingGenresFlushRef.current = null;
       void commitGenres(nextModes);
-    }, 250);
+    };
+    pendingGenresFlushRef.current = flush;
+    genresTimerRef.current = window.setTimeout(flush, 250);
   }
 
   async function commitProviders(nextIds: number[]) {
@@ -708,14 +723,18 @@ export default function ConfiguracoesPage() {
       : [...selectedProviderIds, providerId];
     setSelectedProviderIds(nextIds);
     if (providersTimerRef.current) window.clearTimeout(providersTimerRef.current);
-    providersTimerRef.current = window.setTimeout(() => {
+    const flush = () => {
+      pendingProvidersFlushRef.current = null;
       void commitProviders(nextIds);
-    }, 250);
+    };
+    pendingProvidersFlushRef.current = flush;
+    providersTimerRef.current = window.setTimeout(flush, 250);
   }
 
   function handleClearAllProviders() {
     setSelectedProviderIds([]);
     if (providersTimerRef.current) window.clearTimeout(providersTimerRef.current);
+    pendingProvidersFlushRef.current = null;
     void commitProviders([]);
   }
 
@@ -739,9 +758,12 @@ export default function ConfiguracoesPage() {
     );
     setNotifications(nextList);
     if (notificationsTimerRef.current) window.clearTimeout(notificationsTimerRef.current);
-    notificationsTimerRef.current = window.setTimeout(() => {
+    const flush = () => {
+      pendingNotificationsFlushRef.current = null;
       void commitNotifications(nextList);
-    }, 250);
+    };
+    pendingNotificationsFlushRef.current = flush;
+    notificationsTimerRef.current = window.setTimeout(flush, 250);
   }
 
   async function handleUnblock(blockId: string) {
@@ -2963,7 +2985,10 @@ export default function ConfiguracoesPage() {
       {/* Modal confirmar reset de dados */}
       <Modal
         open={Boolean(resetScope)}
-        onClose={() => setResetScope(null)}
+        onClose={() => {
+          setResetScope(null);
+          setResetConfirmText('');
+        }}
         title={resetScope ? RESET_SCOPE_COPY[resetScope].title : 'Confirmar limpeza'}
         description={resetScope ? RESET_SCOPE_COPY[resetScope].description : undefined}
       >
@@ -2983,7 +3008,10 @@ export default function ConfiguracoesPage() {
             <Button
               variant="secondary"
               disabled={resetBusy}
-              onClick={() => setResetScope(null)}
+              onClick={() => {
+                setResetScope(null);
+                setResetConfirmText('');
+              }}
             >
               Cancelar
             </Button>
@@ -3001,7 +3029,10 @@ export default function ConfiguracoesPage() {
       {/* Modal confirmar exclusão da conta */}
       <Modal
         open={deleteModalOpen}
-        onClose={() => setDeleteModalOpen(false)}
+        onClose={() => {
+          setDeleteModalOpen(false);
+          setDeleteConfirmText('');
+        }}
         title="Confirmar exclusão permanente da conta"
         description="Esta ação é irreversível e removerá todos os seus dados individuais (LGPD)."
       >

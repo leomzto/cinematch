@@ -128,6 +128,12 @@ input:focus,
   cursor: pointer;
 }
 
+[data-webos-cursor="visible"] [data-tv-focusable="true"]:hover,
+[data-webos-cursor="visible"] [data-tv-nav]:hover,
+[data-webos-cursor="visible"] button:hover {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75), 0 0 0 5px rgba(0, 100, 255, 0.65);
+}
+
 /* Legendas customizadas do player TV (garante visibilidade em Android TV / Tizen / webOS acima do <video> e abaixo do HUD) */
 [data-tv-subtitle-overlay="true"] {
   contain: layout style;

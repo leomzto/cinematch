@@ -1020,6 +1020,7 @@ export function TVPlayerOverlay({
       if (
         key === 'ClosedCaptionToggle' ||
         key === 'Caption' ||
+        key === 'Subtitle' ||
         key === 'c' ||
         key === 'C' ||
         keyCode === 10221 ||
@@ -1304,21 +1305,29 @@ export function TVPlayerOverlay({
         }}
         onError={() => {
           setBuffering(false);
+          if (activeSourceIndex + 1 < sources.length) {
+            setActiveSourceIndex(activeSourceIndex + 1);
+            return;
+          }
           setErrorMsg('Erro ao reproduzir este stream. Tente outra fonte em "Fontes".');
         }}
       >
         {subtitlesEnabled &&
-          subtitleTracks.map((sub, i) => (
-            <track
-              key={`${sub.code}-${i}`}
-              kind="subtitles"
-              src={convertedTrackUrls[i] ?? sub.url}
-              srcLang={sub.code}
-              label={sub.label}
-              default={i === selectedSubtitleIndex}
-              onLoad={syncVideoSubtitles}
-            />
-          ))}
+          subtitleTracks.map((sub, i) => {
+            const trackSrc = convertedTrackUrls[i] ?? (sub.format !== 'srt' ? sub.url : undefined);
+            if (!trackSrc) return null;
+            return (
+              <track
+                key={`${sub.code}-${i}`}
+                kind="subtitles"
+                src={trackSrc}
+                srcLang={sub.code}
+                label={sub.label}
+                default={i === selectedSubtitleIndex}
+                onLoad={syncVideoSubtitles}
+              />
+            );
+          })}
       </video>
 
       {subtitlesEnabled && activeSubtitleLines.length > 0 && !screensaverActive && (

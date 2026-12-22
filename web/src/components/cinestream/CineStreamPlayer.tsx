@@ -416,7 +416,8 @@ export function CineStreamPlayer({
           const Hls = hlsModule.default;
 
           if (Hls && typeof Hls.isSupported === 'function' && Hls.isSupported()) {
-            const hls = new Hls({ enableWorker: true });
+            const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
+            const hls = new Hls({ enableWorker: !isFileProtocol });
             hlsRef.current = hls;
             let recoveredMediaOnce = false;
             let nativeFallbackTried = false;

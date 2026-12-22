@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { Calendar, Lock, Star } from 'lucide-react';
+import { Calendar, Check, Copy, ExternalLink, Lock, Star } from 'lucide-react';
 import { CollectionCoverPreview } from '@/components/collections/CollectionCoverPreview';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
@@ -19,6 +19,7 @@ export default function SharedCollectionPage() {
   const [collection, setCollection] = useState<SharedCollectionDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -133,6 +134,31 @@ export default function SharedCollectionPage() {
                 {collection.description}
               </p>
             ) : null}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined' && navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(window.location.href).then(() => {
+                      setCopiedLink(true);
+                      window.setTimeout(() => setCopiedLink(false), 2000);
+                    });
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]/60"
+              >
+                {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                {copiedLink ? 'Link copiado' : 'Copiar link'}
+              </button>
+              <Link
+                href="/colecoes"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                Abrir no Claquet
+              </Link>
+            </div>
           </div>
         </div>
       </Card>
@@ -152,6 +178,8 @@ export default function SharedCollectionPage() {
                   <img
                     src={getTmdbPosterUrl(c.posterPath, 'w342')}
                     alt={`Pôster de ${c.title}`}
+                    loading="lazy"
+                    decoding="async"
                     className="h-32 w-22 shrink-0 rounded-[6px] border border-[var(--border)] object-cover"
                   />
                   <div className="min-w-0 flex-1 space-y-1.5">

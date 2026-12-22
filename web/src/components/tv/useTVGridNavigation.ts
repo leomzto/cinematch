@@ -417,7 +417,9 @@ export function useTVGridNavigation({
 
       if (
         active &&
-        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
+        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable) &&
+        key !== 'ArrowUp' &&
+        key !== 'ArrowDown'
       ) {
         return;
       }

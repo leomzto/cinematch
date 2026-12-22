@@ -443,6 +443,9 @@ export default function CoopRoomPage() {
 
   async function handleEndRound() {
     if (!room || !activeRound) return;
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('Deseja encerrar a rodada atual do Coop Match?')) return;
+    }
     setBusyAction('end-round');
     setError(null);
     try {
@@ -477,6 +480,9 @@ export default function CoopRoomPage() {
 
   async function handleKick(participantId: string) {
     if (!room) return;
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('Remover este participante da sala?')) return;
+    }
     setBusyAction(`kick-${participantId}`);
     setError(null);
     try {
@@ -492,6 +498,9 @@ export default function CoopRoomPage() {
 
   async function handleTransferOwner(participantId: string) {
     if (!room) return;
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('Transferir a liderança da sala para este participante?')) return;
+    }
     setBusyAction(`transfer-${participantId}`);
     setError(null);
     try {
@@ -520,6 +529,9 @@ export default function CoopRoomPage() {
 
   async function handleCloseRoom() {
     if (!room) return;
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('Encerrar esta sala permanentemente para todos os participantes?')) return;
+    }
     setBusyAction('close');
     setError(null);
     try {

@@ -369,32 +369,35 @@ export default function BibliotecaPage() {
     }
     let cancelled = false;
     setSearchLoading(true);
-    Promise.all([
-      getLibrary({ tab: 'watched', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
-      getLibrary({ tab: 'favorites', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
-      getLibrary({ tab: 'wishlist', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
-      getLibrary({ tab: 'rated', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
-    ])
-      .then((results) => {
-        if (cancelled) return;
-        const map = new Map<number, LibraryItemDto>();
-        for (const res of results) {
-          for (const item of res?.items ?? []) {
-            if (!map.has(item.content.id)) {
-              map.set(item.content.id, item);
+    const timer = window.setTimeout(() => {
+      Promise.all([
+        getLibrary({ tab: 'watched', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
+        getLibrary({ tab: 'favorites', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
+        getLibrary({ tab: 'wishlist', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
+        getLibrary({ tab: 'rated', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
+      ])
+        .then((results) => {
+          if (cancelled) return;
+          const map = new Map<number, LibraryItemDto>();
+          for (const res of results) {
+            for (const item of res?.items ?? []) {
+              if (!map.has(item.content.id)) {
+                map.set(item.content.id, item);
+              }
             }
           }
-        }
-        setAllSectionItems(Array.from(map.values()));
-      })
-      .catch(() => {
-        if (!cancelled) setAllSectionItems([]);
-      })
-      .finally(() => {
-        if (!cancelled) setSearchLoading(false);
-      });
+          setAllSectionItems(Array.from(map.values()));
+        })
+        .catch(() => {
+          if (!cancelled) setAllSectionItems([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchLoading(false);
+        });
+    }, 300);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [isAuthenticated, searchQuery, typeFilter, sortBy, order]);
 

@@ -754,7 +754,14 @@ export default function SeriesPage() {
       ) : (
         /* ABA EM BREVE */
         <div className="space-y-6">
-          {loadingUpcoming ? (
+          {upcomingError ? (
+            <div className="space-y-3">
+              <AlertBanner variant="error" message={upcomingError} />
+              <Button variant="secondary" onClick={() => void loadUpcoming()}>
+                Tentar novamente
+              </Button>
+            </div>
+          ) : loadingUpcoming ? (
             <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
               Carregando próximos episódios das suas séries...
             </Card>

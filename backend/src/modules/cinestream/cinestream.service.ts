@@ -279,11 +279,18 @@ export class CinestreamService {
       return { shelves: cached.shelves, hero: cached.hero };
     }
 
+    const existingFlight = this.streamingCatalogInFlight.get(cacheKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
+
     const service = TMDB_STREAMING_SERVICES[streamingCatalogId];
     const apiKey = process.env.TMDB_API_KEY?.trim();
     if (!service || !apiKey) {
       return { shelves: [], hero: null };
     }
+
+    const flight = (async () => {
 
     const fetchType = async (
       kind: 'MOVIE' | 'SERIES',
@@ -394,6 +401,14 @@ export class CinestreamService {
       hero,
     });
     return { shelves, hero };
+    })();
+
+    this.streamingCatalogInFlight.set(cacheKey, flight);
+    try {
+      return await flight;
+    } finally {
+      this.streamingCatalogInFlight.delete(cacheKey);
+    }
   }
 
   async getCatalog(userId: string | null, query: CinestreamCatalogQueryDto) {

@@ -261,6 +261,15 @@ public class ClaquetDlnaPlugin extends Plugin {
                     String proxyUrl = startOrUpdateLocalProxy(targetUrl, targetMime, targetHost, customHeaders);
                     if (proxyUrl != null) {
                         usedLocalProxy = true;
+                        String proxiedSubUrl = subtitleUrl;
+                        if (subtitleUrl != null && !subtitleUrl.trim().isEmpty()) {
+                            int idx = proxyUrl.indexOf("/proxy?u=");
+                            if (idx > 0) {
+                                proxiedSubUrl = proxyUrl.substring(0, idx)
+                                    + "/proxy?u="
+                                    + URLEncoder.encode(subtitleUrl.trim(), "UTF-8");
+                            }
+                        }
                         setUriSucceeded = trySetUriWithFallbacks(
                             controlUrl,
                             title,
@@ -268,7 +277,7 @@ public class ClaquetDlnaPlugin extends Plugin {
                             targetMime,
                             durationSeconds,
                             resolved.contentLength,
-                            subtitleUrl
+                            proxiedSubUrl
                         );
                     }
                 }

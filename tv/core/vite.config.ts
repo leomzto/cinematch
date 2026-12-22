@@ -94,9 +94,38 @@ function tizenLegacyCssPlugin(): AcceptedPlugin {
         }
       });
 
+function replaceColorMix(value: string): string {
+  let out = value;
+  let safety = 0;
+  while (safety++ < 20) {
+    const idx = out.toLowerCase().indexOf('color-mix(');
+    if (idx === -1) break;
+    let depth = 0;
+    let end = -1;
+    for (let i = idx + 'color-mix('.length - 1; i < out.length; i++) {
+      if (out[i] === '(') depth++;
+      else if (out[i] === ')') {
+        depth--;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end === -1) break;
+    out = out.slice(0, idx) + 'rgba(255, 255, 255, 0.14)' + out.slice(end + 1);
+  }
+  return out;
+}
+
       root.walkDecls((decl) => {
-        if (typeof decl.value === 'string' && /(?:^|[\s(])in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/i.test(decl.value)) {
-          decl.value = decl.value.replace(/(\()?\s*\bin\s+(oklab|oklch|srgb|hsl|lab|lch)\b/gi, (_, paren) => (paren ? '(' : ''));
+        if (typeof decl.value === 'string') {
+          if (/gradient\(/i.test(decl.value) && /\s+in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/i.test(decl.value)) {
+            decl.value = decl.value.replace(/\s+in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/gi, '');
+          }
+          if (/color-mix\(/i.test(decl.value)) {
+            decl.value = replaceColorMix(decl.value);
+          }
         }
         if (decl.prop === 'inset') {
           const args = splitCssArgs(decl.value);

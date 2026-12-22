@@ -120,8 +120,12 @@ export function TVSettingsView({
       }
     }
 
-    const targets = ['FenixFlix', 'SubDL', 'Streailer', 'King Cine'];
     const sourceList = loadedAddons ?? addons;
+    const baseTargets = ['FenixFlix', 'SubDL', 'Streailer', 'King Cine'];
+    const extraTargets = sourceList
+      .map((a) => a.name)
+      .filter((name) => !baseTargets.some((b) => name.toLowerCase().includes(b.toLowerCase())));
+    const targets = [...baseTargets, ...extraTargets];
     const results = await Promise.all(
       targets.map(async (targetName): Promise<AddonLatencyInfo> => {
         const match = sourceList.find((a) =>
@@ -160,11 +164,14 @@ export function TVSettingsView({
     setCheckingUpdate(true);
     setUpdateFeedback(null);
     try {
+      const packagedBase =
+        process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '') ||
+        'https://cinematch-azure.vercel.app';
       const versionUrl =
         process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
         (typeof window !== 'undefined' &&
           (window.location.protocol === 'file:' || window.location.hostname === 'localhost'))
-          ? 'https://cinematch-azure.vercel.app/api/app-version?platform=tv'
+          ? `${packagedBase}/api/app-version?platform=tv`
           : '/api/app-version?platform=tv';
       const resp = await fetch(versionUrl, { cache: 'no-store' });
       const nowIso = new Date().toISOString();

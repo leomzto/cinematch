@@ -276,12 +276,18 @@ export class AddonStreamService {
                         ),
                       );
                     }
-                    const subs = await this.subtitleService.fetchSubtitlesFromAddon(
-                      addon,
-                      stremioType,
-                      candidate.requestId,
-                      userId,
-                    );
+                  }
+                  const subLists = await Promise.all(
+                    candidateIds.map((candidate) =>
+                      this.subtitleService.fetchSubtitlesFromAddon(
+                        addon,
+                        stremioType,
+                        candidate.requestId,
+                        userId,
+                      ),
+                    ),
+                  );
+                  for (const subs of subLists) {
                     collectedSubs.push(...subs);
                   }
                   if (requestUrls.length > 0) {

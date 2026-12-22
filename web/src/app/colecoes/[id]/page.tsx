@@ -396,6 +396,9 @@ export default function ColecaoDetailPage() {
 
   async function handleRevokeShare() {
     if (!collection) return;
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('Revogar o link público desta coleção? Quem tiver o link perderá o acesso.')) return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -422,6 +425,9 @@ export default function ColecaoDetailPage() {
 
   async function handleSoftDelete() {
     if (!collection) return;
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm(`Mover "${collection.name}" para a lixeira?`)) return;
+    }
     setBusy(true);
     setError(null);
     try {

@@ -365,7 +365,10 @@ export function TVProfileView({
 
         <button
           type="button"
-          onClick={() => setConfirmLogout(true)}
+          onClick={(e) => {
+            logoutTriggerRef.current = e.currentTarget;
+            setConfirmLogout(true);
+          }}
           className="inline-flex touch-manipulation items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-400 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
         >
           <LogOut className="mr-2 h-4 w-4" />
@@ -374,6 +377,18 @@ export function TVProfileView({
       </div>
 
       {/* Estatísticas Reais */}
+      {profileError && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
+          <span>{profileError}</span>
+          <button
+            type="button"
+            onClick={() => loadSummary()}
+            className="shrink-0 rounded-lg border border-rose-400/50 bg-rose-500/25 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap -mx-1.5">
         <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
           <div className="flex items-center text-xs font-semibold opacity-70">
