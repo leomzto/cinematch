@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.33`** (`versionCode 58` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.34`** (`versionCode 59` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-22` (`v1.8.34`):** Cobertura Total 3 Pilares — Pilar A (`/onboarding`): `loading="lazy"` e `decoding="async"` em destaque, logos e pôsteres; Pilar B (`TVTitleDetailModal.tsx`): `aria-pressed` na Watchlist, `touch-manipulation` nos botões principais e remoção de `gap-1` na nota TMDB; Pilar C (Smart TVs): `tizen:setting` (`hwkey-event="enable"`, `context-menu="disable"`, `screen-orientation="landscape"`) em `tv/tizen/config.xml`, registro de `ChannelUp`/`ChannelDown` em `native-tv-adapters.ts` e encaminhamento de `KEYCODE_CHANNEL_UP`/`DOWN` em `MainActivity.java`.
 - **`2026-12-22` (`v1.8.33`):** Cobertura Total 3 Pilares — Pilar A (`Input.tsx` & `/configuracoes`): suporte a `error`/`aria-invalid` no `Input` e `loading="lazy"`/`decoding="async"` em avatar/logos de provedores; Pilar B (`TVTitleDetailModal.tsx`): remoção de `flex-gap` no elenco/episódios/banner PT-BR/modal inglês para paridade LG webOS + `role="dialog"` + `touch-manipulation`; Pilar C (Smart TVs & Android): limpeza automática de APK parcial no `catch` do `ClaquetUpdaterPlugin.java` e `overflow-wrap: anywhere` no overlay de legendas em `tv/core/src/tv.css`.
 - **`2026-12-22` (`v1.8.32`):** Cobertura Total 3 Pilares — Pilar A (`PasswordInput.tsx`): `aria-invalid` e `touch-manipulation` no toggle de visibilidade; Pilar B (`TVTrailerModal.tsx`): atalhos de controle remoto (`MediaPlayPause`, `MediaPlay`, `MediaPause`, `MediaStop`, `m`), `aria-pressed`, `touch-manipulation` e remoção de `flex-gap` para paridade LG webOS; Pilar C (Smart TVs & Android): guarda null-safe `getContext()` em `ClaquetDlnaPlugin.discoverDevices()` e `button, a { touch-action: manipulation; }` em `tv/core/src/tv.css`.
 - **`2026-12-22` (`v1.8.31`):** Cobertura Total 3 Pilares — Pilar A (`Switch.tsx` & `PopcornRating.tsx`): `touch-manipulation` e `decoding="async"` nos seletores de pipoca e interruptores; Pilar B (`TVUpdateModal.tsx`): `role="progressbar"` ARIA, `touch-manipulation` e remoção de `flex-gap` para paridade LG webOS; Pilar C (Smart TVs): `setJavaScriptCanOpenWindowsAutomatically(false)` no flavor `tv` (`MainActivity.java`) e `overscroll-behavior: contain` no painel lateral de busca (`tv/core/src/tv.css`).

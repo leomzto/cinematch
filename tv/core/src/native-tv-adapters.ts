@@ -42,6 +42,8 @@ export function initNativeTvAdapters(): void {
         'Caption',
         'Menu',
         'Tools',
+        'ChannelUp',
+        'ChannelDown',
         'Exit',
       ];
       for (const k of mediaKeys) {

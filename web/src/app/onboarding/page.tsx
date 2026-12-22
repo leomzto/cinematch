@@ -741,6 +741,8 @@ export default function OnboardingPage() {
                   <img
                     src={getTmdbPosterUrl(featuredShowcase.posterPath, 'w342')}
                     alt={featuredShowcase.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-28 w-20 shrink-0 rounded-[8px] object-cover"
                   />
                   <div className="min-w-0 flex-1 space-y-2">
@@ -779,6 +781,8 @@ export default function OnboardingPage() {
                             <img
                               src={logo}
                               alt={provider.name}
+                              loading="lazy"
+                              decoding="async"
                               className="h-5 w-5 rounded-[4px] object-cover"
                             />
                           ) : null}
@@ -929,6 +933,8 @@ function OnboardingCarouselRow({
                 <img
                   src={getTmdbPosterUrl(item.posterPath, 'w342')}
                   alt={`Pôster de ${item.title}`}
+                  loading="lazy"
+                  decoding="async"
                   className={`h-full w-full object-cover transition-transform duration-200 ${
                     selected ? 'scale-[1.02] brightness-90' : 'group-hover:scale-[1.03]'
                   }`}

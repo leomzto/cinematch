@@ -530,8 +530,8 @@ export function TVTitleDetailModal({
                 </span>
               )}
               {(detail?.tmdbRating ?? item.tmdbRating) && (
-                <span className="mr-2 mb-1 inline-flex items-center gap-1 text-amber-400">
-                  • <Star className="h-3.5 w-3.5 fill-amber-400" />
+                <span className="mr-2 mb-1 inline-flex items-center text-amber-400">
+                  • <Star className="mx-1 h-3.5 w-3.5 fill-amber-400" />
                   {(detail?.tmdbRating ?? item.tmdbRating)?.toFixed(1)}
                 </span>
               )}
@@ -560,7 +560,7 @@ export function TVTitleDetailModal({
                       resumeSeconds,
                     )
                   }
-                  className="mr-3 mb-2 inline-flex items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                  className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
                 >
                   {loadingStreams ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -579,7 +579,7 @@ export function TVTitleDetailModal({
                       0,
                     )
                   }
-                  className={`mr-3 mb-2 inline-flex items-center rounded-xl border px-5 py-3 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+                  className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-5 py-3 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
                     isLightTheme
                       ? 'border-slate-300 bg-slate-100 text-slate-800'
                       : 'border-white/20 bg-white/10 text-white'
@@ -599,7 +599,7 @@ export function TVTitleDetailModal({
                     0,
                   )
                 }
-                className="mr-3 mb-2 inline-flex items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
               >
                 {loadingStreams ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -615,8 +615,9 @@ export function TVTitleDetailModal({
             <button
               type="button"
               disabled={savingLibrary}
+              aria-pressed={localWatchlist}
               onClick={() => void handleToggleWatchlist()}
-              className={`mr-3 mb-2 inline-flex items-center rounded-xl border px-5 py-3 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-5 py-3 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 localWatchlist
                   ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-400'
                   : isLightTheme
@@ -636,7 +637,7 @@ export function TVTitleDetailModal({
               type="button"
               disabled={loadingTrailer}
               onClick={(e) => void handleOpenTrailer(e.currentTarget)}
-              className={`mr-3 mb-2 inline-flex items-center rounded-xl border px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
                 isLightTheme
                   ? 'border-slate-300 bg-slate-100 text-slate-800'
                   : 'border-white/20 bg-white/10 text-white'
