@@ -878,7 +878,7 @@ export default function DescobertaPage() {
               role="tab"
               aria-selected={activeType === 'MOVIE'}
               onClick={() => handleSwitchType('MOVIE')}
-              className={`inline-flex h-[38px] items-center gap-1.5 rounded-[6px] px-4 text-[12px] font-bold transition-colors ${
+              className={`inline-flex h-[38px] touch-manipulation items-center gap-1.5 rounded-[6px] px-4 text-[12px] font-bold transition-colors ${
                 activeType === 'MOVIE'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                   : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -892,7 +892,7 @@ export default function DescobertaPage() {
               role="tab"
               aria-selected={activeType === 'SERIES'}
               onClick={() => handleSwitchType('SERIES')}
-              className={`inline-flex h-[38px] items-center gap-1.5 rounded-[6px] px-4 text-[12px] font-bold transition-colors ${
+              className={`inline-flex h-[38px] touch-manipulation items-center gap-1.5 rounded-[6px] px-4 text-[12px] font-bold transition-colors ${
                 activeType === 'SERIES'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                   : 'bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -907,7 +907,7 @@ export default function DescobertaPage() {
             <button
               type="button"
               onClick={() => setFiltersOpen((prev) => !prev)}
-              className="hidden h-[38px] items-center gap-2 rounded-[6px] bg-[var(--bg-muted)] px-4 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] sm:inline-flex"
+              className="hidden h-[38px] touch-manipulation items-center gap-2 rounded-[6px] bg-[var(--bg-muted)] px-4 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] sm:inline-flex"
             >
               <span>
                 {filters.genreIds.length > 0
@@ -928,7 +928,7 @@ export default function DescobertaPage() {
                 ? 'Desativar gesto de arrastar o cartão'
                 : 'Ativar gesto de arrastar o cartão'
             }
-            className={`inline-flex h-[38px] items-center gap-1.5 rounded-[6px] border px-3.5 text-[12px] transition-colors ${
+            className={`inline-flex h-[38px] touch-manipulation items-center gap-1.5 rounded-[6px] border px-3.5 text-[12px] transition-colors ${
               swipeEnabled
                 ? 'border-[var(--primary)]/40 bg-[var(--primary)]/15 font-semibold text-[var(--text)] hover:bg-[var(--primary)]/20'
                 : 'border-[var(--border)] bg-[var(--bg-muted)] font-medium text-[var(--text-muted)] hover:text-[var(--text)]'

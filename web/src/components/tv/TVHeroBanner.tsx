@@ -229,7 +229,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
                 aria-label={`Destaque ${idx + 1}: ${c.title}`}
                 aria-current={idx === activeIndex ? 'true' : undefined}
                 onClick={() => setActiveIndex(idx)}
-                className={`mr-2 last:mr-0 h-1.5 rounded-full transition-transform duration-150 ${
+                className={`mr-2 last:mr-0 h-1.5 touch-manipulation rounded-full transition-transform duration-150 ${
                   idx === activeIndex ? 'w-7 bg-[#0064FF]' : 'w-2 bg-white/35 hover:bg-white/60'
                 }`}
               />

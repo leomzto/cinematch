@@ -97,7 +97,7 @@ export const MediaRail = memo(function MediaRail({
           )}
         </div>
 
-        <div className="hidden md:flex items-center opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">
+        <div className="hidden md:flex items-center opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100">
           <button
             type="button"
             aria-label={`Rolar ${title} para esquerda`}

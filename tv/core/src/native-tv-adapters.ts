@@ -47,6 +47,10 @@ export function initNativeTvAdapters(): void {
         'Info',
         'Guide',
         'Subtitle',
+        'ColorF0Red',
+        'ColorF1Green',
+        'ColorF2Yellow',
+        'ColorF3Blue',
         'Exit',
       ];
       for (const k of mediaKeys) {

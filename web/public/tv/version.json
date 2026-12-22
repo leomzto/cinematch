@@ -1,19 +1,19 @@
 {
-  "version": "1.8.41",
-  "versionCode": 66,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.41/Claquet-TV-v1.8.41-AndroidTV.apk",
+  "version": "1.8.42",
+  "versionCode": 67,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.42/Claquet-TV-v1.8.42-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.41: /biblioteca com touch-manipulation nos links e atalhos rápidos, MediaCard com touch-manipulation no card e botão Mais opções, registro da tecla Subtitle no Tizen e guarda getContext() != null em ClaquetWebView.setSoftInputSuppressed.",
+  "changelog": "v1.8.42: /descoberta com touch-manipulation nas abas e filtros, TVHeroBanner e MediaRail com touch-manipulation e group-focus-within nos controles, registro das teclas coloridas Tizen (Red/Green/Yellow/Blue) e setHapticFeedbackEnabled(false) na Android TV.",
   "tv": {
-    "version": "1.8.41",
-    "versionCode": 66,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.41/Claquet-TV-v1.8.41-AndroidTV.apk",
+    "version": "1.8.42",
+    "versionCode": 67,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.42/Claquet-TV-v1.8.42-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.41",
-    "versionCode": 66,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.41/Claquet-v1.8.41-Android-Mobile.apk",
+    "version": "1.8.42",
+    "versionCode": 67,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.42/Claquet-v1.8.42-Android-Mobile.apk",
     "mandatory": false
   }
 }
