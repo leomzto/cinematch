@@ -44,7 +44,7 @@ export function RatingPopcornSelector({
                 aria-pressed={active}
                 aria-label={`Avaliar com ${value} baldes de pipoca`}
                 onClick={() => onRate(value)}
-                className={`mr-1.5 last:mr-0 flex h-9 w-9 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-white ${
+                className={`mr-1.5 last:mr-0 flex h-9 w-9 touch-manipulation items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-white ${
                   active
                     ? 'border-amber-400 bg-amber-500/20 text-amber-400'
                     : isLightTheme
@@ -67,7 +67,7 @@ export function RatingPopcornSelector({
             disabled={saving}
             aria-pressed={liked === true}
             onClick={() => onToggleLike(true)}
-            className={`mr-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
+            className={`mr-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
               liked === true
                 ? 'border-emerald-400 bg-emerald-500/20 text-emerald-400'
                 : isLightTheme
@@ -75,7 +75,7 @@ export function RatingPopcornSelector({
                   : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
             }`}
           >
-            <ThumbsUp className="h-4 w-4" />
+            <ThumbsUp className="mr-1.5 h-4 w-4" />
             Gostei
           </button>
 
@@ -84,7 +84,7 @@ export function RatingPopcornSelector({
             disabled={saving}
             aria-pressed={liked === false}
             onClick={() => onToggleLike(false)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
+            className={`inline-flex touch-manipulation items-center rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
               liked === false
                 ? 'border-rose-400 bg-rose-500/20 text-rose-400'
                 : isLightTheme
@@ -92,7 +92,7 @@ export function RatingPopcornSelector({
                   : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
             }`}
           >
-            <ThumbsDown className="h-4 w-4" />
+            <ThumbsDown className="mr-1.5 h-4 w-4" />
             Não gostei
           </button>
         </div>

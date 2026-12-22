@@ -1,6 +1,6 @@
 {
   "id": "br.com.claquet.tv",
-  "version": "1.8.34",
+  "version": "1.8.35",
   "vendor": "Claquet",
   "type": "web",
   "main": "index.html",
@@ -12,5 +12,6 @@
   "resolution": "1280x720",
   "handlesRelaunch": true,
   "disableBackHistoryAPI": true,
+  "transparent": false,
   "requiredACG": []
 }

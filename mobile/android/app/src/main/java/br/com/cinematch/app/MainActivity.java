@@ -1,5 +1,6 @@
 package br.com.cinematch.app;
 
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -346,6 +347,19 @@ public class MainActivity extends BridgeActivity {
             webView.post(() -> {
                 webView.stopLoading();
                 webView.loadUrl(url);
+            });
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && getBridge() != null && getBridge().getWebView() != null) {
+            WebView webView = getBridge().getWebView();
+            webView.post(() -> {
+                try {
+                    webView.clearCache(false);
+                } catch (Throwable ignored) {}
             });
         }
     }

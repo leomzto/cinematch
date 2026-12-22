@@ -19,6 +19,10 @@ class TVErrorBoundary extends React.Component<
     return { hasError: true };
   }
 
+  componentDidCatch(error: Error): void {
+    console.error('[Claquet TV+] Erro de renderização:', error);
+  }
+
   render() {
     if (this.state.hasError) {
       return (
@@ -31,7 +35,7 @@ class TVErrorBoundary extends React.Component<
             type="button"
             autoFocus
             onClick={() => window.location.reload()}
-            className="mt-6 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+            className="mt-6 touch-manipulation rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
           >
             Recarregar Claquet TV+
           </button>

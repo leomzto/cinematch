@@ -123,7 +123,7 @@ export default function TendenciasPage() {
         actions={
           <Link
             href="/calendario"
-            className="inline-flex h-[40px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--gold)]/55"
+            className="inline-flex h-[40px] touch-manipulation items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--gold)]/55"
           >
             <CalendarDays className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
             <span>Ver calendário de lançamentos</span>
@@ -139,7 +139,7 @@ export default function TendenciasPage() {
               type="button"
               aria-pressed={typeFilter === opt.value}
               onClick={() => setTypeFilter(opt.value)}
-              className={`rounded-[6px] border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`touch-manipulation rounded-[6px] border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 typeFilter === opt.value
                   ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
                   : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -158,7 +158,7 @@ export default function TendenciasPage() {
               role="tab"
               aria-selected={category === tab.value}
               onClick={() => setCategory(tab.value)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`touch-manipulation rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 category === tab.value
                   ? 'bg-[var(--primary-tint)] font-semibold text-[var(--gold)]'
                   : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
