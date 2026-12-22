@@ -31,6 +31,25 @@ export class TimelineService {
       ...(query.includeDeleted ? {} : { deletedAt: null }),
       ...(query.type ? { type: query.type } : {}),
       ...(query.contentId ? { contentId: query.contentId } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { note: { contains: query.q, mode: 'insensitive' } },
+              {
+                content: {
+                  OR: [
+                    { originalTitle: { contains: query.q, mode: 'insensitive' } },
+                    {
+                      translations: {
+                        some: { title: { contains: query.q, mode: 'insensitive' } },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }
+        : {}),
       ...(query.dateFrom || query.dateTo
         ? {
             occurredAt: {
@@ -42,6 +61,7 @@ export class TimelineService {
     };
 
     const skip = (query.page - 1) * query.limit;
+    const sortDir = query.order === 'asc' ? 'asc' : 'desc';
 
     const [total, activities, preferredLanguage] = await Promise.all([
       this.prisma.activity.count({ where }),
@@ -57,7 +77,7 @@ export class TimelineService {
             },
           },
         },
-        orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ occurredAt: sortDir }, { createdAt: sortDir }],
         skip,
         take: query.limit,
       }),

@@ -4,7 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useClerk } from '@clerk/nextjs';
 import { AlertTriangle, Loader2, QrCode, RefreshCw, Tv, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { apiRequest, clearApiResponseCache, setTvSessionToken } from '@/lib/api';
+import {
+  apiRequest,
+  clearApiResponseCache,
+  getCalendar,
+  getDiscovery,
+  getSeriesList,
+  getTrends,
+  setTvSessionToken,
+  updateSettings,
+} from '@/lib/api';
 import {
   deleteRemotePlaybackProgress,
   fetchRemotePlaybackProgress,
@@ -113,7 +122,7 @@ function findNextEpisodeInSeasons(
 }
 
 export default function ClaquetTvPage() {
-  const { user, logout } = useAuth();
+  const { user, settings, logout } = useAuth();
   const clerk = useClerk();
 
   const [section, setSection] = useState<TVSection>('home');
@@ -156,6 +165,11 @@ export default function ClaquetTvPage() {
   const [preferences, setPreferences] = useState<TVPreferences>(() => loadTVPreferences());
   const [introActive, setIntroActive] = useState(true);
   const isLight = preferences.theme === 'light';
+
+  const [smartDiscoveryItems, setSmartDiscoveryItems] = useState<CinestreamCatalogItem[]>([]);
+  const [trendsItems, setTrendsItems] = useState<CinestreamCatalogItem[]>([]);
+  const [calendarItems, setCalendarItems] = useState<CinestreamCatalogItem[]>([]);
+  const [mySeriesItems, setMySeriesItems] = useState<CinestreamCatalogItem[]>([]);
 
   // Dados de catálogo, Watchlist e Continuar Assistindo
   const [loadingCatalog, setLoadingCatalog] = useState(true);
@@ -239,10 +253,39 @@ export default function ClaquetTvPage() {
   const [updateModalInfo, setUpdateModalInfo] = useState<AppUpdateInfo | null>(null);
   const lastResumeRecoveryRef = useRef<number>(0);
 
-  const handleUpdatePreferences = useCallback((next: TVPreferences) => {
-    setPreferences(next);
-    saveTVPreferences(next);
-  }, []);
+  useEffect(() => {
+    const remotePrefs = (
+      settings?.recommendationSectionLayout as Record<string, unknown> | null | undefined
+    )?.tvPreferences as Partial<TVPreferences> | undefined;
+    if (remotePrefs && typeof remotePrefs === 'object') {
+      setPreferences((prev) => {
+        const merged = { ...prev, ...remotePrefs };
+        saveTVPreferences(merged);
+        return merged;
+      });
+    }
+  }, [settings]);
+
+  const handleUpdatePreferences = useCallback(
+    (next: TVPreferences) => {
+      setPreferences(next);
+      saveTVPreferences(next);
+      if (user) {
+        const currentLayout =
+          settings?.recommendationSectionLayout &&
+          typeof settings.recommendationSectionLayout === 'object'
+            ? (settings.recommendationSectionLayout as Record<string, unknown>)
+            : {};
+        void updateSettings({
+          recommendationSectionLayout: {
+            ...currentLayout,
+            tvPreferences: next,
+          },
+        }).catch(() => {});
+      }
+    },
+    [settings?.recommendationSectionLayout, user],
+  );
 
   const loadWatchlist = useCallback(async () => {
     if (!user) {
@@ -250,14 +293,103 @@ export default function ClaquetTvPage() {
       return;
     }
     try {
-      const res = await apiRequest<LibraryListResponse>('/library?tab=WISHLIST&type=ALL&limit=100');
-      const items = (res.items ?? [])
-        .map((row) => (row && typeof row.id === 'number' ? row : row?.content))
-        .filter((item): item is CinestreamCatalogItem => Boolean(item && item.id));
-      setWatchlistItems(items);
+      const collected: CinestreamCatalogItem[] = [];
+      for (let p = 1; p <= 5; p += 1) {
+        const res = await apiRequest<LibraryListResponse>(
+          `/library?tab=WISHLIST&type=ALL&limit=100&page=${p}`,
+        );
+        const batch = (res.items ?? [])
+          .map((row) => (row && typeof row.id === 'number' ? row : row?.content))
+          .filter((item): item is CinestreamCatalogItem => Boolean(item && item.id));
+        collected.push(...batch);
+        if ((res.items ?? []).length < 100) break;
+      }
+      setWatchlistItems(collected);
     } catch {
       // ignore
     }
+  }, [user]);
+
+  useEffect(() => {
+    let active = true;
+    const mapCard = (c: {
+      id: number;
+      tmdbId: number;
+      type: 'MOVIE' | 'SERIES';
+      title: string;
+      originalTitle?: string;
+      overview?: string | null;
+      posterPath: string | null;
+      backdropPath: string | null;
+      releaseYear?: number | null;
+      effectiveBrAge?: number | null;
+    }): CinestreamCatalogItem => ({
+      id: c.id,
+      tmdbId: c.tmdbId,
+      type: c.type,
+      title: c.title,
+      originalTitle: c.originalTitle ?? c.title,
+      overview: c.overview ?? null,
+      releaseYear: c.releaseYear ?? null,
+      releaseDate: null,
+      runtimeMinutes: null,
+      posterPath: c.posterPath,
+      backdropPath: c.backdropPath,
+      tmdbRating: null,
+      imdbRating: null,
+      effectiveBrAge: c.effectiveBrAge ?? null,
+      genres: [],
+      hasDirectPlayback: false,
+      hasPtBrSubtitles: false,
+      hasPtBrAudio: false,
+      officialLinksCount: 0,
+    });
+
+    void getTrends({ type: 'ALL', category: 'TRENDING', limit: 15 })
+      .then((res) => {
+        if (active) setTrendsItems((res.sections?.trending?.items ?? []).map((it) => mapCard(it)));
+      })
+      .catch(() => {});
+
+    void getCalendar({ type: 'ALL', period: 'WEEK', limit: 15 })
+      .then((res) => {
+        if (active) {
+          setCalendarItems(
+            (res.items ?? []).map((it) =>
+              mapCard({
+                id: it.contentId,
+                tmdbId: it.contentId,
+                type: it.type,
+                title: it.title,
+                posterPath: it.posterPath,
+                backdropPath: it.backdropPath,
+                effectiveBrAge: it.effectiveBrAge,
+              }),
+            ),
+          );
+        }
+      })
+      .catch(() => {});
+
+    if (user) {
+      void getDiscovery({ limit: 15 })
+        .then((res) => {
+          if (active) setSmartDiscoveryItems((res.items ?? []).map((it) => mapCard(it)));
+        })
+        .catch(() => {});
+      void getSeriesList('ALL')
+        .then((res) => {
+          if (active) setMySeriesItems((res.items ?? []).map((it) => mapCard(it.content)));
+        })
+        .catch(() => {});
+    } else {
+      setSmartDiscoveryItems([]);
+      setMySeriesItems([]);
+    }
+
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   const loadContinueWatching = useCallback(async () => {
@@ -1834,6 +1966,81 @@ export default function ClaquetTvPage() {
                       onOpenActions={handleOpenCardActions}
                     />
                   ))}
+
+                  {/* Descoberta SMART, Tendências, Calendário e Minhas Séries (10-foot UI) */}
+                  {smartDiscoveryItems.length > 0 && section === 'home' && (
+                    <MediaRail
+                      id="smart-discovery"
+                      title="Descoberta SMART"
+                      subtitle="Curadoria personalizada do Claquet para você"
+                      items={smartDiscoveryItems}
+                      watchlistIds={watchlistIds}
+                      userBadges={userBadges}
+                      compact={preferences.cardDensity === 'compact'}
+                      isLightTheme={isLight}
+                      onSelectItem={handleSelectDetailItem}
+                      onFocusCard={handleFocusCard}
+                      onOpenActions={handleOpenCardActions}
+                    />
+                  )}
+                  {trendsItems.length > 0 && (
+                    <MediaRail
+                      id="trends-now"
+                      title="Tendências Agora"
+                      subtitle="Os títulos mais populares no Claquet"
+                      items={trendsItems.filter((it) =>
+                        section === 'movies'
+                          ? it.type === 'MOVIE'
+                          : section === 'series'
+                            ? it.type === 'SERIES'
+                            : true,
+                      )}
+                      watchlistIds={watchlistIds}
+                      userBadges={userBadges}
+                      compact={preferences.cardDensity === 'compact'}
+                      isLightTheme={isLight}
+                      onSelectItem={handleSelectDetailItem}
+                      onFocusCard={handleFocusCard}
+                      onOpenActions={handleOpenCardActions}
+                    />
+                  )}
+                  {calendarItems.length > 0 && (
+                    <MediaRail
+                      id="calendar-week"
+                      title="Calendário da Semana"
+                      subtitle="Novidades e episódios chegando esta semana"
+                      items={calendarItems.filter((it) =>
+                        section === 'movies'
+                          ? it.type === 'MOVIE'
+                          : section === 'series'
+                            ? it.type === 'SERIES'
+                            : true,
+                      )}
+                      watchlistIds={watchlistIds}
+                      userBadges={userBadges}
+                      compact={preferences.cardDensity === 'compact'}
+                      isLightTheme={isLight}
+                      onSelectItem={handleSelectDetailItem}
+                      onFocusCard={handleFocusCard}
+                      onOpenActions={handleOpenCardActions}
+                    />
+                  )}
+                  {mySeriesItems.length > 0 &&
+                    (section === 'home' || section === 'series') && (
+                      <MediaRail
+                        id="my-series"
+                        title="Minhas Séries"
+                        subtitle="Séries que você acompanha no Claquet"
+                        items={mySeriesItems}
+                        watchlistIds={watchlistIds}
+                        userBadges={userBadges}
+                        compact={preferences.cardDensity === 'compact'}
+                        isLightTheme={isLight}
+                        onSelectItem={handleSelectDetailItem}
+                        onFocusCard={handleFocusCard}
+                        onOpenActions={handleOpenCardActions}
+                      />
+                    )}
 
                   {/* Em Alta nos Streamings */}
                   <section className="space-y-4">

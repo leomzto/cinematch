@@ -654,6 +654,8 @@ export interface TimelineItemDto {
 }
 
 export interface TimelineQueryParams {
+  q?: string;
+  order?: 'desc' | 'asc';
   type?: string;
   contentId?: number;
   dateFrom?: string;

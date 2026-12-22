@@ -1,10 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, ChevronRight, Clock, Dices, Film, FolderHeart, LogOut, Popcorn, Tv, User } from 'lucide-react';
-import { apiRequest, getCollectionDetail, getCollections } from '@/lib/api';
+import { ArrowLeft, Bookmark, ChevronRight, Clock, Dices, Film, FolderHeart, History, LogOut, Popcorn, ThumbsDown, ThumbsUp, Tv, User, Users } from 'lucide-react';
+import {
+  apiRequest,
+  createCoopRoom,
+  getCollectionDetail,
+  getCollections,
+  getCoopRoom,
+  getCoopRooms,
+  getLibrary,
+  joinCoopRoom,
+  voteCoopRound,
+} from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
-import type { CollectionDetailDto, CollectionSummaryDto } from '@/lib/types';
+import type { CollectionDetailDto, CollectionSummaryDto, CoopRoomDetailDto, CoopRoomSummaryDto } from '@/lib/types';
 import { MediaCard } from './MediaCard';
 import {
   isItemInWatchlist,
@@ -13,7 +23,14 @@ import {
   type TVUserBadgesMap,
 } from './tv-types';
 
-export type TVProfileSubPage = 'hub' | 'watchlist' | 'continue' | 'library' | 'collections';
+export type TVProfileSubPage =
+  | 'hub'
+  | 'watchlist'
+  | 'continue'
+  | 'library'
+  | 'collections'
+  | 'history'
+  | 'coop';
 
 interface TVProfileViewProps {
   userName?: string | null;
@@ -59,6 +76,43 @@ function toCatalogItems(res: LibraryListResponse): CinestreamCatalogItem[] {
     .filter((x): x is CinestreamCatalogItem => Boolean(x && x.id));
 }
 
+function cardDtoToCatalogItem(c: {
+  id: number;
+  tmdbId: number;
+  type: 'MOVIE' | 'SERIES';
+  title: string;
+  originalTitle: string;
+  overview?: string | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  releaseYear: number | null;
+  tmdbRating?: number | null;
+  imdbRating?: number | null;
+  effectiveBrAge?: number | null;
+}): CinestreamCatalogItem {
+  return {
+    id: c.id,
+    tmdbId: c.tmdbId,
+    type: c.type,
+    title: c.title,
+    originalTitle: c.originalTitle,
+    overview: c.overview ?? null,
+    releaseYear: c.releaseYear,
+    releaseDate: null,
+    runtimeMinutes: null,
+    posterPath: c.posterPath,
+    backdropPath: c.backdropPath,
+    tmdbRating: c.tmdbRating ?? null,
+    imdbRating: c.imdbRating ?? null,
+    effectiveBrAge: c.effectiveBrAge ?? null,
+    genres: [],
+    hasDirectPlayback: false,
+    hasPtBrSubtitles: false,
+    hasPtBrAudio: false,
+    officialLinksCount: 0,
+  };
+}
+
 export function TVProfileView({
   userName,
   userEmail,
@@ -94,6 +148,17 @@ export function TVProfileView({
   const [drawModalOpen, setDrawModalOpen] = useState(false);
   const [drawTypeFilter, setDrawTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [drawMaxBrAge, setDrawMaxBrAge] = useState<'ALL' | '12' | '16'>('ALL');
+  const [drawFeedback, setDrawFeedback] = useState<string | null>(null);
+  const [historyItems, setHistoryItems] = useState<CinestreamCatalogItem[]>([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [coopRooms, setCoopRooms] = useState<CoopRoomSummaryDto[]>([]);
+  const [coopCodeInput, setCoopCodeInput] = useState('');
+  const [activeCoopRoom, setActiveCoopRoom] = useState<CoopRoomDetailDto | null>(null);
+  const [coopLoading, setCoopLoading] = useState(false);
+  const [coopError, setCoopError] = useState<string | null>(null);
+  const [coopNotice, setCoopNotice] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const libraryFetchedRef = useRef(false);
@@ -131,15 +196,22 @@ export function TVProfileView({
     loadCollections();
   }, [activeSubPage, collections, loadCollections]);
 
-  // Carrega a Biblioteca apenas sob demanda ao abrir a página dedicada (com cache em memória)
+  // Carrega a Biblioteca apenas sob demanda ao abrir a página dedicada (com paginação >100)
   useEffect(() => {
     if (activeSubPage !== 'library' || libraryFetchedRef.current) return;
     libraryFetchedRef.current = true;
     setLoadingLibrary(true);
-    Promise.allSettled([
-      apiRequest<LibraryListResponse>('/library?tab=WATCHED&type=ALL&limit=100'),
-      apiRequest<LibraryListResponse>('/library?tab=RATED&type=ALL&limit=100'),
-    ])
+    const fetchAllTab = async (tab: 'WATCHED' | 'RATED') => {
+      const items: CinestreamCatalogItem[] = [];
+      for (let p = 1; p <= 5; p += 1) {
+        const res = await apiRequest<LibraryListResponse>(`/library?tab=${tab}&type=ALL&limit=100&page=${p}`);
+        const mapped = toCatalogItems(res);
+        items.push(...mapped);
+        if (mapped.length < 100) break;
+      }
+      return items;
+    };
+    Promise.allSettled([fetchAllTab('WATCHED'), fetchAllTab('RATED')])
       .then((results) => {
         const merged: CinestreamCatalogItem[] = [];
         const seen = new Set<number>();
@@ -147,7 +219,7 @@ export function TVProfileView({
         for (const r of results) {
           if (r.status !== 'fulfilled') continue;
           anySucceeded = true;
-          for (const it of toCatalogItems(r.value)) {
+          for (const it of r.value) {
             if (seen.has(it.id)) continue;
             seen.add(it.id);
             merged.push(it);
@@ -160,6 +232,56 @@ export function TVProfileView({
       })
       .finally(() => setLoadingLibrary(false));
   }, [activeSubPage]);
+
+  const loadHistoryPage = useCallback(async (pageNum: number, append: boolean) => {
+    setLoadingHistory(true);
+    try {
+      const res = await getLibrary({ tab: 'watched', page: pageNum, limit: 30 });
+      const mapped = (res.items ?? []).map((row) => cardDtoToCatalogItem(row.content));
+      setHistoryTotal(res.total ?? mapped.length);
+      setHistoryPage(pageNum);
+      setHistoryItems((prev) => (append ? [...prev, ...mapped] : mapped));
+    } catch {
+      setProfileError('Não foi possível carregar seu histórico.');
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeSubPage === 'history' && historyItems.length === 0 && !loadingHistory) {
+      void loadHistoryPage(1, false);
+    }
+  }, [activeSubPage, historyItems.length, loadHistoryPage, loadingHistory]);
+
+  useEffect(() => {
+    if (activeSubPage !== 'coop') return;
+    setCoopError(null);
+    void getCoopRooms()
+      .then((rooms) => setCoopRooms(Array.isArray(rooms) ? rooms : []))
+      .catch(() => setCoopRooms([]));
+  }, [activeSubPage]);
+
+  useEffect(() => {
+    if (!drawModalOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      if (
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        e.key === 'GoBack' ||
+        code === 4 ||
+        code === 10009 ||
+        code === 461
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDrawModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [drawModalOpen]);
 
   useEffect(() => {
     if (!selectedCollection) return undefined;
@@ -255,6 +377,8 @@ export function TVProfileView({
       continue: 'Continuar Assistindo',
       library: 'Biblioteca',
       collections: 'Minhas Coleções',
+      history: 'Histórico de Assistidos',
+      coop: 'Claquet Match (Coop)',
     };
 
     return (
@@ -491,6 +615,273 @@ export function TVProfileView({
               ))}
             </div>
           ))}
+
+        {activeSubPage === 'history' && (
+          <div className="space-y-4">
+            {loadingHistory && historyItems.length === 0 ? (
+              <div className={`rounded-2xl border p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+                Carregando histórico de assistidos...
+              </div>
+            ) : historyItems.length === 0 ? (
+              <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+                Nenhum título assistido registrado ainda.
+              </div>
+            ) : (
+              <>
+                <div data-tv-nav-row="profile-history-grid" data-tv-nav-wrap="true" className="flex flex-wrap">
+                  {historyItems.map((item) => (
+                    <div key={`hist-${item.id}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
+                      <MediaCard
+                        item={item}
+                        inWatchlist={isItemInWatchlist(item, watchlistItems)}
+                        userBadge={resolveUserBadge(userBadges, item)}
+                        isLightTheme={isLightTheme}
+                        onSelect={onSelectItem}
+                        onOpenActions={onOpenActions}
+                      />
+                    </div>
+                  ))}
+                </div>
+                {historyItems.length < historyTotal && (
+                  <div data-tv-nav-row="profile-history-more" className="flex justify-center pt-2">
+                    <button
+                      type="button"
+                      disabled={loadingHistory}
+                      onClick={() => void loadHistoryPage(historyPage + 1, true)}
+                      className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                    >
+                      {loadingHistory ? 'Carregando...' : 'Carregar mais'}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {activeSubPage === 'coop' && (
+          <div className="space-y-5">
+            {coopError && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-200">
+                {coopError}
+              </div>
+            )}
+            {coopNotice && (
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-200">
+                {coopNotice}
+              </div>
+            )}
+            {!activeCoopRoom ? (
+              <div className="space-y-4">
+                <div data-tv-nav-row="coop-join-row" className={`flex flex-wrap items-center gap-3 rounded-2xl border p-4 ${cardSurface}`}>
+                  <input
+                    type="text"
+                    value={coopCodeInput}
+                    onChange={(e) => setCoopCodeInput(e.target.value.toUpperCase().slice(0, 8))}
+                    placeholder="Código da sala (ex: ABC123)"
+                    className="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm font-bold text-white placeholder:text-slate-400 focus:border-[#0064FF] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={coopLoading || coopCodeInput.trim().length < 4}
+                    onClick={async () => {
+                      setCoopLoading(true);
+                      setCoopError(null);
+                      try {
+                        const room = await joinCoopRoom({ code: coopCodeInput.trim() });
+                        setActiveCoopRoom(room);
+                      } catch {
+                        setCoopError('Não foi possível entrar na sala. Confira o código.');
+                      } finally {
+                        setCoopLoading(false);
+                      }
+                    }}
+                    className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-50"
+                  >
+                    Entrar na Sala
+                  </button>
+                  <button
+                    type="button"
+                    disabled={coopLoading}
+                    onClick={async () => {
+                      setCoopLoading(true);
+                      setCoopError(null);
+                      try {
+                        const room = await createCoopRoom();
+                        setActiveCoopRoom(room);
+                      } catch {
+                        setCoopError('Não foi possível criar uma sala Coop.');
+                      } finally {
+                        setCoopLoading(false);
+                      }
+                    }}
+                    className="rounded-xl border border-white/20 bg-white/10 px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-50"
+                  >
+                    Criar Nova Sala
+                  </button>
+                </div>
+
+                {coopRooms.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider opacity-70">Salas Recentes</p>
+                    <div data-tv-nav-row="coop-recent-rooms" data-tv-nav-wrap="true" className="flex flex-wrap gap-3">
+                      {coopRooms.map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={async () => {
+                            setCoopLoading(true);
+                            setCoopError(null);
+                            try {
+                              const room = await getCoopRoom(r.code);
+                              setActiveCoopRoom(room);
+                            } catch {
+                              setCoopError('Não foi possível abrir a sala.');
+                            } finally {
+                              setCoopLoading(false);
+                            }
+                          }}
+                          className={`rounded-2xl border px-4 py-3 text-left focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+                        >
+                          <p className="text-sm font-extrabold">Sala #{r.code}</p>
+                          <p className="text-xs opacity-65">{r.participantCount} participantes</p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div data-tv-nav-row="coop-room-header" className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${cardSurface}`}>
+                  <div>
+                    <p className="text-sm font-extrabold">Sala #{activeCoopRoom.code}</p>
+                    <p className="text-xs opacity-70">
+                      {activeCoopRoom.participants.length} participantes ·{' '}
+                      {activeCoopRoom.activeRound
+                        ? `${activeCoopRoom.activeRound.matchCount} match(es)`
+                        : 'Aguardando rodada'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveCoopRoom(null);
+                      setCoopNotice(null);
+                    }}
+                    className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                  >
+                    Trocar Sala
+                  </button>
+                </div>
+
+                {activeCoopRoom.activeRound && (activeCoopRoom.activeRound.deck?.length ?? 0) > 0 ? (
+                  (() => {
+                    const round = activeCoopRoom.activeRound!;
+                    const nextCard = round.deck![0];
+                    return (
+                      <div className={`rounded-3xl border p-5 space-y-4 ${cardSurface}`}>
+                        <div className="flex flex-wrap items-center gap-4">
+                          <div className="flex-1 min-w-[220px] space-y-1">
+                            <p className="text-xs font-bold uppercase tracking-wider text-[#3b82f6]">
+                              Rodada #{round.number}
+                            </p>
+                            <h3 className="text-lg font-black">{nextCard.content.title}</h3>
+                            <p className="text-xs opacity-75">
+                              {nextCard.content.type === 'SERIES' ? 'Série' : 'Filme'}
+                              {nextCard.content.releaseYear ? ` · ${nextCard.content.releaseYear}` : ''}
+                            </p>
+                            {nextCard.content.overview && (
+                              <p className="mt-2 line-clamp-3 text-xs opacity-80">{nextCard.content.overview}</p>
+                            )}
+                          </div>
+                        </div>
+                        <div data-tv-nav-row="coop-vote-actions" className="flex flex-wrap gap-3">
+                          <button
+                            type="button"
+                            disabled={coopLoading}
+                            onClick={async () => {
+                              setCoopLoading(true);
+                              try {
+                                const res = await voteCoopRound(activeCoopRoom.code, round.id, {
+                                  contentId: nextCard.content.id,
+                                  liked: false,
+                                });
+                                setCoopNotice(res.matchCreated ? 'Novo Match na sala!' : 'Voto registrado.');
+                                const refreshed = await getCoopRoom(activeCoopRoom.code);
+                                setActiveCoopRoom(refreshed);
+                              } catch {
+                                setCoopError('Erro ao registrar voto.');
+                              } finally {
+                                setCoopLoading(false);
+                              }
+                            }}
+                            className="inline-flex items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-xs font-bold text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-400"
+                          >
+                            <ThumbsDown className="mr-2 h-4 w-4" />
+                            Pular
+                          </button>
+                          <button
+                            type="button"
+                            autoFocus
+                            disabled={coopLoading}
+                            onClick={async () => {
+                              setCoopLoading(true);
+                              try {
+                                const res = await voteCoopRound(activeCoopRoom.code, round.id, {
+                                  contentId: nextCard.content.id,
+                                  liked: true,
+                                });
+                                setCoopNotice(res.matchCreated ? 'Deu Match! Título salvo na rodada.' : 'Curtida registrada!');
+                                const refreshed = await getCoopRoom(activeCoopRoom.code);
+                                setActiveCoopRoom(refreshed);
+                              } catch {
+                                setCoopError('Erro ao registrar voto.');
+                              } finally {
+                                setCoopLoading(false);
+                              }
+                            }}
+                            className="inline-flex items-center rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                          >
+                            <ThumbsUp className="mr-2 h-4 w-4" />
+                            Quero Assistir
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className={`rounded-2xl border border-dashed p-6 text-center text-xs opacity-75 ${cardSurface}`}>
+                    Nenhum cartão pendente nesta rodada.
+                  </div>
+                )}
+
+                {(activeCoopRoom.activeRound?.matches.length ?? 0) > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">Matches da Sala</p>
+                    <div data-tv-nav-row="coop-matches-grid" data-tv-nav-wrap="true" className="flex flex-wrap">
+                      {activeCoopRoom.activeRound!.matches.map((m) => {
+                        const matchItem = cardDtoToCatalogItem(m.content);
+                        return (
+                          <div key={`match-${m.contentId}`} className="mr-3 mb-3">
+                            <MediaCard
+                              item={matchItem}
+                              inWatchlist={isItemInWatchlist(matchItem, watchlistItems)}
+                              userBadge={resolveUserBadge(userBadges, matchItem)}
+                              isLightTheme={isLightTheme}
+                              onSelect={onSelectItem}
+                              onOpenActions={onOpenActions}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -538,6 +929,11 @@ export function TVProfileView({
       </div>
 
       {/* Estatísticas Reais */}
+      {drawFeedback && (
+        <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-200">
+          {drawFeedback}
+        </div>
+      )}
       {profileError && (
         <div data-tv-nav-row="profile-error" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
           <span>{profileError}</span>
@@ -662,11 +1058,50 @@ export function TVProfileView({
             <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
           </button>
 
+          <button
+            type="button"
+            aria-label="Abrir Histórico de Assistidos"
+            onClick={() => setSubPage('history')}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+          >
+            <div className="flex items-center">
+              <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/15 text-cyan-400">
+                <History className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-base font-extrabold">Histórico</p>
+                <p className="text-xs opacity-65">Títulos assistidos recentemente</p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Abrir Claquet Match Coop"
+            onClick={() => setSubPage('coop')}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+          >
+            <div className="flex items-center">
+              <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400">
+                <Users className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-base font-extrabold">Claquet Match (Coop)</p>
+                <p className="text-xs opacity-65">Votar em grupo na TV</p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
+          </button>
+
           {watchlistItems.length > 0 && (
             <button
               type="button"
               aria-label="Sortear título da Minha Lista com filtros"
-              onClick={() => setDrawModalOpen(true)}
+              onClick={() => {
+                setDrawFeedback(null);
+                setDrawModalOpen(true);
+              }}
               className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
             >
               <div className="flex items-center">
@@ -756,6 +1191,16 @@ export function TVProfileView({
                     }
                     return true;
                   });
+                  if (watchlistItems.length === 0) {
+                    setDrawFeedback('Sua Watchlist está vazia.');
+                    setDrawModalOpen(false);
+                    return;
+                  }
+                  if (pool.length === 0) {
+                    setDrawFeedback('Nenhum título da Watchlist corresponde aos filtros; exibindo sugestão geral.');
+                  } else {
+                    setDrawFeedback(null);
+                  }
                   const finalPool = pool.length > 0 ? pool : watchlistItems;
                   const picked = finalPool[Math.floor(Math.random() * finalPool.length)];
                   setDrawModalOpen(false);

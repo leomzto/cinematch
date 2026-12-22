@@ -40,6 +40,7 @@ import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Switch } from '@/components/ui/Switch';
 import { useAuth } from '@/context/AuthContext';
+import { updateSettings } from '@/lib/api';
 import { resolveAvatarUrl } from '@/lib/native-avatars';
 import {
   ApiError,
@@ -126,7 +127,7 @@ function SocialPlatformIcon({ platform }: { platform: keyof UserSocialLinksDto }
 }
 
 export default function PerfilPage() {
-  const { user, isAuthenticated, isLoading: authLoading, updateProfile } = useAuth();
+  const { user, settings, isAuthenticated, isLoading: authLoading, updateProfile } = useAuth();
   const [stats, setStats] = useState<StatsOverviewDto | null>(null);
   const [favorites, setFavorites] = useState<LibraryItemDto[]>([]);
   const [watchedSeries, setWatchedSeries] = useState<LibraryItemDto[]>([]);
@@ -262,23 +263,37 @@ export default function PerfilPage() {
           (item, idx, arr) => arr.findIndex((x) => x.content.id === item.content.id) === idx,
         );
         let ordered = uniqueFavs;
-        if (typeof window !== 'undefined' && user?.id) {
+        const remoteTop4 = Array.isArray(
+          (settings?.recommendationSectionLayout as Record<string, unknown> | null | undefined)
+            ?.top4ContentIds,
+        )
+          ? (
+              (settings?.recommendationSectionLayout as Record<string, unknown>)
+                .top4ContentIds as unknown[]
+            ).filter((id): id is number => typeof id === 'number')
+          : null;
+
+        let savedIds: number[] | null = remoteTop4 && remoteTop4.length > 0 ? remoteTop4 : null;
+        if (!savedIds && typeof window !== 'undefined' && user?.id) {
           try {
             const savedRaw = window.localStorage.getItem(`cinematch:top4:${user.id}`);
             if (savedRaw) {
-              const savedIds = JSON.parse(savedRaw) as number[];
-              if (Array.isArray(savedIds) && savedIds.length > 0) {
-                const byId = new Map(uniqueFavs.map((i) => [i.content.id, i]));
-                const prioritized = savedIds
-                  .map((id) => byId.get(id))
-                  .filter((i): i is LibraryItemDto => Boolean(i));
-                const rest = uniqueFavs.filter((i) => !savedIds.includes(i.content.id));
-                ordered = [...prioritized, ...rest];
+              const parsed = JSON.parse(savedRaw) as number[];
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                savedIds = parsed;
               }
             }
           } catch {
             // ignore localStorage errors
           }
+        }
+        if (savedIds && savedIds.length > 0) {
+          const byId = new Map(uniqueFavs.map((i) => [i.content.id, i]));
+          const prioritized = savedIds
+            .map((id) => byId.get(id))
+            .filter((i): i is LibraryItemDto => Boolean(i));
+          const rest = uniqueFavs.filter((i) => !savedIds.includes(i.content.id));
+          ordered = [...prioritized, ...rest];
         }
         setFavorites(ordered.slice(0, 4));
       }
@@ -300,18 +315,29 @@ export default function PerfilPage() {
 
   const persistFavoritesOrder = useCallback(
     (nextList: LibraryItemDto[]) => {
+      const ids = nextList.map((i) => i.content.id);
       if (typeof window !== 'undefined' && user?.id) {
         try {
-          window.localStorage.setItem(
-            `cinematch:top4:${user.id}`,
-            JSON.stringify(nextList.map((i) => i.content.id)),
-          );
+          window.localStorage.setItem(`cinematch:top4:${user.id}`, JSON.stringify(ids));
         } catch {
           // ignore
         }
       }
+      if (isAuthenticated) {
+        const currentLayout =
+          settings?.recommendationSectionLayout &&
+          typeof settings.recommendationSectionLayout === 'object'
+            ? (settings.recommendationSectionLayout as Record<string, unknown>)
+            : {};
+        void updateSettings({
+          recommendationSectionLayout: {
+            ...currentLayout,
+            top4ContentIds: ids,
+          },
+        }).catch(() => {});
+      }
     },
-    [user?.id],
+    [isAuthenticated, settings?.recommendationSectionLayout, user?.id],
   );
 
   async function openFavPicker(slotIndex: number) {

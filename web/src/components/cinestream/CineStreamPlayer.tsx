@@ -24,6 +24,11 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@claquet/shared';
+import {
+  cleanupMediaEngines,
+  mountDashPlayback,
+  mountHlsPlayback,
+} from '@/lib/playback-engine';
 import { CineStreamDlnaModal } from '@/components/cinestream/CineStreamDlnaModal';
 import {
   SubtitleSettingsPanel,
@@ -370,33 +375,7 @@ export function CineStreamPlayer({
     const video = videoRef.current;
 
     const cleanupEngines = () => {
-      if (hlsRef.current) {
-        try {
-          hlsRef.current.destroy();
-        } catch {
-          // Ignore teardown errors
-        }
-        hlsRef.current = null;
-      }
-      if (dashRef.current) {
-        try {
-          if (typeof dashRef.current.destroy === 'function') {
-            dashRef.current.destroy();
-          } else {
-            dashRef.current.reset?.();
-          }
-        } catch {
-          // Ignore teardown errors
-        }
-        dashRef.current = null;
-      }
-      dashTracksRef.current = [];
-      if (video) {
-        video.removeAttribute('src');
-        if (typeof video.load === 'function') {
-          video.load();
-        }
-      }
+      cleanupMediaEngines(video, hlsRef, dashRef, dashTracksRef, true);
     };
 
     if (!activeSource || activeSource.format === 'IFRAME' || !video) {
@@ -415,99 +394,20 @@ export function CineStreamPlayer({
     }
 
     if (activeSource.format === 'HLS') {
-      void (async () => {
-        try {
-          const hlsModule = await import('hls.js');
-          if (cancelled) return;
-          const Hls = hlsModule.default;
-
-          if (Hls && typeof Hls.isSupported === 'function' && Hls.isSupported()) {
-            const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
-            const hls = new Hls({ enableWorker: !isFileProtocol });
-            hlsRef.current = hls;
-            let recoveredMediaOnce = false;
-            let nativeFallbackTried = false;
-            let preferredApplied = false;
-
-            const syncHlsAudioTracks = () => {
-              if (cancelled) return;
-              const rawTracks = Array.isArray(hls.audioTracks) ? hls.audioTracks : [];
-              const mapped: InternalAudioTrackOption[] = rawTracks.map((track, idx) => {
-                const code =
-                  normalizeStreamingLanguageCode(track.lang, track.name) || track.lang || 'und';
-                const label = track.name || code.toUpperCase();
-                const ptBr = isPtBrLanguage(code, label);
-                return {
-                  id: `hls-${track.id ?? idx}`,
-                  index: idx,
-                  engine: 'hls',
-                  code,
-                  label,
-                  isDubbed: ptBr,
-                };
-              });
-              setInternalAudioTracks(mapped);
-
-              if (!preferredApplied && mapped.length > 0) {
-                preferredApplied = true;
-                const ptTrack = mapped.find((t) => isPtBrLanguage(t.code, t.label));
-                if (ptTrack && hls.audioTrack !== ptTrack.index) {
-                  hls.audioTrack = ptTrack.index;
-                  setSelectedInternalAudioIndex(ptTrack.index);
-                } else {
-                  setSelectedInternalAudioIndex(hls.audioTrack >= 0 ? hls.audioTrack : 0);
-                }
-              }
-            };
-
-            hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, syncHlsAudioTracks);
-            hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_evt, data) => {
-              if (!cancelled && typeof data?.id === 'number') {
-                setSelectedInternalAudioIndex(data.id);
-              }
-            });
-            hls.on(Hls.Events.ERROR, (_evt, data) => {
-              if (cancelled || !data?.fatal) return;
-              const detailStr = typeof data.details === 'string' ? data.details : '';
-              if (detailStr === 'manifestParsingError' && !nativeFallbackTried) {
-                nativeFallbackTried = true;
-                cleanupEngines();
-                video.src = activeSource.url;
-                return;
-              }
-              if (
-                data.type === Hls.ErrorTypes.MEDIA_ERROR &&
-                !recoveredMediaOnce &&
-                typeof hls.recoverMediaError === 'function'
-              ) {
-                recoveredMediaOnce = true;
-                hls.recoverMediaError();
-                return;
-              }
-              cleanupEngines();
-              tryFallbackSource('Falha na reprodução HLS.');
-            });
-
-            hls.loadSource(activeSource.url);
-            hls.attachMedia(video);
-            return;
-          }
-
-          if (
-            typeof video.canPlayType === 'function' &&
-            video.canPlayType('application/vnd.apple.mpegurl')
-          ) {
-            video.src = activeSource.url;
-            return;
-          }
-
-          tryFallbackSource('Seu navegador não oferece suporte para reproduzir este formato de vídeo.');
-        } catch {
-          if (!cancelled) {
-            tryFallbackSource('Não foi possível iniciar o reprodutor para esta fonte.');
-          }
-        }
-      })();
+      void mountHlsPlayback({
+        video,
+        url: activeSource.url,
+        hlsRef,
+        isCancelled: () => cancelled,
+        onAudioTracks: setInternalAudioTracks,
+        onSelectedAudioIndex: (idx) => {
+          if (typeof idx === 'number') setSelectedInternalAudioIndex(idx);
+        },
+        onFatalError: (msg) => {
+          cleanupEngines();
+          tryFallbackSource(msg);
+        },
+      });
 
       return () => {
         cancelled = true;
@@ -516,96 +416,21 @@ export function CineStreamPlayer({
     }
 
     if (activeSource.format === 'DASH') {
-      const hasMse =
-        typeof MediaSource !== 'undefined' ||
-        typeof (window as unknown as { ManagedMediaSource?: unknown }).ManagedMediaSource !==
-          'undefined';
-
-      if (!hasMse) {
-        tryFallbackSource('Seu navegador não oferece suporte para reproduzir este formato de vídeo.');
-        return () => {
+      void mountDashPlayback({
+        video,
+        url: activeSource.url,
+        dashRef,
+        dashTracksRef,
+        isCancelled: () => cancelled,
+        onAudioTracks: setInternalAudioTracks,
+        onSelectedAudioIndex: (idx) => {
+          if (typeof idx === 'number') setSelectedInternalAudioIndex(idx);
+        },
+        onFatalError: (msg) => {
           cleanupEngines();
-        };
-      }
-
-      void (async () => {
-        try {
-          const dashModule = (await import('dashjs')) as {
-            MediaPlayer?: () => { create: () => MediaPlayerClass };
-            default?: { MediaPlayer?: () => { create: () => MediaPlayerClass } };
-          };
-          if (cancelled) return;
-
-          const mediaPlayerFactory =
-            dashModule.MediaPlayer ?? dashModule.default?.MediaPlayer;
-          if (!mediaPlayerFactory) {
-            tryFallbackSource('Reprodutor indisponível para esta fonte.');
-            return;
-          }
-
-          const player = mediaPlayerFactory().create();
-          dashRef.current = player;
-          let preferredApplied = false;
-
-          const syncDashAudioTracks = () => {
-            if (cancelled) return;
-            const tracks = player.getTracksFor?.('audio') ?? [];
-            dashTracksRef.current = tracks;
-            const mapped: InternalAudioTrackOption[] = tracks.map((track, idx) => {
-              const rawLabel = track.labels?.[0]?.text ?? '';
-              const code =
-                normalizeStreamingLanguageCode(track.lang, rawLabel) || track.lang || 'und';
-              const label = rawLabel || code.toUpperCase();
-              return {
-                id: `dash-${track.id ?? idx}`,
-                index: idx,
-                engine: 'dash',
-                code,
-                label,
-                isDubbed: isPtBrLanguage(code, label),
-              };
-            });
-            setInternalAudioTracks(mapped);
-
-            if (!preferredApplied && tracks.length > 0) {
-              preferredApplied = true;
-              const ptIndex = mapped.findIndex((t) => isPtBrLanguage(t.code, t.label));
-              const currentTrack = player.getCurrentTrackFor?.('audio') ?? null;
-              if (ptIndex >= 0) {
-                if (tracks[ptIndex] !== currentTrack) {
-                  player.setCurrentTrack?.(tracks[ptIndex]);
-                }
-                setSelectedInternalAudioIndex(ptIndex);
-              } else {
-                const activeIdx = currentTrack ? tracks.indexOf(currentTrack) : 0;
-                setSelectedInternalAudioIndex(activeIdx >= 0 ? activeIdx : 0);
-              }
-            }
-          };
-
-          player.on('streamInitialized', syncDashAudioTracks);
-          player.on('trackChangeRendered', (evt: { mediaType?: string }) => {
-            if (cancelled || evt?.mediaType !== 'audio') return;
-            const tracks = dashTracksRef.current;
-            const cur = player.getCurrentTrackFor?.('audio');
-            const idx = cur ? tracks.indexOf(cur) : -1;
-            if (idx >= 0) {
-              setSelectedInternalAudioIndex(idx);
-            }
-          });
-          player.on('error', () => {
-            if (cancelled) return;
-            cleanupEngines();
-            tryFallbackSource('Falha na reprodução DASH.');
-          });
-
-          player.initialize(video, activeSource.url, false);
-        } catch {
-          if (!cancelled) {
-            tryFallbackSource('Não foi possível iniciar o reprodutor para esta fonte.');
-          }
-        }
-      })();
+          tryFallbackSource(msg);
+        },
+      });
 
       return () => {
         cancelled = true;

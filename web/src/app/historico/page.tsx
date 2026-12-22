@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -230,35 +230,53 @@ export default function HistoricoPage() {
   const [editBody, setEditBody] = useState('');
 
   const limit = 20;
+  const timelineSeqRef = useRef(0);
+  const timelineAbortRef = useRef<AbortController | null>(null);
 
   const loadTimeline = useCallback(async () => {
     if (!isAuthenticated) return;
+    timelineAbortRef.current?.abort();
+    const controller = new AbortController();
+    timelineAbortRef.current = controller;
+    const seq = ++timelineSeqRef.current;
+
     setLoadingTimeline(true);
     setError(null);
     try {
-      const res = await getTimeline({
-        type: timelineType || undefined,
-        dateFrom: timelineDateFrom || undefined,
-        dateTo: timelineDateTo || undefined,
-        includeDeleted: includeDeleted || undefined,
-        page: timelinePage,
-        limit,
-      });
+      const res = await getTimeline(
+        {
+          q: timelineSearch.trim() || undefined,
+          order: timelineOrder,
+          type: timelineType || undefined,
+          dateFrom: timelineDateFrom || undefined,
+          dateTo: timelineDateTo || undefined,
+          includeDeleted: includeDeleted || undefined,
+          page: timelinePage,
+          limit,
+        },
+        { signal: controller.signal },
+      );
+      if (seq !== timelineSeqRef.current) return;
       setTimelineItems(res.items);
       setTimelineTotal(res.total);
     } catch (err) {
+      if (controller.signal.aborted || seq !== timelineSeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar a linha do tempo.',
       );
     } finally {
-      setLoadingTimeline(false);
+      if (seq === timelineSeqRef.current) {
+        setLoadingTimeline(false);
+      }
     }
   }, [
     isAuthenticated,
     includeDeleted,
     timelineDateFrom,
     timelineDateTo,
+    timelineOrder,
     timelinePage,
+    timelineSearch,
     timelineType,
   ]);
 

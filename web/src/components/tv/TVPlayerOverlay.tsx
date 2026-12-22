@@ -14,6 +14,11 @@ import {
 import type HlsType from 'hls.js';
 import type { MediaPlayerClass } from 'dashjs';
 import {
+  cleanupMediaEngines,
+  mountDashPlayback,
+  mountHlsPlayback,
+} from '@/lib/playback-engine';
+import {
   AlertTriangle,
   ArrowLeft,
   Captions,
@@ -750,152 +755,66 @@ export function TVPlayerOverlay({
     setInternalAudioTracks([]);
     setSelectedInternalAudioIndex(null);
 
-    if (hlsRef.current) {
-      hlsRef.current.destroy();
-      hlsRef.current = null;
-    }
-    if (dashRef.current) {
-      try {
-        dashRef.current.reset();
-      } catch {
-        // ignore
+    cleanupMediaEngines(video, hlsRef, dashRef, undefined, false);
+
+    const handleSourceFailure = () => {
+      if (cancelled) return;
+      setBuffering(false);
+      let nextIdx = activeSourceIndex + 1;
+      while (
+        nextIdx < sources.length &&
+        sourceAvailabilityRef.current[nextIdx] === 'unavailable'
+      ) {
+        nextIdx += 1;
       }
-      dashRef.current = null;
-    }
+      if (nextIdx < sources.length) {
+        setActiveSourceIndex(nextIdx);
+        return;
+      }
+      setErrorMsg(`Falha ao carregar fonte (${activeSource.providerName}). Troque de fonte no menu.`);
+    };
+
+    const seekAndPlay = () => {
+      const startPos = initialPositionRef.current;
+      if (startPos > 3) {
+        video.currentTime = startPos;
+      }
+      void video.play().catch(() => {});
+    };
 
     const setup = async () => {
       const lowerUrl = activeSource.url.toLowerCase();
       const isDash = activeSource.format === 'DASH' || lowerUrl.includes('.mpd');
       if (isDash) {
-        try {
-          const dashjs = await import('dashjs');
-          if (cancelled) return;
-          const player = dashjs.MediaPlayer().create();
-          dashRef.current = player;
-          player.initialize(video, activeSource.url, false);
-          player.on('streamInitialized', () => {
-            if (cancelled) return;
-            const tracks = player.getTracksFor('audio') ?? [];
-            const mapped: InternalAudioTrackOption[] = tracks.map((t, idx) => {
-              const code = normalizeStreamingLanguageCode(t.lang ?? undefined, t.labels?.[0]?.text) || t.lang || 'und';
-              const label = t.labels?.[0]?.text || code.toUpperCase();
-              return {
-                id: `dash-${t.id ?? idx}`,
-                index: idx,
-                engine: 'dash',
-                code,
-                label,
-                isDubbed: isPtBrLanguage(code, label),
-              };
-            });
-            setInternalAudioTracks(mapped);
-            const currentTrack = player.getCurrentTrackFor('audio');
-            if (currentTrack) {
-              const currentIdx = tracks.findIndex((t) => t === currentTrack || t.id === currentTrack.id);
-              setSelectedInternalAudioIndex(currentIdx >= 0 ? currentIdx : 0);
-            } else if (mapped.length > 0) {
-              setSelectedInternalAudioIndex(0);
-            }
-            const startPos = initialPositionRef.current;
-            if (startPos > 3) {
-              video.currentTime = startPos;
-            }
-            void video.play().catch(() => {});
-          });
-          player.on('error', () => {
-            if (cancelled) return;
-            setBuffering(false);
-            let nextIdx = activeSourceIndex + 1;
-            while (
-              nextIdx < sources.length &&
-              sourceAvailabilityRef.current[nextIdx] === 'unavailable'
-            ) {
-              nextIdx += 1;
-            }
-            if (nextIdx < sources.length) {
-              setActiveSourceIndex(nextIdx);
-              return;
-            }
-            setErrorMsg(`Falha ao carregar fonte (${activeSource.providerName}). Troque de fonte no menu.`);
-          });
-          return;
-        } catch {
-          // fallback direto
-        }
+        await mountDashPlayback({
+          video,
+          url: activeSource.url,
+          dashRef,
+          isCancelled: () => cancelled,
+          onAudioTracks: setInternalAudioTracks,
+          onSelectedAudioIndex: setSelectedInternalAudioIndex,
+          onFatalError: handleSourceFailure,
+          onStreamInitialized: seekAndPlay,
+          autoSelectPtBr: false,
+        });
+        return;
       }
 
       const isHls = activeSource.format === 'HLS' || lowerUrl.includes('.m3u8');
       if (isHls && !video.canPlayType('application/vnd.apple.mpegurl')) {
-        try {
-          const HlsMod = (await import('hls.js')).default;
-          if (cancelled) return;
-          if (HlsMod.isSupported()) {
-            const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
-            const hls = new HlsMod({ enableWorker: !isFileProtocol });
-            hlsRef.current = hls;
-            const syncHlsAudioTracks = () => {
-              const rawTracks = Array.isArray(hls.audioTracks) ? hls.audioTracks : [];
-              const mapped: InternalAudioTrackOption[] = rawTracks.map((t, idx) => {
-                const code = normalizeStreamingLanguageCode(t.lang, t.name) || t.lang || 'und';
-                const label = t.name || code.toUpperCase();
-                return {
-                  id: `hls-${t.id ?? idx}`,
-                  index: idx,
-                  engine: 'hls',
-                  code,
-                  label,
-                  isDubbed: isPtBrLanguage(code, label),
-                };
-              });
-              setInternalAudioTracks(mapped);
-              if (typeof hls.audioTrack === 'number' && hls.audioTrack >= 0) {
-                setSelectedInternalAudioIndex(hls.audioTrack);
-              }
-            };
-            hls.on(HlsMod.Events.AUDIO_TRACKS_UPDATED, syncHlsAudioTracks);
-            hls.on(HlsMod.Events.AUDIO_TRACK_SWITCHED, (_ev, data) => {
-              if (typeof data?.id === 'number') {
-                setSelectedInternalAudioIndex(data.id);
-              }
-            });
-            hls.loadSource(activeSource.url);
-            hls.attachMedia(video);
-            hls.on(HlsMod.Events.MANIFEST_PARSED, () => {
-              syncHlsAudioTracks();
-              const startPos = initialPositionRef.current;
-              if (startPos > 3) {
-                video.currentTime = startPos;
-              }
-              void video.play().catch(() => {});
-            });
-            let recoveredOnce = false;
-            hls.on(HlsMod.Events.ERROR, (_ev, data) => {
-              if (data.fatal) {
-                if (data.type === HlsMod.ErrorTypes.MEDIA_ERROR && !recoveredOnce) {
-                  recoveredOnce = true;
-                  hls.recoverMediaError();
-                  return;
-                }
-                setBuffering(false);
-                let nextIdx = activeSourceIndex + 1;
-                while (
-                  nextIdx < sources.length &&
-                  sourceAvailabilityRef.current[nextIdx] === 'unavailable'
-                ) {
-                  nextIdx += 1;
-                }
-                if (nextIdx < sources.length) {
-                  setActiveSourceIndex(nextIdx);
-                  return;
-                }
-                setErrorMsg(`Falha ao carregar fonte (${activeSource.providerName}). Troque de fonte no menu.`);
-              }
-            });
-            return;
-          }
-        } catch {
-          // fallback direto
-        }
+        await mountHlsPlayback({
+          video,
+          url: activeSource.url,
+          hlsRef,
+          isCancelled: () => cancelled,
+          onAudioTracks: setInternalAudioTracks,
+          onSelectedAudioIndex: setSelectedInternalAudioIndex,
+          onFatalError: handleSourceFailure,
+          onManifestParsed: seekAndPlay,
+          onNativeFallback: seekAndPlay,
+          autoSelectPtBr: false,
+        });
+        return;
       }
 
       video.src = activeSource.url;

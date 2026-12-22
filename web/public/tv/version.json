@@ -1,21 +1,21 @@
 {
-  "version": "1.8.102",
-  "versionCode": 127,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.102/Claquet-TV-v1.8.102-AndroidTV.apk",
+  "version": "1.8.103",
+  "versionCode": 128,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.103/Claquet-TV-v1.8.103-AndroidTV.apk",
   "sha256": "d749a51118fb0ff1c5acc7d464acc8fac337fe6dcc159f0fa12411cd71c4717b",
   "mandatory": false,
-  "changelog": "v1.8.102: /historico Diário substituindo input numérico manual por autocomplete de títulos por nome; /biblioteca buscando múltiplas páginas (até 500 itens/aba) na busca cross-tab; TVProfileView adicionando modal D-Pad de Sorteio TV+ com filtros de formato e classificação indicativa; Tizen/webOS lowmemory liberando buffers de vídeos pausados; Android MainActivity.onLowMemory.",
+  "changelog": "v1.8.103: motor compartilhado HLS/DASH (playback-engine.ts), módulos 10-foot (Descoberta SMART, Tendências, Calendário, Minhas Séries), Histórico & Claquet Match (Coop) no TVProfileView, sync de preferências TV & Top 4 no backend, Timeline q/order no backend + AbortController, TvPairSession no Prisma, e melhorias nativas Tizen/webOS/Android TV.",
   "tv": {
-    "version": "1.8.102",
-    "versionCode": 127,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.102/Claquet-TV-v1.8.102-AndroidTV.apk",
+    "version": "1.8.103",
+    "versionCode": 128,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.103/Claquet-TV-v1.8.103-AndroidTV.apk",
     "sha256": "d749a51118fb0ff1c5acc7d464acc8fac337fe6dcc159f0fa12411cd71c4717b",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.102",
-    "versionCode": 127,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.102/Claquet-v1.8.102-Android-Mobile.apk",
+    "version": "1.8.103",
+    "versionCode": 128,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.103/Claquet-v1.8.103-Android-Mobile.apk",
     "sha256": "71550cb6573b7ad9d618bb41aa9d104c7264d463d4b134e167b6da9db72c21ee",
     "mandatory": false
   }

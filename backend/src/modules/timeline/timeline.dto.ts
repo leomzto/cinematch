@@ -40,6 +40,13 @@ function dateSchema(boundary: 'start' | 'end') {
 }
 
 export const timelineQuerySchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  order: z.enum(['desc', 'asc']).default('desc'),
   type: z.enum(ACTIVITY_TYPES).optional(),
   contentId: z.coerce.number().int().positive().optional(),
   dateFrom: dateSchema('start').optional(),

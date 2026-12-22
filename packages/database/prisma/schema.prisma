@@ -1648,3 +1648,15 @@ model CineStreamPlaybackProgress {
   @@index([userId, updatedAt(sort: Desc)])
   @@map("cinestream_playback_progress")
 }
+
+model TvPairSession {
+  code        String   @id @db.VarChar(6)
+  status      String   @default("pending") @db.VarChar(16)
+  signInToken String?  @map("sign_in_token")
+  userId      String?  @map("user_id")
+  displayName String?  @map("display_name")
+  email       String?
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@map("tv_pair_sessions")
+}

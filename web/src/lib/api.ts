@@ -1370,8 +1370,13 @@ export async function markUpToEpisode(contentId: number, episodeId: number): Pro
 // Phase 2 — Timeline & Diary (/api/v1/timeline, /api/v1/diary)
 // =====================================================================
 
-export async function getTimeline(params: TimelineQueryParams = {}): Promise<TimelineResponseDto> {
+export async function getTimeline(
+  params: TimelineQueryParams = {},
+  options?: { signal?: AbortSignal },
+): Promise<TimelineResponseDto> {
   const query = new URLSearchParams();
+  if (params.q && params.q.trim()) query.set('q', params.q.trim());
+  if (params.order) query.set('order', params.order);
   if (params.type && params.type.trim()) query.set('type', params.type.trim());
   if (params.contentId !== undefined) query.set('contentId', String(params.contentId));
   if (params.dateFrom) query.set('dateFrom', params.dateFrom);
@@ -1381,7 +1386,9 @@ export async function getTimeline(params: TimelineQueryParams = {}): Promise<Tim
   if (params.limit !== undefined) query.set('limit', String(params.limit));
 
   const qs = query.toString();
-  const res = await apiRequest<TimelineResponseDto>(`/timeline${qs ? `?${qs}` : ''}`);
+  const res = await apiRequest<TimelineResponseDto>(`/timeline${qs ? `?${qs}` : ''}`, {
+    signal: options?.signal,
+  });
   return {
     items: res?.items ?? [],
     total: res?.total ?? 0,

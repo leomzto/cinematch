@@ -220,6 +220,31 @@ export function initNativeTvAdapters(): void {
       ensureTvFocusReady();
       window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
     });
+    // LG webOS: restaura foco espacial ao fechar teclado virtual do sistema
+    document.addEventListener('keyboardStateChange', (ev: Event) => {
+      const detail = (ev as CustomEvent<{ visibility?: boolean }>).detail;
+      if (detail && detail.visibility === false) {
+        requestAnimationFrame(() => ensureTvFocusReady());
+      }
+    });
+    // Samsung Tizen: garante registro de teclas de mídia do controle remoto
+    if (w.tizen?.tvinputdevice?.registerKey) {
+      const mediaKeys = [
+        'MediaPlayPause',
+        'MediaPlay',
+        'MediaPause',
+        'MediaStop',
+        'MediaRewind',
+        'MediaFastForward',
+      ];
+      for (const k of mediaKeys) {
+        try {
+          w.tizen.tvinputdevice.registerKey(k);
+        } catch {
+          // ignore unsupported key on older Tizen models
+        }
+      }
+    }
     window.addEventListener('hashchange', ensureTvFocusReady);
     window.addEventListener('online', () => {
       ensureTvFocusReady();

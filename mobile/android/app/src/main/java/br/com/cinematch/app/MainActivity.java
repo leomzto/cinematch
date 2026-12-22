@@ -106,11 +106,9 @@ public class MainActivity extends BridgeActivity {
             settings.setMixedContentMode(
                 isTvFlavor ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW : WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             );
-            settings.setAllowFileAccess(isTvFlavor);
-            if (isTvFlavor) {
-                settings.setAllowFileAccessFromFileURLs(true);
-                settings.setAllowUniversalAccessFromFileURLs(true);
-            }
+            settings.setAllowFileAccess(false);
+            settings.setAllowFileAccessFromFileURLs(false);
+            settings.setAllowUniversalAccessFromFileURLs(false);
             settings.setAllowContentAccess(true);
             webView.setFocusable(true);
             webView.setFocusableInTouchMode(true);
