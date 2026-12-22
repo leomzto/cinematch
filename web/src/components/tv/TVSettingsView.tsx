@@ -358,7 +358,7 @@ export function TVSettingsView({
               Todas as fontes instaladas são consultadas juntas e sincronizadas com sua conta
             </p>
           </div>
-          <div className="flex items-center">
+          <div data-tv-nav-row="settings-header" className="flex items-center">
             <button
               type="button"
               aria-pressed={storeOpen}
@@ -608,7 +608,7 @@ export function TVSettingsView({
                 onClick={() =>
                   onUpdatePreferences({
                     ...preferences,
-                    subtitleOffsetSec: Number(((preferences.subtitleOffsetSec ?? 0) - 0.5).toFixed(1)),
+                    subtitleOffsetSec: Math.max(-2, Number(((preferences.subtitleOffsetSec ?? 0) - 0.5).toFixed(1))),
                   })
                 }
                 className="touch-manipulation rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
@@ -626,7 +626,7 @@ export function TVSettingsView({
                 onClick={() =>
                   onUpdatePreferences({
                     ...preferences,
-                    subtitleOffsetSec: Number(((preferences.subtitleOffsetSec ?? 0) + 0.5).toFixed(1)),
+                    subtitleOffsetSec: Math.min(2, Number(((preferences.subtitleOffsetSec ?? 0) + 0.5).toFixed(1))),
                   })
                 }
                 className="touch-manipulation rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"

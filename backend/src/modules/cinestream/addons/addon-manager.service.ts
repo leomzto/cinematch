@@ -321,11 +321,14 @@ export class AddonManagerService {
       },
     });
     this.cache.invalidateAddon(addonId);
+    this.addonStreams?.invalidateAll();
     return updated;
   }
 
   async adminSyncDefaults(adminUserId: string, clerkUserId: string | undefined) {
     this.security.assertAdmin(adminUserId, clerkUserId);
-    return this.defaultAddons.syncDefaults();
+    const res = await this.defaultAddons.syncDefaults();
+    this.addonStreams?.invalidateAll();
+    return res;
   }
 }

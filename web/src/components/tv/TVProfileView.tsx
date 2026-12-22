@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, ChevronRight, Clock, Film, LogOut, Popcorn, Tv, User } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
@@ -86,14 +86,25 @@ export function TVProfileView({
   const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [watchlistTab, setWatchlistTab] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const libraryFetchedRef = useRef(false);
+  const logoutTriggerRef = useRef<HTMLElement | null>(null);
+
+  const loadSummary = useCallback(() => {
+    setProfileError(null);
+    apiRequest<LibrarySummaryResponse>('/library/summary')
+      .then((res) => setSummary(res))
+      .catch(() => setProfileError('Não foi possível carregar o resumo do perfil.'));
+  }, []);
 
   // Carrega apenas o resumo leve ao entrar no Meu Perfil (sem empilhar listas pesadas)
   useEffect(() => {
-    apiRequest<LibrarySummaryResponse>('/library/summary')
-      .then((res) => setSummary(res))
-      .catch(() => {});
-  }, []);
+    loadSummary();
+  }, [loadSummary, userEmail, userName]);
+
+  useEffect(() => {
+    libraryFetchedRef.current = false;
+  }, [userEmail, userName]);
 
   // Carrega a Biblioteca apenas sob demanda ao abrir a página dedicada (com cache em memória)
   useEffect(() => {
@@ -107,13 +118,18 @@ export function TVProfileView({
       .then((results) => {
         const merged: CinestreamCatalogItem[] = [];
         const seen = new Set<number>();
+        let anySucceeded = false;
         for (const r of results) {
           if (r.status !== 'fulfilled') continue;
+          anySucceeded = true;
           for (const it of toCatalogItems(r.value)) {
             if (seen.has(it.id)) continue;
             seen.add(it.id);
             merged.push(it);
           }
+        }
+        if (!anySucceeded) {
+          setProfileError('Não foi possível carregar sua biblioteca.');
         }
         setLibrary(merged);
       })
@@ -121,7 +137,13 @@ export function TVProfileView({
   }, [activeSubPage]);
 
   useEffect(() => {
-    if (!confirmLogout) return undefined;
+    if (!confirmLogout) {
+      if (logoutTriggerRef.current && document.body.contains(logoutTriggerRef.current)) {
+        logoutTriggerRef.current.focus();
+        logoutTriggerRef.current = null;
+      }
+      return undefined;
+    }
     const onKey = (e: KeyboardEvent) => {
       const code = e.keyCode || e.which;
       if (
@@ -135,6 +157,15 @@ export function TVProfileView({
         e.stopPropagation();
         setConfirmLogout(false);
         return;
+      }
+      if (e.key === 'Enter' || e.key === ' ' || code === 23) {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active.closest('[data-tv-nav-row="profile-logout-actions"]')) {
+          e.preventDefault();
+          e.stopPropagation();
+          active.click();
+          return;
+        }
       }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();

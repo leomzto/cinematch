@@ -10,11 +10,13 @@ import {
   fetchRemotePlaybackProgress,
   getCinestreamCatalog,
   getCinestreamTitleDetail,
+  loadContinueWatchingList,
   partitionSourcesByPtBr,
   pickBestTrailer,
   listTrailerKeys,
   mergeRemotePlaybackProgress,
   removePlaybackProgress,
+  savePlaybackProgress,
   syncPlaybackProgressToServer,
   type CinestreamCatalogItem,
   type CinestreamCatalogShelf,
@@ -265,6 +267,9 @@ export default function ClaquetTvPage() {
       const res = await fetchRemotePlaybackProgress();
       const rawList = res.continueWatching ?? res.items ?? [];
       const merged = mergeRemotePlaybackProgress(user.id, rawList);
+      if (merged.pendingSync && merged.pendingSync.length > 0) {
+        void Promise.allSettled(merged.pendingSync.map((item) => syncPlaybackProgressToServer(item)));
+      }
       const list = merged.continueWatching;
       setContinueWatching(list);
       setUserBadges((prev) => {
@@ -279,7 +284,10 @@ export default function ClaquetTvPage() {
         return next;
       });
     } catch {
-      // ignore
+      const localList = loadContinueWatchingList(user.id);
+      if (localList.length > 0) {
+        setContinueWatching(localList);
+      }
     }
   }, [user]);
 
@@ -606,6 +614,18 @@ export default function ClaquetTvPage() {
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('focus', onWindowFocus);
+    const onTvRelaunch = () => handleResumeRecovery();
+    const onWebosCursor = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ visible?: boolean }>).detail;
+      if (detail && detail.visible === false && !detailItem && !playerState && !pairModalOpen && !resumePrompt && !updateModalInfo) {
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || active === document.body) {
+          focusFirstInTVMain('[data-tv-main="true"]');
+        }
+      }
+    };
+    window.addEventListener('claquet:tv-relaunch', onTvRelaunch);
+    window.addEventListener('claquet:webos-cursor', onWebosCursor);
 
     const capWin = window as unknown as {
       Capacitor?: {
@@ -636,6 +656,8 @@ export default function ClaquetTvPage() {
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onWindowFocus);
+      window.removeEventListener('claquet:tv-relaunch', onTvRelaunch);
+      window.removeEventListener('claquet:webos-cursor', onWebosCursor);
       try {
         appListenerHandle?.remove();
       } catch {
@@ -705,7 +727,19 @@ export default function ClaquetTvPage() {
         setTimeout(() => focusFirstInTVMain('[data-tv-main="true"]'), 40);
         return;
       }
+      if (e.key === 'Enter' || code === 23) {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active.tagName === 'BUTTON' && active.closest('[data-tv-pair-dialog="true"]')) {
+          e.preventDefault();
+          e.stopPropagation();
+          active.click();
+          return;
+        }
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || code === 37 || code === 38 || code === 39 || code === 40) {
+        if (activeTag === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || code === 37 || code === 39)) {
+          return;
+        }
         const dialog = document.querySelector('[data-tv-pair-dialog="true"]');
         if (!dialog) return;
         const focusables = Array.from(
@@ -2062,6 +2096,7 @@ export default function ClaquetTvPage() {
                   ...baseEntry,
                   completed: true,
                 };
+                savePlaybackProgress(finishedEpisodeEntry);
                 pendingProgressSyncRef.current = syncPlaybackProgressToServer(
                   finishedEpisodeEntry,
                 ).finally(() => {
@@ -2106,6 +2141,7 @@ export default function ClaquetTvPage() {
                 ...baseEntry,
                 completed: false,
               };
+              savePlaybackProgress(inProgressEntry);
               upsertLocalContinueWatching(inProgressEntry);
               pendingProgressSyncRef.current =
                 syncPlaybackProgressToServer(inProgressEntry);
@@ -2117,6 +2153,7 @@ export default function ClaquetTvPage() {
               ...baseEntry,
               completed,
             };
+            savePlaybackProgress(entry);
             upsertLocalContinueWatching(entry);
             pendingProgressSyncRef.current = syncPlaybackProgressToServer(entry);
           }}
@@ -2600,14 +2637,20 @@ export default function ClaquetTvPage() {
             <div
               data-tv-nav-row="exit-modal-actions"
               onKeyDown={(e) => {
-                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                const code = e.keyCode || e.which;
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                   e.preventDefault();
                   e.stopPropagation();
                   const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
                   const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+                  const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
                   if (btns.length > 0) {
-                    btns[(idx + 1) % btns.length]?.focus();
+                    btns[(idx + dir + btns.length) % btns.length]?.focus();
                   }
+                } else if (code === 23) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  (document.activeElement as HTMLElement | null)?.click?.();
                 }
               }}
               className="flex justify-end gap-2.5"

@@ -15,7 +15,7 @@ import { normalizeClaquetUsername, translateClerkError } from '@/lib/clerk-error
 function resolveSafeRedirectTarget(): string | null {
   if (typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
-  const candidate = params.get('next') ?? params.get('redirect');
+  const candidate = params.get('next') ?? params.get('redirect') ?? params.get('redirect_url');
   if (candidate && candidate.startsWith('/') && !candidate.startsWith('//')) {
     return candidate;
   }

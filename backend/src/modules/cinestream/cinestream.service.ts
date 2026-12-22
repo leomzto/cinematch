@@ -186,6 +186,11 @@ export class CinestreamService {
     string,
     { expiresAt: number; shelves: CinestreamCatalogShelfDto[]; hero: CinestreamCatalogItemDto | null }
   >();
+  private readonly streamingCatalogInFlight = new Map<
+    string,
+    Promise<{ shelves: CinestreamCatalogShelfDto[]; hero: CinestreamCatalogItemDto | null }>
+  >();
+  private static readonly MAX_STREAMING_CATALOG_CACHE = 80;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -379,6 +384,10 @@ export class CinestreamService {
     }
 
     const hero = movies[0] ?? series[0] ?? null;
+    if (this.streamingCatalogCache.size >= CinestreamService.MAX_STREAMING_CATALOG_CACHE) {
+      const oldestKey = this.streamingCatalogCache.keys().next().value;
+      if (oldestKey !== undefined) this.streamingCatalogCache.delete(oldestKey);
+    }
     this.streamingCatalogCache.set(cacheKey, {
       expiresAt: Date.now() + 15 * 60_000,
       shelves,
@@ -1429,6 +1438,27 @@ export class CinestreamService {
       const reconciled: CinestreamPlaybackProgressItemDto[] = [];
       const seenSeriesIds = new Set<number>();
 
+      const pendingNextLookups = new Map<string, Promise<{ nextEpisode: { seasonNumber: number; episodeNumber: number } | null }>>();
+      for (const item of continueWatching) {
+        if (item.type === 'SERIES' && !seriesStateMap.has(item.contentId) && item.completed && item.seasonNumber && item.episodeNumber) {
+          const key = `${item.contentId}:${item.seasonNumber}:${item.episodeNumber}`;
+          if (!pendingNextLookups.has(key)) {
+            pendingNextLookups.set(
+              key,
+              this.findNextEpisodeForSeries(item.contentId, item.seasonNumber, item.episodeNumber),
+            );
+          }
+        }
+      }
+      const resolvedNextMap = new Map<string, { seasonNumber: number; episodeNumber: number } | null>();
+      if (pendingNextLookups.size > 0) {
+        const entries = Array.from(pendingNextLookups.entries());
+        const results = await Promise.all(entries.map(([, p]) => p));
+        entries.forEach(([k], idx) => {
+          resolvedNextMap.set(k, results[idx]?.nextEpisode ?? null);
+        });
+      }
+
       for (const item of continueWatching) {
         if (item.type !== 'SERIES') {
           reconciled.push(item);
@@ -1438,11 +1468,7 @@ export class CinestreamService {
         const state = seriesStateMap.get(item.contentId);
         if (!state) {
           if (item.completed && item.seasonNumber && item.episodeNumber) {
-            const { nextEpisode } = await this.findNextEpisodeForSeries(
-              item.contentId,
-              item.seasonNumber,
-              item.episodeNumber,
-            );
+            const nextEpisode = resolvedNextMap.get(`${item.contentId}:${item.seasonNumber}:${item.episodeNumber}`) ?? null;
             if (nextEpisode) {
               reconciled.push({
                 ...item,

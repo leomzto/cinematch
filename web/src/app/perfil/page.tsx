@@ -278,7 +278,7 @@ export default function PerfilPage() {
       setWatchedMovies(moviesRes.items.filter((i) => i.content.type === 'MOVIE'));
     }
     if (Array.isArray(colsRes)) setCollectionsCount(colsRes.length);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user?.id]);
 
   useEffect(() => {
     void loadProfileShowcase();

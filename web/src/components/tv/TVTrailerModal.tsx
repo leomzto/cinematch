@@ -36,7 +36,6 @@ export function TVTrailerModal({
   const embedSrc = `${trailerBase}/tv/trailer?v=${encodeURIComponent(allKeys[0] ?? videoKey)}&keys=${encodeURIComponent(
     allKeys.join(','),
   )}&title=${encodeURIComponent(title)}`;
-  const unavailable = false;
 
   const postYtCommand = useCallback((func: string) => {
     const win = iframeRef.current?.contentWindow;
@@ -156,6 +155,7 @@ export function TVTrailerModal({
         <div className="flex items-center">
           <button
             type="button"
+            tabIndex={-1}
             onClick={handleClose}
             className="mr-3 flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-white/25 bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
             aria-label="Voltar"
@@ -172,6 +172,7 @@ export function TVTrailerModal({
 
         <button
           type="button"
+          tabIndex={-1}
           onClick={handleClose}
           className="touch-manipulation rounded-full bg-white/10 p-2 hover:bg-white/20"
           aria-label="Fechar trailer"
@@ -182,7 +183,7 @@ export function TVTrailerModal({
 
       {/* Video Iframe */}
       <div className="relative flex-1 bg-black">
-        {unavailable ? (
+        {!videoKey ? (
           <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
             <p className="text-lg font-extrabold">{title}</p>
             <p className="mt-2 max-w-md text-sm text-slate-300">

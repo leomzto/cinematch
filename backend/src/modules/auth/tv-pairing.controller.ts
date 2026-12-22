@@ -54,26 +54,45 @@ export class TvPairingController {
     this.tableReady = true;
   }
 
-  private async pruneExpired(): Promise<void> {
+  private async pruneExpired(force = false): Promise<void> {
     await this.ensureTable();
+    if (!force && Math.random() > 0.1) return;
     await this.prisma.$executeRawUnsafe(
       `DELETE FROM tv_pair_sessions WHERE expires_at <= NOW()`,
     );
   }
 
   @Post('start')
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async startPairing() {
-    await this.pruneExpired();
-    const code = String(randomInt(100000, 1000000));
+    await this.pruneExpired(true);
     const expiresAt = new Date(Date.now() + TV_PAIR_TTL_MS);
+    let code = String(randomInt(100000, 1000000));
 
-    await this.prisma.$executeRawUnsafe(
-      `INSERT INTO tv_pair_sessions (code, status, expires_at) VALUES ($1, 'pending', $2)
-       ON CONFLICT (code) DO UPDATE SET status = 'pending', sign_in_token = NULL, user_id = NULL, display_name = NULL, email = NULL, expires_at = $2`,
-      code,
-      expiresAt,
-    );
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const candidate = String(randomInt(100000, 1000000));
+      const inserted = await this.prisma.$executeRawUnsafe(
+        `INSERT INTO tv_pair_sessions (code, status, expires_at) VALUES ($1, 'pending', $2)
+         ON CONFLICT (code) DO NOTHING`,
+        candidate,
+        expiresAt,
+      );
+      if (inserted > 0) {
+        code = candidate;
+        break;
+      }
+      if (attempt === 2) {
+        code = candidate;
+        await this.prisma.$executeRawUnsafe(
+          `INSERT INTO tv_pair_sessions (code, status, expires_at) VALUES ($1, 'pending', $2)
+           ON CONFLICT (code) DO UPDATE SET status = 'pending', sign_in_token = NULL, user_id = NULL, display_name = NULL, email = NULL, expires_at = $2
+           WHERE tv_pair_sessions.expires_at <= NOW()`,
+          code,
+          expiresAt,
+        );
+      }
+    }
 
     const frontendBase =
       process.env.FRONTEND_URL?.trim().replace(/\/+$/, '') ||
@@ -87,8 +106,9 @@ export class TvPairingController {
   }
 
   @Get('status')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async getStatus(@Query('code') rawCode?: string) {
-    await this.pruneExpired();
+    await this.pruneExpired(false);
     const code = (rawCode ?? '').replace(/\D/g, '').slice(0, 6);
     if (code.length !== 6) {
       return { status: 'expired' as const };
@@ -125,6 +145,7 @@ export class TvPairingController {
   }
 
   @Post('approve')
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async approvePairing(
@@ -164,8 +185,11 @@ export class TvPairingController {
     }
 
     try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
       const res = await fetch('https://api.clerk.com/v1/sign_in_tokens', {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           Authorization: `Bearer ${clerkSecret}`,
           'Content-Type': 'application/json',
@@ -174,7 +198,7 @@ export class TvPairingController {
           user_id: clerkUserId,
           expires_in_seconds: 120,
         }),
-      });
+      }).finally(() => clearTimeout(timeout));
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
         this.logger.warn(`Clerk sign_in_tokens falhou: HTTP ${res.status} ${errText}`);
@@ -245,17 +269,20 @@ export class TvPairingController {
     }
 
     try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
       const clerkRes = await fetch(
         `https://api.clerk.com/v1/users/${encodeURIComponent(dbUser.clerkUserId)}/verify_password`,
         {
           method: 'POST',
+          signal: controller.signal,
           headers: {
             Authorization: `Bearer ${clerkSecret}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ password }),
         },
-      );
+      ).finally(() => clearTimeout(timeout));
       if (!clerkRes.ok) {
         throw new UnauthorizedException('Usuário ou senha inválidos.');
       }

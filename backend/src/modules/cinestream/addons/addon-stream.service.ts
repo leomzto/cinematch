@@ -102,6 +102,11 @@ export class AddonStreamService {
     private readonly cache: AddonCacheService,
   ) {}
 
+  invalidateAll(): void {
+    this.responseCache.clear();
+    this.inFlight.clear();
+  }
+
   invalidateUserCache(userId: string): void {
     const prefix = `${userId}:`;
     for (const key of this.responseCache.keys()) {
@@ -290,19 +295,22 @@ export class AddonStreamService {
                   return;
                 }
 
-                for (const candidate of candidateIds) {
-                  const [streams, subs] = await Promise.all([
-                    this.fetchStreamsFromAddon(addon, stremioType, candidate.requestId, userId),
-                    this.subtitleService.fetchSubtitlesFromAddon(
-                      addon,
-                      stremioType,
-                      candidate.requestId,
-                      userId,
-                    ),
-                  ]);
+                const candidateResults = await Promise.all(
+                  candidateIds.map((candidate) =>
+                    Promise.all([
+                      this.fetchStreamsFromAddon(addon, stremioType, candidate.requestId, userId),
+                      this.subtitleService.fetchSubtitlesFromAddon(
+                        addon,
+                        stremioType,
+                        candidate.requestId,
+                        userId,
+                      ),
+                    ]),
+                  ),
+                );
+                for (const [streams, subs] of candidateResults) {
                   collectedStreams.push(...streams);
                   collectedSubs.push(...subs);
-                  if (streams.length > 0) break;
                 }
               })(),
               ADDON_STREAM_TIMEOUT_MS,

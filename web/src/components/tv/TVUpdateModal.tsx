@@ -247,7 +247,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
         setErrorMessage(null);
         window.setTimeout(() => {
           setStatus((curr) => (curr === 'installing' ? 'idle' : curr));
-        }, 4000);
+        }, 12000);
       } else if (evt.status === 'error') {
         setStatus('error');
         setErrorMessage(evt.error || 'Falha ao baixar a atualização.');
@@ -363,6 +363,19 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
           e.stopPropagation();
           updateBtnRef.current.focus();
         }
+      } else if (e.key === 'ArrowUp' && !updateInfo.mandatory) {
+        const closeBtn = document.getElementById('tv-update-close-btn');
+        if (closeBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeBtn.focus();
+        }
+      } else if (e.key === 'ArrowDown' && updateBtnRef.current) {
+        if (document.activeElement?.id === 'tv-update-close-btn') {
+          e.preventDefault();
+          e.stopPropagation();
+          updateBtnRef.current.focus();
+        }
       }
     };
 
@@ -385,6 +398,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
       <div className="relative w-full max-w-xl rounded-2xl border border-white/15 bg-[#09090B] p-6 text-white shadow-2xl sm:p-8">
         {!updateInfo.mandatory && !isBusy && (
           <button
+            id="tv-update-close-btn"
             type="button"
             onClick={handleDismiss}
             aria-label="Fechar"

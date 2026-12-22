@@ -102,9 +102,12 @@ public class MainActivity extends BridgeActivity {
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setDomStorageEnabled(true);
             settings.setDatabaseEnabled(true);
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-            settings.setAllowFileAccess(true);
-            if ("tv".equals(BuildConfig.FLAVOR)) {
+            boolean isTvFlavor = "tv".equals(BuildConfig.FLAVOR);
+            settings.setMixedContentMode(
+                isTvFlavor ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW : WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            );
+            settings.setAllowFileAccess(isTvFlavor);
+            if (isTvFlavor) {
                 settings.setAllowFileAccessFromFileURLs(true);
                 settings.setAllowUniversalAccessFromFileURLs(true);
             }

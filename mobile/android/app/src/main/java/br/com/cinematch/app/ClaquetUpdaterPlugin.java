@@ -58,8 +58,8 @@ public class ClaquetUpdaterPlugin extends Plugin {
             return;
         }
         String trimmedUrl = apkUrl.trim();
-        if (!trimmedUrl.startsWith("https://") && !trimmedUrl.startsWith("http://")) {
-            call.reject("URL do APK inválida.");
+        if (!trimmedUrl.startsWith("https://")) {
+            call.reject("URL do APK inválida: apenas HTTPS é permitido.");
             return;
         }
 
@@ -92,9 +92,9 @@ public class ClaquetUpdaterPlugin extends Plugin {
             if (call != null) call.reject("Contexto indisponível.");
             return;
         }
-        if (apkUrl == null || (!apkUrl.startsWith("https://") && !apkUrl.startsWith("http://"))) {
-            emitProgress(webView, listener, 0, "error", "URL do APK inválida.");
-            if (call != null) call.reject("URL do APK inválida.");
+        if (apkUrl == null || !apkUrl.startsWith("https://")) {
+            emitProgress(webView, listener, 0, "error", "URL do APK inválida: apenas HTTPS é permitido.");
+            if (call != null) call.reject("URL do APK inválida: apenas HTTPS é permitido.");
             return;
         }
         final Context appContext = context.getApplicationContext();

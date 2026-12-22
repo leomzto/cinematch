@@ -14,7 +14,7 @@ interface UseTVGridNavigationOptions {
 
 const MATRIX_CACHE_TTL_MS = 400;
 const FOCUSABLE_ITEM_SELECTOR =
-  'button:not([disabled]):not([data-tv-ignore="true"]), select:not([disabled]):not([data-tv-ignore="true"]), a[href]:not([data-tv-ignore="true"])';
+  'button:not([disabled]):not([data-tv-ignore="true"]), select:not([disabled]):not([data-tv-ignore="true"]), input:not([disabled]):not([data-tv-ignore="true"]), a[href]:not([data-tv-ignore="true"])';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();

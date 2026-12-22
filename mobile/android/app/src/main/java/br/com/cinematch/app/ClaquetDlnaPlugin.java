@@ -984,8 +984,14 @@ public class ClaquetDlnaPlugin extends Plugin {
                 NetworkInterface ni = interfaces.nextElement();
                 if (!ni.isUp() || ni.isLoopback() || !ni.supportsMulticast()) continue;
                 String name = ni.getName().toLowerCase(Locale.ROOT);
-                if (name.contains("wlan") || name.contains("eth") || name.contains("wifi")) {
-                    return ni;
+                if (name.contains("p2p") || name.contains("tun") || name.contains("rmnet") || name.contains("dummy")) continue;
+                if (!name.contains("wlan") && !name.contains("eth") && !name.contains("wifi")) continue;
+                java.util.Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs != null && addrs.hasMoreElements()) {
+                    InetAddress addr = addrs.nextElement();
+                    if (addr instanceof Inet4Address && addr.isSiteLocalAddress()) {
+                        return ni;
+                    }
                 }
             }
         } catch (Exception ignored) {}
@@ -1353,7 +1359,12 @@ public class ClaquetDlnaPlugin extends Plugin {
           .append("</res>");
         if (subtitleUrl != null && !subtitleUrl.trim().isEmpty() && mode != DlnaProfileMode.WILDCARD) {
             String safeSub = escapeXml(subtitleUrl.trim());
-            String subType = safeSub.toLowerCase(Locale.ROOT).contains(".vtt") ? "vtt" : "srt";
+            boolean isVtt = safeSub.toLowerCase(Locale.ROOT).contains(".vtt");
+            String subType = isVtt ? "vtt" : "srt";
+            String subMime = isVtt ? "text/vtt" : "application/x-subrip";
+            sb.append("<res protocolInfo=\"http-get:*:").append(subMime).append(":*\">")
+              .append(safeSub)
+              .append("</res>");
             sb.append("<sec:CaptionInfoEx sec:type=\"").append(subType).append("\">")
               .append(safeSub)
               .append("</sec:CaptionInfoEx>");

@@ -1,19 +1,19 @@
 {
-  "version": "1.8.86",
-  "versionCode": 111,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.86/Claquet-TV-v1.8.86-AndroidTV.apk",
+  "version": "1.8.87",
+  "versionCode": 112,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.87/Claquet-TV-v1.8.87-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.86: Flush de debounces no unmount em /configuracoes; D-Pad completo nos modais de Pareamento e Saída do /tv e no overlay de Próximo Episódio; estado de erro com retry em /tv e TVSearchView; sincronização de preferredAudioMode na busca TV+; linhas D-Pad e feedback de erro em TVSettingsView; status (indisponível) de legendas no CineStreamPlayer; DLNA Android com subtitleUrl no DIDL-Lite e SSDP via MulticastSocket Wi-Fi; listener webOSRelaunch e flush em beforeunload; invalidação de cache por usuário no AddonManagerService e ping de banco no /health.",
+  "changelog": "v1.8.87: Endurecimento de backend (/health 503 + timeout 2s + @SkipThrottle, TV pairing throttled + AbortController 5s, cache LRU + remoção de N+1 em listPlaybackProgress, invalidação global de cache em adminSetBlocked/Sync); Android hardening (allowFileAccess restrito ao flavor TV, HTTPS obrigatório no updater, DLNA SSDP filtrando p2p/tun e legendas <res>+<sec:CaptionInfoEx>); Tizen/webOS (expansão de inset shorthand e color-mix no CSS legado, unificação webOSRelaunch e restauração de foco no cursor); TV+ (savePlaybackProgress + pendingSync + fallback offline, recoverMediaError + auto-fallback de fontes + onPlaying + MediaPrevious 10232 no player, D-Pad em todos os modais e inputs); Web (/login redirect_url, Modal focus trap, /perfil user?.id dep).",
   "tv": {
-    "version": "1.8.86",
-    "versionCode": 111,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.86/Claquet-TV-v1.8.86-AndroidTV.apk",
+    "version": "1.8.87",
+    "versionCode": 112,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.87/Claquet-TV-v1.8.87-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.86",
-    "versionCode": 111,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.86/Claquet-v1.8.86-Android-Mobile.apk",
+    "version": "1.8.87",
+    "versionCode": 112,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.87/Claquet-v1.8.87-Android-Mobile.apk",
     "mandatory": false
   }
 }

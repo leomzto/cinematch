@@ -95,8 +95,21 @@ function tizenLegacyCssPlugin(): AcceptedPlugin {
       });
 
       root.walkDecls((decl) => {
-        if (typeof decl.value === 'string' && /\s+in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/i.test(decl.value)) {
-          decl.value = decl.value.replace(/\s+in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/gi, '');
+        if (typeof decl.value === 'string' && /(?:^|[\s(])in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/i.test(decl.value)) {
+          decl.value = decl.value.replace(/(\()?\s*\bin\s+(oklab|oklch|srgb|hsl|lab|lch)\b/gi, (_, paren) => (paren ? '(' : ''));
+        }
+        if (decl.prop === 'inset') {
+          const args = splitCssArgs(decl.value);
+          const top = args[0] ?? '0';
+          const right = args[1] ?? top;
+          const bottom = args[2] ?? top;
+          const left = args[3] ?? right;
+          decl.cloneBefore({ prop: 'top', value: top });
+          decl.cloneBefore({ prop: 'right', value: right });
+          decl.cloneBefore({ prop: 'bottom', value: bottom });
+          decl.cloneBefore({ prop: 'left', value: left });
+          decl.remove();
+          return;
         }
         const pair = LOGICAL_PAIR_MAP[decl.prop];
         if (pair) {

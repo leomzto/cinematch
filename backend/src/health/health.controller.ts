@@ -1,9 +1,12 @@
-import { Controller, Get, Optional } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Optional, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { SkipThrottle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import type { HealthResponse } from '@claquet/shared';
 import type { AppEnv } from '../config/env.schema';
 import { PrismaService } from '../prisma/prisma.service';
 
+@SkipThrottle()
 @Controller('health')
 export class HealthController {
   constructor(
@@ -12,7 +15,9 @@ export class HealthController {
   ) {}
 
   @Get()
-  async getHealth(): Promise<
+  async getHealth(
+    @Res({ passthrough: true }) res?: Response,
+  ): Promise<
     Omit<HealthResponse, 'status'> & {
       status: 'ok' | 'degraded';
       database: 'ok' | 'degraded' | 'skipped';
@@ -20,12 +25,24 @@ export class HealthController {
   > {
     let database: 'ok' | 'degraded' | 'skipped' = 'skipped';
     if (this.prisma) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await this.prisma.$queryRaw`SELECT 1`;
+        await Promise.race([
+          this.prisma.$queryRaw`SELECT 1`,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('DB health timeout')), 2000);
+          }),
+        ]);
         database = 'ok';
       } catch {
         database = 'degraded';
+      } finally {
+        if (timer) clearTimeout(timer);
       }
+    }
+
+    if (database === 'degraded' && res) {
+      res.status(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     return {

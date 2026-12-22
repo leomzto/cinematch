@@ -120,7 +120,12 @@ export function initNativeTvAdapters(): void {
     document.addEventListener('webOSLaunch', ensureTvFocusReady);
     document.addEventListener('webOSRelaunch', () => {
       ensureTvFocusReady();
-      window.dispatchEvent(new CustomEvent('claquet:tv-relaunch'));
+      try {
+        window.dispatchEvent(new CustomEvent('claquet:tv-relaunch'));
+        window.dispatchEvent(new CustomEvent('claquet:tv-resume-recovery'));
+      } catch {
+        // ignore
+      }
     });
 
     // Samsung Tizen: tecla dedicada Exit (10182) encerra o app nativo de forma limpa
@@ -205,14 +210,6 @@ export function initNativeTvAdapters(): void {
     document.addEventListener('selectstart', (ev: Event) => {
       if (w.tizen || isWebOsEnv) {
         ev.preventDefault();
-      }
-    });
-    document.addEventListener('webOSRelaunch', () => {
-      ensureTvFocusReady();
-      try {
-        window.dispatchEvent(new CustomEvent('claquet:tv-resume-recovery'));
-      } catch {
-        // ignore
       }
     });
     window.addEventListener('beforeunload', () => {

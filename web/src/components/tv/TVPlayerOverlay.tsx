@@ -710,9 +710,19 @@ export function TVPlayerOverlay({
               }
               void video.play().catch(() => {});
             });
+            let recoveredOnce = false;
             hls.on(HlsMod.Events.ERROR, (_ev, data) => {
               if (data.fatal) {
+                if (data.type === HlsMod.ErrorTypes.MEDIA_ERROR && !recoveredOnce) {
+                  recoveredOnce = true;
+                  hls.recoverMediaError();
+                  return;
+                }
                 setBuffering(false);
+                if (activeSourceIndex + 1 < sources.length) {
+                  setActiveSourceIndex(activeSourceIndex + 1);
+                  return;
+                }
                 setErrorMsg(`Falha ao carregar fonte (${activeSource.providerName}). Troque de fonte no menu.`);
               }
             });
@@ -918,7 +928,7 @@ export function TVPlayerOverlay({
       }
 
       // Teclas dedicadas de mídia funcionam sempre
-      if (key === 'MediaFastForward' || keyCode === 417) {
+      if (key === 'MediaFastForward' || key === 'FastForward' || keyCode === 417) {
         e.preventDefault();
         showHudTemporarily();
         seekBarRef.current?.seekBy(15);
@@ -941,19 +951,19 @@ export function TVPlayerOverlay({
         setHudVisible((v) => !v);
         return;
       }
-      if (key === 'MediaRewind' || keyCode === 412) {
+      if (key === 'MediaRewind' || key === 'Rewind' || keyCode === 412) {
         e.preventDefault();
         showHudTemporarily();
         seekBarRef.current?.seekBy(-15);
         return;
       }
-      if (key === 'MediaPlayPause' || key === ' ' || keyCode === 10252) {
+      if (key === 'MediaPlayPause' || key === 'PlayPause' || key === ' ' || keyCode === 10252) {
         e.preventDefault();
         stopAndCommitSeekHold();
         togglePlayPause();
         return;
       }
-      if (key === 'MediaPlay' || keyCode === 415) {
+      if (key === 'MediaPlay' || key === 'Play' || keyCode === 415) {
         e.preventDefault();
         const video = videoRef.current;
         if (video && video.paused) {
@@ -963,7 +973,7 @@ export function TVPlayerOverlay({
         showHudTemporarily();
         return;
       }
-      if (key === 'MediaPause' || keyCode === 19) {
+      if (key === 'MediaPause' || key === 'Pause' || keyCode === 19) {
         e.preventDefault();
         const video = videoRef.current;
         if (video && !video.paused) {
@@ -973,7 +983,7 @@ export function TVPlayerOverlay({
         showHudTemporarily();
         return;
       }
-      if (key === 'MediaStop' || keyCode === 413) {
+      if (key === 'MediaStop' || key === 'Stop' || keyCode === 413) {
         e.preventDefault();
         stopAndCommitSeekHold();
         const video = videoRef.current;
@@ -986,10 +996,16 @@ export function TVPlayerOverlay({
         setExitConfirmOpen(true);
         return;
       }
-      if ((key === 'MediaTrackNext' || keyCode === 10233) && nextEpisode && onSelectEpisode) {
+      if ((key === 'MediaTrackNext' || key === 'MediaNext' || keyCode === 10233) && nextEpisode && onSelectEpisode) {
         e.preventDefault();
         stopAndCommitSeekHold();
         onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
+        return;
+      }
+      if ((key === 'MediaTrackPrevious' || key === 'MediaPrevious' || keyCode === 10232) && onSelectEpisode && currentEpisodeNumber && currentEpisodeNumber > 1 && currentSeasonNumber) {
+        e.preventDefault();
+        stopAndCommitSeekHold();
+        onSelectEpisode(currentSeasonNumber, currentEpisodeNumber - 1);
         return;
       }
       if (key === 'Info' || key === 'i' || key === 'I' || keyCode === 457) {
@@ -1246,6 +1262,7 @@ export function TVPlayerOverlay({
         }}
         onPause={() => setPlaying(false)}
         onWaiting={() => setBuffering(true)}
+        onPlaying={() => setBuffering(false)}
         onCanPlay={() => {
           setBuffering(false);
           syncVideoSubtitles();
@@ -1332,8 +1349,8 @@ export function TVPlayerOverlay({
       {/* Buffering / Erro */}
       {buffering && !errorMsg && !screensaverActive && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="flex items-center gap-3 rounded-2xl bg-black/70 px-5 py-3 backdrop-blur">
-            <Loader2 className="h-6 w-6 animate-spin text-[#0064FF]" />
+          <div className="flex items-center rounded-2xl bg-black/70 px-5 py-3 backdrop-blur">
+            <Loader2 className="mr-3 h-6 w-6 animate-spin text-[#0064FF]" />
             <span className="text-sm font-semibold">Carregando stream...</span>
           </div>
         </div>
@@ -1432,13 +1449,13 @@ export function TVPlayerOverlay({
       {hudVisible && !screensaverActive && (
         <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-black/80 via-transparent to-black/90 p-5 sm:p-8">
           {/* Topo */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-center gap-3">
+          <div className="flex items-start justify-between">
+            <div className="mr-4 flex items-center">
               <button
                 type="button"
                 aria-label="Voltar do player"
                 onClick={handleClose}
-                className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-3 flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
