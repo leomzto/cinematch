@@ -1,22 +1,22 @@
 {
-  "version": "1.10.3",
-  "versionCode": 144,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.3/Claquet-TV-v1.10.3-AndroidTV.apk",
-  "sha256": "9becbcd1ca05720901b14f977697af634127685ee8563d9eb69a9e6206f2bb44",
+  "version": "1.10.4",
+  "versionCode": 145,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.4/Claquet-TV-v1.10.4-AndroidTV.apk",
+  "sha256": "3f93eaab1d78af8b4a423918673bd2953e274037122d0fd102d568fdc342dc9c",
   "mandatory": false,
-  "changelog": "v1.10.3: filtro Nota >= 7.0 em /tendencias, indicador de conexão offline na TVNavigationSidebar do Claquet TV+ e detecção de boot offline + tecla XF86Back unificada em native-tv-adapters.ts para Tizen e webOS.",
+  "changelog": "v1.10.4: filtro Só iminentes em /calendario, botão Atualizar Sala em tempo real no Co-op do TVProfileView e suporte nativo à tecla Exit (keyCode 10182) com flush de progresso em Smart TVs.",
   "tv": {
-    "version": "1.10.3",
-    "versionCode": 144,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.3/Claquet-TV-v1.10.3-AndroidTV.apk",
-    "sha256": "9becbcd1ca05720901b14f977697af634127685ee8563d9eb69a9e6206f2bb44",
+    "version": "1.10.4",
+    "versionCode": 145,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.4/Claquet-TV-v1.10.4-AndroidTV.apk",
+    "sha256": "3f93eaab1d78af8b4a423918673bd2953e274037122d0fd102d568fdc342dc9c",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.3",
-    "versionCode": 144,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.3/Claquet-v1.10.3-Android-Mobile.apk",
-    "sha256": "8134fdb370868ea0c9de0e829dd0d80e3bb9b64d830cbeb2275a19a622d8f5c7",
+    "version": "1.10.4",
+    "versionCode": 145,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.4/Claquet-v1.10.4-Android-Mobile.apk",
+    "sha256": "0cba1edce9f06d6ef7cd726a05b40f100078a255f4787943002848f68cb7353c",
     "mandatory": false
   }
 }

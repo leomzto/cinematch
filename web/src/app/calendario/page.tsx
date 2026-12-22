@@ -99,6 +99,7 @@ export default function CalendarioPage() {
   const [period, setPeriod] = useState<CalendarPeriod>('MONTH');
   const [onlyTracked, setOnlyTracked] = useState(false);
   const [onlyCompatible, setOnlyCompatible] = useState(false);
+  const [onlyImminent, setOnlyImminent] = useState(false);
 
   const [data, setData] = useState<CalendarResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -274,6 +275,18 @@ export default function CalendarioPage() {
               {opt.label}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={onlyImminent}
+            onClick={() => setOnlyImminent((prev) => !prev)}
+            className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              onlyImminent
+                ? 'border-[var(--gold)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Só iminentes
+          </button>
         </div>
       </div>
 
@@ -321,7 +334,9 @@ export default function CalendarioPage() {
               </Card>
             ) : (
               <div className="space-y-3">
-                {data.items.map((entry) => {
+                {data.items
+                  .filter((entry) => !onlyImminent || entry.isImminent)
+                  .map((entry) => {
                   const poster = getTmdbPosterUrl(entry.posterPath, 'w342');
                   const relLabel = formatDaysUntil(entry.daysUntil);
                   return (

@@ -352,6 +352,15 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
+      if (ev.key === 'Exit' || kc === 10182) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+          const bridge = w.ClaquetNativeApp as { exitApp?: () => void } | undefined;
+          bridge?.exitApp?.();
+        } catch {
+          // ignore
+        }
+      }
       if ((isWebOsEnv && kc === 461 && ev.key !== 'GoBack') || ev.key === 'XF86Back') {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));

@@ -788,16 +788,32 @@ export function TVProfileView({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveCoopRoom(null);
-                      setCoopNotice(null);
-                    }}
-                    className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
-                  >
-                    Trocar Sala
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void getCoopRoom(activeCoopRoom.code)
+                          .then((fresh) => {
+                            setActiveCoopRoom(fresh);
+                            setCoopNotice('Sala atualizada.');
+                          })
+                          .catch(() => {});
+                      }}
+                      className="rounded-xl border border-sky-400/35 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-200 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                    >
+                      Atualizar Sala
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCoopRoom(null);
+                        setCoopNotice(null);
+                      }}
+                      className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                    >
+                      Trocar Sala
+                    </button>
+                  </div>
                 </div>
 
                 {activeCoopRoom.activeRound && (activeCoopRoom.activeRound.deck?.length ?? 0) > 0 ? (
