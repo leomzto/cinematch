@@ -570,7 +570,7 @@ export default function ColecoesPage() {
                         variant="secondary"
                         disabled={busy}
                         onClick={() => void handleRestore(col)}
-                        className="px-3 py-1.5 text-xs"
+                        className="px-3 py-1.5 text-xs touch-manipulation"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         Restaurar
@@ -579,7 +579,7 @@ export default function ColecoesPage() {
                         variant="ghost"
                         disabled={busy}
                         onClick={() => setPermanentDeleteTarget(col)}
-                        className="px-3 py-1.5 text-xs text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                        className="px-3 py-1.5 text-xs text-[var(--danger-text)] hover:bg-[var(--danger-bg)] touch-manipulation"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Excluir definitivo
@@ -589,7 +589,7 @@ export default function ColecoesPage() {
                     <>
                       <Link
                         href={`/colecoes/${col.id}`}
-                        className="inline-flex items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+                        className="inline-flex touch-manipulation items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
                       >
                         Abrir coleção
                       </Link>
@@ -601,7 +601,7 @@ export default function ColecoesPage() {
                             aria-label={`Duplicar ${col.name}`}
                             title="Duplicar coleção manual"
                             onClick={() => void handleDuplicate(col)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--primary)] disabled:opacity-50"
+                            className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--primary)] disabled:opacity-50"
                           >
                             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -612,7 +612,7 @@ export default function ColecoesPage() {
                           aria-label={col.pinned ? `Desafixar ${col.name}` : `Fixar ${col.name}`}
                           title={col.pinned ? 'Desafixar' : 'Fixar no topo'}
                           onClick={() => void handleTogglePin(col)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--primary)] disabled:opacity-50"
+                          className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--primary)] disabled:opacity-50"
                         >
                           {col.pinned ? (
                             <PinOff className="h-3.5 w-3.5" aria-hidden="true" />
@@ -626,7 +626,7 @@ export default function ColecoesPage() {
                           aria-label={`Mover ${col.name} para a lixeira`}
                           title="Mover para lixeira"
                           onClick={() => void handleSoftDelete(col)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--danger-text)]/50 hover:text-[var(--danger-text)] disabled:opacity-50"
+                          className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-[6px] border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--danger-text)]/50 hover:text-[var(--danger-text)] disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>

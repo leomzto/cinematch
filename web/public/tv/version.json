@@ -1,19 +1,19 @@
 {
-  "version": "1.8.82",
-  "versionCode": 107,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.82/Claquet-TV-v1.8.82-AndroidTV.apk",
+  "version": "1.8.83",
+  "versionCode": 108,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.83/Claquet-TV-v1.8.83-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.82: Coop Match com touch-manipulation em Abrir detalhes e Sortear entre os matches; TVHeroBanner com aria-hidden='true' nos ícones decorativos; Tizen/webOS preservando foco em hashchange e overscroll-behavior-x: contain em [data-tv-rail]; Android DLNA SSDP com setBroadcast(true).",
+  "changelog": "v1.8.83: Coleções com touch-manipulation nas ações dos cards (Abrir, Duplicar, Fixar, Lixeira, Restaurar, Excluir); TVHeroBanner com aria-hidden='true' nos ícones de lista e setas; Tizen/webOS bloqueando selectstart acidental e aplicando pointer-events: none na imagem de [data-tv-hero-banner]; Android DLNA fetchDeviceDescription com setUseCaches(false).",
   "tv": {
-    "version": "1.8.82",
-    "versionCode": 107,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.82/Claquet-TV-v1.8.82-AndroidTV.apk",
+    "version": "1.8.83",
+    "versionCode": 108,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.83/Claquet-TV-v1.8.83-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.82",
-    "versionCode": 107,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.82/Claquet-v1.8.82-Android-Mobile.apk",
+    "version": "1.8.83",
+    "versionCode": 108,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.83/Claquet-v1.8.83-Android-Mobile.apk",
     "mandatory": false
   }
 }

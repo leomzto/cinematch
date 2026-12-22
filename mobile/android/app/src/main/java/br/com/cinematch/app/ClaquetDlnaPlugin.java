@@ -967,6 +967,8 @@ public class ClaquetDlnaPlugin extends Plugin {
             URL url = new URL(locationUrl);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
+            conn.setInstanceFollowRedirects(true);
+            conn.setUseCaches(false);
             conn.setConnectTimeout(2500);
             conn.setReadTimeout(2500);
             if (conn.getResponseCode() < 200 || conn.getResponseCode() >= 300) {

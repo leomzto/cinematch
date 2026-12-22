@@ -183,9 +183,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             }`}
           >
             {inWatchlist ? (
-              <BookmarkCheck className="mr-2 h-4 w-4 sm:h-5 sm:w-5" />
+              <BookmarkCheck className="mr-2 h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             ) : (
-              <Bookmark className="mr-2 h-4 w-4 sm:h-5 sm:w-5" />
+              <Bookmark className="mr-2 h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             )}
             <span className="hidden sm:inline">
               {inWatchlist ? 'Na Minha Lista' : '+ Minha Lista'}
@@ -204,7 +204,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
                 }
                 className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white last:mr-0 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
               >
-                <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+                <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                 <span className="sr-only">Destaque anterior</span>
               </button>
               <button
@@ -215,7 +215,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
                 onClick={() => setActiveIndex((prev) => (prev + 1) % candidates.length)}
                 className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white last:mr-0 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
               >
-                <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+                <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                 <span className="sr-only">Próximo destaque</span>
               </button>
             </>

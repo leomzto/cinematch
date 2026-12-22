@@ -200,7 +200,8 @@ textarea::placeholder {
   contain: layout style;
 }
 
-[data-tv-hero="true"] img {
+[data-tv-hero="true"] img,
+[data-tv-hero-banner="true"] img {
   pointer-events: none;
 }
 
