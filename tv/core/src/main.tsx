@@ -26,7 +26,10 @@ class TVErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#09090b] p-8 text-center text-white">
+        <div
+          role="alert"
+          className="flex min-h-screen flex-col items-center justify-center bg-[#09090b] p-8 text-center text-white"
+        >
           <h1 className="text-2xl font-extrabold">Algo deu errado no Claquet TV+</h1>
           <p className="mt-2 max-w-md text-sm text-slate-300">
             Recarregue a interface para restaurar a navegação por controle remoto.
@@ -34,6 +37,7 @@ class TVErrorBoundary extends React.Component<
           <button
             type="button"
             autoFocus
+            aria-label="Recarregar Claquet TV+"
             onClick={() => window.location.reload()}
             className="mt-6 touch-manipulation rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
           >

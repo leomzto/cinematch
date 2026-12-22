@@ -558,6 +558,7 @@ public class ClaquetDlnaPlugin extends Plugin {
         HttpURLConnection upstream = null;
         try {
             client.setSoTimeout(15000);
+            client.setTcpNoDelay(true);
             BufferedReader reader = new BufferedReader(
                 new InputStreamReader(client.getInputStream(), StandardCharsets.US_ASCII)
             );

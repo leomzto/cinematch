@@ -728,7 +728,7 @@ export default function ColecaoDetailPage() {
                 <Button
                   variant="secondary"
                   onClick={() => void handleCopyShareUrl()}
-                  className="px-2.5 py-1 text-xs"
+                  className="px-2.5 py-1 text-xs touch-manipulation"
                 >
                   {copiedShare ? (
                     <>
@@ -749,7 +749,7 @@ export default function ColecaoDetailPage() {
                   href={`/compartilhar/colecao/${collection.shareToken}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
+                  className="inline-flex touch-manipulation items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--primary)]/60"
                 >
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   Abrir página pública
@@ -758,7 +758,7 @@ export default function ColecaoDetailPage() {
                   variant="secondary"
                   disabled={busy}
                   onClick={() => void handleGenerateShare()}
-                  className="px-3 py-1.5 text-xs"
+                  className="px-3 py-1.5 text-xs touch-manipulation"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   Gerar novo link
@@ -767,7 +767,7 @@ export default function ColecaoDetailPage() {
                   variant="ghost"
                   disabled={busy}
                   onClick={() => void handleRevokeShare()}
-                  className="px-3 py-1.5 text-xs text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                  className="px-3 py-1.5 text-xs text-[var(--danger-text)] hover:bg-[var(--danger-bg)] touch-manipulation"
                 >
                   Revogar link
                 </Button>

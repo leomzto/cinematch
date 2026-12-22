@@ -580,6 +580,7 @@ export function TVSettingsView({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                aria-label="Diminuir atraso de legenda em 0,5 segundo"
                 onClick={() =>
                   onUpdatePreferences({
                     ...preferences,
@@ -597,6 +598,7 @@ export function TVSettingsView({
               </span>
               <button
                 type="button"
+                aria-label="Aumentar atraso de legenda em 0,5 segundo"
                 onClick={() =>
                   onUpdatePreferences({
                     ...preferences,

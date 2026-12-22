@@ -202,6 +202,10 @@ textarea::placeholder {
   touch-action: manipulation;
 }
 
+[data-tv-sidebar="true"] {
+  overscroll-behavior: contain;
+}
+
 [data-tv-sidebar="true"] button,
 [data-tv-sidebar="true"] a {
   touch-action: manipulation;
