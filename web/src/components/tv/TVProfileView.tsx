@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, ChevronRight, Clock, Dices, Film, FolderHeart, LogOut, Popcorn, Tv, User } from 'lucide-react';
-import { apiRequest, getCollections } from '@/lib/api';
+import { apiRequest, getCollectionDetail, getCollections } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
-import type { CollectionSummaryDto } from '@/lib/types';
+import type { CollectionDetailDto, CollectionSummaryDto } from '@/lib/types';
 import { MediaCard } from './MediaCard';
 import {
   isItemInWatchlist,
@@ -87,6 +87,9 @@ export function TVProfileView({
   const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [collections, setCollections] = useState<CollectionSummaryDto[] | null>(null);
   const [loadingCollections, setLoadingCollections] = useState(false);
+  const [collectionsError, setCollectionsError] = useState<string | null>(null);
+  const [selectedCollection, setSelectedCollection] = useState<CollectionDetailDto | null>(null);
+  const [loadingCollectionDetail, setLoadingCollectionDetail] = useState(false);
   const [watchlistTab, setWatchlistTab] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -110,14 +113,19 @@ export function TVProfileView({
     setCollections(null);
   }, [userEmail, userName]);
 
-  useEffect(() => {
-    if (activeSubPage !== 'collections' || collections !== null) return;
+  const loadCollections = useCallback(() => {
     setLoadingCollections(true);
+    setCollectionsError(null);
     getCollections({ includeDeleted: false })
       .then((res) => setCollections(Array.isArray(res) ? res : []))
-      .catch(() => setCollections([]))
+      .catch(() => setCollectionsError('Não foi possível carregar suas coleções.'))
       .finally(() => setLoadingCollections(false));
-  }, [activeSubPage, collections]);
+  }, []);
+
+  useEffect(() => {
+    if (activeSubPage !== 'collections' || collections !== null) return;
+    loadCollections();
+  }, [activeSubPage, collections, loadCollections]);
 
   // Carrega a Biblioteca apenas sob demanda ao abrir a página dedicada (com cache em memória)
   useEffect(() => {
@@ -346,8 +354,78 @@ export function TVProfileView({
           ))}
 
         {activeSubPage === 'collections' &&
-          (loadingCollections ? (
+          (selectedCollection ? (
+            <div className="space-y-4">
+              <div data-tv-nav-row="profile-col-detail-back" className="flex items-center">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setSelectedCollection(null)}
+                  className={`mr-3 inline-flex touch-manipulation items-center rounded-xl border px-3.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+                >
+                  <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+                  Voltar às Coleções
+                </button>
+                <span className="text-base font-extrabold">{selectedCollection.name}</span>
+              </div>
+              {selectedCollection.items.length === 0 ? (
+                <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
+                  Esta coleção ainda não possui títulos.
+                </div>
+              ) : (
+                <div data-tv-nav-row="profile-col-items-grid" data-tv-nav-wrap="true" className="flex flex-wrap">
+                  {selectedCollection.items.map((entry) => {
+                    const catalogItem: CinestreamCatalogItem = {
+                      id: entry.content.id,
+                      tmdbId: entry.content.tmdbId,
+                      type: entry.content.type === 'SERIES' ? 'SERIES' : 'MOVIE',
+                      title: entry.content.title,
+                      originalTitle: entry.content.originalTitle ?? entry.content.title,
+                      overview: entry.content.overview ?? null,
+                      releaseYear: entry.content.releaseYear ?? null,
+                      releaseDate: entry.content.releaseDate ?? null,
+                      runtimeMinutes: entry.content.runtimeMinutes ?? null,
+                      posterPath: entry.content.posterPath ?? null,
+                      backdropPath: entry.content.backdropPath ?? null,
+                      tmdbRating: entry.content.tmdbRating ?? null,
+                      imdbRating: entry.content.imdbRating ?? null,
+                      effectiveBrAge: entry.content.effectiveBrAge ?? null,
+                      genres: entry.content.genres ?? [],
+                      hasDirectPlayback: false,
+                      hasPtBrAudio: false,
+                      hasPtBrSubtitles: false,
+                      officialLinksCount: 0,
+                    };
+                    const badge = resolveUserBadge(userBadges, catalogItem);
+                    return (
+                      <div key={`col-item-${catalogItem.id}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
+                        <MediaCard
+                          item={catalogItem}
+                          inWatchlist={isItemInWatchlist(catalogItem, watchlistItems, userBadges)}
+                          userBadge={badge}
+                          isLightTheme={isLightTheme}
+                          onSelect={onSelectItem}
+                          onOpenActions={onOpenActions}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : loadingCollections || loadingCollectionDetail ? (
             <div className="py-12 text-center text-sm opacity-70">Carregando coleções...</div>
+          ) : collectionsError ? (
+            <div data-tv-nav-row="profile-col-error" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
+              <span>{collectionsError}</span>
+              <button
+                type="button"
+                onClick={loadCollections}
+                className="shrink-0 rounded-lg bg-[#0064FF] px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                Tentar novamente
+              </button>
+            </div>
           ) : !collections || collections.length === 0 ? (
             <div className={`rounded-2xl border border-dashed p-8 text-center text-sm opacity-70 ${cardSurface}`}>
               Você ainda não possui coleções criadas.
@@ -357,10 +435,20 @@ export function TVProfileView({
               {collections.map((col) => (
                 <div
                   key={col.id}
-                  className={`w-full sm:w-1/2 lg:w-1/3 px-1.5 mb-3 box-border`}
+                  className="w-full sm:w-1/2 lg:w-1/3 px-1.5 mb-3 box-border"
                 >
-                  <div className={`rounded-2xl border p-4 h-full flex flex-col justify-between ${cardSurface}`}>
-                    <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoadingCollectionDetail(true);
+                      getCollectionDetail(col.id)
+                        .then((detail) => setSelectedCollection(detail))
+                        .catch(() => setCollectionsError('Não foi possível abrir a coleção.'))
+                        .finally(() => setLoadingCollectionDetail(false));
+                    }}
+                    className={`w-full text-left rounded-2xl border p-4 h-full flex flex-col justify-between transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+                  >
+                    <div className="w-full">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-extrabold truncate">{col.name}</span>
                         <span className="shrink-0 rounded-full bg-[#0064FF]/20 px-2 py-0.5 text-[10px] font-bold text-[#3b82f6]">
@@ -374,7 +462,7 @@ export function TVProfileView({
                     <p className="mt-3 text-xs font-semibold opacity-75">
                       {col.itemCount} {col.itemCount === 1 ? 'título' : 'títulos'}
                     </p>
-                  </div>
+                  </button>
                 </div>
               ))}
             </div>
@@ -427,7 +515,7 @@ export function TVProfileView({
 
       {/* Estatísticas Reais */}
       {profileError && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
+        <div data-tv-nav-row="profile-error" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
           <span>{profileError}</span>
           <button
             type="button"

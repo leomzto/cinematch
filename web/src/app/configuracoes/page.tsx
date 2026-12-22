@@ -277,6 +277,7 @@ export default function ConfiguracoesPage() {
   );
 
   const settingsTimerRef = useRef<number | null>(null);
+  const latestFormRef = useRef<UserSettingsDto | null>(null);
   const profileTimerRef = useRef<number | null>(null);
   const genresTimerRef = useRef<number | null>(null);
   const providersTimerRef = useRef<number | null>(null);
@@ -339,6 +340,7 @@ export default function ConfiguracoesPage() {
 
   // Settings & v1.0.2 UI prefs state
   const [form, setForm] = useState<UserSettingsDto | null>(null);
+  latestFormRef.current = form;
   const [uiPrefs, setUiPrefs] = useState<ClaquetUiPrefs>(DEFAULT_UI_PREFS);
 
   // Genres & Providers & Notifications & Blocks
@@ -616,8 +618,10 @@ export default function ConfiguracoesPage() {
   }
 
   function updateFormDebounced(patch: Partial<UserSettingsDto>) {
-    if (!form) return;
-    const nextForm: UserSettingsDto = { ...form, ...patch };
+    const baseForm = latestFormRef.current ?? form;
+    if (!baseForm) return;
+    const nextForm: UserSettingsDto = { ...baseForm, ...patch };
+    latestFormRef.current = nextForm;
     setForm(nextForm);
     if (settingsTimerRef.current) window.clearTimeout(settingsTimerRef.current);
     const flush = () => {

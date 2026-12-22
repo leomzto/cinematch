@@ -768,6 +768,48 @@ export default function ClaquetTvPage() {
     };
   }, [pairModalOpen]);
 
+  useEffect(() => {
+    if (!directEnglishModal.open) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || code === 27 || code === 4 || code === 461 || code === 10009) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDirectEnglishModal({
+          open: false,
+          item: null,
+          nonPtSources: [],
+          seasons: [],
+          initialPositionSeconds: 0,
+        });
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || code === 37 || code === 38 || code === 39 || code === 40) {
+        e.preventDefault();
+        e.stopPropagation();
+        const btns = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('[data-tv-nav-row="direct-english-actions"] button'),
+        );
+        if (btns.length > 0) {
+          const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+          const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey) || code === 37 || code === 38 ? -1 : 1;
+          btns[(idx === -1 ? 0 : (idx + dir + btns.length) % btns.length)]?.focus();
+        }
+        return;
+      }
+      if (e.key === 'Enter' || code === 23) {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active.closest('[data-tv-nav-row="direct-english-actions"]')) {
+          e.preventDefault();
+          e.stopPropagation();
+          active.click();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [directEnglishModal.open]);
+
   const handleBackAction = useCallback((): 'handled' | 'unhandled' => {
     if (cardActionsState) {
       const ret = cardActionsState.returnFocusEl;
@@ -2230,6 +2272,7 @@ export default function ClaquetTvPage() {
             <div data-tv-nav-row="direct-english-actions" className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
+                autoFocus
                 onClick={() =>
                   setDirectEnglishModal({
                     open: false,
@@ -2666,12 +2709,12 @@ export default function ClaquetTvPage() {
               data-tv-nav-row="exit-modal-actions"
               onKeyDown={(e) => {
                 const code = e.keyCode || e.which;
-                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                   e.preventDefault();
                   e.stopPropagation();
                   const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
                   const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
-                  const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+                  const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1;
                   if (btns.length > 0) {
                     btns[(idx + dir + btns.length) % btns.length]?.focus();
                   }
@@ -2686,7 +2729,16 @@ export default function ClaquetTvPage() {
               <button
                 type="button"
                 autoFocus
-                onClick={() => setExitModalOpen(false)}
+                onClick={() => {
+                  setExitModalOpen(false);
+                  setTimeout(() => {
+                    if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+                      lastFocusedCardRef.current.focus({ preventScroll: true });
+                    } else {
+                      focusFirstInTVMain('[data-tv-main="true"]');
+                    }
+                  }, 30);
+                }}
                 className="rounded-xl border border-white/25 bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Continuar

@@ -113,7 +113,14 @@ function replaceColorMix(value: string): string {
       }
     }
     if (end === -1) break;
-    out = out.slice(0, idx) + 'rgba(255, 255, 255, 0.14)' + out.slice(end + 1);
+    const inner = out.slice(idx + 'color-mix('.length, end);
+    const parts = splitCssArgs(inner);
+    const baseCandidate = (parts[1] ?? '').trim().replace(/\s+\d+%$/, '').trim();
+    const fallbackColor =
+      baseCandidate && !/^(transparent|currentcolor|oklch|oklab)/i.test(baseCandidate)
+        ? baseCandidate
+        : 'rgba(255, 255, 255, 0.14)';
+    out = out.slice(0, idx) + fallbackColor + out.slice(end + 1);
   }
   return out;
 }

@@ -263,11 +263,9 @@ public class ClaquetDlnaPlugin extends Plugin {
                         usedLocalProxy = true;
                         String proxiedSubUrl = subtitleUrl;
                         if (subtitleUrl != null && !subtitleUrl.trim().isEmpty()) {
-                            int idx = proxyUrl.indexOf("/proxy?u=");
-                            if (idx > 0) {
-                                proxiedSubUrl = proxyUrl.substring(0, idx)
-                                    + "/proxy?u="
-                                    + URLEncoder.encode(subtitleUrl.trim(), "UTF-8");
+                            String proxyBase = buildProxyBaseUrl();
+                            if (proxyBase != null) {
+                                proxiedSubUrl = proxyBase + URLEncoder.encode(subtitleUrl.trim(), "UTF-8");
                             }
                         }
                         setUriSucceeded = trySetUriWithFallbacks(

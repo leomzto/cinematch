@@ -156,8 +156,10 @@ export default function SeriesPage() {
   const loadSeries = useCallback(async (silent = false) => {
     if (!isAuthenticated) return;
     const seq = ++seriesSeqRef.current;
-    if (!silent) setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await getSeriesList(statusFilter);
       if (seq !== seriesSeqRef.current) return;

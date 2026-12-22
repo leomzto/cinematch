@@ -28,6 +28,10 @@ import {
 } from 'lucide-react';
 import { getApiBaseUrl } from '@/lib/api';
 import {
+  loadSubtitleSettings,
+  saveSubtitleSettings,
+} from '@/lib/cinestream-subtitle-settings';
+import {
   isSourcePtBrAudio,
   type CinestreamSeasonInfo,
   type CinestreamSource,
@@ -374,61 +378,29 @@ export function TVPlayerOverlay({
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(preferences.subtitleLanguage !== 'off');
   const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState(0);
   const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem('claquet:subtitle-settings:v1');
-        if (raw) {
-          const parsed = JSON.parse(raw) as { size?: SubtitleSize };
-          if (parsed.size === 'small' || parsed.size === 'medium' || parsed.size === 'large') {
-            return parsed.size;
-          }
-        }
-      } catch {}
-    }
+    const saved = loadSubtitleSettings();
+    if (saved.size === 'sm') return 'small';
+    if (saved.size === 'lg' || saved.size === 'xl') return 'large';
+    if (saved.size === 'md') return 'medium';
     return preferences.subtitleSize === 'sm' ? 'small' : preferences.subtitleSize === 'lg' ? 'large' : 'medium';
   });
   const [subtitleColor, setSubtitleColor] = useState<SubtitleColor>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem('claquet:subtitle-settings:v1');
-        if (raw) {
-          const parsed = JSON.parse(raw) as { color?: SubtitleColor };
-          if (parsed.color === 'white' || parsed.color === 'yellow') return parsed.color;
-        }
-      } catch {}
-    }
-    return 'white';
+    const saved = loadSubtitleSettings();
+    return saved.color.toLowerCase() === '#facc15' ? 'yellow' : 'white';
   });
   const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem('claquet:subtitle-settings:v1');
-        if (raw) {
-          const parsed = JSON.parse(raw) as { delaySeconds?: number };
-          if (typeof parsed.delaySeconds === 'number') return parsed.delaySeconds;
-        }
-      } catch {}
-    }
-    return preferences.subtitleOffsetSec ?? 0;
+    const saved = loadSubtitleSettings();
+    return typeof saved.delaySeconds === 'number' ? saved.delaySeconds : (preferences.subtitleOffsetSec ?? 0);
   });
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const raw = window.localStorage.getItem('claquet:subtitle-settings:v1');
-      const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-      window.localStorage.setItem(
-        'claquet:subtitle-settings:v1',
-        JSON.stringify({
-          ...prev,
-          size: subtitleSize,
-          color: subtitleColor,
-          delaySeconds: subtitleDelaySeconds,
-        }),
-      );
-    } catch {
-      // ignore storage errors
-    }
+    const current = loadSubtitleSettings();
+    saveSubtitleSettings({
+      ...current,
+      size: subtitleSize === 'small' ? 'sm' : subtitleSize === 'large' ? 'lg' : 'md',
+      color: subtitleColor === 'yellow' ? '#facc15' : '#ffffff',
+      delaySeconds: subtitleDelaySeconds,
+    });
   }, [subtitleSize, subtitleColor, subtitleDelaySeconds]);
 
   useEffect(() => {

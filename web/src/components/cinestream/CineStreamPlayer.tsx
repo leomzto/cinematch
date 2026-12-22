@@ -169,6 +169,15 @@ export function CineStreamPlayer({
   const [currentTime, setCurrentTime] = useState(initialPositionSeconds);
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
   const seekDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTimeUpdateProgressRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      if (seekDebounceRef.current) {
+        clearTimeout(seekDebounceRef.current);
+      }
+    };
+  }, []);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isLandscapeLocked, setIsLandscapeLocked] = useState(false);
@@ -1528,7 +1537,11 @@ export function CineStreamPlayer({
               const dur = Number.isFinite(video.duration) ? video.duration : 0;
               setCurrentTime(pos);
               setDuration(dur);
-              onProgress?.(pos, dur);
+              const now = Date.now();
+              if (now - lastTimeUpdateProgressRef.current >= 4000) {
+                lastTimeUpdateProgressRef.current = now;
+                onProgress?.(pos, dur);
+              }
               if (dur > 0 && pos / dur >= 0.9) {
                 handleMarkComplete();
               }

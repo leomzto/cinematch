@@ -265,9 +265,13 @@ export function TVSearchView({
           return [...prev, ...incoming.filter((x) => !seen.has(x.id))];
         });
       } catch {
-        if (reqId === requestIdRef.current && !append) {
-          setResults([]);
-          setSearchError('Não foi possível carregar os resultados da busca. Verifique sua conexão.');
+        if (reqId === requestIdRef.current) {
+          if (!append) {
+            setResults([]);
+            setSearchError('Não foi possível carregar os resultados da busca. Verifique sua conexão.');
+          } else {
+            setSearchError('Erro ao carregar mais resultados. Tente novamente.');
+          }
         }
       } finally {
         if (reqId === requestIdRef.current) {
@@ -297,26 +301,7 @@ export function TVSearchView({
     return () => clearTimeout(timer);
   }, [fetchSearchPage, query]);
 
-  // Sincroniza preferência de áudio/legenda selecionada na busca com o player
-  useEffect(() => {
-    if (!preferences || !onUpdatePreferences) return;
-    const nextAudio = audioFilter === 'en' ? 'en' : audioFilter === 'pt-BR' ? 'pt-BR' : preferences.preferredAudio;
-    const nextAudioMode =
-      audioFilter === 'en' ? 'legendado' : audioFilter === 'pt-BR' ? 'dublado' : preferences.preferredAudioMode;
-    const nextSub = subtitleFilter !== 'all' ? subtitleFilter : preferences.subtitleLanguage;
-    if (
-      nextAudio !== preferences.preferredAudio ||
-      nextAudioMode !== preferences.preferredAudioMode ||
-      nextSub !== preferences.subtitleLanguage
-    ) {
-      onUpdatePreferences({
-        ...preferences,
-        preferredAudio: nextAudio,
-        preferredAudioMode: nextAudioMode,
-        subtitleLanguage: nextSub,
-      });
-    }
-  }, [audioFilter, subtitleFilter, preferences, onUpdatePreferences]);
+  // Filtros de busca mantêm estado local sem sobrescrever preferências globais do player
 
   // Registra callback de loadMore para disparo D-Pad nas últimas 2 linhas
   useEffect(() => {
