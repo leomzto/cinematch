@@ -1,22 +1,22 @@
 {
-  "version": "1.8.94",
-  "versionCode": 119,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.94/Claquet-TV-v1.8.94-AndroidTV.apk",
-  "sha256": "a1cba9895871643bc459703a1e4f1848456cd49474cc74fae59535c659ea6497",
+  "version": "1.8.95",
+  "versionCode": 120,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.95/Claquet-TV-v1.8.95-AndroidTV.apk",
+  "sha256": "be773adad5b49a1716e2db495469db6125facd92e5a7b97ef163adb52325c736",
   "mandatory": false,
-  "changelog": "v1.8.94: TVUpdateModal e ClaquetUpdaterPlugin.JsBridge com suporte completo a sha256; /busca lendo ?page inicial, normalizando releaseDateFrom > releaseDateTo, navegação por teclado + ARIA combobox/listbox no autocomplete e skeleton de carregamento; /series silenciando erros em reload silencioso, sincronizando ?status e persistindo viewMode; /conteudo/[id] com contentSeqRef e preservação de nota em reload silencioso; /perfil com loadingShowcase skeleton e aria-label contextual em Trocar; /watchlist com paginação Carregar mais, viewMode persistido e modal acessível; /colecoes/[id] e /coop/[code] migrando window.confirm para <Modal>; TVTitleDetailModal exibindo feedback de erro; native-tv-adapters com evento claquet:tv-low-memory; backend AddonSecurityService exigindo CINESTREAM_ADDON_ENCRYPTION_KEY em produção.",
+  "changelog": "v1.8.95: Correção crítica da dependência circular bidirecional entre AddonManagerService e AddonStreamService (@Inject(forwardRef)) restaurando /api/v1/* na Vercel (Web, Mobile e TVs); sanitização de respostas HTML no parseErrorResponse (web/src/lib/api.ts); Android TV onTrimMemory notificando claquet:tv-low-memory; Tizen/webOS pausando vídeos ao ocultar o app em visibilitychange/webkitvisibilitychange.",
   "tv": {
-    "version": "1.8.94",
-    "versionCode": 119,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.94/Claquet-TV-v1.8.94-AndroidTV.apk",
-    "sha256": "a1cba9895871643bc459703a1e4f1848456cd49474cc74fae59535c659ea6497",
+    "version": "1.8.95",
+    "versionCode": 120,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.95/Claquet-TV-v1.8.95-AndroidTV.apk",
+    "sha256": "be773adad5b49a1716e2db495469db6125facd92e5a7b97ef163adb52325c736",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.94",
-    "versionCode": 119,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.94/Claquet-v1.8.94-Android-Mobile.apk",
-    "sha256": "1a8928e0b7b696ff4248ffbb654dbc1e5820225d2a53ed55c0d3d48ce1ac8874",
+    "version": "1.8.95",
+    "versionCode": 120,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.95/Claquet-v1.8.95-Android-Mobile.apk",
+    "sha256": "4986694ace14e44e3ed5a69e94db11e22034aee843f403e032d3cd46f978ece1",
     "mandatory": false
   }
 }

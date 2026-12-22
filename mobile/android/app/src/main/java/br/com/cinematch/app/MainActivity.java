@@ -408,6 +408,12 @@ public class MainActivity extends BridgeActivity {
                 try {
                     if (!isFinishing() && !isDestroyed() && webView.isAttachedToWindow()) {
                         webView.clearCache(false);
+                        if ("tv".equals(BuildConfig.FLAVOR)) {
+                            webView.evaluateJavascript(
+                                "window.dispatchEvent(new CustomEvent('claquet:tv-low-memory'));",
+                                null
+                            );
+                        }
                     }
                 } catch (Throwable ignored) {}
             });

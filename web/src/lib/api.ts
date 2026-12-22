@@ -504,10 +504,15 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
     }
   }
   const text = await response.text().catch(() => '');
+  const looksLikeHtml =
+    contentType.includes('text/html') || /^\s*(?:<!doctype|<html)\b/i.test(text);
+  const safeMessage = looksLikeHtml
+    ? `Erro interno do servidor (HTTP ${response.status}). Tente novamente em instantes.`
+    : text || `Falha na requisição (HTTP ${response.status}).`;
   return new ApiError({
     statusCode: response.status,
     error: response.statusText || 'Erro HTTP',
-    message: text || `Falha na requisição (HTTP ${response.status}).`,
+    message: safeMessage,
   });
 }
 

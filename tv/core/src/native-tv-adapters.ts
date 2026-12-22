@@ -162,6 +162,9 @@ export function initNativeTvAdapters(): void {
         if (w.tizen || isWebOsEnv) {
           try {
             window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+            document.querySelectorAll('video').forEach((v) => {
+              if (!v.paused) v.pause();
+            });
           } catch {
             // ignore
           }
@@ -177,6 +180,9 @@ export function initNativeTvAdapters(): void {
         if (w.tizen || isWebOsEnv) {
           try {
             window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+            document.querySelectorAll('video').forEach((v) => {
+              if (!v.paused) v.pause();
+            });
           } catch {
             // ignore
           }

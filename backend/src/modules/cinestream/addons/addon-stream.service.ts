@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, forwardRef } from '@nestjs/common';
 import type {
   NormalizedAddonStream,
   NormalizedAddonSubtitle,
@@ -95,6 +95,7 @@ export class AddonStreamService {
 
   constructor(
     private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => AddonManagerService))
     private readonly addonManager: AddonManagerService,
     private readonly subtitleService: AddonSubtitleService,
     private readonly stremio: StremioCompatibilityService,
