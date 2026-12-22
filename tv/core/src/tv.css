@@ -160,6 +160,10 @@ video {
   background-color: #000000;
 }
 
+.cm-tv-player-video::-webkit-media-controls {
+  display: none !important;
+}
+
 input::placeholder,
 textarea::placeholder {
   color: rgba(148, 163, 184, 0.72);

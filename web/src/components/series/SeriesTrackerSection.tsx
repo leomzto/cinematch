@@ -680,11 +680,13 @@ export function SeriesTrackerSection({
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => toggleSeason(season.seasonNumber)}
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      className="flex min-w-0 flex-1 touch-manipulation items-center gap-3 text-left"
                     >
                       <img
                         src={getTmdbPosterUrl(season.posterPath, 'w342')}
                         alt={seasonLabel}
+                        loading="lazy"
+                        decoding="async"
                         className="h-16 w-11 shrink-0 rounded-[6px] border border-[var(--border)] object-cover bg-[var(--bg-muted)]"
                       />
                       <div className="min-w-0 flex-1 space-y-1">

@@ -187,6 +187,8 @@ public class ClaquetDlnaPlugin extends Plugin {
         res.put("proxyRunning", localProxyServer != null && !localProxyServer.isClosed());
         res.put("proxyPort", localProxyServer != null && !localProxyServer.isClosed() ? localProxyServer.getLocalPort() : 0);
         res.put("lastUpdatedAt", lastUpdatedAt);
+        res.put("flavor", BuildConfig.FLAVOR);
+        res.put("versionName", BuildConfig.VERSION_NAME);
         call.resolve(res);
     }
 

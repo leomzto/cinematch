@@ -174,6 +174,11 @@ export function initNativeTvAdapters(): void {
             w.webOS.platformBack();
             return;
           }
+          const palm = (w as Window & { PalmSystem?: { deactivate?: () => void } }).PalmSystem;
+          if (palm?.deactivate) {
+            palm.deactivate();
+            return;
+          }
         } catch {
           // ignore
         }
