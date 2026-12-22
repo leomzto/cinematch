@@ -85,6 +85,7 @@ export default function WatchlistPage() {
   const [busyAlertId, setBusyAlertId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [lastRemovedItem, setLastRemovedItem] = useState<LibraryItemDto | null>(null);
   const [pendingMarkWatched, setPendingMarkWatched] = useState<LibraryItemDto | null>(null);
   const [selectedBucketRating, setSelectedBucketRating] = useState<number | null>(null);
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
@@ -452,11 +453,30 @@ export default function WatchlistPage() {
     setError(null);
     try {
       await updateLibraryItem(item.content.id, { inWishlist: false });
+      setLastRemovedItem(item);
       setFeedback(`"${item.content.title}" removido da Watchlist.`);
       window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
       await loadWatchlist();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível remover da Watchlist.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleUndoRemoveFromWatchlist() {
+    if (!lastRemovedItem) return;
+    const item = lastRemovedItem;
+    setBusyId(item.content.id);
+    setError(null);
+    try {
+      await updateLibraryItem(item.content.id, { inWishlist: true });
+      setLastRemovedItem(null);
+      setFeedback(`"${item.content.title}" restaurado para a Watchlist.`);
+      window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
+      await loadWatchlist();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Não foi possível restaurar o título.');
     } finally {
       setBusyId(null);
     }
@@ -840,7 +860,23 @@ export default function WatchlistPage() {
       ) : null}
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
-      {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
+      {feedback ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <AlertBanner variant="success" message={feedback} />
+          </div>
+          {lastRemovedItem ? (
+            <Button
+              variant="secondary"
+              disabled={busyId !== null}
+              onClick={() => void handleUndoRemoveFromWatchlist()}
+              className="shrink-0"
+            >
+              Desfazer
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Abas underline + ordenação, direção e Grade/Lista */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)]">
@@ -1504,7 +1540,7 @@ export default function WatchlistPage() {
         </>
       )}
 
-      {items.length < total ? (
+      {typeTab !== 'ALERTS' && items.length < total ? (
         <div className="flex justify-center pt-2">
           <Button
             variant="secondary"

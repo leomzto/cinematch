@@ -216,6 +216,10 @@ export function initNativeTvAdapters(): void {
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       }
     });
+    document.addEventListener('webOSRelaunch', () => {
+      ensureTvFocusReady();
+      window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
+    });
     window.addEventListener('hashchange', ensureTvFocusReady);
     window.addEventListener('online', () => {
       ensureTvFocusReady();

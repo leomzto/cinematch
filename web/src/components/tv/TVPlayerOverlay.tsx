@@ -789,6 +789,13 @@ export function TVPlayerOverlay({
               };
             });
             setInternalAudioTracks(mapped);
+            const currentTrack = player.getCurrentTrackFor('audio');
+            if (currentTrack) {
+              const currentIdx = tracks.findIndex((t) => t === currentTrack || t.id === currentTrack.id);
+              setSelectedInternalAudioIndex(currentIdx >= 0 ? currentIdx : 0);
+            } else if (mapped.length > 0) {
+              setSelectedInternalAudioIndex(0);
+            }
             const startPos = initialPositionRef.current;
             if (startPos > 3) {
               video.currentTime = startPos;

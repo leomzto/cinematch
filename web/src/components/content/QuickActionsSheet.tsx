@@ -42,6 +42,7 @@ import {
   createCollection,
   createSession,
   deactivateReleaseAlert,
+  getCollectionDetail,
   getCollections,
   getReleaseAlerts,
   getSeriesProgress,
@@ -728,15 +729,24 @@ export function QuickActionsSheet({
     try {
       const list = await getCollections({ kind: 'MANUAL' });
       setCollections(list);
-      if (currentItem.posterPath) {
-        const preselected = new Set<string>();
+      const preselected = new Set<string>();
+      if (typeof getCollectionDetail === 'function' && currentItem.id > 0) {
+        const details = await Promise.all(
+          list.map((col) => getCollectionDetail(col.id).catch(() => null)),
+        );
+        for (const det of details) {
+          if (det?.items?.some((it) => it.contentId === currentItem.id)) {
+            preselected.add(det.id);
+          }
+        }
+      } else if (currentItem.posterPath) {
         for (const col of list) {
           if (col.previewPosters?.some((poster) => poster.includes(currentItem.posterPath!))) {
             preselected.add(col.id);
           }
         }
-        setMemberCollectionIds(preselected);
       }
+      setMemberCollectionIds(preselected);
     } catch (err) {
       setErrorMessage(
         err instanceof ApiError ? err.message : 'Não foi possível carregar suas coleções.',
@@ -1098,7 +1108,13 @@ export function QuickActionsSheet({
                       type="button"
                       aria-pressed={userState.isWatched}
                       disabled={busyAction === 'watched'}
-                      onClick={() => void handleToggleWatched()}
+                      onClick={() => {
+                        if (userState.isWatched) {
+                          setConfirmRemoveOpen(true);
+                        } else {
+                          void handleToggleWatched();
+                        }
+                      }}
                       className={`inline-flex items-center justify-center gap-1.5 rounded-[8px] border px-2.5 py-2 text-xs font-semibold transition-colors ${
                         userState.isWatched
                           ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]'
@@ -1308,7 +1324,13 @@ export function QuickActionsSheet({
                     <button
                       type="button"
                       disabled={busyAction === 'watched'}
-                      onClick={() => void handleToggleWatched()}
+                      onClick={() => {
+                        if (userState.isWatched) {
+                          setConfirmRemoveOpen(true);
+                        } else {
+                          void handleToggleWatched();
+                        }
+                      }}
                       className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]"
                     >
                       <span className="flex items-center gap-3">

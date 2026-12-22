@@ -287,6 +287,9 @@ public class MainActivity extends BridgeActivity {
         CookieManager.getInstance().flush();
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null && !isFinishing() && !isDestroyed()) {
+            if ("tv".equals(BuildConfig.FLAVOR)) {
+                webView.onResume();
+            }
             webView.requestFocus();
             if (!"tv".equals(BuildConfig.FLAVOR) && pendingAuthResumeReload && !handledAppLinkOnResume) {
                 pendingAuthResumeReload = false;
