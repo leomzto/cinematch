@@ -833,6 +833,19 @@ export function TVPlayerOverlay({
         }
         return;
       }
+      if (
+        key === 'ClosedCaptionToggle' ||
+        key === 'Caption' ||
+        key === 'c' ||
+        key === 'C' ||
+        keyCode === 10221 ||
+        keyCode === 460
+      ) {
+        e.preventDefault();
+        showHudTemporarily();
+        setActiveDrawer((prev) => (prev === 'subtitles' ? 'none' : 'subtitles'));
+        return;
+      }
 
       // Navegação D-Pad completa dentro dos drawers ('subtitles', 'sources', 'episodes')
       if (activeDrawer !== 'none') {

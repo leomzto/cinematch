@@ -302,6 +302,8 @@ export default function CalendarioPage() {
                             <img
                               src={poster}
                               alt={entry.title}
+                              loading="lazy"
+                              decoding="async"
                               className="h-full w-full object-cover"
                             />
                           ) : (

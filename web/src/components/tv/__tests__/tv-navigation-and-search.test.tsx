@@ -548,6 +548,7 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     expect(registerKey).toHaveBeenCalledWith('MediaTrackPrevious');
     expect(registerKey).toHaveBeenCalledWith('Search');
     expect(registerKey).toHaveBeenCalledWith('Info');
+    expect(registerKey).toHaveBeenCalledWith('Caption');
 
     document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: true } }));
     expect(document.documentElement.dataset.webosCursor).toBe('visible');

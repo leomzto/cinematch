@@ -35,6 +35,7 @@ export function initNativeTvAdapters(): void {
         'MediaTrackPrevious',
         'Search',
         'Info',
+        'Caption',
       ];
       for (const k of mediaKeys) {
         try {

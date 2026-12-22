@@ -312,6 +312,7 @@ export default function SorteioPage() {
                 <img
                   src={getTmdbPosterUrl(drawnItem.posterPath, 'w500')}
                   alt={`Pôster de ${drawnItem.title}`}
+                  decoding="async"
                   className="h-64 w-44 shrink-0 self-center rounded-[8px] border border-[var(--border)] object-cover shadow-xl sm:self-start"
                 />
                 <div className="min-w-0 flex-1 space-y-3">

@@ -1,19 +1,19 @@
 {
-  "version": "1.8.15",
-  "versionCode": 40,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.15-AndroidTV.apk",
+  "version": "1.8.16",
+  "versionCode": 41,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.16-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.15: cobertura 3 pilares — loading=lazy e decoding=async em /biblioteca e /historico, tecla Info/i e MediaTrackNext (10233) no TVPlayerOverlay, registro de MediaTrackNext/MediaTrackPrevious no Tizen e FLAG_KEEP_SCREEN_ON + remoção de scrollbars no Android TV.",
+  "changelog": "v1.8.16: cobertura 3 pilares — loading=lazy e decoding=async em /calendario e /sorteio, atalho Legendas (Caption/c/460/10221) no TVPlayerOverlay, registro de Caption no Samsung Tizen, cursor pointer no Magic Remote LG webOS e KEYCODE_CAPTIONS no Android TV.",
   "tv": {
-    "version": "1.8.15",
-    "versionCode": 40,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.15-AndroidTV.apk",
+    "version": "1.8.16",
+    "versionCode": 41,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.16-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.15",
-    "versionCode": 40,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.15-Android-Mobile.apk",
+    "version": "1.8.16",
+    "versionCode": 41,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.16-Android-Mobile.apk",
     "mandatory": false
   }
 }
