@@ -289,7 +289,7 @@ export default function CadastroPage() {
             <button
               type="button"
               onClick={() => void logout()}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--gold)]/50"
+              className="inline-flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-sm font-medium text-[var(--text)] transition-colors hover:border-[var(--gold)]/50"
             >
               <LogOut className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
               <span>Sair desta conta</span>
@@ -376,7 +376,7 @@ export default function CadastroPage() {
                     setResendCooldown(30);
                   }
                 }}
-                className="font-medium text-[var(--gold)] hover:underline disabled:opacity-50"
+                className="touch-manipulation font-medium text-[var(--gold)] hover:underline disabled:opacity-50"
               >
                 {resendCooldown > 0 ? `Reenviar em ${resendCooldown}s` : 'Reenviar código'}
               </button>
@@ -389,7 +389,7 @@ export default function CadastroPage() {
                   setVerificationCode('');
                   setLocalError(null);
                 }}
-                className="text-[var(--text-muted)] hover:text-[var(--text)]"
+                className="touch-manipulation text-[var(--text-muted)] hover:text-[var(--text)]"
               >
                 Alterar dados
               </button>

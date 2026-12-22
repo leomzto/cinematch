@@ -343,7 +343,7 @@ export function CineStreamDlnaModal({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <a
               href={androidGenericIntent}
-              className="inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-[var(--primary)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--primary-hover)]"
+              className="inline-flex touch-manipulation items-center justify-center gap-1.5 rounded-[8px] bg-[var(--primary)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--primary-hover)]"
             >
               <Cast className="h-3.5 w-3.5" aria-hidden="true" />
               Abrir em app DLNA (Android)
