@@ -485,6 +485,7 @@ export function TVSearchView({
           <button
             id="tv-search-clear-btn"
             type="button"
+            aria-label="Limpar busca"
             onClick={() => setQuery('')}
             className="inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
           >

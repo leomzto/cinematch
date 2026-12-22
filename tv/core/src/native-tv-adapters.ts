@@ -29,7 +29,14 @@ export function initNativeTvAdapters(): void {
   const isWebOsEnv = Boolean(w.webOS || w.webOSSystem);
 
   try {
-    document.documentElement.dataset.tvPlatform = w.tizen ? 'tizen' : isWebOsEnv ? 'webos' : 'web';
+    const nativeFlavor = w.ClaquetNativeApp?.getFlavor?.();
+    document.documentElement.dataset.tvPlatform = w.tizen
+      ? 'tizen'
+      : isWebOsEnv
+        ? 'webos'
+        : nativeFlavor === 'tv'
+          ? 'androidtv'
+          : 'web';
     const nav = navigator as Navigator & { deviceMemory?: number };
     const lowCores = typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 2;
     const lowMem = typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2;

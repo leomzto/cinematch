@@ -178,7 +178,9 @@ export default function PerfilPage() {
 
   useEffect(() => {
     if (!editProfileOpen) {
-      wasEditOpenRef.current = false;
+      if (!returnToEditOnPickerClose) {
+        wasEditOpenRef.current = false;
+      }
       return;
     }
     if (!user || wasEditOpenRef.current) return;
@@ -197,7 +199,7 @@ export default function PerfilPage() {
     setEditShareActivity(user.shareActivity ?? true);
     setUsernameStatus('idle');
     setProfileEditError(null);
-  }, [editProfileOpen, user]);
+  }, [editProfileOpen, user, returnToEditOnPickerClose]);
 
   const currentUsernameLower = (user?.username ?? '').toLowerCase();
 
