@@ -592,14 +592,17 @@ export default function CineStreamHomePage() {
     }
   };
 
+  const fetchRequestIdRef = useRef(0);
   const fetchAddonsData = useCallback(async () => {
     if (authLoading) return;
+    const reqId = ++fetchRequestIdRef.current;
     setAddonsLoading(true);
     setAddonsError(null);
     try {
       const listPromise = listCinestreamAddons();
       if (streamMode === 'my-addons' || streamMode === 'store') {
         const listRes = await listPromise;
+        if (reqId !== fetchRequestIdRef.current) return;
         setAddonsList(listRes.items ?? []);
         return;
       }
@@ -614,6 +617,7 @@ export default function CineStreamHomePage() {
             source: 'tmdb',
           }),
         ]);
+        if (reqId !== fetchRequestIdRef.current) return;
         setAddonsList(listRes.items ?? []);
         setTmdbCatalog(tmdbRes);
         setAddonCatalog(null);
@@ -628,19 +632,23 @@ export default function CineStreamHomePage() {
             catalogId: selectedStreamingCatalogId,
           }),
         ]);
+        if (reqId !== fetchRequestIdRef.current) return;
         setAddonsList(listRes.items ?? []);
         setAddonCatalog(catalogRes);
         setTmdbCatalog(null);
         setActiveHeroIndex(0);
       }
     } catch (err) {
+      if (reqId !== fetchRequestIdRef.current) return;
       setAddonsError(
         err instanceof Error
           ? err.message
           : 'Não foi possível carregar o catálogo e os add-ons do Claquet TV+.',
       );
     } finally {
-      setAddonsLoading(false);
+      if (reqId === fetchRequestIdRef.current) {
+        setAddonsLoading(false);
+      }
     }
   }, [
     authLoading,
@@ -845,7 +853,7 @@ export default function CineStreamHomePage() {
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Buscar no Claquet TV+..."
                 aria-label="Buscar filmes ou séries no Claquet TV+"
-                className="h-9 w-44 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] pr-3 pl-8 text-xs text-[var(--text)] transition-all placeholder:text-[var(--text-muted)] focus:w-56 focus:border-[#0064FF] focus:outline-none sm:w-52"
+                className="h-9 min-w-0 w-full flex-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] pr-3 pl-8 text-xs text-[var(--text)] transition-all placeholder:text-[var(--text-muted)] focus:border-[#0064FF] focus:outline-none sm:w-52"
               />
             </div>
             <button

@@ -289,7 +289,23 @@ export function TVProfileView({
       ) {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         setDrawModalOpen(false);
+        return;
+      }
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        code === 37 ||
+        code === 38 ||
+        code === 39 ||
+        code === 40
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
       }
     };
     window.addEventListener('keydown', onKey, true);

@@ -40,7 +40,8 @@ interface ClaquetUpdaterCapacitorPlugin {
 
 interface ClaquetNativeUpdaterBridge {
   getAppInfo(): string;
-  downloadAndInstall(apkUrl: string, sha256?: string): void;
+  downloadAndInstall(apkUrl: string): void;
+  downloadAndInstallWithHash?(apkUrl: string, sha256?: string): void;
 }
 
 declare global {
@@ -319,8 +320,8 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
     const jsBridge = window.ClaquetNativeUpdater;
     if (jsBridge?.downloadAndInstall) {
       try {
-        if (updateInfo.sha256) {
-          jsBridge.downloadAndInstall(updateInfo.apkUrl, updateInfo.sha256);
+        if (updateInfo.sha256 && typeof jsBridge.downloadAndInstallWithHash === 'function') {
+          jsBridge.downloadAndInstallWithHash(updateInfo.apkUrl, updateInfo.sha256);
         } else {
           jsBridge.downloadAndInstall(updateInfo.apkUrl);
         }
@@ -343,6 +344,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
         if (!updateInfo.mandatory && !isBusy) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           handleDismiss();
         }
         return;
@@ -352,10 +354,12 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
         if (active === laterBtnRef.current) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           handleDismiss();
         } else if (active === updateBtnRef.current && !isBusy) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           void startUpdate();
         } else if (active instanceof HTMLButtonElement && !active.disabled) {
           e.preventDefault();

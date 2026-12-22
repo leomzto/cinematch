@@ -422,7 +422,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
         }
 
         @JavascriptInterface
-        public void downloadAndInstall(String apkUrl, String expectedSha256) {
+        public void downloadAndInstallWithHash(String apkUrl, String expectedSha256) {
             String normalized = expectedSha256 != null && !expectedSha256.trim().isEmpty()
                 ? expectedSha256.trim()
                 : null;

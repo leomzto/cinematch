@@ -102,10 +102,7 @@ public class MainActivity extends BridgeActivity {
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setDomStorageEnabled(true);
             settings.setDatabaseEnabled(true);
-            boolean isTvFlavor = "tv".equals(BuildConfig.FLAVOR);
-            settings.setMixedContentMode(
-                isTvFlavor ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW : WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            );
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
             settings.setAllowFileAccess(false);
             settings.setAllowFileAccessFromFileURLs(false);
             settings.setAllowUniversalAccessFromFileURLs(false);
@@ -240,6 +237,32 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void startVoiceSearch() {
             launchVoiceSearch();
+        }
+
+        @JavascriptInterface
+        public void setScreenBrightness(float level) {
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = Math.max(0.05f, Math.min(1.0f, level));
+                getWindow().setAttributes(lp);
+            });
+        }
+
+        @JavascriptInterface
+        public boolean enterPip() {
+            if ("tv".equals(BuildConfig.FLAVOR)) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        try {
+                            enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().build());
+                        } catch (Exception ignored) {}
+                    }
+                });
+                return true;
+            }
+            return false;
         }
     }
 

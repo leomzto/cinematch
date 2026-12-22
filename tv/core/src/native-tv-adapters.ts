@@ -232,18 +232,6 @@ export function initNativeTvAdapters(): void {
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       }
     });
-    document.addEventListener('webOSRelaunch', (ev: Event) => {
-      ensureTvFocusReady();
-      window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
-      const detail = (ev as CustomEvent<Record<string, unknown> | undefined>).detail;
-      if (detail && (detail.contentId || detail.url || detail.target)) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-deep-link', { detail }));
-        } catch {
-          // ignore
-        }
-      }
-    });
     // LG webOS: restaura foco espacial ao fechar teclado virtual do sistema
     document.addEventListener('keyboardStateChange', (ev: Event) => {
       const detail = (ev as CustomEvent<{ visibility?: boolean }>).detail;
@@ -274,41 +262,6 @@ export function initNativeTvAdapters(): void {
       }
     } catch {
       // ignore unsupported Tizen app-control
-    }
-    if (w.tizen?.tvinputdevice?.registerKey) {
-      const mediaKeys = [
-        'MediaPlayPause',
-        'MediaPlay',
-        'MediaPause',
-        'MediaStop',
-        'MediaRewind',
-        'MediaFastForward',
-        'MediaTrackNext',
-        'MediaTrackPrevious',
-        'Info',
-        'Guide',
-        'Search',
-        'ChannelUp',
-        'ChannelDown',
-        'Exit',
-        'Caption',
-        'AudioTrack',
-        'MediaSkipForward',
-        'MediaSkipBackward',
-        'ColorF0Red',
-        'ColorF1Green',
-        'ColorF2Yellow',
-        'ColorF3Blue',
-        'PageUp',
-        'PageDown',
-      ];
-      for (const k of mediaKeys) {
-        try {
-          w.tizen.tvinputdevice.registerKey(k);
-        } catch {
-          // ignore unsupported key on older Tizen models
-        }
-      }
     }
     window.addEventListener('hashchange', ensureTvFocusReady);
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -444,15 +397,6 @@ export function initNativeTvAdapters(): void {
           if (document.querySelector('video')) {
             window.dispatchEvent(new CustomEvent('claquet:tv-back'));
           }
-        } catch {
-          // ignore
-        }
-      }
-      if (ev.key === 'Exit' || kc === 10182) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
-          const bridge = w.ClaquetNativeApp as { exitApp?: () => void } | undefined;
-          bridge?.exitApp?.();
         } catch {
           // ignore
         }

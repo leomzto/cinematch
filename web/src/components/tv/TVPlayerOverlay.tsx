@@ -645,7 +645,7 @@ export function TVPlayerOverlay({
         setActiveSecondarySubtitleLines([]);
       }
     },
-    [subtitlesEnabled, parsedSubtitleCues, selectedSubtitleIndex, subtitleDelaySeconds],
+    [subtitlesEnabled, parsedSubtitleCues, selectedSubtitleIndex, secondarySubtitleIndex, subtitleDelaySeconds],
   );
 
   useEffect(() => {
@@ -1337,7 +1337,9 @@ export function TVPlayerOverlay({
       if (nextEpCountdownRef.current !== null && nextEpisode && onSelectEpisode) {
         const cancelBtn = document.getElementById('tv-next-ep-cancel-btn');
         const playBtn = document.getElementById('tv-next-ep-play-btn');
-        if (isLeft || isRight) {
+        const isOnNextEp =
+          document.activeElement === playBtn || document.activeElement === cancelBtn;
+        if ((isLeft || isRight) && (isOnNextEp || !hudVisible)) {
           e.preventDefault();
           e.stopPropagation();
           if (document.activeElement === playBtn) {

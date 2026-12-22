@@ -28,6 +28,7 @@ import {
   contentIdParamSchema,
   createCollectionSchema,
   deleteCollectionQuerySchema,
+  duplicateCollectionSchema,
   listCollectionsQuerySchema,
   reorderCollectionItemsSchema,
   shareTokenParamSchema,
@@ -164,7 +165,7 @@ export class CollectionsController {
   async duplicate(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ZodValidationPipe(uuidParamSchema)) id: string,
-    @Body() body?: { name?: string },
+    @Body(new ZodValidationPipe(duplicateCollectionSchema)) body?: { name?: string },
   ) {
     const customName =
       body && typeof body.name === 'string' && body.name.trim().length > 0

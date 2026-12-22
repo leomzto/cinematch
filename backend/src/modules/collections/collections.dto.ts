@@ -94,15 +94,23 @@ export const createCollectionSchema = z
 
 export type CreateCollectionDto = z.infer<typeof createCollectionSchema>;
 
-export const updateCollectionSchema = z.object({
-  name: z.string().trim().min(1).max(120).optional(),
-  description: z.string().trim().max(1000).nullable().optional(),
-  smartCriteria: smartCriteriaSchema.nullable().optional(),
-  coverMode: z.enum(['AUTO', 'POSTER', 'CUSTOM']).optional(),
-  coverContentId: z.number().int().positive().nullable().optional(),
-  pinned: z.boolean().optional(),
-  sortOrder: z.number().int().min(0).max(1_000_000).optional(),
-});
+export const updateCollectionSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    description: z.string().trim().max(1000).nullable().optional(),
+    smartCriteria: smartCriteriaSchema.nullable().optional(),
+    coverMode: z.enum(['AUTO', 'POSTER', 'CUSTOM']).optional(),
+    coverContentId: z.number().int().positive().nullable().optional(),
+    pinned: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(1_000_000).optional(),
+  })
+  .strict();
+
+export const duplicateCollectionSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
 
 export type UpdateCollectionDto = z.infer<typeof updateCollectionSchema>;
 

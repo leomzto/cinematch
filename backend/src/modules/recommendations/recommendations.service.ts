@@ -1644,19 +1644,75 @@ export class RecommendationsService {
 
     let candidates = filterItems(data.sections);
     if (candidates.length === 0) {
+      const [userSettings, blocks] = await Promise.all([
+        this.prisma.userSettings.findUnique({
+          where: { userId },
+          select: { maxCertificationMovie: true, maxCertificationSeries: true },
+        }),
+        this.prisma.blockedEntity.findMany({
+          where: { userId },
+          select: { contentId: true, personId: true, franchiseId: true },
+        }),
+      ]);
+      const blockedContentIds = blocks
+        .map((b) => b.contentId)
+        .filter((v): v is number => v !== null);
+      const blockedPersonIds = blocks
+        .map((b) => b.personId)
+        .filter((v): v is number => v !== null);
+      const blockedFranchiseIds = blocks
+        .map((b) => b.franchiseId)
+        .filter((v): v is number => v !== null);
+      const allExcluded = Array.from(new Set([...excludeSet, ...blockedContentIds]));
+
+      const movieCap =
+        dto.maxBrAge !== undefined
+          ? Math.min(dto.maxBrAge, userSettings?.maxCertificationMovie ?? dto.maxBrAge)
+          : (userSettings?.maxCertificationMovie ?? null);
+      const seriesCap =
+        dto.maxBrAge !== undefined
+          ? Math.min(dto.maxBrAge, userSettings?.maxCertificationSeries ?? dto.maxBrAge)
+          : (userSettings?.maxCertificationSeries ?? null);
+
       const andWhere: Prisma.ContentWhereInput[] = [EXCLUDED_REALITY_VARIETY_WHERE];
-      if (dto.type !== 'ALL') andWhere.push({ type: dto.type });
+      if (dto.type === 'MOVIE') {
+        andWhere.push({
+          type: 'MOVIE',
+          ...(movieCap !== null ? { effectiveBrAge: { not: null, lte: movieCap } } : {}),
+        });
+      } else if (dto.type === 'SERIES') {
+        andWhere.push({
+          type: 'SERIES',
+          ...(seriesCap !== null ? { effectiveBrAge: { not: null, lte: seriesCap } } : {}),
+        });
+      } else {
+        andWhere.push({
+          OR: [
+            {
+              type: 'MOVIE',
+              ...(movieCap !== null ? { effectiveBrAge: { not: null, lte: movieCap } } : {}),
+            },
+            {
+              type: 'SERIES',
+              ...(seriesCap !== null ? { effectiveBrAge: { not: null, lte: seriesCap } } : {}),
+            },
+          ],
+        });
+      }
       if (dto.genreIds && dto.genreIds.length > 0) {
         andWhere.push({ genres: { some: { genreId: { in: dto.genreIds } } } });
-      }
-      if (dto.maxBrAge !== undefined) {
-        andWhere.push({ effectiveBrAge: { not: null, lte: dto.maxBrAge } });
       }
       if (dto.maxRuntimeMinutes !== undefined) {
         andWhere.push({ runtimeMinutes: { not: null, lte: dto.maxRuntimeMinutes } });
       }
-      if (excludeSet.size > 0) {
-        andWhere.push({ id: { notIn: Array.from(excludeSet) } });
+      if (allExcluded.length > 0) {
+        andWhere.push({ id: { notIn: allExcluded } });
+      }
+      if (blockedPersonIds.length > 0) {
+        andWhere.push({ credits: { none: { personId: { in: blockedPersonIds } } } });
+      }
+      if (blockedFranchiseIds.length > 0) {
+        andWhere.push({ franchises: { none: { franchiseId: { in: blockedFranchiseIds } } } });
       }
       const fallbackRows = await this.prisma.content.findMany({
         where: { AND: andWhere },
