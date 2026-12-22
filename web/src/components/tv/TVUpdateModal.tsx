@@ -254,7 +254,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
         window.setTimeout(() => {
           setStatus((curr) => (curr === 'installing' ? 'idle' : curr));
         }, 12000);
-      } else if (evt.status === 'error') {
+      } else if (evt.status === 'error' || evt.status === 'permission_required_tv') {
         setStatus('error');
         setErrorMessage(evt.error || 'Falha ao baixar a atualização.');
       }

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarDays,
   Eye,
@@ -116,16 +116,23 @@ export default function TendenciasPage() {
     [hiddenIds, hideWatchedOrListed, highRatedOnly],
   );
 
+  const trendsSeqRef = useRef(0);
+
   const loadTrends = useCallback(async () => {
+    const seq = ++trendsSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await getTrends({ type: typeFilter, category, limit });
+      if (seq !== trendsSeqRef.current) return;
       setData(res);
     } catch (err) {
+      if (seq !== trendsSeqRef.current) return;
       setError(err instanceof ApiError ? err.message : 'Não foi possível carregar as tendências.');
     } finally {
-      setLoading(false);
+      if (seq === trendsSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [typeFilter, category, limit]);
 

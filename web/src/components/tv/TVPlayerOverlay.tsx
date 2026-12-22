@@ -381,6 +381,21 @@ export function TVPlayerOverlay({
   const compressorRef = useRef<DynamicsCompressorNode | null>(null);
   const mediaSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
 
+  useEffect(() => {
+    return () => {
+      try {
+        mediaSourceRef.current?.disconnect();
+        compressorRef.current?.disconnect();
+        void audioCtxRef.current?.close().catch(() => {});
+      } catch {
+        // ignore audio context cleanup errors
+      }
+      mediaSourceRef.current = null;
+      compressorRef.current = null;
+      audioCtxRef.current = null;
+    };
+  }, []);
+
   const [activeSourceIndex, setActiveSourceIndex] = useState(initialSourceIndex);
   const [sourceAvailability, setSourceAvailability] = useState<
     Record<number, 'checking' | 'ok' | 'unavailable'>

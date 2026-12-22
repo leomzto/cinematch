@@ -1049,6 +1049,7 @@ export default function ClaquetTvPage() {
       return 'handled';
     }
     if (updateModalInfo) {
+      if (updateModalInfo.mandatory) return 'handled';
       setUpdateModalInfo(null);
       return 'handled';
     }
@@ -1135,7 +1136,7 @@ export default function ClaquetTvPage() {
         handleBackAction();
         return;
       }
-      if (detailItem || playerState || heroTrailer || pairModalOpen) return;
+      if (detailItem || playerState || heroTrailer || pairModalOpen || updateModalInfo) return;
       e.preventDefault();
       e.stopPropagation();
       handleBackAction();
@@ -1145,7 +1146,7 @@ export default function ClaquetTvPage() {
       if (win.__claquetHandleBack) delete win.__claquetHandleBack;
       window.removeEventListener('keydown', onBackKeyDown);
     };
-  }, [handleBackAction, navigateToSection, cardActionsState, detailItem, playerState, heroTrailer, pairModalOpen]);
+  }, [handleBackAction, navigateToSection, cardActionsState, detailItem, playerState, heroTrailer, pairModalOpen, updateModalInfo]);
 
   useTVGridNavigation({
     enabled:

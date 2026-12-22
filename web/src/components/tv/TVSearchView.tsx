@@ -348,7 +348,6 @@ export function TVSearchView({
     (typeFilter !== 'ALL' ? 1 : 0) +
     (selectedGenreId ? 1 : 0) +
     (audioFilter !== 'all' ? 1 : 0) +
-    (subtitleFilter !== 'all' ? 1 : 0) +
     (yearRangeId !== 'all' ? 1 : 0) +
     (providerId > 0 ? 1 : 0) +
     (minRating > 0 ? 1 : 0) +
@@ -730,11 +729,6 @@ export function TVSearchView({
             <button type="button" onClick={cycleAudio} className={`mr-2 mb-2 ${filterChipCls(audioFilter !== 'all')}`}>
               <Volume2 className="h-3.5 w-3.5" />
               Áudio: {audioLabel}
-            </button>
-
-            <button type="button" onClick={cycleSubtitle} className={`mr-2 mb-2 ${filterChipCls(subtitleFilter !== 'all')}`}>
-              <Captions className="h-3.5 w-3.5" />
-              Legenda: {subtitleLabel}
             </button>
 
             <button type="button" onClick={cycleYear} className={`mr-2 mb-2 ${filterChipCls(yearRangeId !== 'all')}`}>

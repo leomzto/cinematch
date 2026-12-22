@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
+import { JwtAuthGuard } from '../../../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../../common/optional-jwt-auth.guard';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
 import { CastMediaService } from './cast-media.service';
@@ -28,7 +29,7 @@ export class DlnaController {
   }
 
   @Post('prepare')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   async prepareMedia(
     @Body(new ZodValidationPipe(prepareCastMediaSchema)) body: PrepareCastMediaDto,
   ) {
@@ -37,13 +38,13 @@ export class DlnaController {
   }
 
   @Post('cast')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   async cast(@Body(new ZodValidationPipe(dlnaCastSchema)) body: DlnaCastDto) {
     return this.dlnaService.castToDevice(body);
   }
 
   @Post('control')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   async control(@Body(new ZodValidationPipe(dlnaControlSchema)) body: DlnaControlDto) {
     return this.dlnaService.controlDevice(body);
   }

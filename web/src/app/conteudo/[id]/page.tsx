@@ -234,7 +234,7 @@ export default function ConteudoDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const contentId = Number(params?.id);
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, settings } = useAuth();
 
   const [detail, setDetail] = useState<ContentDetailDto | null>(null);
   const [related, setRelated] = useState<ContentCardDto[]>([]);
@@ -299,6 +299,10 @@ export default function ConteudoDetailPage() {
       setUserProviderIds(new Set());
       return;
     }
+    if (settings) {
+      setUserProviderIds(new Set((settings.streamingProviders ?? []).map((p) => p.providerId)));
+      return;
+    }
     let cancelled = false;
     getSettings()
       .then((s) => {
@@ -310,7 +314,7 @@ export default function ConteudoDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, settings]);
 
   const loadContent = useCallback(
     async (silent = false) => {

@@ -177,35 +177,52 @@ export default function WatchlistPage() {
     [settings],
   );
 
+  const watchlistSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!isAuthenticated || typeof getReleaseAlerts !== 'function') return;
+    let active = true;
+    void getReleaseAlerts()
+      .then((alertsRes) => {
+        if (!active) return;
+        const loadedAlerts = Array.isArray(alertsRes) ? alertsRes : [];
+        setReleaseAlerts(loadedAlerts);
+        setActiveAlertIds(new Set(loadedAlerts.map((entry) => entry.contentId)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
   const loadWatchlist = useCallback(async () => {
     if (!isAuthenticated) return;
+    const seq = ++watchlistSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const [res, alertsRes] = await Promise.all([
-        getLibrary({
-          tab: 'wishlist',
-          type: typeTab === 'MOVIE' || typeTab === 'SERIES' ? typeTab : undefined,
-          sortBy,
-          order,
-          page: 1,
-          limit: 48,
-          providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
-        }),
-        typeof getReleaseAlerts === 'function' ? getReleaseAlerts().catch(() => []) : Promise.resolve([]),
-      ]);
+      const res = await getLibrary({
+        tab: 'wishlist',
+        type: typeTab === 'MOVIE' || typeTab === 'SERIES' ? typeTab : undefined,
+        sortBy,
+        order,
+        page: 1,
+        limit: 48,
+        providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
+      });
+      if (seq !== watchlistSeqRef.current) return;
       setItems(res.items ?? []);
       setTotal(res.total ?? res.items.length);
       setPage(1);
-      const loadedAlerts = Array.isArray(alertsRes) ? alertsRes : [];
-      setReleaseAlerts(loadedAlerts);
-      setActiveAlertIds(new Set(loadedAlerts.map((entry) => entry.contentId)));
     } catch (err) {
+      if (seq !== watchlistSeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar sua Watchlist.',
       );
     } finally {
-      setLoading(false);
+      if (seq === watchlistSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [isAuthenticated, typeTab, sortBy, order, selectedProviderIds]);
 

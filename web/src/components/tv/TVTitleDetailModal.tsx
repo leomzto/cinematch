@@ -38,7 +38,29 @@ import {
   type TVUserTitleBadge,
 } from './tv-types';
 
-const streamPrefetchCache = new Map<string, CinestreamSource[]>();
+const STREAM_CACHE_TTL_MS = 5 * 60_000;
+const STREAM_CACHE_MAX_ENTRIES = 30;
+const streamPrefetchCache = new Map<string, { sources: CinestreamSource[]; cachedAt: number }>();
+
+function getCachedStreams(key: string): CinestreamSource[] | null {
+  const entry = streamPrefetchCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > STREAM_CACHE_TTL_MS) {
+    streamPrefetchCache.delete(key);
+    return null;
+  }
+  return entry.sources;
+}
+
+function setCachedStreams(key: string, sources: CinestreamSource[]) {
+  if (streamPrefetchCache.has(key)) streamPrefetchCache.delete(key);
+  while (streamPrefetchCache.size >= STREAM_CACHE_MAX_ENTRIES) {
+    const oldest = streamPrefetchCache.keys().next().value;
+    if (oldest === undefined) break;
+    streamPrefetchCache.delete(oldest);
+  }
+  streamPrefetchCache.set(key, { sources, cachedAt: Date.now() });
+}
 
 function getQualityScore(source: CinestreamSource, preferredQuality?: TVPreferences['defaultQuality']): number {
   const label = `${source.quality ?? ''} ${source.label ?? ''} ${source.providerId ?? ''}`.toLowerCase();
@@ -254,14 +276,14 @@ export function TVTitleDetailModal({
   const prefetchStreams = useCallback(
     (seasonNum?: number, episodeNum?: number) => {
       const cacheKey = `${item.id}:${seasonNum ?? 0}:${episodeNum ?? 0}`;
-      if (streamPrefetchCache.has(cacheKey)) return;
+      if (getCachedStreams(cacheKey)) return;
       void getCinestreamAddonStreams(item.id, {
         season: item.type === 'SERIES' ? seasonNum : undefined,
         episode: item.type === 'SERIES' ? episodeNum : undefined,
       })
         .then((res) => {
           if (res.playableSources.length > 0) {
-            streamPrefetchCache.set(cacheKey, res.playableSources);
+            setCachedStreams(cacheKey, res.playableSources);
           }
         })
         .catch(() => {
@@ -274,7 +296,7 @@ export function TVTitleDetailModal({
   const fetchStreams = useCallback(
     async (seasonNum?: number, episodeNum?: number) => {
       const cacheKey = `${item.id}:${seasonNum ?? 0}:${episodeNum ?? 0}`;
-      const cached = streamPrefetchCache.get(cacheKey);
+      const cached = getCachedStreams(cacheKey);
       if (cached && cached.length > 0) {
         setSources(cached);
         setStreamError(null);
@@ -288,7 +310,7 @@ export function TVTitleDetailModal({
           episode: item.type === 'SERIES' ? episodeNum : undefined,
         });
         if (res.playableSources.length > 0) {
-          streamPrefetchCache.set(cacheKey, res.playableSources);
+          setCachedStreams(cacheKey, res.playableSources);
         }
         setSources(res.playableSources);
         return res.playableSources;

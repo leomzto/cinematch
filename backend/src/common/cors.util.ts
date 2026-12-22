@@ -89,7 +89,13 @@ export function isAllowedCorsOrigin(
       return false;
     }
 
-    if (parsed.protocol === 'https:' && isVercelHost(parsed.hostname)) {
+    if (
+      parsed.protocol === 'https:' &&
+      isVercelHost(parsed.hostname) &&
+      (parsed.hostname === 'cinematch-azure.vercel.app' ||
+        parsed.hostname.startsWith('cinematch-') ||
+        parsed.hostname.startsWith('claquet-'))
+    ) {
       return true;
     }
 

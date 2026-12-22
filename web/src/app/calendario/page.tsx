@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, BellOff, CalendarDays, Clock, Film, Info, MoreVertical, Settings, Sparkles, Tv } from 'lucide-react';
 import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { AlertBanner } from '@/components/ui/AlertBanner';
@@ -107,7 +107,10 @@ export default function CalendarioPage() {
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const calendarSeqRef = useRef(0);
+
   const loadCalendar = useCallback(async () => {
+    const seq = ++calendarSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -118,13 +121,17 @@ export default function CalendarioPage() {
         onlyCompatible: isAuthenticated ? onlyCompatible : false,
         limit: 60,
       });
+      if (seq !== calendarSeqRef.current) return;
       setData(res);
     } catch (err) {
+      if (seq !== calendarSeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar os lançamentos.',
       );
     } finally {
-      setLoading(false);
+      if (seq === calendarSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [typeFilter, period, onlyTracked, onlyCompatible, isAuthenticated]);
 

@@ -1,22 +1,22 @@
 {
-  "version": "1.10.26",
-  "versionCode": 167,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.26/Claquet-TV-v1.10.26-AndroidTV.apk",
-  "sha256": "2b92b4f9e917ec6b3033e5b9a925d8a052ff175275a604679cf9bbef259a53d1",
+  "version": "1.10.27",
+  "versionCode": 168,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.27/Claquet-TV-v1.10.27-AndroidTV.apk",
+  "sha256": "eed604c05cf5fba3215906278ad53c3483fe54b7b19b05e58a8d70c7355ec941",
   "mandatory": false,
-  "changelog": "v1.10.26: fechamento 10/10 nos 5 avaliadores — /perfil (preservação real de rascunho via wasEditOpenRef + returnToEditOnPickerClose ao abrir/fechar seletores de capa e avatar), TVSearchView (aria-label em #tv-search-clear-btn) e native-tv-adapters.ts (detecção de dataset.tvPlatform='androidtv').",
+  "changelog": "v1.10.27: blindagem final dos 3 auditores independentes — Backend (tv-token fail-closed em produção, CORS Vercel restrito, JwtAuthGuard em DLNA mutação, batch findMany em coop.service e ZodValidationPipe em tv-pairing), App Padrão (/conteudo/[id] reusa settings de useAuth, /watchlist separa alertas e adiciona sequence guard, /calendario e /tendencias com sequence guard) e TV/Streaming (TVPlayerOverlay cleanup de AudioContext, tv/page.tsx Back respeita update obrigatório, TVUpdateModal trata permission_required_tv, TVTitleDetailModal cache com TTL 5m/LRU 30 e remoção de chip morto em TVSearchView).",
   "tv": {
-    "version": "1.10.26",
-    "versionCode": 167,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.26/Claquet-TV-v1.10.26-AndroidTV.apk",
-    "sha256": "2b92b4f9e917ec6b3033e5b9a925d8a052ff175275a604679cf9bbef259a53d1",
+    "version": "1.10.27",
+    "versionCode": 168,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.27/Claquet-TV-v1.10.27-AndroidTV.apk",
+    "sha256": "eed604c05cf5fba3215906278ad53c3483fe54b7b19b05e58a8d70c7355ec941",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.26",
-    "versionCode": 167,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.26/Claquet-v1.10.26-Android-Mobile.apk",
-    "sha256": "256300638a678d06b328f96f776ed178a5339b9ee13bada717aaf7a0702d0760",
+    "version": "1.10.27",
+    "versionCode": 168,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.27/Claquet-v1.10.27-Android-Mobile.apk",
+    "sha256": "b64449a4b024afb96dfdc8819fb787bd8c5ec8603ddfb88eacef6d95e391d1b1",
     "mandatory": false
   }
 }

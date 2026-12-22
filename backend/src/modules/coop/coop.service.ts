@@ -1539,14 +1539,18 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
 
+        const tmdbIds = discoverRes.results.map((r) => r.id);
+        const existingLocals = await this.prisma.content.findMany({
+          where: { type, tmdbId: { in: tmdbIds } },
+          select: { id: true, tmdbId: true },
+        });
+        const localByTmdbId = new Map(existingLocals.map((l) => [l.tmdbId, l.id]));
+
         for (const item of discoverRes.results) {
-          const existingLocal = await this.prisma.content.findUnique({
-            where: { type_tmdbId: { type, tmdbId: item.id } },
-            select: { id: true },
-          });
+          const existingLocalId = localByTmdbId.get(item.id);
           if (
-            existingLocal &&
-            (existingPoolSet.has(existingLocal.id) || blockedContentSet.has(existingLocal.id))
+            existingLocalId &&
+            (existingPoolSet.has(existingLocalId) || blockedContentSet.has(existingLocalId))
           ) {
             continue;
           }

@@ -15,7 +15,18 @@ import {
 } from '@nestjs/common';
 import { randomInt } from 'crypto';
 import { Throttle } from '@nestjs/throttler';
+import { z } from 'zod';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
+
+const approvePairingSchema = z.object({
+  code: z.string().trim().min(1).max(16),
+});
+
+const passwordLoginSchema = z.object({
+  identifier: z.string().trim().min(1).max(200),
+  password: z.string().min(1).max(500),
+});
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { signTvSessionToken } from '../../common/tv-token.util';
 import { RedisService } from '../../common/redis.service';
@@ -129,7 +140,7 @@ export class TvPairingController {
   @HttpCode(HttpStatus.OK)
   async approvePairing(
     @CurrentUser() user: AuthenticatedUser,
-    @Body() body: { code?: string },
+    @Body(new ZodValidationPipe(approvePairingSchema)) body: { code: string },
   ) {
     const userId = user?.id;
     if (!userId) {
@@ -233,7 +244,9 @@ export class TvPairingController {
   @Post('password-login')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
-  async passwordLogin(@Body() body: { identifier?: string; password?: string }) {
+  async passwordLogin(
+    @Body(new ZodValidationPipe(passwordLoginSchema)) body: { identifier: string; password: string },
+  ) {
     const identifier = (body?.identifier ?? '').trim();
     const password = body?.password ?? '';
     if (!identifier || !password) {
