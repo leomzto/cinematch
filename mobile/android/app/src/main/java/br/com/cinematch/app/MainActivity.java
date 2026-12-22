@@ -390,11 +390,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && getBridge() != null && getBridge().getWebView() != null) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !isFinishing() && !isDestroyed() && getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.post(() -> {
                 try {
-                    webView.clearCache(false);
+                    if (!isFinishing() && !isDestroyed() && webView.isAttachedToWindow()) {
+                        webView.clearCache(false);
+                    }
                 } catch (Throwable ignored) {}
             });
         }

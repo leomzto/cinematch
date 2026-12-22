@@ -1,19 +1,19 @@
 {
-  "version": "1.8.76",
-  "versionCode": 101,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.76/Claquet-TV-v1.8.76-AndroidTV.apk",
+  "version": "1.8.77",
+  "versionCode": 102,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.77/Claquet-TV-v1.8.77-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.76: Coop Match com touch-manipulation nos controles da sala; TVSettingsView com aria-label em Diagnóstico Técnico; Tizen/webOS emitindo evento claquet:tv-exit-requested ao sair e cursor pointer em <select> no Magic Remote; Android TV WebView com privateImeOptions='nm' no teclado.",
+  "changelog": "v1.8.77: Coop Match com touch-manipulation nas ações de participantes; TVSettingsView com touch-manipulation e aria-pressed na Loja e toggle de addons; Tizen/webOS com pageshow persisted disparando claquet:tv-visible e ocultação de ::-webkit-media-controls-enclosure; Android onTrimMemory com guarda isAttachedToWindow().",
   "tv": {
-    "version": "1.8.76",
-    "versionCode": 101,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.76/Claquet-TV-v1.8.76-AndroidTV.apk",
+    "version": "1.8.77",
+    "versionCode": 102,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.77/Claquet-TV-v1.8.77-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.76",
-    "versionCode": 101,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.76/Claquet-v1.8.76-Android-Mobile.apk",
+    "version": "1.8.77",
+    "versionCode": 102,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.77/Claquet-v1.8.77-Android-Mobile.apk",
     "mandatory": false
   }
 }

@@ -167,7 +167,8 @@ video {
   background-color: #000000;
 }
 
-.cm-tv-player-video::-webkit-media-controls {
+.cm-tv-player-video::-webkit-media-controls,
+.cm-tv-player-video::-webkit-media-controls-enclosure {
   display: none !important;
 }
 

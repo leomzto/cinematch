@@ -422,7 +422,7 @@ export function TVSettingsView({
                       type="button"
                       disabled={installingSlug === st.slug}
                       onClick={() => void handleInstallFromStore(st)}
-                      className="rounded-lg bg-[#0064FF] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                      className="touch-manipulation rounded-lg bg-[#0064FF] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
                     >
                       {installingSlug === st.slug ? 'Instalando...' : 'Instalar'}
                     </button>
@@ -464,8 +464,9 @@ export function TVSettingsView({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    aria-pressed={addon.enabledForUser}
                     onClick={() => void handleToggleAddon(addon)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                    className={`touch-manipulation rounded-lg px-3 py-1.5 text-xs font-bold ${
                       addon.enabledForUser
                         ? 'bg-emerald-500/20 text-emerald-400'
                         : 'bg-white/10 text-slate-400'

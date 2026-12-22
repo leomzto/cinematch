@@ -803,7 +803,7 @@ export default function CoopRoomPage() {
                             aria-label={`Transferir liderança para ${label}`}
                             disabled={busyAction !== null}
                             onClick={() => void handleTransferOwner(p.id)}
-                            className="rounded-lg border border-[var(--border)] p-1.5 text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
+                            className="touch-manipulation rounded-lg border border-[var(--border)] p-1.5 text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--primary)]"
                           >
                             <Shield className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -813,7 +813,7 @@ export default function CoopRoomPage() {
                             aria-label={`Remover ${label}`}
                             disabled={busyAction !== null}
                             onClick={() => void handleKick(p.id)}
-                            className="rounded-lg border border-[var(--border)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
+                            className="touch-manipulation rounded-lg border border-[var(--border)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
                           >
                             <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>

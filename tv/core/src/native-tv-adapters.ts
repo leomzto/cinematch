@@ -157,7 +157,12 @@ export function initNativeTvAdapters(): void {
     window.addEventListener('pagehide', () => {
       document.documentElement.dataset.tvWindowFocused = 'false';
     });
-    window.addEventListener('pageshow', ensureTvFocusReady);
+    window.addEventListener('pageshow', (ev: PageTransitionEvent) => {
+      ensureTvFocusReady();
+      if (ev.persisted) {
+        window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
+      }
+    });
     window.addEventListener('online', () => {
       ensureTvFocusReady();
       window.dispatchEvent(new CustomEvent('claquet:network-restored'));
