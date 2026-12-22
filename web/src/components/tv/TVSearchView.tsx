@@ -592,17 +592,33 @@ export function TVSearchView({
         {/* Sugestões rápidas / Buscas recentes quando vazio */}
         {!query.trim() && (
           <div className="space-y-2 pt-1">
-            <div className="flex items-center text-[11px] font-bold uppercase tracking-wider opacity-65">
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider opacity-65">
               {recentSearches.length > 0 ? (
                 <>
-                  <Clock className="mr-1.5 h-3.5 w-3.5" />
-                  Buscas recentes e sugestões
+                  <span className="inline-flex items-center">
+                    <Clock className="mr-1.5 h-3.5 w-3.5" />
+                    Buscas recentes e sugestões
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecentSearches([]);
+                      try {
+                        window.localStorage.removeItem(RECENT_SEARCHES_KEY);
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="rounded-lg px-2 py-0.5 text-[10px] font-bold normal-case text-rose-300 hover:bg-rose-500/15 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                  >
+                    Limpar histórico
+                  </button>
                 </>
               ) : (
-                <>
+                <span className="inline-flex items-center">
                   <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                   Sugestões rápidas
-                </>
+                </span>
               )}
             </div>
             <div

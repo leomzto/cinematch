@@ -548,6 +548,38 @@ export default function HistoricoPage() {
         }
       />
 
+      {/* Heatmap compacto dos últimos 30 dias */}
+      {timelineItems.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5">
+          <span className="text-xs font-semibold text-[var(--text-muted)]">
+            Atividade nos últimos 30 dias
+          </span>
+          <div className="flex items-center gap-1" aria-label="Mapa de atividade dos últimos 30 dias">
+            {Array.from({ length: 30 }).map((_, idx) => {
+              const d = new Date();
+              d.setDate(d.getDate() - (29 - idx));
+              const dayKey = d.toISOString().slice(0, 10);
+              const count = timelineItems.filter((it) => it.occurredAt.slice(0, 10) === dayKey).length;
+              const tone =
+                count >= 3
+                  ? 'bg-emerald-400'
+                  : count === 2
+                    ? 'bg-emerald-500/80'
+                    : count === 1
+                      ? 'bg-emerald-500/45'
+                      : 'bg-[var(--bg-muted)]';
+              return (
+                <span
+                  key={dayKey}
+                  title={`${dayKey}: ${count} registro(s)`}
+                  className={`h-3 w-3 rounded-[3px] ${tone}`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Controle segmentado superior: Lista de interesse | Histórico */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div

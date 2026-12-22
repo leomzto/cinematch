@@ -1996,6 +1996,40 @@ export default function ClaquetTvPage() {
                       />
                     )}
 
+                  {/* Porque você assistiu [Título] */}
+                  {section === 'home' &&
+                    continueRailItems.length > 0 &&
+                    (() => {
+                      const anchor = continueRailItems[0];
+                      const genreNames = new Set((anchor.genres ?? []).map((g) => g.name.toLowerCase()));
+                      if (genreNames.size === 0) return null;
+                      const relatedPool = shelves
+                        .flatMap((s) => s.items)
+                        .filter(
+                          (it, idx, arr) =>
+                            it.id !== anchor.id &&
+                            arr.findIndex((x) => x.id === it.id) === idx &&
+                            (it.genres ?? []).some((g) => genreNames.has(g.name.toLowerCase())),
+                        )
+                        .slice(0, 14);
+                      if (relatedPool.length < 3) return null;
+                      return (
+                        <MediaRail
+                          id="because-you-watched"
+                          title={`Porque você assistiu ${anchor.title}`}
+                          subtitle="Sugestões no mesmo clima para continuar sua sessão"
+                          items={relatedPool}
+                          watchlistIds={watchlistIds}
+                          userBadges={userBadges}
+                          compact={preferences.cardDensity === 'compact'}
+                          isLightTheme={isLight}
+                          onSelectItem={handleSelectDetailItem}
+                          onFocusCard={handleFocusCard}
+                          onOpenActions={handleOpenCardActions}
+                        />
+                      );
+                    })()}
+
                   {/* Trilhos do Catálogo */}
                   {shelves
                     .map((shelf) => {

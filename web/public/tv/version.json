@@ -1,22 +1,22 @@
 {
-  "version": "1.9.8",
-  "versionCode": 139,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.8/Claquet-TV-v1.9.8-AndroidTV.apk",
-  "sha256": "f39612299518d05125d56fe253159a4f6395e57c0625008e84acc55a884b836c",
+  "version": "1.9.9",
+  "versionCode": 140,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.9/Claquet-TV-v1.9.9-AndroidTV.apk",
+  "sha256": "dcfc6723673d4f2724cc2156f7922318d9f5f9402743a354fbc368cc4f7a7562",
   "mandatory": false,
-  "changelog": "v1.9.8: filtro Sessão rápida (<=100 min) em /recomendacoes, contagem regressiva de 5s para próximo episódio no CineStreamPlayer, alternância rápida de áudio PT-BR/Original no TVTitleDetailModal e proteção unificada claquet:tv-pause-if-playing em segundo plano para Smart TVs.",
+  "changelog": "v1.9.9: presets rápidos no Sorteio (/sorteio), heatmap de atividade de 30 dias (/historico), trilho contextual 'Porque você assistiu' no /tv, limpar histórico recente no TVSearchView e suporte unificado às teclas Info/Guide em Tizen, webOS e Android TV.",
   "tv": {
-    "version": "1.9.8",
-    "versionCode": 139,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.8/Claquet-TV-v1.9.8-AndroidTV.apk",
-    "sha256": "f39612299518d05125d56fe253159a4f6395e57c0625008e84acc55a884b836c",
+    "version": "1.9.9",
+    "versionCode": 140,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.9/Claquet-TV-v1.9.9-AndroidTV.apk",
+    "sha256": "dcfc6723673d4f2724cc2156f7922318d9f5f9402743a354fbc368cc4f7a7562",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.9.8",
-    "versionCode": 139,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.8/Claquet-v1.9.8-Android-Mobile.apk",
-    "sha256": "de9a9e5426529ca40a5d686e5c4d59eef16dde7c69ffd53c89cf325363660a47",
+    "version": "1.9.9",
+    "versionCode": 140,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.9.9/Claquet-v1.9.9-Android-Mobile.apk",
+    "sha256": "7d7657ab5c8f247373753f6695b8222bba9560244f707389409e0f8be76190a2",
     "mandatory": false
   }
 }

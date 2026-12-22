@@ -325,6 +325,13 @@ export function initNativeTvAdapters(): void {
           }
         }
       }
+      if (ev.key === 'Info' || ev.key === 'Guide' || kc === 457 || kc === 10132) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'blue' } }));
+        } catch {
+          // ignore
+        }
+      }
       if (isWebOsEnv && kc === 461 && ev.key !== 'GoBack') {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));

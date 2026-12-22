@@ -183,6 +183,41 @@ export default function SorteioPage() {
         <Card className="space-y-5 lg:col-span-5">
           <h2 className="text-lg font-bold text-[var(--text)]">Filtros do sorteio</h2>
 
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setType('MOVIE');
+                setMaxRuntimeMinutes('100');
+              }}
+              className="rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)] hover:text-[var(--text)]"
+            >
+              Filme curto (≤ 100 min)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setType('SERIES');
+                setMaxRuntimeMinutes('');
+              }}
+              className="rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)] hover:text-[var(--text)]"
+            >
+              Série para maratonar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setType('ALL');
+                setSelectedGenreIds([]);
+                setMaxBrAge('');
+                setMaxRuntimeMinutes('');
+              }}
+              className="rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)] hover:text-[var(--text)]"
+            >
+              Limpar filtros
+            </button>
+          </div>
+
           <div className="space-y-1.5">
             <label htmlFor="draw-type" className="block text-sm font-medium text-[var(--text)]">
               Tipo
