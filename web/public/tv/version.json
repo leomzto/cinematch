@@ -1,22 +1,22 @@
 {
-  "version": "1.10.7",
-  "versionCode": 148,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.7/Claquet-TV-v1.10.7-AndroidTV.apk",
-  "sha256": "8b9c1dca253d50c609f726bc73b9c3d7f0890bf8c0a7e5811666b89155a08074",
+  "version": "1.10.8",
+  "versionCode": 149,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.8/Claquet-TV-v1.10.8-AndroidTV.apk",
+  "sha256": "cc2184c2397bd471f08562ebe3102f1f9885b86636806dc7b7ad4289726b996d",
   "mandatory": false,
-  "changelog": "v1.10.7: filtro Nota >= 4/6 em /biblioteca, exibição do checksum SHA-256 no TVUpdateModal e suporte à tecla KEYCODE_BUTTON_X para atalho Perfil/Info no Android TV.",
+  "changelog": "v1.10.8: botão Ficha & Avaliações no player /stream/[id], nota TMDB no cartão Co-op do TVProfileView e mapeamento de teclas Favorites/Bookmarks (keyCode 174) para Minha Lista em Smart TVs.",
   "tv": {
-    "version": "1.10.7",
-    "versionCode": 148,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.7/Claquet-TV-v1.10.7-AndroidTV.apk",
-    "sha256": "8b9c1dca253d50c609f726bc73b9c3d7f0890bf8c0a7e5811666b89155a08074",
+    "version": "1.10.8",
+    "versionCode": 149,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.8/Claquet-TV-v1.10.8-AndroidTV.apk",
+    "sha256": "cc2184c2397bd471f08562ebe3102f1f9885b86636806dc7b7ad4289726b996d",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.7",
-    "versionCode": 148,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.7/Claquet-v1.10.7-Android-Mobile.apk",
-    "sha256": "e93159b6eee5a639de9465524cb0e46209f89524b7129f33acff75a590ecdd5d",
+    "version": "1.10.8",
+    "versionCode": 149,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.8/Claquet-v1.10.8-Android-Mobile.apk",
+    "sha256": "7df619bc6735eea36c432d2372ea55290606c0e960860040c68d91a2c7b676e4",
     "mandatory": false
   }
 }

@@ -346,6 +346,13 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
+      if (ev.key === 'Favorites' || ev.key === 'Bookmarks' || kc === 174) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'green' } }));
+        } catch {
+          // ignore
+        }
+      }
       if (ev.key === 'MediaStop' || kc === 413) {
         try {
           if (document.querySelector('video')) {

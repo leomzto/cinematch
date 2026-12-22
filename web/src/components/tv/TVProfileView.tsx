@@ -853,6 +853,9 @@ export function TVProfileView({
                             <p className="text-xs opacity-75">
                               {nextCard.content.type === 'SERIES' ? 'Série' : 'Filme'}
                               {nextCard.content.releaseYear ? ` · ${nextCard.content.releaseYear}` : ''}
+                              {typeof nextCard.content.tmdbRating === 'number' && nextCard.content.tmdbRating > 0
+                                ? ` · ★ ${nextCard.content.tmdbRating.toFixed(1)}`
+                                : ''}
                             </p>
                             {nextCard.content.overview && (
                               <p className="mt-2 line-clamp-3 text-xs opacity-80">{nextCard.content.overview}</p>
