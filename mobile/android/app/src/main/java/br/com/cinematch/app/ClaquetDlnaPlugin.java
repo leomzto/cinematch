@@ -84,7 +84,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             return;
         }
         getActivity().runOnUiThread(() -> {
-            if (getActivity() == null || getActivity().isFinishing()) {
+            if (getActivity() == null || getActivity().isFinishing() || getActivity().isDestroyed()) {
                 call.reject("Activity indisponível.");
                 return;
             }

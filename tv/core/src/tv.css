@@ -44,6 +44,10 @@ body {
   contain: layout style;
 }
 
+[data-tv-main="true"] {
+  contain: layout style;
+}
+
 @media (min-width: 768px) {
   [data-tv-main="true"] {
     padding: 24px 36px;

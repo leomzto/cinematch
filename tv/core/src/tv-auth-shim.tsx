@@ -107,7 +107,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && getTvSessionToken()) {
+      const hidden =
+        document.visibilityState === 'hidden' ||
+        Boolean((document as Document & { webkitHidden?: boolean }).webkitHidden);
+      if (!hidden && getTvSessionToken()) {
         void refreshUser();
       }
     };
@@ -116,12 +119,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('claquet:tv-relaunch', onOnline);
     window.addEventListener('claquet:network-restored', onOnline);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('webkitvisibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('claquet-tv-auth-changed', onAuthChanged);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('claquet:tv-relaunch', onOnline);
       window.removeEventListener('claquet:network-restored', onOnline);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('webkitvisibilitychange', onVisibilityChange);
     };
   }, [refreshUser]);
 

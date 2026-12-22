@@ -255,7 +255,7 @@ export function TVIntroSplash({
         className="claquet-intro-beam pointer-events-none absolute h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(0,100,255,0.34)_0%,rgba(104,123,255,0.14)_38%,rgba(9,9,11,0)_72%)] blur-2xl"
       />
 
-      <div className="claquet-intro-stage relative flex flex-col items-center gap-5 px-6 text-center">
+      <div className="claquet-intro-stage relative flex flex-col items-center space-y-5 px-6 text-center">
         <svg
           width="112"
           height="112"

@@ -51,12 +51,12 @@ export function RemoveWatchedModal({
         </p>
 
         {isFavorite ? (
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-sm text-[var(--text)]">
+          <label className="flex cursor-pointer touch-manipulation items-start gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-sm text-[var(--text)]">
             <input
               type="checkbox"
               checked={removeFromFavorites}
               onChange={(event) => setRemoveFromFavorites(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+              className="mt-0.5 h-4 w-4 touch-manipulation accent-[var(--primary)]"
             />
             <span>
               Este título também está em <strong>Favoritos</strong>. Remover também dos Favoritos?
