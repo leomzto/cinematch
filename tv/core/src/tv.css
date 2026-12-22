@@ -120,6 +120,7 @@ select:focus,
 
 /* Legendas customizadas do player TV (garante visibilidade em Android TV / Tizen / webOS acima do <video> e abaixo do HUD) */
 [data-tv-subtitle-overlay="true"] {
+  contain: layout style;
   position: fixed;
   left: 0;
   right: 0;

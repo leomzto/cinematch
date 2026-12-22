@@ -238,7 +238,7 @@ export function PersonProfileModal({
                 type="button"
                 onClick={() => setActiveTab('MOVIE')}
                 aria-pressed={activeTab === 'MOVIE'}
-                className={`inline-flex items-center gap-1.5 rounded-[7px] px-3.5 py-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[7px] px-3.5 py-2 text-xs font-semibold transition-colors ${
                   activeTab === 'MOVIE'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -251,7 +251,7 @@ export function PersonProfileModal({
                 type="button"
                 onClick={() => setActiveTab('SERIES')}
                 aria-pressed={activeTab === 'SERIES'}
-                className={`inline-flex items-center gap-1.5 rounded-[7px] px-3.5 py-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[7px] px-3.5 py-2 text-xs font-semibold transition-colors ${
                   activeTab === 'SERIES'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -280,11 +280,17 @@ export function PersonProfileModal({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleOpenTitle(entry)}
-                      className="flex items-start gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] p-2.5 text-left transition-colors hover:border-[var(--primary)]/60 disabled:opacity-60"
+                      className="flex touch-manipulation items-start gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] p-2.5 text-left transition-colors hover:border-[var(--primary)]/60 disabled:opacity-60"
                     >
                       <div className="h-20 w-14 shrink-0 overflow-hidden rounded-[6px] bg-[var(--bg-muted)]">
                         {poster ? (
-                          <img src={poster} alt={entry.title} className="h-full w-full object-cover" />
+                          <img
+                            src={poster}
+                            alt={entry.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
                             {entry.type === 'SERIES' ? <Tv className="h-5 w-5" /> : <Film className="h-5 w-5" />}

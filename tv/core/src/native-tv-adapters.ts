@@ -134,11 +134,13 @@ export function initNativeTvAdapters(): void {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         ensureTvFocusReady();
+        window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       }
     });
     document.addEventListener('webkitvisibilitychange', () => {
       if (!(document as Document & { webkitHidden?: boolean }).webkitHidden) {
         ensureTvFocusReady();
+        window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       }
     });
     window.addEventListener('focus', ensureTvFocusReady);

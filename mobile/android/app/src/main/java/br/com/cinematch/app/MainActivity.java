@@ -85,6 +85,8 @@ public class MainActivity extends BridgeActivity {
                     webView.setDefaultFocusHighlightEnabled(false);
                 }
                 settings.setJavaScriptCanOpenWindowsAutomatically(false);
+                settings.setSupportMultipleWindows(false);
+                settings.setSaveFormData(false);
                 settings.setGeolocationEnabled(false);
                 settings.setNeedInitialFocus(false);
                 int widthPx = Math.max(

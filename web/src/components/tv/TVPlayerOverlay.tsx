@@ -1567,7 +1567,7 @@ export function TVPlayerOverlay({
       {activeDrawer !== 'none' && (
         <div
           ref={drawerRef}
-          className="absolute right-0 top-0 bottom-0 z-30 w-full max-w-md border-l border-white/15 bg-[#070c18]/95 p-6 backdrop-blur-xl overflow-y-auto"
+          className="absolute right-0 top-0 bottom-0 z-30 w-full max-w-md border-l border-white/15 bg-[#070c18]/95 p-6 backdrop-blur-xl overflow-y-auto overscroll-contain"
         >
           <div className="mb-5 flex items-center justify-between">
             <h3 className="text-lg font-extrabold">
@@ -1602,7 +1602,7 @@ export function TVPlayerOverlay({
                   data-drawer-initial="true"
                   aria-pressed={subtitlesEnabled}
                   onClick={() => setSubtitlesEnabled((v) => !v)}
-                  className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-3.5 text-left text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     subtitlesEnabled
                       ? 'border-[#0064FF] bg-[#0064FF]/20 text-white'
                       : 'border-white/15 bg-white/5 text-slate-300'
