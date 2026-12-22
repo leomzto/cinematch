@@ -7,6 +7,7 @@ import path from 'node:path';
 import { TVHeroBanner } from '../TVHeroBanner';
 import { MediaCard } from '../MediaCard';
 import { MediaRail } from '../MediaRail';
+import { RatingPopcornSelector } from '../RatingPopcornSelector';
 import { TVSearchView } from '../TVSearchView';
 import { TVSettingsView } from '../TVSettingsView';
 import { useTVGridNavigation } from '../useTVGridNavigation';
@@ -400,5 +401,37 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
       expect(url.startsWith(prefix)).toBe(true);
       expect(url).toContain(`v${expectedVersion}`);
     }
+  });
+
+  it('Ciclo 2/5 (v1.8.8): RatingPopcornSelector expõe aria-pressed e aciona onRate e onToggleLike', () => {
+    const onRate = vi.fn();
+    const onToggleLike = vi.fn();
+
+    render(
+      <RatingPopcornSelector
+        rating={4}
+        liked={true}
+        onRate={onRate}
+        onToggleLike={onToggleLike}
+      />,
+    );
+
+    const bucket4 = screen.getByRole('button', { name: 'Avaliar com 4 baldes de pipoca' });
+    const bucket5 = screen.getByRole('button', { name: 'Avaliar com 5 baldes de pipoca' });
+    expect(bucket4).toHaveAttribute('aria-pressed', 'true');
+    expect(bucket5).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(bucket5);
+    expect(onRate).toHaveBeenCalledWith(5);
+
+    const gostei = screen.getByRole('button', { name: 'Gostei' });
+    const naoGostei = screen.getByRole('button', { name: 'Não gostei' });
+    expect(gostei).toHaveAttribute('aria-pressed', 'true');
+    expect(naoGostei).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(gostei);
+    fireEvent.click(naoGostei);
+    expect(onToggleLike).toHaveBeenNthCalledWith(1, true);
+    expect(onToggleLike).toHaveBeenNthCalledWith(2, false);
   });
 });

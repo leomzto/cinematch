@@ -495,7 +495,7 @@ export function TVTitleDetailModal({
         {/* Backdrop Header */}
         <div className="relative h-56 sm:h-72 w-full overflow-hidden bg-slate-900">
           {backdrop && (
-            <img src={backdrop} alt={item.title} className="h-full w-full object-cover" />
+            <img src={backdrop} alt={item.title} decoding="async" className="h-full w-full object-cover" />
           )}
           <div
             className={`absolute inset-0 bg-gradient-to-t ${
@@ -506,13 +506,23 @@ export function TVTitleDetailModal({
 
         <div className="relative -mt-16 px-5 pb-8 sm:px-8 space-y-6">
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold opacity-75">
-              <span>{item.type === 'SERIES' ? 'Série' : 'Filme'}</span>
+            <div className="flex flex-wrap items-center text-xs font-semibold opacity-75">
+              <span className="mr-2 mb-1">{item.type === 'SERIES' ? 'Série' : 'Filme'}</span>
               {(detail?.releaseYear ?? item.releaseYear) && (
-                <span>• {detail?.releaseYear ?? item.releaseYear}</span>
+                <span className="mr-2 mb-1">• {detail?.releaseYear ?? item.releaseYear}</span>
+              )}
+              {item.type === 'MOVIE' && (detail?.runtimeMinutes ?? item.runtimeMinutes) && (
+                <span className="mr-2 mb-1">• {detail?.runtimeMinutes ?? item.runtimeMinutes} min</span>
+              )}
+              {typeof (detail?.effectiveBrAge ?? item.effectiveBrAge) === 'number' && (
+                <span className="mr-2 mb-1 rounded border border-current/30 px-1.5 py-0.5 text-[11px] font-bold">
+                  {(detail?.effectiveBrAge ?? item.effectiveBrAge) === 0
+                    ? 'L'
+                    : `${detail?.effectiveBrAge ?? item.effectiveBrAge}+`}
+                </span>
               )}
               {(detail?.tmdbRating ?? item.tmdbRating) && (
-                <span className="inline-flex items-center gap-1 text-amber-400">
+                <span className="mr-2 mb-1 inline-flex items-center gap-1 text-amber-400">
                   • <Star className="h-3.5 w-3.5 fill-amber-400" />
                   {(detail?.tmdbRating ?? item.tmdbRating)?.toFixed(1)}
                 </span>

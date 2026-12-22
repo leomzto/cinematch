@@ -23,17 +23,17 @@ export function RatingPopcornSelector({
     <div
       data-tv-nav-row="detail-rating"
       data-tv-nav-wrap="true"
-      className={`flex flex-wrap items-center gap-4 rounded-2xl border p-3.5 ${
+      className={`flex flex-wrap items-center rounded-2xl border p-3.5 ${
         isLightTheme
           ? 'border-slate-200 bg-slate-50 text-slate-900'
           : 'border-white/10 bg-white/5 text-white'
       }`}
     >
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-bold uppercase tracking-wider opacity-70">
+      <div className="mr-4 mb-2 flex flex-col">
+        <span className="mb-1.5 text-[11px] font-bold uppercase tracking-wider opacity-70">
           Baldes de Pipoca ({rating ? `${rating}/6` : 'Sem nota'})
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center">
           {[1, 2, 3, 4, 5, 6].map((value) => {
             const active = (rating ?? 0) >= value;
             return (
@@ -41,9 +41,10 @@ export function RatingPopcornSelector({
                 key={value}
                 type="button"
                 disabled={saving}
+                aria-pressed={active}
                 aria-label={`Avaliar com ${value} baldes de pipoca`}
                 onClick={() => onRate(value)}
-                className={`flex h-9 w-9 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-white ${
+                className={`mr-1.5 last:mr-0 flex h-9 w-9 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-white ${
                   active
                     ? 'border-amber-400 bg-amber-500/20 text-amber-400'
                     : isLightTheme
@@ -58,14 +59,15 @@ export function RatingPopcornSelector({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-bold uppercase tracking-wider opacity-70">Reação</span>
-        <div className="flex items-center gap-2">
+      <div className="mb-2 flex flex-col">
+        <span className="mb-1.5 text-[11px] font-bold uppercase tracking-wider opacity-70">Reação</span>
+        <div className="flex items-center">
           <button
             type="button"
             disabled={saving}
+            aria-pressed={liked === true}
             onClick={() => onToggleLike(true)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
+            className={`mr-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
               liked === true
                 ? 'border-emerald-400 bg-emerald-500/20 text-emerald-400'
                 : isLightTheme
@@ -80,6 +82,7 @@ export function RatingPopcornSelector({
           <button
             type="button"
             disabled={saving}
+            aria-pressed={liked === false}
             onClick={() => onToggleLike(false)}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
               liked === false
