@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.6`** (`versionCode 31` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.7`** (`versionCode 32` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-21` (`v1.8.7`):** Ciclo 1/5 — paridade LG webOS sem `flex-gap` no HUD inferior de `TVPlayerOverlay.tsx`, `aria-label` nos controles de player (`Voltar do player`, `Voltar 15 segundos`, `Avançar 15 segundos`), `aria-pressed` no botão de legendas e `decoding="async"` na imagem de proteção OLED.
 - **`2026-12-21` (`v1.8.6`):** Fase 4 Ciclo 3 — paridade LG webOS sem `flex-gap` em `TVUpdateModal.tsx` e `TVTrailerModal.tsx`; correção do typo `leopm` → `leomzto` em `mobile.apkUrl` de `web/public/tv/version.json`; teste automatizado de contrato entre `CLAQUET_APP_VERSION` e `version.json`; publicação das Releases `v1.8.5` e `v1.8.6` no GitHub via `gh`.
 - **`2026-12-21` (`v1.8.5`):** Fase 4 Ciclo 2 — paridade LG webOS sem CSS Grid / `flex-gap` em `tv/page.tsx` (`streaming-bar`, `explore-grid`, `watchlist-grid`), `TVPlayerOverlay.tsx` e `TVSettingsView.tsx` (`settings-addons`, `settings-theme`); CTA `"Explorar Catálogo"` na Watchlist vazia; skeleton de largura fixa no Explore; foco automático D-Pad no erro de stream (`"Trocar Fonte"`).
 - **`2026-12-21` (`v1.8.4`):** Fase 4 Ciclo 1 — botão focável `"Próximo destaque"` no `TVHeroBanner.tsx` para troca manual de destaques via D-Pad; ação `"Limpar busca e filtros"` no estado vazio do `TVSearchView.tsx`; paridade LG webOS sem `flex-gap` em `TVSearchView.tsx` e `TVProfileView.tsx`; `safe-area-inset-top` no `MobileTopBar` (`MobileBottomNav.tsx`).

@@ -1118,6 +1118,7 @@ export function TVPlayerOverlay({
             <img
               src={screensaverImg}
               alt={screensaverItem?.title ?? 'Claquet'}
+              decoding="async"
               className="absolute inset-0 h-full w-full object-cover opacity-40 transition-opacity duration-1000"
             />
           )}
@@ -1176,6 +1177,7 @@ export function TVPlayerOverlay({
             <div className="flex items-center gap-3">
               <button
                 type="button"
+                aria-label="Voltar do player"
                 onClick={handleClose}
                 className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
               >
@@ -1207,8 +1209,8 @@ export function TVPlayerOverlay({
             />
 
             {/* Linha de botões (índices contínuos em buttonRefs) */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="flex flex-wrap items-center justify-between">
+              <div className="flex flex-wrap items-center">
                 <button
                   ref={(el) => {
                     buttonRefs.current[0] = el;
@@ -1219,7 +1221,7 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(0);
                   }}
                   onClick={togglePlayPause}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-white" />}
                   {playing ? 'Pausar' : 'Reproduzir'}
@@ -1230,12 +1232,13 @@ export function TVPlayerOverlay({
                     buttonRefs.current[1] = el;
                   }}
                   type="button"
+                  aria-label="Voltar 15 segundos"
                   onFocus={() => {
                     setFocusZone('buttons');
                     setFocusedBtnIndex(1);
                   }}
                   onClick={() => seekBarRef.current?.seekBy(-15)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCcw className="h-4 w-4" />
                   -15s
@@ -1246,24 +1249,26 @@ export function TVPlayerOverlay({
                     buttonRefs.current[2] = el;
                   }}
                   type="button"
+                  aria-label="Avançar 15 segundos"
                   onFocus={() => {
                     setFocusZone('buttons');
                     setFocusedBtnIndex(2);
                   }}
                   onClick={() => seekBarRef.current?.seekBy(15)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCw className="h-4 w-4" />
                   +15s
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <div className="flex flex-wrap items-center">
                 <button
                   ref={(el) => {
                     buttonRefs.current[3] = el;
                   }}
                   type="button"
+                  aria-pressed={subtitlesEnabled}
                   onFocus={() => {
                     setFocusZone('buttons');
                     setFocusedBtnIndex(3);
@@ -1272,7 +1277,7 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'subtitles' ? 'none' : 'subtitles'));
                     setFocusZone('drawer');
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
                     subtitlesEnabled
                       ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
                       : 'border-white/20 bg-white/10 text-slate-300'
@@ -1295,7 +1300,7 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
                     setFocusZone('drawer');
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <Layers className="h-4 w-4" />
                   Fontes ({sources.length})
@@ -1315,7 +1320,7 @@ export function TVPlayerOverlay({
                       setActiveDrawer((d) => (d === 'episodes' ? 'none' : 'episodes'));
                       setFocusZone('drawer');
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mr-2 sm:mr-3 mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <ListVideo className="h-4 w-4" />
                     Episódios
@@ -1335,7 +1340,7 @@ export function TVPlayerOverlay({
                     onClick={() =>
                       onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2.5 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mb-2 inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2.5 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <SkipForward className="h-4 w-4" />
                     Próximo Episódio
