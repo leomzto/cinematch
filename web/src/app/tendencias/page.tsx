@@ -99,6 +99,7 @@ export default function TendenciasPage() {
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
   const [hiddenIds, setHiddenIds] = useState<Set<number>>(() => new Set());
   const [hideWatchedOrListed, setHideWatchedOrListed] = useState(false);
+  const [highRatedOnly, setHighRatedOnly] = useState(false);
 
   const filterTrendItems = useCallback(
     (items: TrendContentItemDto[]) =>
@@ -107,9 +108,12 @@ export default function TendenciasPage() {
         if (hideWatchedOrListed && (i.userState?.isWatched || i.userState?.inWishlist)) {
           return false;
         }
+        if (highRatedOnly && (typeof i.tmdbRating !== 'number' || i.tmdbRating < 7)) {
+          return false;
+        }
         return true;
       }),
-    [hiddenIds, hideWatchedOrListed],
+    [hiddenIds, hideWatchedOrListed, highRatedOnly],
   );
 
   const loadTrends = useCallback(async () => {
@@ -180,6 +184,18 @@ export default function TendenciasPage() {
           >
             Ocultar assistidos/lista
           </button>
+          <button
+            type="button"
+            aria-pressed={highRatedOnly}
+            onClick={() => setHighRatedOnly((prev) => !prev)}
+            className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              highRatedOnly
+                ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Nota ≥ 7.0
+          </button>
         </div>
 
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Categorias de tendências">
@@ -213,6 +229,18 @@ export default function TendenciasPage() {
             }`}
           >
             Ocultar assistidos/lista
+          </button>
+          <button
+            type="button"
+            aria-pressed={highRatedOnly}
+            onClick={() => setHighRatedOnly((prev) => !prev)}
+            className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              highRatedOnly
+                ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Nota ≥ 7.0
           </button>
         </div>
       </div>

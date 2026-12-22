@@ -59,6 +59,24 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
   const returnFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [focusedIdx, setFocusedIdx] = useState(2);
   const focusedIdxRef = useRef(2);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('claquet:network-restored', goOnline);
+    window.addEventListener('claquet:network-lost', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('claquet:network-restored', goOnline);
+      window.removeEventListener('claquet:network-lost', goOffline);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -300,6 +318,12 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
 
       {/* Base: Configurações */}
       <div className="px-3 pb-5">
+        {!isOnline && (
+          <div className="mb-2 flex items-center justify-center gap-1.5 rounded-lg bg-rose-500/15 px-2 py-1 text-[10px] font-bold text-rose-300">
+            <span className="h-2 w-2 rounded-full bg-rose-400" />
+            {expanded && <span>Sem internet</span>}
+          </div>
+        )}
         <button
           ref={(el) => {
             itemRefs.current['settings'] = el;

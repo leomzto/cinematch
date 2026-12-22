@@ -259,6 +259,9 @@ export function initNativeTvAdapters(): void {
       }
     }
     window.addEventListener('hashchange', ensureTvFocusReady);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      window.dispatchEvent(new CustomEvent('claquet:network-lost'));
+    }
     window.addEventListener('online', () => {
       ensureTvFocusReady();
       window.dispatchEvent(new CustomEvent('claquet:network-restored'));
@@ -349,7 +352,7 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-      if (isWebOsEnv && kc === 461 && ev.key !== 'GoBack') {
+      if ((isWebOsEnv && kc === 461 && ev.key !== 'GoBack') || ev.key === 'XF86Back') {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));
         } catch {

@@ -1,22 +1,22 @@
 {
-  "version": "1.10.2",
-  "versionCode": 143,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.2/Claquet-TV-v1.10.2-AndroidTV.apk",
-  "sha256": "69ed5b758830dd835e6b5e8297670c8c47c9d4d37872deb649cce0d9911aa7dc",
+  "version": "1.10.3",
+  "versionCode": 144,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.3/Claquet-TV-v1.10.3-AndroidTV.apk",
+  "sha256": "9becbcd1ca05720901b14f977697af634127685ee8563d9eb69a9e6206f2bb44",
   "mandatory": false,
-  "changelog": "v1.10.2: resumo de horas estimadas na Watchlist (/watchlist), contador de episódios pendentes em /series, atalhos [ / ] de sincronia de legenda e Stop (413) no TVPlayerOverlay e suporte global à tecla MediaStop em Tizen, webOS e Android TV.",
+  "changelog": "v1.10.3: filtro Nota >= 7.0 em /tendencias, indicador de conexão offline na TVNavigationSidebar do Claquet TV+ e detecção de boot offline + tecla XF86Back unificada em native-tv-adapters.ts para Tizen e webOS.",
   "tv": {
-    "version": "1.10.2",
-    "versionCode": 143,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.2/Claquet-TV-v1.10.2-AndroidTV.apk",
-    "sha256": "69ed5b758830dd835e6b5e8297670c8c47c9d4d37872deb649cce0d9911aa7dc",
+    "version": "1.10.3",
+    "versionCode": 144,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.3/Claquet-TV-v1.10.3-AndroidTV.apk",
+    "sha256": "9becbcd1ca05720901b14f977697af634127685ee8563d9eb69a9e6206f2bb44",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.2",
-    "versionCode": 143,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.2/Claquet-v1.10.2-Android-Mobile.apk",
-    "sha256": "6569bf925d5b329af2996450f3fc496b969b99a8ea37d221542dd235bd9eb714",
+    "version": "1.10.3",
+    "versionCode": 144,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.3/Claquet-v1.10.3-Android-Mobile.apk",
+    "sha256": "8134fdb370868ea0c9de0e829dd0d80e3bb9b64d830cbeb2275a19a622d8f5c7",
     "mandatory": false
   }
 }
