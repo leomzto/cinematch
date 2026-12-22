@@ -41,6 +41,7 @@ import {
   deleteDiaryEntry,
   deleteTimelineActivity,
   getDiaryEntries,
+  getSearchSuggestions,
   getStatsOverview,
   getTimeline,
   getTmdbPosterUrl,
@@ -193,7 +194,34 @@ export default function HistoricoPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newEntryDate, setNewEntryDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [newContentId, setNewContentId] = useState('');
+  const [newContentTitle, setNewContentTitle] = useState('');
+  const [diaryTitleQuery, setDiaryTitleQuery] = useState('');
+  const [diaryTitleSuggestions, setDiaryTitleSuggestions] = useState<
+    Array<{ id: number; title: string; type: string; releaseYear: number | null }>
+  >([]);
   const [newBody, setNewBody] = useState('');
+
+  useEffect(() => {
+    const q = diaryTitleQuery.trim();
+    if (!createOpen || q.length < 2 || typeof getSearchSuggestions !== 'function') {
+      setDiaryTitleSuggestions([]);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void getSearchSuggestions(q)
+        .then((res) => {
+          if (active) setDiaryTitleSuggestions(res.contents ?? []);
+        })
+        .catch(() => {
+          if (active) setDiaryTitleSuggestions([]);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [createOpen, diaryTitleQuery]);
 
   // Edit diary state
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
@@ -1249,15 +1277,61 @@ export default function HistoricoPage() {
                     onChange={(event) => setNewEntryDate(event.target.value)}
                     required
                   />
-                  <Input
-                    label="ID do título vinculado (opcional)"
-                    name="contentId"
-                    type="number"
-                    min="1"
-                    placeholder="Ex.: 101"
-                    value={newContentId}
-                    onChange={(event) => setNewContentId(event.target.value)}
-                  />
+                  <div className="relative space-y-1.5">
+                    <Input
+                      label="Vincular título por nome (opcional)"
+                      name="contentSearch"
+                      type="search"
+                      placeholder="Digite o nome do filme ou série..."
+                      value={newContentTitle || diaryTitleQuery}
+                      onChange={(event) => {
+                        setNewContentId('');
+                        setNewContentTitle('');
+                        setDiaryTitleQuery(event.target.value);
+                      }}
+                    />
+                    {newContentId ? (
+                      <div className="flex items-center justify-between rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs">
+                        <span className="truncate font-medium text-[var(--text)]">
+                          Vinculado: {newContentTitle} (#{newContentId})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewContentId('');
+                            setNewContentTitle('');
+                            setDiaryTitleQuery('');
+                          }}
+                          className="ml-2 text-[var(--text-muted)] hover:text-[var(--text)]"
+                        >
+                          Limpar
+                        </button>
+                      </div>
+                    ) : diaryTitleSuggestions.length > 0 ? (
+                      <ul className="absolute z-20 max-h-48 w-full overflow-y-auto rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1 shadow-xl">
+                        {diaryTitleSuggestions.map((sug) => (
+                          <li key={sug.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNewContentId(String(sug.id));
+                                setNewContentTitle(sug.title);
+                                setDiaryTitleQuery('');
+                                setDiaryTitleSuggestions([]);
+                              }}
+                              className="flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 text-left text-xs text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                            >
+                              <span className="truncate font-medium">{sug.title}</span>
+                              <span className="ml-2 shrink-0 text-[var(--text-muted)]">
+                                {sug.type === 'MOVIE' ? 'Filme' : 'Série'}
+                                {sug.releaseYear ? ` • ${sug.releaseYear}` : ''}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="new-diary-body" className="block text-sm font-medium text-[var(--text)]">

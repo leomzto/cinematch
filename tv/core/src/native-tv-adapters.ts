@@ -268,6 +268,12 @@ export function initNativeTvAdapters(): void {
     });
     window.addEventListener('lowmemory', () => {
       try {
+        document.querySelectorAll('video').forEach((v) => {
+          if (v.paused && v.readyState > 0 && !v.currentSrc.startsWith('blob:')) {
+            v.removeAttribute('src');
+            v.load();
+          }
+        });
         window.dispatchEvent(new CustomEvent('claquet:tv-low-memory'));
       } catch {
         // ignore

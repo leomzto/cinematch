@@ -91,6 +91,9 @@ export function TVProfileView({
   const [selectedCollection, setSelectedCollection] = useState<CollectionDetailDto | null>(null);
   const [loadingCollectionDetail, setLoadingCollectionDetail] = useState(false);
   const [watchlistTab, setWatchlistTab] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
+  const [drawModalOpen, setDrawModalOpen] = useState(false);
+  const [drawTypeFilter, setDrawTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
+  const [drawMaxBrAge, setDrawMaxBrAge] = useState<'ALL' | '12' | '16'>('ALL');
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const libraryFetchedRef = useRef(false);
@@ -662,12 +665,8 @@ export function TVProfileView({
           {watchlistItems.length > 0 && (
             <button
               type="button"
-              aria-label="Sortear título da Minha Lista"
-              onClick={() => {
-                const idx = Math.floor(Math.random() * watchlistItems.length);
-                const picked = watchlistItems[idx];
-                if (picked) onSelectItem(picked);
-              }}
+              aria-label="Sortear título da Minha Lista com filtros"
+              onClick={() => setDrawModalOpen(true)}
               className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
             >
               <div className="flex items-center">
@@ -676,7 +675,7 @@ export function TVProfileView({
                 </div>
                 <div>
                   <p className="text-base font-extrabold">Sortear Título</p>
-                  <p className="text-xs opacity-65">Escolha aleatória da Watchlist</p>
+                  <p className="text-xs opacity-65">Escolha aleatória com filtros</p>
                 </div>
               </div>
               <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
@@ -684,6 +683,92 @@ export function TVProfileView({
           )}
         </div>
       </div>
+
+      {/* Sorteio TV+ com filtros */}
+      {drawModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sortear título da Watchlist"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDrawModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/80 p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4">
+            <h3 className="text-lg font-extrabold">Sortear Título (Watchlist)</h3>
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Formato</p>
+              <div data-tv-nav-row="draw-type" className="flex gap-2">
+                {(['ALL', 'MOVIE', 'SERIES'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={drawTypeFilter === t}
+                    onClick={() => setDrawTypeFilter(t)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      drawTypeFilter === t
+                        ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                        : 'border-white/15 bg-white/5 text-slate-200'
+                    }`}
+                  >
+                    {t === 'ALL' ? 'Todos' : t === 'MOVIE' ? 'Filmes' : 'Séries'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Classificação</p>
+              <div data-tv-nav-row="draw-age" className="flex gap-2">
+                {(['ALL', '12', '16'] as const).map((age) => (
+                  <button
+                    key={age}
+                    type="button"
+                    aria-pressed={drawMaxBrAge === age}
+                    onClick={() => setDrawMaxBrAge(age)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      drawMaxBrAge === age
+                        ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                        : 'border-white/15 bg-white/5 text-slate-200'
+                    }`}
+                  >
+                    {age === 'ALL' ? 'Qualquer' : `Até ${age}+`}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div data-tv-nav-row="draw-actions" className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDrawModalOpen(false)}
+                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  const pool = watchlistItems.filter((it) => {
+                    if (drawTypeFilter !== 'ALL' && it.type !== drawTypeFilter) return false;
+                    if (drawMaxBrAge !== 'ALL' && typeof it.effectiveBrAge === 'number') {
+                      if (it.effectiveBrAge > Number(drawMaxBrAge)) return false;
+                    }
+                    return true;
+                  });
+                  const finalPool = pool.length > 0 ? pool : watchlistItems;
+                  const picked = finalPool[Math.floor(Math.random() * finalPool.length)];
+                  setDrawModalOpen(false);
+                  if (picked) onSelectItem(picked);
+                }}
+                className="rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                Sortear Agora
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirmação de Logout */}
       {confirmLogout && (

@@ -424,6 +424,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL);
+    }
+
+    @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !isFinishing() && !isDestroyed() && getBridge() != null && getBridge().getWebView() != null) {

@@ -371,17 +371,52 @@ export default function BibliotecaPage() {
     setSearchLoading(true);
     const providerIds = selectedProviderIds.length > 0 ? selectedProviderIds : undefined;
     const timer = window.setTimeout(() => {
+      const fetchAllTabPages = async (
+        tabKey: 'watched' | 'favorites' | 'wishlist' | 'rated',
+      ): Promise<LibraryItemDto[]> => {
+        const first = await getLibrary({
+          tab: tabKey,
+          type: typeFilter === 'ALL' ? undefined : typeFilter,
+          sortBy,
+          order,
+          page: 1,
+          limit: 100,
+          providerIds,
+        });
+        const collected = [...(first?.items ?? [])];
+        const totalPages = Math.min(5, Math.ceil((first?.total ?? collected.length) / 100));
+        if (totalPages > 1) {
+          const rest = await Promise.all(
+            Array.from({ length: totalPages - 1 }, (_, i) =>
+              getLibrary({
+                tab: tabKey,
+                type: typeFilter === 'ALL' ? undefined : typeFilter,
+                sortBy,
+                order,
+                page: i + 2,
+                limit: 100,
+                providerIds,
+              }).catch(() => null),
+            ),
+          );
+          for (const r of rest) {
+            if (r?.items) collected.push(...r.items);
+          }
+        }
+        return collected;
+      };
+
       Promise.all([
-        getLibrary({ tab: 'watched', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100, providerIds }),
-        getLibrary({ tab: 'favorites', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100, providerIds }),
-        getLibrary({ tab: 'wishlist', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100, providerIds }),
-        getLibrary({ tab: 'rated', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100, providerIds }),
+        fetchAllTabPages('watched'),
+        fetchAllTabPages('favorites'),
+        fetchAllTabPages('wishlist'),
+        fetchAllTabPages('rated'),
       ])
         .then((results) => {
           if (cancelled) return;
           const map = new Map<number, LibraryItemDto>();
-          for (const res of results) {
-            for (const item of res?.items ?? []) {
+          for (const list of results) {
+            for (const item of list) {
               if (!map.has(item.content.id)) {
                 map.set(item.content.id, item);
               }
