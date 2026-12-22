@@ -69,6 +69,10 @@ export function TVSettingsView({
   const [addons, setAddons] = useState<CinestreamAddonView[]>([]);
   const [loadingAddons, setLoadingAddons] = useState(true);
   const [manifestInput, setManifestInput] = useState('');
+  const [imeUnlocked, setImeUnlocked] = useState<{ manifest: boolean; store: boolean }>({
+    manifest: false,
+    store: false,
+  });
   const [importing, setImporting] = useState(false);
   const [addonFeedback, setAddonFeedback] = useState<string | null>(null);
 
@@ -391,9 +395,18 @@ export function TVSettingsView({
           <input
             type="url"
             aria-label="URL do manifesto do add-on"
+            readOnly={!imeUnlocked.manifest}
             value={manifestInput}
             onChange={(e) => setManifestInput(e.target.value)}
-            placeholder="https://.../manifest.json"
+            onClick={() => setImeUnlocked((p) => ({ ...p, manifest: true }))}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.keyCode === 23) && !imeUnlocked.manifest) {
+                e.preventDefault();
+                setImeUnlocked((p) => ({ ...p, manifest: true }));
+              }
+            }}
+            onBlur={() => setImeUnlocked((p) => ({ ...p, manifest: false }))}
+            placeholder="https://.../manifest.json (OK para editar)"
             className={`flex-1 rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLight
                 ? 'border-slate-300 bg-slate-50 text-slate-900'
@@ -424,9 +437,18 @@ export function TVSettingsView({
               <input
                 type="text"
                 aria-label="Buscar add-ons na loja"
+                readOnly={!imeUnlocked.store}
                 value={storeSearch}
                 onChange={(e) => setStoreSearch(e.target.value)}
-                placeholder="Buscar na Loja de Addons (ex: Torrentio, Comet, Brazuca...)"
+                onClick={() => setImeUnlocked((p) => ({ ...p, store: true }))}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.keyCode === 23) && !imeUnlocked.store) {
+                    e.preventDefault();
+                    setImeUnlocked((p) => ({ ...p, store: true }));
+                  }
+                }}
+                onBlur={() => setImeUnlocked((p) => ({ ...p, store: false }))}
+                placeholder="Buscar na Loja de Addons (OK para editar)..."
                 className="w-full bg-transparent text-sm outline-none"
               />
             </div>

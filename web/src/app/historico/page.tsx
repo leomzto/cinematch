@@ -700,9 +700,9 @@ export default function HistoricoPage() {
       {/* Card editorial "<MÊS> EM CENA" */}
       <div className="flex flex-col justify-between gap-6 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 lg:flex-row lg:items-center">
         <div className="space-y-1.5">
-          <p className="eyebrow">{currentMonthUpper} EM CENA</p>
+          <p className="eyebrow">ANO EM CENA · {currentMonthUpper}</p>
           <h2 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
-            Um mês de novas perspectivas.
+            Suas perspectivas acumuladas no ano.
           </h2>
         </div>
 

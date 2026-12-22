@@ -194,15 +194,19 @@ export function SmartCriteriaFields({
             onChange={(e) => {
               const raw = e.target.value.trim();
               const parsed = raw === '' ? undefined : Number(raw);
-              const clamped =
-                parsed !== undefined && Number.isFinite(parsed)
-                  ? Math.max(1900, Math.min(2100, Math.trunc(parsed)))
-                  : undefined;
+              onChange({
+                ...criteria,
+                yearFrom: parsed !== undefined && Number.isFinite(parsed) ? Math.trunc(parsed) : undefined,
+              });
+            }}
+            onBlur={() => {
+              if (criteria.yearFrom === undefined) return;
+              const clamped = Math.max(1900, Math.min(2100, Math.trunc(criteria.yearFrom)));
               onChange({
                 ...criteria,
                 yearFrom: clamped,
                 yearTo:
-                  clamped !== undefined && criteria.yearTo !== undefined && criteria.yearTo < clamped
+                  criteria.yearTo !== undefined && criteria.yearTo < clamped
                     ? clamped
                     : criteria.yearTo,
               });
@@ -228,17 +232,19 @@ export function SmartCriteriaFields({
             onChange={(e) => {
               const raw = e.target.value.trim();
               const parsed = raw === '' ? undefined : Number(raw);
-              const clamped =
-                parsed !== undefined && Number.isFinite(parsed)
-                  ? Math.max(1900, Math.min(2100, Math.trunc(parsed)))
-                  : undefined;
+              onChange({
+                ...criteria,
+                yearTo: parsed !== undefined && Number.isFinite(parsed) ? Math.trunc(parsed) : undefined,
+              });
+            }}
+            onBlur={() => {
+              if (criteria.yearTo === undefined) return;
+              const clamped = Math.max(1900, Math.min(2100, Math.trunc(criteria.yearTo)));
               onChange({
                 ...criteria,
                 yearTo: clamped,
                 yearFrom:
-                  clamped !== undefined &&
-                  criteria.yearFrom !== undefined &&
-                  criteria.yearFrom > clamped
+                  criteria.yearFrom !== undefined && criteria.yearFrom > clamped
                     ? clamped
                     : criteria.yearFrom,
               });

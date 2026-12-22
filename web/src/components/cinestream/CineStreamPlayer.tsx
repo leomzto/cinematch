@@ -1337,7 +1337,7 @@ export function CineStreamPlayer({
             preload="metadata"
             style={{
               filter: brightnessLevel < 0.99 ? `brightness(${brightnessLevel.toFixed(2)})` : undefined,
-              touchAction: gestureHud ? 'none' : undefined,
+              touchAction: isFullscreen || gestureHud ? 'none' : 'pan-x',
             }}
             onTouchStart={(e) => {
               if (screenLocked || e.touches.length !== 1) return;

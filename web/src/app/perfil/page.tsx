@@ -87,6 +87,9 @@ function normalizeSocialHref(platform: keyof UserSocialLinksDto, value: string):
   if (platform === 'x') return `https://x.com/${cleanHandle}`;
   if (platform === 'tiktok') return `https://tiktok.com/@${cleanHandle}`;
   if (platform === 'letterboxd') return `https://letterboxd.com/${cleanHandle}`;
+  if (platform === 'website' && !/^(javascript|data|vbscript):/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
   return null;
 }
 

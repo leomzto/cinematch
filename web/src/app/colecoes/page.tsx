@@ -176,8 +176,8 @@ export default function ColecoesPage() {
     try {
       const updated = await updateSettings({ collectionViewMode: nextMode });
       setSettingsState(updated);
-    } catch {
-      // Keep local preference if settings sync fails silently
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Não foi possível salvar a visualização.');
     }
   }
 
