@@ -480,7 +480,7 @@ export default function ConfiguracoesPage() {
   const hasInitialLoadedRef = useRef(false);
 
   useEffect(() => {
-    if (user) {
+    if (user && !pendingProfileFlushRef.current) {
       setDisplayName(user.displayName ?? '');
       setUsername(user.username ?? '');
       setTimeZone(user.timeZone || 'America/Sao_Paulo');

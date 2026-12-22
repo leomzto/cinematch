@@ -95,6 +95,7 @@ export function TVProfileView({
   const [profileError, setProfileError] = useState<string | null>(null);
   const libraryFetchedRef = useRef(false);
   const logoutTriggerRef = useRef<HTMLElement | null>(null);
+  const lastCollectionBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const loadSummary = useCallback(() => {
     setProfileError(null);
@@ -161,10 +162,15 @@ export function TVProfileView({
     if (!selectedCollection) return undefined;
     const onBackFromCol = (e: KeyboardEvent) => {
       const code = e.keyCode || e.which;
-      if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || code === 10009 || code === 461) {
+      if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || code === 4 || code === 10009 || code === 461) {
         e.preventDefault();
         e.stopPropagation();
         setSelectedCollection(null);
+        setTimeout(() => {
+          if (lastCollectionBtnRef.current && document.body.contains(lastCollectionBtnRef.current)) {
+            lastCollectionBtnRef.current.focus();
+          }
+        }, 30);
       }
     };
     window.addEventListener('keydown', onBackFromCol, true);
@@ -453,7 +459,8 @@ export function TVProfileView({
                 >
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      lastCollectionBtnRef.current = e.currentTarget;
                       setLoadingCollectionDetail(true);
                       getCollectionDetail(col.id)
                         .then((detail) => setSelectedCollection(detail))

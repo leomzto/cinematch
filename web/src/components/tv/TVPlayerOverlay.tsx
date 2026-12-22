@@ -31,19 +31,18 @@ import {
   loadSubtitleSettings,
   saveSubtitleSettings,
 } from '@/lib/cinestream-subtitle-settings';
+import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@claquet/shared';
 import {
   isSourcePtBrAudio,
   type CinestreamSeasonInfo,
   type CinestreamSource,
 } from '@/lib/cinestream-api';
-import { convertSrtToVtt } from '@/lib/cinestream-player-utils';
+import { type InternalAudioTrackOption } from '@/lib/cinestream-player-utils';
 import {
-  buildSubtitleProxyFallbackUrl,
   getActiveSubtitleCues,
-  parseVttCues,
-  resolveSubtitleFetchUrl,
   type SubtitleCue,
 } from '@/lib/cinestream-subtitle-settings';
+import { loadSubtitleTrack } from '@/lib/subtitle-loader';
 import {
   tmdbImageUrl,
   type TVCatalogRailItem,
@@ -368,6 +367,8 @@ export function TVPlayerOverlay({
   initialPositionRef.current = initialPositionSeconds;
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(initialSourceIndex);
+  const [internalAudioTracks, setInternalAudioTracks] = useState<InternalAudioTrackOption[]>([]);
+  const [selectedInternalAudioIndex, setSelectedInternalAudioIndex] = useState<number | null>(null);
   const [playing, setPlaying] = useState(true);
   const [buffering, setBuffering] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -506,41 +507,23 @@ export function TVPlayerOverlay({
       await Promise.all(
         tracks.map(async (sub, idx) => {
           if (!sub.url) return;
-          const primaryUrl = resolveSubtitleFetchUrl(sub.url, apiBaseUrl);
-          if (!primaryUrl) return;
-
-          const fetchSubtitleText = async (targetUrl: string): Promise<string> => {
-            const res = await fetch(targetUrl, controller ? { signal: controller.signal } : undefined);
-            if (!res.ok) {
-              throw new Error(`HTTP ${res.status}`);
-            }
-            return res.text();
-          };
-
           try {
-            let rawText: string;
-            try {
-              rawText = await fetchSubtitleText(primaryUrl);
-            } catch (primaryErr) {
-              if (primaryErr instanceof DOMException && primaryErr.name === 'AbortError') {
-                throw primaryErr;
-              }
-              const proxyUrl = buildSubtitleProxyFallbackUrl(primaryUrl, apiBaseUrl);
-              if (!proxyUrl) throw primaryErr;
-              rawText = await fetchSubtitleText(proxyUrl);
+            const loaded = await loadSubtitleTrack(
+              sub.url,
+              apiBaseUrl,
+              controller ? controller.signal : undefined,
+              { fallbackProxyOnError: true },
+            );
+            if (cancelled) {
+              if (loaded.blobUrl) URL.revokeObjectURL(loaded.blobUrl);
+              return;
             }
-            if (cancelled) return;
-            const clean = rawText.replace(/^\uFEFF/, '').trim();
-            const vttText = /^WEBVTT\b/i.test(clean) ? `${clean}\n` : convertSrtToVtt(rawText);
-            const cues = parseVttCues(vttText);
-            if (cues.length > 0) {
-              nextCues[idx] = cues;
+            if (loaded.cues.length > 0) {
+              nextCues[idx] = loaded.cues;
             }
-            if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-              const blob = new Blob([vttText], { type: 'text/vtt;charset=utf-8' });
-              const blobUrl = URL.createObjectURL(blob);
-              createdBlobUrls.push(blobUrl);
-              nextUrls[idx] = blobUrl;
+            if (loaded.blobUrl) {
+              createdBlobUrls.push(loaded.blobUrl);
+              nextUrls[idx] = loaded.blobUrl;
             }
           } catch {
             // Mantém fallback via <track src={sub.url}> caso o fetch falhe
@@ -717,6 +700,8 @@ export function TVPlayerOverlay({
     let cancelled = false;
     setErrorMsg(null);
     setBuffering(true);
+    setInternalAudioTracks([]);
+    setSelectedInternalAudioIndex(null);
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -733,9 +718,35 @@ export function TVPlayerOverlay({
             const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
             const hls = new HlsMod({ enableWorker: !isFileProtocol });
             hlsRef.current = hls;
+            const syncHlsAudioTracks = () => {
+              const rawTracks = Array.isArray(hls.audioTracks) ? hls.audioTracks : [];
+              const mapped: InternalAudioTrackOption[] = rawTracks.map((t, idx) => {
+                const code = normalizeStreamingLanguageCode(t.lang, t.name) || t.lang || 'und';
+                const label = t.name || code.toUpperCase();
+                return {
+                  id: `hls-${t.id ?? idx}`,
+                  index: idx,
+                  engine: 'hls',
+                  code,
+                  label,
+                  isDubbed: isPtBrLanguage(code, label),
+                };
+              });
+              setInternalAudioTracks(mapped);
+              if (typeof hls.audioTrack === 'number' && hls.audioTrack >= 0) {
+                setSelectedInternalAudioIndex(hls.audioTrack);
+              }
+            };
+            hls.on(HlsMod.Events.AUDIO_TRACKS_UPDATED, syncHlsAudioTracks);
+            hls.on(HlsMod.Events.AUDIO_TRACK_SWITCHED, (_ev, data) => {
+              if (typeof data?.id === 'number') {
+                setSelectedInternalAudioIndex(data.id);
+              }
+            });
             hls.loadSource(activeSource.url);
             hls.attachMedia(video);
             hls.on(HlsMod.Events.MANIFEST_PARSED, () => {
+              syncHlsAudioTracks();
               const startPos = initialPositionRef.current;
               if (startPos > 3) {
                 video.currentTime = startPos;
@@ -1885,8 +1896,42 @@ export function TVPlayerOverlay({
               </div>
             </div>
           ) : activeDrawer === 'sources' ? (
-            <div className="space-y-2">
-              {sources.map((src, idx) => {
+            <div className="space-y-4">
+              {internalAudioTracks.length > 1 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Faixas de Áudio (HLS)
+                  </p>
+                  <div className="space-y-1.5">
+                    {internalAudioTracks.map((track) => {
+                      const active = track.index === selectedInternalAudioIndex;
+                      return (
+                        <button
+                          key={`hls-audio-${track.index}`}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            if (hlsRef.current) {
+                              hlsRef.current.audioTrack = track.index;
+                            }
+                            setSelectedInternalAudioIndex(track.index);
+                          }}
+                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                            active
+                              ? 'border-[#0064FF] bg-[#0064FF]/20 font-bold'
+                              : 'border-white/10 bg-white/5 hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="truncate">{track.label}</span>
+                          {active && <Check className="h-4 w-4 shrink-0 text-[#0064FF]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <div className="space-y-2">
+                {sources.map((src, idx) => {
                 const isPt = isSourcePtBrAudio(src);
                 const selected = idx === activeSourceIndex;
                 return (
@@ -1919,6 +1964,7 @@ export function TVPlayerOverlay({
                   </button>
                 );
               })}
+              </div>
             </div>
           ) : (
             <div className="space-y-4">

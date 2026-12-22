@@ -134,7 +134,9 @@ export class AddonManagerService {
   }
 
   async listUserAddons(userId: string | null): Promise<CineStreamAddonViewDto[]> {
-    await this.defaultAddons.ensureSynced();
+    if (!this.defaultAddons.isSynced()) {
+      await this.defaultAddons.ensureSynced();
+    }
 
     const [rows, prefsMap] = await Promise.all([
       this.prisma.cineStreamAddon.findMany({
@@ -152,7 +154,9 @@ export class AddonManagerService {
   }
 
   async getActiveAddonsForExecution(userId: string | null): Promise<ResolvedActiveAddon[]> {
-    await this.defaultAddons.ensureSynced();
+    if (!this.defaultAddons.isSynced()) {
+      await this.defaultAddons.ensureSynced();
+    }
 
     const [rows, prefsMap] = await Promise.all([
       this.prisma.cineStreamAddon.findMany({

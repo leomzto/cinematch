@@ -384,7 +384,15 @@ export default function SeriesPage() {
           <button
             type="button"
             aria-pressed={sectionTab === 'progress'}
-            onClick={() => setSectionTab('progress')}
+            onClick={() => {
+              setSectionTab('progress');
+              if (typeof window !== 'undefined' && window.history?.replaceState) {
+                const qs = new URLSearchParams(window.location.search);
+                qs.delete('tab');
+                const str = qs.toString();
+                window.history.replaceState(null, '', str ? `/series?${str}` : '/series');
+              }
+            }}
             className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-4 py-1.5 text-[12px] font-semibold transition-colors ${
               sectionTab === 'progress'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
@@ -397,7 +405,14 @@ export default function SeriesPage() {
           <button
             type="button"
             aria-pressed={sectionTab === 'upcoming'}
-            onClick={() => setSectionTab('upcoming')}
+            onClick={() => {
+              setSectionTab('upcoming');
+              if (typeof window !== 'undefined' && window.history?.replaceState) {
+                const qs = new URLSearchParams(window.location.search);
+                qs.set('tab', 'upcoming');
+                window.history.replaceState(null, '', `/series?${qs.toString()}`);
+              }
+            }}
             className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-4 py-1.5 text-[12px] font-semibold transition-colors ${
               sectionTab === 'upcoming'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'

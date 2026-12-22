@@ -63,11 +63,13 @@ public class ClaquetUpdaterPlugin extends Plugin {
             return;
         }
 
-        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-        startDownloadAndInstall(
-            getContext(),
-            trimmedUrl,
-            webView,
+    final String expectedSha256 = call.getString("sha256", null);
+    WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+    startDownloadAndInstall(
+        getContext(),
+        trimmedUrl,
+        expectedSha256,
+        webView,
             (progress, status, error) -> {
                 JSObject payload = new JSObject();
                 payload.put("progress", progress);
@@ -84,6 +86,17 @@ public class ClaquetUpdaterPlugin extends Plugin {
     public static void startDownloadAndInstall(
         Context context,
         String apkUrl,
+        WebView webView,
+        ProgressListener listener,
+        PluginCall call
+    ) {
+        startDownloadAndInstall(context, apkUrl, null, webView, listener, call);
+    }
+
+    public static void startDownloadAndInstall(
+        Context context,
+        String apkUrl,
+        String expectedSha256,
         WebView webView,
         ProgressListener listener,
         PluginCall call
@@ -198,6 +211,24 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 if (contentLength > 0L && downloaded < contentLength) {
                     apkFile.delete();
                     throw new IllegalStateException("Download incompleto da atualização. Tente novamente.");
+                }
+                if (expectedSha256 != null && !expectedSha256.trim().isEmpty()) {
+                    java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                    try (InputStream fis = new java.io.FileInputStream(apkFile)) {
+                        byte[] hashBuf = new byte[8192];
+                        int r;
+                        while ((r = fis.read(hashBuf)) != -1) {
+                            md.update(hashBuf, 0, r);
+                        }
+                    }
+                    StringBuilder hex = new StringBuilder();
+                    for (byte b : md.digest()) {
+                        hex.append(String.format("%02x", b));
+                    }
+                    if (!hex.toString().equalsIgnoreCase(expectedSha256.trim())) {
+                        apkFile.delete();
+                        throw new IllegalStateException("Falha na verificação de integridade (SHA-256) da atualização.");
+                    }
                 }
 
                 if (

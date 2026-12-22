@@ -35,23 +35,20 @@ import { getApiBaseUrl } from '@/lib/api';
 import type { CinestreamSource } from '@/lib/cinestream-api';
 import type { CastSeasonItem } from '@/lib/claquet-cast/types';
 import {
-  convertSrtToVtt,
   findNextAvailableSourceIndex,
   getAlternativeAudioSources,
   type InternalAudioTrackOption,
 } from '@/lib/cinestream-player-utils';
 import {
-  buildSubtitleProxyFallbackUrl,
   DEFAULT_SUBTITLE_SETTINGS,
   getActiveSubtitleCues,
   loadSubtitleSettings,
-  parseVttCues,
   probeStreamSource,
-  resolveSubtitleFetchUrl,
   saveSubtitleSettings,
   type SubtitleCue,
   type SubtitleSettings,
 } from '@/lib/cinestream-subtitle-settings';
+import { loadSubtitleTrack } from '@/lib/subtitle-loader';
 
 export interface CineStreamPlayerProps {
   title: string;
@@ -658,33 +655,18 @@ export function CineStreamPlayer({
       await Promise.all(
         externalSubs.map(async ({ sub, key }) => {
           if (!sub.url) return;
-          const primaryUrl = resolveSubtitleFetchUrl(sub.url, apiBaseUrl);
-          if (!primaryUrl) return;
           try {
-            let res = await fetch(primaryUrl, { signal: controller.signal });
-            if (!res.ok) {
-              const proxyUrl = buildSubtitleProxyFallbackUrl(primaryUrl, apiBaseUrl);
-              if (proxyUrl) {
-                res = await fetch(proxyUrl, { signal: controller.signal });
-              }
-            }
-            if (!res.ok) {
-              if (sub.format === 'srt' || sub.url.includes('/subtitles/proxy')) {
-                hadError = true;
-              }
+            const loaded = await loadSubtitleTrack(sub.url, apiBaseUrl, controller.signal);
+            if (cancelled) {
+              if (loaded.blobUrl) URL.revokeObjectURL(loaded.blobUrl);
               return;
             }
-            const rawText = await res.text();
-            if (cancelled) return;
-            const clean = rawText.replace(/^\uFEFF/, '').trim();
-            const vttText = /^WEBVTT\b/i.test(clean) ? `${clean}\n` : convertSrtToVtt(rawText);
-            const blob = new Blob([vttText], { type: 'text/vtt;charset=utf-8' });
-            const blobUrl = URL.createObjectURL(blob);
-            createdBlobUrls.push(blobUrl);
-            nextMap[key] = blobUrl;
-            const cues = parseVttCues(vttText);
-            if (cues.length > 0) {
-              nextCues[key] = cues;
+            if (loaded.blobUrl) {
+              createdBlobUrls.push(loaded.blobUrl);
+              nextMap[key] = loaded.blobUrl;
+            }
+            if (loaded.cues.length > 0) {
+              nextCues[key] = loaded.cues;
             }
           } catch (err) {
             if (err instanceof DOMException && err.name === 'AbortError') return;

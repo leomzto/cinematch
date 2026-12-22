@@ -332,7 +332,7 @@ function parseFiltersFromUrlSearch(params: URLSearchParams | null): SearchFilter
   };
 }
 
-function syncUrlWithFilters(q: string, filters: SearchFilterState): void {
+function syncUrlWithFilters(q: string, filters: SearchFilterState, page = 1): void {
   if (typeof window === 'undefined' || !window.history?.replaceState) return;
   const qs = new URLSearchParams();
   if (q.trim()) qs.set('q', q.trim());
@@ -362,6 +362,7 @@ function syncUrlWithFilters(q: string, filters: SearchFilterState): void {
   if (filters.sort !== 'relevance') qs.set('sort', filters.sort);
   const defaultDir: SortOrder = filters.sort === 'title' ? 'asc' : 'desc';
   if (filters.sortDir !== defaultDir) qs.set('sortDir', filters.sortDir);
+  if (page > 1) qs.set('page', String(page));
 
   const str = qs.toString();
   window.history.replaceState(null, '', str ? `/busca?${str}` : '/busca');
@@ -639,25 +640,52 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
       setSuggestionsOpen(false);
 
       try {
-        const yearFromNum = activeFilters.yearFrom.trim()
+        let yearFromNum = activeFilters.yearFrom.trim()
           ? Number(activeFilters.yearFrom)
           : undefined;
-        const yearToNum = activeFilters.yearTo.trim() ? Number(activeFilters.yearTo) : undefined;
-        const minTmdbNum = activeFilters.minTmdbRating.trim()
+        let yearToNum = activeFilters.yearTo.trim() ? Number(activeFilters.yearTo) : undefined;
+        if (
+          typeof yearFromNum === 'number' &&
+          typeof yearToNum === 'number' &&
+          Number.isFinite(yearFromNum) &&
+          Number.isFinite(yearToNum) &&
+          yearFromNum > yearToNum
+        ) {
+          [yearFromNum, yearToNum] = [yearToNum, yearFromNum];
+        }
+        let minTmdbNum = activeFilters.minTmdbRating.trim()
           ? Number(activeFilters.minTmdbRating)
           : undefined;
-        const maxTmdbNum = activeFilters.maxTmdbRating.trim()
+        let maxTmdbNum = activeFilters.maxTmdbRating.trim()
           ? Number(activeFilters.maxTmdbRating)
           : undefined;
+        if (
+          typeof minTmdbNum === 'number' &&
+          typeof maxTmdbNum === 'number' &&
+          Number.isFinite(minTmdbNum) &&
+          Number.isFinite(maxTmdbNum) &&
+          minTmdbNum > maxTmdbNum
+        ) {
+          [minTmdbNum, maxTmdbNum] = [maxTmdbNum, minTmdbNum];
+        }
         const minImdbNum = activeFilters.minImdbRating.trim()
           ? Number(activeFilters.minImdbRating)
           : undefined;
-        const minRuntimeNum = activeFilters.minRuntime.trim()
+        let minRuntimeNum = activeFilters.minRuntime.trim()
           ? Number(activeFilters.minRuntime)
           : undefined;
-        const maxRuntimeNum = activeFilters.maxRuntime.trim()
+        let maxRuntimeNum = activeFilters.maxRuntime.trim()
           ? Number(activeFilters.maxRuntime)
           : undefined;
+        if (
+          typeof minRuntimeNum === 'number' &&
+          typeof maxRuntimeNum === 'number' &&
+          Number.isFinite(minRuntimeNum) &&
+          Number.isFinite(maxRuntimeNum) &&
+          minRuntimeNum > maxRuntimeNum
+        ) {
+          [minRuntimeNum, maxRuntimeNum] = [maxRuntimeNum, minRuntimeNum];
+        }
         const studioIdNum = activeFilters.studioId.trim()
           ? Number(activeFilters.studioId)
           : undefined;
@@ -715,6 +743,7 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
         setFranchises(res.franchises);
         setTotal(res.total);
         setPage(res.page);
+        syncUrlWithFilters(activeQ, activeFilters, res.page);
 
         if (opts.saveHistory && isAuthenticated && activeQ.trim()) {
           void getSearchHistory()
@@ -2730,14 +2759,6 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                     >
                       {item.title}
                     </Link>
-                    <button
-                      type="button"
-                      aria-label={`Mais opções para ${item.title}`}
-                      onClick={() => setQuickActionItem(item)}
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
-                    >
-                      <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-muted)]">

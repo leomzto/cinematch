@@ -83,6 +83,10 @@ export class DefaultAddonsService implements OnModuleInit {
     await this.ensureSynced();
   }
 
+  isSynced(): boolean {
+    return this.syncedOnce;
+  }
+
   async ensureSynced(): Promise<void> {
     if (this.syncedOnce) return;
     if (!this.syncPromise) {

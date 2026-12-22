@@ -159,6 +159,13 @@ export function initNativeTvAdapters(): void {
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       } else {
         document.documentElement.dataset.tvWindowFocused = 'false';
+        if (w.tizen || isWebOsEnv) {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+          } catch {
+            // ignore
+          }
+        }
       }
     });
     document.addEventListener('webkitvisibilitychange', () => {
@@ -167,6 +174,13 @@ export function initNativeTvAdapters(): void {
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       } else {
         document.documentElement.dataset.tvWindowFocused = 'false';
+        if (w.tizen || isWebOsEnv) {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+          } catch {
+            // ignore
+          }
+        }
       }
     });
     window.addEventListener('focus', ensureTvFocusReady);
