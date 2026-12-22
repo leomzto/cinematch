@@ -55,7 +55,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl ${
+        className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto overscroll-contain border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl ${
           isSheet ? 'rounded-t-[20px] sm:rounded-[16px]' : 'rounded-[16px]'
         }`}
       >
@@ -76,7 +76,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+            className="inline-flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

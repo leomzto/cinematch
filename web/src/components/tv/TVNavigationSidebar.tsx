@@ -205,7 +205,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           aria-label={userName || 'Perfil'}
           aria-current={activeSection === 'profile' ? 'page' : undefined}
           onClick={() => selectAndReturnFocus('profile')}
-          className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none ${
+          className={`group relative flex items-center rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none ${
             profileFocused
               ? 'ring-2 ring-white bg-[#0064FF] text-white'
               : `focus:ring-2 focus:ring-[#0064FF] ${
@@ -231,7 +231,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
             </div>
           )}
           {expanded && (
-            <div className="min-w-0 flex-1">
+            <div className="ml-3 min-w-0 flex-1">
               <p className="truncate text-sm font-bold">{userName || 'Perfil'}</p>
               <p className="truncate text-[11px] opacity-60">Conta Claquet</p>
             </div>
@@ -257,7 +257,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
               onClick={() => selectAndReturnFocus(item.id)}
-              className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
+              className={`group relative flex items-center rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
                 isFocused
                   ? 'ring-2 ring-white bg-[#0064FF] text-white'
                   : `focus:ring-2 focus:ring-[#0064FF] ${
@@ -277,7 +277,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
                 <span className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#0064FF]" />
               )}
               <Icon className="h-5 w-5 shrink-0" />
-              {expanded && <span className="truncate text-sm font-semibold">{item.label}</span>}
+              {expanded && <span className="ml-3.5 truncate text-sm font-semibold">{item.label}</span>}
             </button>
           );
         })}
@@ -295,7 +295,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           aria-label="Configurações"
           aria-current={activeSection === 'settings' ? 'page' : undefined}
           onClick={() => selectAndReturnFocus('settings')}
-          className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
+          className={`group relative flex w-full items-center rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
             settingsFocused
               ? 'ring-2 ring-white bg-[#0064FF] text-white'
               : `focus:ring-2 focus:ring-[#0064FF] ${
@@ -313,7 +313,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
             <span className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#0064FF]" />
           )}
           <Settings className="h-5 w-5 shrink-0" />
-          {expanded && <span className="truncate text-sm font-semibold">Configurações</span>}
+          {expanded && <span className="ml-3.5 truncate text-sm font-semibold">Configurações</span>}
         </button>
       </div>
     </aside>

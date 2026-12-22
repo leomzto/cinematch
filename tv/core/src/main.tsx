@@ -5,15 +5,54 @@ import { initNativeTvAdapters } from './native-tv-adapters';
 import { AuthProvider } from './tv-auth-shim';
 import ClaquetTvPage from '../../../web/src/app/tv/page';
 
+interface TVErrorBoundaryState {
+  hasError: boolean;
+}
+
+class TVErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  TVErrorBoundaryState
+> {
+  state: TVErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): TVErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen flex-col items-center justify-center bg-[#09090b] p-8 text-center text-white">
+          <h1 className="text-2xl font-extrabold">Algo deu errado no Claquet TV+</h1>
+          <p className="mt-2 max-w-md text-sm text-slate-300">
+            Recarregue a interface para restaurar a navegação por controle remoto.
+          </p>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => window.location.reload()}
+            className="mt-6 rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          >
+            Recarregar Claquet TV+
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 initNativeTvAdapters();
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <AuthProvider>
-        <ClaquetTvPage />
-      </AuthProvider>
+      <TVErrorBoundary>
+        <AuthProvider>
+          <ClaquetTvPage />
+        </AuthProvider>
+      </TVErrorBoundary>
     </React.StrictMode>,
   );
 }
