@@ -65,11 +65,12 @@ export const TVHeroBanner = memo(function TVHeroBanner({
     >
       {backdrop && (
         <img
+          key={current.id}
           src={backdrop}
           alt={current.title}
           decoding="async"
           fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700"
+          className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 animate-in fade-in"
         />
       )}
 

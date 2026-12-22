@@ -378,19 +378,27 @@ export function TVPlayerOverlay({
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(preferences.subtitleLanguage !== 'off');
   const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState(0);
   const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>(() => {
-    const saved = loadSubtitleSettings();
-    if (saved.size === 'sm') return 'small';
-    if (saved.size === 'lg' || saved.size === 'xl') return 'large';
-    if (saved.size === 'md') return 'medium';
+    if (typeof window !== 'undefined' && window.localStorage.getItem('claquet:subtitle-settings:v1')) {
+      const saved = loadSubtitleSettings();
+      if (saved.size === 'sm') return 'small';
+      if (saved.size === 'lg' || saved.size === 'xl') return 'large';
+      if (saved.size === 'md') return 'medium';
+    }
     return preferences.subtitleSize === 'sm' ? 'small' : preferences.subtitleSize === 'lg' ? 'large' : 'medium';
   });
   const [subtitleColor, setSubtitleColor] = useState<SubtitleColor>(() => {
-    const saved = loadSubtitleSettings();
-    return saved.color.toLowerCase() === '#facc15' ? 'yellow' : 'white';
+    if (typeof window !== 'undefined' && window.localStorage.getItem('claquet:subtitle-settings:v1')) {
+      const saved = loadSubtitleSettings();
+      return saved.color.toLowerCase() === '#facc15' ? 'yellow' : 'white';
+    }
+    return 'white';
   });
   const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState<number>(() => {
-    const saved = loadSubtitleSettings();
-    return typeof saved.delaySeconds === 'number' ? saved.delaySeconds : (preferences.subtitleOffsetSec ?? 0);
+    if (typeof window !== 'undefined' && window.localStorage.getItem('claquet:subtitle-settings:v1')) {
+      const saved = loadSubtitleSettings();
+      if (typeof saved.delaySeconds === 'number') return saved.delaySeconds;
+    }
+    return preferences.subtitleOffsetSec ?? 0;
   });
 
   useEffect(() => {

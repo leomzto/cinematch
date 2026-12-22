@@ -609,10 +609,12 @@ export default function ConfiguracoesPage() {
   }
 
   function updateFormImmediate(patch: Partial<UserSettingsDto>) {
-    if (!form) return;
+    const baseForm = latestFormRef.current ?? form;
+    if (!baseForm) return;
     if (settingsTimerRef.current) window.clearTimeout(settingsTimerRef.current);
     pendingSettingsFlushRef.current = null;
-    const nextForm: UserSettingsDto = { ...form, ...patch };
+    const nextForm: UserSettingsDto = { ...baseForm, ...patch };
+    latestFormRef.current = nextForm;
     setForm(nextForm);
     void commitSettings(nextForm);
   }

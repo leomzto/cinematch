@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
   Film,
@@ -60,21 +60,25 @@ export default function EstatisticasPage() {
   const [overview, setOverview] = useState<StatsOverviewDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const statsSeqRef = useRef(0);
 
   const loadData = useCallback(async () => {
     if (!isAuthenticated) return;
+    const seq = ++statsSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const yearNum = selectedYear ? Number(selectedYear) : undefined;
       const statsRes = await getStatsOverview(Number.isFinite(yearNum) ? yearNum : undefined);
+      if (seq !== statsSeqRef.current) return;
       setOverview(statsRes);
     } catch (err) {
+      if (seq !== statsSeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar suas estatísticas.',
       );
     } finally {
-      setLoading(false);
+      if (seq === statsSeqRef.current) setLoading(false);
     }
   }, [isAuthenticated, selectedYear]);
 

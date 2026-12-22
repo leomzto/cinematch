@@ -177,6 +177,7 @@ export default function ClaquetTvPage() {
   const [explorePage, setExplorePage] = useState(1);
   const [exploreTotalPages, setExploreTotalPages] = useState(1);
   const [loadingExploreMore, setLoadingExploreMore] = useState(false);
+  const [exploreError, setExploreError] = useState<string | null>(null);
   const exploreSentinelRef = useRef<HTMLDivElement | null>(null);
   const searchLoadMoreRef = useRef<(() => void) | null>(null);
   const pendingProgressSyncRef = useRef<Promise<unknown> | null>(null);
@@ -421,6 +422,8 @@ export default function ClaquetTvPage() {
       } catch {
         if (!append) {
           setCatalogError('Não foi possível carregar o catálogo. Verifique sua conexão.');
+        } else {
+          setExploreError('Não foi possível carregar mais títulos. Tente novamente.');
         }
       } finally {
         if (!append) setLoadingCatalog(false);
@@ -466,6 +469,7 @@ export default function ClaquetTvPage() {
         return;
       }
       if (append) setLoadingExploreMore(true);
+      setExploreError(null);
       const typeParam =
         targetSection === 'movies' ? 'MOVIE' : targetSection === 'series' ? 'SERIES' : 'ALL';
       try {
@@ -489,6 +493,8 @@ export default function ClaquetTvPage() {
       } catch {
         if (!append) {
           setCatalogError('Não foi possível carregar o catálogo. Verifique sua conexão.');
+        } else {
+          setExploreError('Não foi possível carregar mais títulos. Tente novamente.');
         }
       } finally {
         if (append) setLoadingExploreMore(false);
@@ -782,6 +788,13 @@ export default function ClaquetTvPage() {
           seasons: [],
           initialPositionSeconds: 0,
         });
+        setTimeout(() => {
+          if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+            lastFocusedCardRef.current.focus({ preventScroll: true });
+          } else {
+            focusFirstInTVMain('[data-tv-main="true"]');
+          }
+        }, 30);
         return;
       }
       if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || code === 37 || code === 38 || code === 39 || code === 40) {
@@ -1926,7 +1939,19 @@ export default function ClaquetTvPage() {
                             />
                           ))}
                       </div>
-                      <div ref={exploreSentinelRef} className="flex justify-center py-4">
+                      <div ref={exploreSentinelRef} className="flex flex-col items-center gap-3 py-4">
+                        {exploreError && (
+                          <div data-tv-nav-row="explore-error" className="flex items-center gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-200">
+                            <span>{exploreError}</span>
+                            <button
+                              type="button"
+                              onClick={() => void loadExploreGrid(section, explorePage + 1, true)}
+                              className="rounded-lg bg-[#0064FF] px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                            >
+                              Tentar novamente
+                            </button>
+                          </div>
+                        )}
                         {loadingExploreMore && (
                           <span className="inline-flex items-center text-xs opacity-75">
                             <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#0064FF]" />
@@ -2272,16 +2297,22 @@ export default function ClaquetTvPage() {
             <div data-tv-nav-row="direct-english-actions" className="mt-5 flex justify-end gap-2.5">
               <button
                 type="button"
-                autoFocus
-                onClick={() =>
+                onClick={() => {
                   setDirectEnglishModal({
                     open: false,
                     item: null,
                     nonPtSources: [],
                     seasons: [],
                     initialPositionSeconds: 0,
-                  })
-                }
+                  });
+                  setTimeout(() => {
+                    if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+                      lastFocusedCardRef.current.focus({ preventScroll: true });
+                    } else {
+                      focusFirstInTVMain('[data-tv-main="true"]');
+                    }
+                  }, 30);
+                }}
                 className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold"
               >
                 Cancelar / Voltar

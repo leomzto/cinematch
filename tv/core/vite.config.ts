@@ -114,8 +114,19 @@ function replaceColorMix(value: string): string {
     }
     if (end === -1) break;
     const inner = out.slice(idx + 'color-mix('.length, end);
-    const parts = splitCssArgs(inner);
-    const baseCandidate = (parts[1] ?? '').trim().replace(/\s+\d+%$/, '').trim();
+    const commaParts: string[] = [];
+    let pDepth = 0;
+    let start = 0;
+    for (let j = 0; j < inner.length; j++) {
+      if (inner[j] === '(') pDepth++;
+      else if (inner[j] === ')') pDepth = Math.max(0, pDepth - 1);
+      else if (inner[j] === ',' && pDepth === 0) {
+        commaParts.push(inner.slice(start, j).trim());
+        start = j + 1;
+      }
+    }
+    commaParts.push(inner.slice(start).trim());
+    const baseCandidate = (commaParts[1] ?? '').replace(/\s+\d+%$/, '').trim();
     const fallbackColor =
       baseCandidate && !/^(transparent|currentcolor|oklch|oklab)/i.test(baseCandidate)
         ? baseCandidate

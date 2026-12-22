@@ -158,6 +158,20 @@ export function TVProfileView({
   }, [activeSubPage]);
 
   useEffect(() => {
+    if (!selectedCollection) return undefined;
+    const onBackFromCol = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || code === 10009 || code === 461) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSelectedCollection(null);
+      }
+    };
+    window.addEventListener('keydown', onBackFromCol, true);
+    return () => window.removeEventListener('keydown', onBackFromCol, true);
+  }, [selectedCollection]);
+
+  useEffect(() => {
     if (!confirmLogout) {
       if (logoutTriggerRef.current && document.body.contains(logoutTriggerRef.current)) {
         logoutTriggerRef.current.focus();
