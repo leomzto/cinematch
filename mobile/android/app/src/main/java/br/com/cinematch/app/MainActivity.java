@@ -259,6 +259,9 @@ public class MainActivity extends BridgeActivity {
                             "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
                             null
                         );
+                        if (isFinishing()) {
+                            webView.onPause();
+                        }
                     }
                 } catch (Throwable ignored) {}
             });

@@ -796,9 +796,13 @@ export default function ConteudoDetailPage() {
 
   if (loading) {
     return (
-      <Card className="py-12 text-center text-sm text-[var(--text-muted)]">
-        Carregando ficha do título...
-      </Card>
+      <div aria-busy="true" aria-label="Carregando ficha do título" className="space-y-6">
+        <div className="h-64 animate-pulse rounded-[16px] border border-[var(--border)] bg-[var(--bg-elevated)]" />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="h-32 animate-pulse rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)]" />
+          <div className="h-32 animate-pulse rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] sm:col-span-2" />
+        </div>
+      </div>
     );
   }
 

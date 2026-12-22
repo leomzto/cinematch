@@ -1,22 +1,22 @@
 {
-  "version": "1.8.97",
-  "versionCode": 122,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.97/Claquet-TV-v1.8.97-AndroidTV.apk",
-  "sha256": "59939ec716a617d5978731c119aeb132b1c03cd8df372106ee0791f07a1c6b9b",
+  "version": "1.8.98",
+  "versionCode": 123,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.98/Claquet-TV-v1.8.98-AndroidTV.apk",
+  "sha256": "efa814292f298908f0bfe0cdd66d782f7afc0e71f9ca0e32741208bd00889962",
   "mandatory": false,
-  "changelog": "v1.8.97: /calendario com feedback visual opacity-60 ao recarregar filtros; /historico migrando exclusão de diário para <Modal> acessível; /busca sincronizando alterações internas de query string e filtros; TVPlayerOverlay com background probing (probeStreamSource) das fontes alternativas e título unificado Faixas de Áudio; Android TV MainActivity.onStop disparando flush de progresso; Tizen registrando tecla Exit.",
+  "changelog": "v1.8.98: /watchlist exibindo Carregar mais em ambos os modos (LIST e GRID); /coop/[code] adicionando aria-live=polite no card ativo de votação; /colecoes/[id] confirmando rotação de link ativo via <Modal>; /descoberta e /conteudo/[id] com skeletons estruturais de carregamento; /perfil sem eslint-disable em editProfileOpen; TVPlayerOverlay com suporte completo a DASH (dashjs) + faixas de áudio DASH e auto-fallback pulando fontes indisponíveis; Tizen Exit key fechando app; Android TV onStop pausando WebView ao finalizar.",
   "tv": {
-    "version": "1.8.97",
-    "versionCode": 122,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.97/Claquet-TV-v1.8.97-AndroidTV.apk",
-    "sha256": "59939ec716a617d5978731c119aeb132b1c03cd8df372106ee0791f07a1c6b9b",
+    "version": "1.8.98",
+    "versionCode": 123,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.98/Claquet-TV-v1.8.98-AndroidTV.apk",
+    "sha256": "efa814292f298908f0bfe0cdd66d782f7afc0e71f9ca0e32741208bd00889962",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.97",
-    "versionCode": 122,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.97/Claquet-v1.8.97-Android-Mobile.apk",
-    "sha256": "ffb4db11011b512355ed2689b60f4d0e463a0f18ebeb69fba29ec1eed96baf77",
+    "version": "1.8.98",
+    "versionCode": 123,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.98/Claquet-v1.8.98-Android-Mobile.apk",
+    "sha256": "b3007d936c1dcadd608d6090de22522c923858f5f8a32c98de50dea3740db850",
     "mandatory": false
   }
 }

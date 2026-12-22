@@ -1141,9 +1141,18 @@ export default function DescobertaPage() {
 
       {/* Main 2-column Discovery Stage (Figma 03 Desktop & 13 Mobile) */}
       {loadingDeck || (!topCard && hasMore) ? (
-        <Card className="flex h-[460px] items-center justify-center">
-          <p className="text-[13px] text-[var(--text-muted)]">Buscando títulos para sua fila...</p>
-        </Card>
+        <div
+          aria-busy="true"
+          aria-label="Buscando títulos para sua fila"
+          className="grid gap-6 lg:grid-cols-[360px_1fr]"
+        >
+          <div className="aspect-[2/3] animate-pulse rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]" />
+          <div className="space-y-4 rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
+            <div className="h-7 w-2/3 animate-pulse rounded bg-[var(--bg-muted)]" />
+            <div className="h-4 w-1/3 animate-pulse rounded bg-[var(--bg-muted)]" />
+            <div className="h-24 w-full animate-pulse rounded bg-[var(--bg-muted)]" />
+          </div>
+        </div>
       ) : !topCard ? (
         <Card className="mx-auto max-w-xl space-y-5 text-center">
           <div className="space-y-2">

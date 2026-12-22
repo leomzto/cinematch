@@ -955,7 +955,10 @@ export default function CoopRoomPage() {
                       <span>Escolhas privadas até encerrar a rodada</span>
                     </div>
 
-                    <div className="overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] sm:flex">
+                    <div
+                      aria-live="polite"
+                      className="overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] sm:flex"
+                    >
                       <img
                         src={getTmdbPosterUrl(nextDeckItem.content.posterPath, 'w500')}
                         alt={`Pôster de ${nextDeckItem.content.title}`}

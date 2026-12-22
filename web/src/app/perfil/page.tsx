@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -169,9 +169,15 @@ export default function PerfilPage() {
   const [favSearch, setFavSearch] = useState('');
   const [savingFavSlot, setSavingFavSlot] = useState(false);
   const [loadingShowcase, setLoadingShowcase] = useState(false);
+  const wasEditOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!editProfileOpen || !user) return;
+    if (!editProfileOpen) {
+      wasEditOpenRef.current = false;
+      return;
+    }
+    if (!user || wasEditOpenRef.current) return;
+    wasEditOpenRef.current = true;
     setEditDisplayName(user.displayName ?? '');
     setEditUsername(user.username ?? '');
     setEditBio(user.bio ?? '');
@@ -186,8 +192,7 @@ export default function PerfilPage() {
     setEditShareActivity(user.shareActivity ?? true);
     setUsernameStatus('idle');
     setProfileEditError(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editProfileOpen]);
+  }, [editProfileOpen, user]);
 
   const currentUsernameLower = (user?.username ?? '').toLowerCase();
 

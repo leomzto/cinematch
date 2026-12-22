@@ -1501,22 +1501,22 @@ export default function WatchlistPage() {
               </div>
             </section>
           ) : null}
-
-          {items.length < total ? (
-            <div className="flex justify-center pt-2">
-              <Button
-                variant="secondary"
-                disabled={loadingMore}
-                onClick={() => void loadMoreWatchlist()}
-              >
-                {loadingMore
-                  ? 'Carregando mais...'
-                  : `Carregar mais (${items.length} de ${total})`}
-              </Button>
-            </div>
-          ) : null}
         </>
       )}
+
+      {items.length < total ? (
+        <div className="flex justify-center pt-2">
+          <Button
+            variant="secondary"
+            disabled={loadingMore}
+            onClick={() => void loadMoreWatchlist()}
+          >
+            {loadingMore
+              ? 'Carregando mais...'
+              : `Carregar mais (${items.length} de ${total})`}
+          </Button>
+        </div>
+      ) : null}
 
       <Modal
         open={Boolean(pendingMarkWatched)}

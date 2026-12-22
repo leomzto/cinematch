@@ -91,7 +91,9 @@ export default function ColecaoDetailPage() {
 
   // Share
   const [copiedShare, setCopiedShare] = useState(false);
-  const [confirmAction, setConfirmAction] = useState<'revoke-share' | 'soft-delete' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<
+    'revoke-share' | 'soft-delete' | 'rotate-share' | null
+  >(null);
 
   const loadDetail = useCallback(
     async (silent = false) => {
@@ -771,7 +773,7 @@ export default function ColecaoDetailPage() {
                 <Button
                   variant="secondary"
                   disabled={busy}
-                  onClick={() => void handleGenerateShare()}
+                  onClick={() => setConfirmAction('rotate-share')}
                   className="px-3 py-1.5 text-xs touch-manipulation"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1046,14 +1048,18 @@ export default function ColecaoDetailPage() {
         title={
           confirmAction === 'revoke-share'
             ? 'Revogar link público'
-            : 'Mover coleção para a lixeira'
+            : confirmAction === 'rotate-share'
+              ? 'Gerar novo link público'
+              : 'Mover coleção para a lixeira'
         }
       >
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-muted)]">
             {confirmAction === 'revoke-share'
               ? 'Revogar o link público desta coleção? Quem tiver o link perderá o acesso.'
-              : `Mover "${collection?.name ?? ''}" para a lixeira?`}
+              : confirmAction === 'rotate-share'
+                ? 'Gerar um novo link público invalidará o link anterior. Deseja continuar?'
+                : `Mover "${collection?.name ?? ''}" para a lixeira?`}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmAction(null)}>
@@ -1066,6 +1072,9 @@ export default function ColecaoDetailPage() {
               onClick={() => {
                 if (confirmAction === 'revoke-share') {
                   void executeRevokeShare();
+                } else if (confirmAction === 'rotate-share') {
+                  setConfirmAction(null);
+                  void handleGenerateShare();
                 } else {
                   void executeSoftDelete();
                 }

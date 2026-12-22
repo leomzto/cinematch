@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from 'react';
 import type HlsType from 'hls.js';
+import type { MediaPlayerClass } from 'dashjs';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -352,6 +353,7 @@ export function TVPlayerOverlay({
 }: TVPlayerOverlayProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<HlsType | null>(null);
+  const dashRef = useRef<MediaPlayerClass | null>(null);
   const hideHudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekBarRef = useRef<TVPlayerSeekBarHandle | null>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -371,6 +373,8 @@ export function TVPlayerOverlay({
   const [sourceAvailability, setSourceAvailability] = useState<
     Record<number, 'checking' | 'ok' | 'unavailable'>
   >({});
+  const sourceAvailabilityRef = useRef<Record<number, 'checking' | 'ok' | 'unavailable'>>({});
+  sourceAvailabilityRef.current = sourceAvailability;
   const [internalAudioTracks, setInternalAudioTracks] = useState<InternalAudioTrackOption[]>([]);
   const [selectedInternalAudioIndex, setSelectedInternalAudioIndex] = useState<number | null>(null);
   const [playing, setPlaying] = useState(true);
@@ -750,9 +754,70 @@ export function TVPlayerOverlay({
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
+    if (dashRef.current) {
+      try {
+        dashRef.current.reset();
+      } catch {
+        // ignore
+      }
+      dashRef.current = null;
+    }
 
     const setup = async () => {
-      const isHls = activeSource.format === 'HLS' || activeSource.url.toLowerCase().includes('.m3u8');
+      const lowerUrl = activeSource.url.toLowerCase();
+      const isDash = activeSource.format === 'DASH' || lowerUrl.includes('.mpd');
+      if (isDash) {
+        try {
+          const dashjs = await import('dashjs');
+          if (cancelled) return;
+          const player = dashjs.MediaPlayer().create();
+          dashRef.current = player;
+          player.initialize(video, activeSource.url, false);
+          player.on('streamInitialized', () => {
+            if (cancelled) return;
+            const tracks = player.getTracksFor('audio') ?? [];
+            const mapped: InternalAudioTrackOption[] = tracks.map((t, idx) => {
+              const code = normalizeStreamingLanguageCode(t.lang ?? undefined, t.labels?.[0]?.text) || t.lang || 'und';
+              const label = t.labels?.[0]?.text || code.toUpperCase();
+              return {
+                id: `dash-${t.id ?? idx}`,
+                index: idx,
+                engine: 'dash',
+                code,
+                label,
+                isDubbed: isPtBrLanguage(code, label),
+              };
+            });
+            setInternalAudioTracks(mapped);
+            const startPos = initialPositionRef.current;
+            if (startPos > 3) {
+              video.currentTime = startPos;
+            }
+            void video.play().catch(() => {});
+          });
+          player.on('error', () => {
+            if (cancelled) return;
+            setBuffering(false);
+            let nextIdx = activeSourceIndex + 1;
+            while (
+              nextIdx < sources.length &&
+              sourceAvailabilityRef.current[nextIdx] === 'unavailable'
+            ) {
+              nextIdx += 1;
+            }
+            if (nextIdx < sources.length) {
+              setActiveSourceIndex(nextIdx);
+              return;
+            }
+            setErrorMsg(`Falha ao carregar fonte (${activeSource.providerName}). Troque de fonte no menu.`);
+          });
+          return;
+        } catch {
+          // fallback direto
+        }
+      }
+
+      const isHls = activeSource.format === 'HLS' || lowerUrl.includes('.m3u8');
       if (isHls && !video.canPlayType('application/vnd.apple.mpegurl')) {
         try {
           const HlsMod = (await import('hls.js')).default;
@@ -805,8 +870,15 @@ export function TVPlayerOverlay({
                   return;
                 }
                 setBuffering(false);
-                if (activeSourceIndex + 1 < sources.length) {
-                  setActiveSourceIndex(activeSourceIndex + 1);
+                let nextIdx = activeSourceIndex + 1;
+                while (
+                  nextIdx < sources.length &&
+                  sourceAvailabilityRef.current[nextIdx] === 'unavailable'
+                ) {
+                  nextIdx += 1;
+                }
+                if (nextIdx < sources.length) {
+                  setActiveSourceIndex(nextIdx);
                   return;
                 }
                 setErrorMsg(`Falha ao carregar fonte (${activeSource.providerName}). Troque de fonte no menu.`);
@@ -868,6 +940,14 @@ export function TVPlayerOverlay({
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
+      }
+      if (dashRef.current) {
+        try {
+          dashRef.current.reset();
+        } catch {
+          // ignore
+        }
+        dashRef.current = null;
       }
     };
   }, [activeSource]);
@@ -1983,7 +2063,11 @@ export function TVPlayerOverlay({
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
-                            if (track.engine === 'native' && videoRef.current) {
+                            if (track.engine === 'dash' && dashRef.current) {
+                              const dashTracks = dashRef.current.getTracksFor('audio') ?? [];
+                              const chosen = dashTracks[track.index];
+                              if (chosen) dashRef.current.setCurrentTrack(chosen);
+                            } else if (track.engine === 'native' && videoRef.current) {
                               const nativeTracks = (
                                 videoRef.current as HTMLVideoElement & {
                                   audioTracks?: { length: number; [i: number]: { enabled: boolean } };

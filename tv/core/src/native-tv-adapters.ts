@@ -246,6 +246,15 @@ export function initNativeTvAdapters(): void {
         // ignore
       }
     });
+    window.addEventListener('keydown', (ev: KeyboardEvent) => {
+      if (w.tizen && (ev.key === 'Exit' || ev.keyCode === 10182)) {
+        try {
+          w.tizen.application?.getCurrentApplication?.()?.exit?.();
+        } catch {
+          // ignore
+        }
+      }
+    });
     window.addEventListener('lowmemory', () => {
       try {
         window.dispatchEvent(new CustomEvent('claquet:tv-low-memory'));
