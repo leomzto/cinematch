@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, BellOff, CalendarDays, Clock, Film, Info, Settings, Sparkles, Tv } from 'lucide-react';
+import { Bell, BellOff, CalendarDays, Clock, Film, Info, MoreVertical, Settings, Sparkles, Tv } from 'lucide-react';
+import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
@@ -20,6 +21,7 @@ import type {
   CalendarEntryDto,
   CalendarPeriod,
   CalendarResponseDto,
+  ContentCardDto,
   ContentType,
 } from '@/lib/types';
 
@@ -67,6 +69,7 @@ export default function CalendarioPage() {
   const [data, setData] = useState<CalendarResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAlertId, setBusyAlertId] = useState<number | null>(null);
+  const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadCalendar = useCallback(async () => {
@@ -351,30 +354,60 @@ export default function CalendarioPage() {
                         </div>
                       </div>
 
-                      {isAuthenticated ? (
+                      <div className="flex shrink-0 items-center gap-2">
+                        {isAuthenticated ? (
+                          <button
+                            type="button"
+                            disabled={busyAlertId === entry.contentId}
+                            onClick={() => void handleToggleAlert(entry)}
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-3 py-2 text-xs font-semibold transition-colors ${
+                              entry.releaseAlertActive
+                                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--gold)]/55 hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {entry.releaseAlertActive ? (
+                              <>
+                                <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Alerta ativo</span>
+                              </>
+                            ) : (
+                              <>
+                                <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Avisar na estreia</span>
+                              </>
+                            )}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
-                          disabled={busyAlertId === entry.contentId}
-                          onClick={() => void handleToggleAlert(entry)}
-                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-3 py-2 text-xs font-semibold transition-colors ${
-                            entry.releaseAlertActive
-                              ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
-                              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--gold)]/55 hover:text-[var(--text)]'
-                          }`}
+                          aria-label={`Ações rápidas para ${entry.title}`}
+                          onClick={() =>
+                            setQuickActionItem({
+                              id: entry.contentId,
+                              tmdbId: 0,
+                              type: entry.type,
+                              title: entry.title,
+                              originalTitle: entry.title,
+                              overview: entry.streamingNote ?? null,
+                              posterPath: entry.posterPath,
+                              backdropPath: null,
+                              releaseDate: entry.releaseDate,
+                              releaseYear: entry.releaseDate ? Number(entry.releaseDate.slice(0, 4)) || null : null,
+                              runtimeMinutes: null,
+                              status: 'UPCOMING',
+                              tmdbRating: null,
+                              tmdbVoteCount: null,
+                              imdbRating: null,
+                              effectiveBrAge: entry.effectiveBrAge,
+                              genres: [],
+                            })
+                          }
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
                         >
-                          {entry.releaseAlertActive ? (
-                            <>
-                              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Alerta ativo</span>
-                            </>
-                          ) : (
-                            <>
-                              <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Avisar na estreia</span>
-                            </>
-                          )}
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
                         </button>
-                      ) : null}
+                      </div>
                     </Card>
                   );
                 })}
@@ -409,6 +442,15 @@ export default function CalendarioPage() {
           ) : null}
         </div>
       ) : null}
+
+      <QuickActionsSheet
+        open={Boolean(quickActionItem)}
+        onClose={() => setQuickActionItem(null)}
+        item={quickActionItem}
+        isAuthenticated={isAuthenticated}
+        onItemUpdated={() => void loadCalendar()}
+        onHidden={() => void loadCalendar()}
+      />
     </div>
   );
 }

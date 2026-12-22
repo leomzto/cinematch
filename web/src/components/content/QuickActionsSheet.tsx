@@ -1159,6 +1159,45 @@ export function QuickActionsSheet({
                       <span>Não gostei</span>
                     </button>
                   </div>
+
+                  {confirmRemoveOpen ? (
+                    <div className="space-y-2.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-muted)] px-3.5 py-3 text-xs">
+                      <p className="text-[var(--text)]">
+                        Suas sessões e notas serão preservadas.{' '}
+                        {userState.isFavorite
+                          ? 'Deseja manter ou remover dos Favoritos?'
+                          : 'Confirmar remoção de assistidos?'}
+                      </p>
+                      {userState.isFavorite ? (
+                        <label className="flex cursor-pointer items-center gap-2 text-[var(--text-muted)]">
+                          <input
+                            type="checkbox"
+                            checked={removeAlsoFavorites}
+                            onChange={(e) => setRemoveAlsoFavorites(e.target.checked)}
+                            className="h-3.5 w-3.5 accent-[var(--primary)]"
+                          />
+                          Remover também dos Favoritos
+                        </label>
+                      ) : null}
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          onClick={() => setConfirmRemoveOpen(false)}
+                          className="px-2.5 py-1 text-xs"
+                        >
+                          Cancelar
+                        </Button>
+                        <Button
+                          variant="primary"
+                          disabled={busyAction === 'remove-history'}
+                          onClick={() => void handleConfirmRemoveHistory(removeAlsoFavorites)}
+                          className="px-3 py-1 text-xs"
+                        >
+                          {busyAction === 'remove-history' ? 'Removendo...' : 'Confirmar'}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
 
                 {/* Grupo 2 (Trends): Listas & Coleções */}

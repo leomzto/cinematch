@@ -369,12 +369,13 @@ export default function BibliotecaPage() {
     }
     let cancelled = false;
     setSearchLoading(true);
+    const providerIds = selectedProviderIds.length > 0 ? selectedProviderIds : undefined;
     const timer = window.setTimeout(() => {
       Promise.all([
-        getLibrary({ tab: 'watched', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
-        getLibrary({ tab: 'favorites', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
-        getLibrary({ tab: 'wishlist', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
-        getLibrary({ tab: 'rated', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100 }),
+        getLibrary({ tab: 'watched', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100, providerIds }),
+        getLibrary({ tab: 'favorites', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100, providerIds }),
+        getLibrary({ tab: 'wishlist', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100, providerIds }),
+        getLibrary({ tab: 'rated', type: typeFilter === 'ALL' ? undefined : typeFilter, sortBy, order, page: 1, limit: 100, providerIds }),
       ])
         .then((results) => {
           if (cancelled) return;
@@ -399,7 +400,7 @@ export default function BibliotecaPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isAuthenticated, searchQuery, typeFilter, sortBy, order]);
+  }, [isAuthenticated, searchQuery, typeFilter, sortBy, order, selectedProviderIds]);
 
   function jumpToTab(nextTab: LibraryTab, nextType: TypeFilter = 'ALL') {
     setTab(nextTab);

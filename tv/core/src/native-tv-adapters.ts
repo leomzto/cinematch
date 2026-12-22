@@ -258,6 +258,13 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
+      if (isWebOsEnv && ev.keyCode === 461 && ev.key !== 'GoBack') {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-back'));
+        } catch {
+          // ignore
+        }
+      }
     });
     window.addEventListener('lowmemory', () => {
       try {

@@ -1,22 +1,22 @@
 {
-  "version": "1.8.99",
-  "versionCode": 124,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.99/Claquet-TV-v1.8.99-AndroidTV.apk",
-  "sha256": "31391b28430f7be202e5e3f200c7c4418ec8b4fb74d6412c6e0ceade5313bba7",
+  "version": "1.8.100",
+  "versionCode": 125,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.100/Claquet-TV-v1.8.100-AndroidTV.apk",
+  "sha256": "051ecb03e7231f9da2be662fcff6fcad56a66502059f8d8492180fc1da8163ee",
   "mandatory": false,
-  "changelog": "v1.8.99: /watchlist com guarda typeTab !== 'ALERTS' no botão Carregar mais e ação Desfazer ao remover título; QuickActionsSheet verificando pertencimento real a coleções via getCollectionDetail e exigindo confirmação ao remover assistido em mode=trends; TVPlayerOverlay inicializando faixa de áudio ativa no DASH (getCurrentTrackFor); webOS webOSRelaunch restaurando foco; Android TV MainActivity.onResume sincronizando webView.onResume.",
+  "changelog": "v1.8.100: QuickActionsSheet corrigindo confirmação de remoção de assistido em mode=trends; /calendario com gatilho de QuickActionsSheet nos cards; /biblioteca passando selectedProviderIds na busca cross-tab; TVTitleDetailModal com seletor D-Pad Adicionar à coleção; webOS keyCode 461 (GoBack) disparando claquet:tv-back.",
   "tv": {
-    "version": "1.8.99",
-    "versionCode": 124,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.99/Claquet-TV-v1.8.99-AndroidTV.apk",
-    "sha256": "31391b28430f7be202e5e3f200c7c4418ec8b4fb74d6412c6e0ceade5313bba7",
+    "version": "1.8.100",
+    "versionCode": 125,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.100/Claquet-TV-v1.8.100-AndroidTV.apk",
+    "sha256": "051ecb03e7231f9da2be662fcff6fcad56a66502059f8d8492180fc1da8163ee",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.99",
-    "versionCode": 124,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.99/Claquet-v1.8.99-Android-Mobile.apk",
-    "sha256": "8eb3ec7a6a30317f528bbfb9fbbc943ffb01c32aeeb105c929be19313b8bcd00",
+    "version": "1.8.100",
+    "versionCode": 125,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.100/Claquet-v1.8.100-Android-Mobile.apk",
+    "sha256": "5a6e251ee715ee0d5965b00f04c492851a335ecee174f0e5d97c90908896148d",
     "mandatory": false
   }
 }

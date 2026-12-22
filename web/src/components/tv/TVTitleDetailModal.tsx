@@ -5,13 +5,15 @@ import {
   AlertTriangle,
   Bookmark,
   BookmarkCheck,
+  Check,
   Film,
+  FolderPlus,
   Loader2,
   Play,
   Star,
   X,
 } from 'lucide-react';
-import { apiRequest } from '@/lib/api';
+import { addCollectionItem, apiRequest, getCollections } from '@/lib/api';
 import {
   getCinestreamTitleDetail,
   getSavedPlaybackProgress,
@@ -24,7 +26,7 @@ import {
   type CinestreamTrailerInfo,
 } from '@/lib/cinestream-api';
 import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
-import type { ContentDetailDto } from '@/lib/types';
+import type { CollectionSummaryDto, ContentDetailDto } from '@/lib/types';
 import { RatingPopcornSelector } from './RatingPopcornSelector';
 import { TVTrailerModal } from './TVTrailerModal';
 import { useTVGridNavigation } from './useTVGridNavigation';
@@ -133,6 +135,11 @@ export function TVTitleDetailModal({
   const [streamTrailerUrl, setStreamTrailerUrl] = useState<string | null>(null);
   const [loadingTrailer, setLoadingTrailer] = useState(false);
   const [trailerReturnEl, setTrailerReturnEl] = useState<HTMLElement | null>(null);
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [manualCollections, setManualCollections] = useState<CollectionSummaryDto[]>([]);
+  const [loadingCollections, setLoadingCollections] = useState(false);
+  const [addedCollectionIds, setAddedCollectionIds] = useState<Set<string>>(() => new Set());
+  const [collectionFeedback, setCollectionFeedback] = useState<string | null>(null);
 
   useTVGridNavigation({
     enabled: !trailerOpen && !streamTrailerUrl && !englishConfirmModal.open,
@@ -640,7 +647,7 @@ export function TVTitleDetailModal({
               type="button"
               disabled={loadingTrailer}
               onClick={(e) => void handleOpenTrailer(e.currentTarget)}
-              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm font-semibold last:mr-0 focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
                 isLightTheme
                   ? 'border-slate-300 bg-slate-100 text-slate-800'
                   : 'border-white/20 bg-white/10 text-white'
@@ -653,7 +660,78 @@ export function TVTitleDetailModal({
               )}
               Ver Trailer
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !collectionsOpen;
+                setCollectionsOpen(next);
+                setCollectionFeedback(null);
+                if (next && manualCollections.length === 0) {
+                  setLoadingCollections(true);
+                  void getCollections({ kind: 'MANUAL' })
+                    .then((cols) => setManualCollections(cols))
+                    .catch(() => setStreamError('Não foi possível carregar suas coleções.'))
+                    .finally(() => setLoadingCollections(false));
+                }
+              }}
+              aria-expanded={collectionsOpen}
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm font-semibold last:mr-0 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                isLightTheme
+                  ? 'border-slate-300 bg-slate-100 text-slate-800'
+                  : 'border-white/20 bg-white/10 text-white'
+              }`}
+            >
+              <FolderPlus className="mr-2 h-4 w-4" />
+              Coleções
+            </button>
           </div>
+
+          {collectionsOpen && (
+            <div className="rounded-2xl border border-white/15 bg-white/5 p-4 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                Adicionar a uma coleção manual
+              </p>
+              {loadingCollections ? (
+                <p className="text-xs text-slate-400">Carregando coleções...</p>
+              ) : manualCollections.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  Nenhuma coleção manual encontrada. Crie uma na aba Perfil → Coleções.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {manualCollections.map((col) => {
+                    const added = addedCollectionIds.has(col.id);
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => {
+                          void addCollectionItem(col.id, item.id)
+                            .then(() => {
+                              setAddedCollectionIds((prev) => new Set(prev).add(col.id));
+                              setCollectionFeedback(`Adicionado à coleção "${col.name}".`);
+                            })
+                            .catch(() => setStreamError(`Erro ao adicionar em "${col.name}".`));
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          added
+                            ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                            : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+                        }`}
+                      >
+                        {added && <Check className="h-3.5 w-3.5" />}
+                        <span>{col.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {collectionFeedback && (
+                <p className="text-xs font-semibold text-emerald-400">{collectionFeedback}</p>
+              )}
+            </div>
+          )}
 
           {streamError && (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-300">
