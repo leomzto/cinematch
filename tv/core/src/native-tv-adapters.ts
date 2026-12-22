@@ -46,6 +46,7 @@ export function initNativeTvAdapters(): void {
         'ChannelUp',
         'ChannelDown',
         'ChannelList',
+        'PreviousChannel',
         'Guide',
         'Subtitle',
         'ColorF0Red',

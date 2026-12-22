@@ -184,7 +184,7 @@ export function CineStreamDlnaModal({
               <Button
                 type="button"
                 variant="secondary"
-                className="px-2 py-1 text-xs"
+                className="touch-manipulation px-2 py-1 text-xs"
                 onClick={() => void (session.playbackState === 'PLAYING' ? pause() : play())}
                 aria-label={session.playbackState === 'PLAYING' ? 'Pausar TV' : 'Reproduzir TV'}
               >
@@ -197,7 +197,7 @@ export function CineStreamDlnaModal({
               <Button
                 type="button"
                 variant="secondary"
-                className="px-2 py-1 text-xs"
+                className="touch-manipulation px-2 py-1 text-xs"
                 onClick={() => void disconnect(true)}
                 aria-label="Parar TV"
               >
@@ -206,7 +206,7 @@ export function CineStreamDlnaModal({
               <Button
                 type="button"
                 variant="secondary"
-                className="px-2.5 py-1 text-xs"
+                className="touch-manipulation px-2.5 py-1 text-xs"
                 onClick={() => void disconnect(false)}
               >
                 <Unplug className="h-3.5 w-3.5" aria-hidden="true" />

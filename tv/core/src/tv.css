@@ -107,7 +107,9 @@ select:focus,
 
 /* Magic Remote LG webOS: affordance de ponteiro quando cursor está visível */
 [data-webos-cursor="visible"] [data-tv-focusable="true"],
-[data-webos-cursor="visible"] [data-tv-nav] {
+[data-webos-cursor="visible"] [data-tv-nav],
+[data-webos-cursor="visible"] button,
+[data-webos-cursor="visible"] a {
   cursor: pointer;
 }
 

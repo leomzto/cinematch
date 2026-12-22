@@ -1053,6 +1053,7 @@ export default function ConteudoDetailPage() {
               <button
                 type="button"
                 disabled={savingUserState}
+                aria-pressed={Boolean(userState?.inWishlist)}
                 onClick={() => {
                   if (!isAuthenticated) {
                     router.push('/login');
@@ -1063,7 +1064,7 @@ export default function ConteudoDetailPage() {
                     userState?.inWishlist ? 'Removido da Watchlist.' : 'Adicionado à Watchlist.',
                   );
                 }}
-                className={`flex flex-col items-center justify-center gap-1 rounded-[10px] border px-2 py-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                className={`flex touch-manipulation flex-col items-center justify-center gap-1 rounded-[10px] border px-2 py-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                   userState?.inWishlist
                     ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]'
@@ -1079,6 +1080,7 @@ export default function ConteudoDetailPage() {
               <button
                 type="button"
                 disabled={savingUserState}
+                aria-pressed={Boolean(userState?.isFavorite)}
                 onClick={() => {
                   if (!isAuthenticated) {
                     router.push('/login');
@@ -1089,7 +1091,7 @@ export default function ConteudoDetailPage() {
                     userState?.isFavorite ? 'Removido dos Favoritos.' : 'Adicionado aos Favoritos.',
                   );
                 }}
-                className={`flex flex-col items-center justify-center gap-1 rounded-[10px] border px-2 py-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                className={`flex touch-manipulation flex-col items-center justify-center gap-1 rounded-[10px] border px-2 py-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                   userState?.isFavorite
                     ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
                     : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]'
@@ -1105,7 +1107,7 @@ export default function ConteudoDetailPage() {
               <button
                 type="button"
                 onClick={() => setRatingsModalOpen(true)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-[10px] border px-2 py-2.5 text-[11px] font-semibold transition-colors ${
+                className={`flex touch-manipulation flex-col items-center justify-center gap-1 rounded-[10px] border px-2 py-2.5 text-[11px] font-semibold transition-colors ${
                   userState?.rating
                     ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]'
@@ -1124,7 +1126,7 @@ export default function ConteudoDetailPage() {
                 type="button"
                 aria-label="Abrir menu de ações rápidas"
                 onClick={() => setQuickActionsTarget(detail)}
-                className="flex flex-col items-center justify-center gap-1 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-2 py-2.5 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+                className="flex touch-manipulation flex-col items-center justify-center gap-1 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-2 py-2.5 text-[11px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]"
               >
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 <span className="truncate max-w-full">Mais</span>
