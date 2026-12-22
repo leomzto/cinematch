@@ -394,6 +394,11 @@ export default function HistoricoPage() {
   }
 
   async function handleDeleteDiary(id: string) {
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('Deseja excluir esta entrada do seu diário permanentemente?')) {
+        return;
+      }
+    }
     setSavingDiary(true);
     setError(null);
     setFeedback(null);
@@ -505,7 +510,8 @@ export default function HistoricoPage() {
         </div>
 
         <span className="text-[12px] font-semibold text-[var(--text-muted)]">
-          {timelineTotal} {timelineTotal === 1 ? 'registro' : 'registros'}
+          {activeTab === 'diary' ? diaryTotal : timelineTotal}{' '}
+          {(activeTab === 'diary' ? diaryTotal : timelineTotal) === 1 ? 'registro' : 'registros'}
         </span>
       </div>
 

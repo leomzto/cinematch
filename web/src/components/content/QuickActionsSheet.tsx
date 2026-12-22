@@ -201,13 +201,18 @@ export function QuickActionsSheet({
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         onClose();
       }
     }
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open || !localItem) return null;
@@ -588,7 +593,7 @@ export function QuickActionsSheet({
         commitUpdatedState({ rating: null, effectiveRating: null }, currentItem.id);
         setStatusMessage('Nota removida.');
       } else {
-        const liked = buckets >= 4;
+        const liked = classifyRatingBucket(buckets);
         commitUpdatedState(
           { isWatched: true, rating: buckets, effectiveRating: buckets, liked, inWishlist: false },
           currentItem.id,
@@ -601,7 +606,7 @@ export function QuickActionsSheet({
         if (buckets === null) {
           await updateLibraryItem(currentItem.id, { rating: null });
         } else {
-          const liked = buckets >= 4;
+          const liked = classifyRatingBucket(buckets);
           await updateLibraryItem(currentItem.id, { isWatched: true, rating: buckets, liked });
         }
       } catch (err) {
@@ -621,7 +626,7 @@ export function QuickActionsSheet({
         commitUpdatedState({ rating: null, effectiveRating: null }, targetId);
         setStatusMessage('Nota removida.');
       } else {
-        const liked = buckets >= 4;
+        const liked = classifyRatingBucket(buckets);
         await updateLibraryItem(targetId, { isWatched: true, rating: buckets, liked });
         commitUpdatedState(
           { isWatched: true, rating: buckets, effectiveRating: buckets, liked, inWishlist: false },

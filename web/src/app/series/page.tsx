@@ -150,29 +150,40 @@ export default function SeriesPage() {
     }
   }
 
+  const seriesSeqRef = useRef(0);
+  const [upcomingError, setUpcomingError] = useState<string | null>(null);
+
   const loadSeries = useCallback(async (silent = false) => {
     if (!isAuthenticated) return;
+    const seq = ++seriesSeqRef.current;
     if (!silent) setLoading(true);
     setError(null);
     try {
       const res = await getSeriesList(statusFilter);
+      if (seq !== seriesSeqRef.current) return;
       setItems(res.items);
       setCounts(res.counts);
     } catch (err) {
+      if (seq !== seriesSeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar suas séries.',
       );
     } finally {
-      if (!silent) setLoading(false);
+      if (seq === seriesSeqRef.current && !silent) setLoading(false);
     }
   }, [isAuthenticated, statusFilter]);
 
   const loadUpcoming = useCallback(async () => {
     if (!isAuthenticated || typeof getUpcomingSeriesEpisodes !== 'function') return;
     setLoadingUpcoming(true);
+    setUpcomingError(null);
     try {
-      const res = await getUpcomingSeriesEpisodes(60).catch(() => ({ items: [], total: 0 }));
+      const res = await getUpcomingSeriesEpisodes(60);
       setUpcomingEpisodes(res?.items ?? []);
+    } catch (err) {
+      setUpcomingError(
+        err instanceof ApiError ? err.message : 'Não foi possível carregar os próximos episódios.',
+      );
     } finally {
       setLoadingUpcoming(false);
     }
@@ -182,7 +193,7 @@ export default function SeriesPage() {
     if (isAuthenticated) {
       void loadSeries();
     }
-  }, [isAuthenticated, loadSeries, loadUpcoming, sectionTab]);
+  }, [isAuthenticated, loadSeries]);
 
   useEffect(() => {
     if (!isAuthenticated || typeof window === 'undefined') return undefined;
@@ -284,7 +295,7 @@ export default function SeriesPage() {
         uiPrefs.episodeNumberFormat,
       );
       setFeedback(`"${item.content.title}": ${epCode} marcado como assistido!`);
-      await loadSeries();
+      await loadSeries(true);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível marcar o próximo episódio.',
@@ -303,7 +314,7 @@ export default function SeriesPage() {
       setFeedback(
         `Status de "${item.content.title}" alterado para "${SERIES_STATUS_LABELS[nextStatus]}".`,
       );
-      await loadSeries();
+      await loadSeries(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível atualizar o status.');
     } finally {

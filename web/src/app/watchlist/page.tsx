@@ -1173,7 +1173,10 @@ export default function WatchlistPage() {
                     <Button
                       variant="primary"
                       disabled={isBusy}
-                      onClick={() => setPendingMarkWatched(item)}
+                      onClick={() => {
+                        setSelectedBucketRating(null);
+                        setPendingMarkWatched(item);
+                      }}
                       className="px-3 py-1.5 text-[11px]"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1300,7 +1303,10 @@ export default function WatchlistPage() {
                         <Button
                           variant="primary"
                           disabled={isBusy}
-                          onClick={() => setPendingMarkWatched(item)}
+                          onClick={() => {
+                        setSelectedBucketRating(null);
+                        setPendingMarkWatched(item);
+                      }}
                           className="h-[42px] text-[12px]"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1406,7 +1412,10 @@ export default function WatchlistPage() {
                         <Button
                           variant="primary"
                           disabled={isBusy}
-                          onClick={() => setPendingMarkWatched(item)}
+                          onClick={() => {
+                        setSelectedBucketRating(null);
+                        setPendingMarkWatched(item);
+                      }}
                           className="px-3 py-1.5 text-[11px]"
                         >
                           Já assisti
@@ -1442,6 +1451,18 @@ export default function WatchlistPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="watchlist-mark-watched-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setPendingMarkWatched(null);
+              setSelectedBucketRating(null);
+            }
+          }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setPendingMarkWatched(null);
+              setSelectedBucketRating(null);
+            }
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#060912]/70 p-4 backdrop-blur-sm"
         >
           <div className="w-full max-w-md space-y-5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 shadow-2xl">

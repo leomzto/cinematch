@@ -15,6 +15,7 @@ import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { useOptionalAuth } from '@/context/AuthContext';
 import { ApiError, getTrends } from '@/lib/api';
 import type {
   ContentCardDto,
@@ -87,6 +88,8 @@ function TrendGrid({
 }
 
 export default function TendenciasPage() {
+  const auth = useOptionalAuth();
+  const isAuthenticated = auth ? auth.isAuthenticated : true;
   const [typeFilter, setTypeFilter] = useState<'ALL' | ContentType>('ALL');
   const [category, setCategory] = useState<TrendsCategory>('ALL');
   const [data, setData] = useState<TrendsResponseDto | null>(null);
@@ -265,6 +268,7 @@ export default function TendenciasPage() {
         open={Boolean(quickActionItem)}
         onClose={() => setQuickActionItem(null)}
         item={quickActionItem}
+        isAuthenticated={isAuthenticated}
         mode="trends"
         onItemUpdated={(updated) => {
           setQuickActionItem(updated);

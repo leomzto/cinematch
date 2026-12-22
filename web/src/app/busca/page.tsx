@@ -2825,7 +2825,10 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           <Button
             variant="secondary"
             disabled={page <= 1 || loading}
-            onClick={() => void executeSearch({ nextPage: page - 1, saveHistory: false })}
+            onClick={() => {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              void executeSearch({ nextPage: page - 1, saveHistory: false });
+            }}
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             Anterior
@@ -2836,7 +2839,10 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           <Button
             variant="secondary"
             disabled={page >= totalPages || loading}
-            onClick={() => void executeSearch({ nextPage: page + 1, saveHistory: false })}
+            onClick={() => {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              void executeSearch({ nextPage: page + 1, saveHistory: false });
+            }}
           >
             Próxima
             <ChevronRight className="h-4 w-4" aria-hidden="true" />

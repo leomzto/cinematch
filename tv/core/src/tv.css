@@ -110,6 +110,7 @@ body {
 button:focus,
 a:focus,
 select:focus,
+input:focus,
 [data-tv-focusable="true"]:focus,
 [data-tv-nav]:focus,
 [data-tv-seekbar-focused="true"] {
@@ -122,7 +123,8 @@ select:focus,
 [data-webos-cursor="visible"] [data-tv-nav],
 [data-webos-cursor="visible"] button,
 [data-webos-cursor="visible"] a,
-[data-webos-cursor="visible"] select {
+[data-webos-cursor="visible"] select,
+[data-webos-cursor="visible"] input {
   cursor: pointer;
 }
 

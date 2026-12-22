@@ -58,7 +58,7 @@ export default function SorteioPage() {
     setFeedback(null);
     try {
       const parsedRuntime = Number(maxRuntimeMinutes);
-      const res = await drawWishlistWithFilters({
+      let res = await drawWishlistWithFilters({
         type,
         genreIds: selectedGenreIds.length > 0 ? selectedGenreIds : undefined,
         maxBrAge: maxBrAge !== '' ? Number(maxBrAge) : undefined,
@@ -67,6 +67,17 @@ export default function SorteioPage() {
             ? parsedRuntime
             : undefined,
       });
+      if (drawnItem && res.totalCandidates > 1 && res.item?.id === drawnItem.id) {
+        res = await drawWishlistWithFilters({
+          type,
+          genreIds: selectedGenreIds.length > 0 ? selectedGenreIds : undefined,
+          maxBrAge: maxBrAge !== '' ? Number(maxBrAge) : undefined,
+          maxRuntimeMinutes:
+            maxRuntimeMinutes && Number.isInteger(parsedRuntime) && parsedRuntime > 0
+              ? parsedRuntime
+              : undefined,
+        });
+      }
       setDrawnItem(res.item);
       setTotalCandidates(res.totalCandidates);
       setHasDrawn(true);

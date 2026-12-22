@@ -266,7 +266,7 @@ export function TVSearchView({
         });
       } catch {
         if (reqId === requestIdRef.current && !append) {
-          setResults(initialSuggestions);
+          setResults([]);
           setSearchError('Não foi possível carregar os resultados da busca. Verifique sua conexão.');
         }
       } finally {
@@ -703,7 +703,7 @@ export function TVSearchView({
           </div>
 
           {searchError && (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
+            <div data-tv-nav-row="search-error" className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
               <span>{searchError}</span>
               <button
                 type="button"

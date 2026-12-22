@@ -1808,7 +1808,10 @@ export default function ClaquetTvPage() {
                     ) : (
                       <MediaRail
                         id={`streaming-${selectedStreamingId}`}
-                        title=""
+                        title={
+                          TV_STREAMING_SERVICES.find((s) => s.catalogId === selectedStreamingId)
+                            ?.name ?? 'Catálogo do Streaming'
+                        }
                         items={streamingItems}
                         watchlistIds={watchlistIds}
                         userBadges={userBadges}
