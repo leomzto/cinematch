@@ -429,13 +429,13 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center">
           <button
             ref={updateBtnRef}
             type="button"
             disabled={isBusy}
             onClick={() => void startUpdate()}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-white disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+            className="mr-3 mb-2 inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-white disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
           >
             {status === 'error' ? (
               <>
@@ -455,7 +455,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
               ref={laterBtnRef}
               type="button"
               onClick={handleDismiss}
-              className="inline-flex flex-1 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-200 transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white sm:flex-none"
+              className="mr-3 mb-2 inline-flex flex-1 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-200 transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white sm:flex-none"
             >
               Mais Tarde
             </button>

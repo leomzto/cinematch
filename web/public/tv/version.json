@@ -1,19 +1,19 @@
 {
-  "version": "1.8.5",
-  "versionCode": 30,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.5-AndroidTV.apk",
+  "version": "1.8.6",
+  "versionCode": 31,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.6-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.5: paridade LG webOS total (explore-grid, watchlist-grid, streaming-bar, settings-addons, settings-theme e player), CTA Explorar Catálogo na Watchlist vazia, skeleton corrigido no Explore e foco D-Pad no erro de stream.",
+  "changelog": "v1.8.6: paridade LG webOS em TVUpdateModal e TVTrailerModal, correção da URL de download Android Mobile no auto-updater e teste automatizado de contrato de versão.",
   "tv": {
-    "version": "1.8.5",
-    "versionCode": 30,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.5-AndroidTV.apk",
+    "version": "1.8.6",
+    "versionCode": 31,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.6-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.5",
-    "versionCode": 30,
-    "apkUrl": "https://github.com/leopm/cinematch/releases/latest/download/Claquet-v1.8.5-Android-Mobile.apk",
+    "version": "1.8.6",
+    "versionCode": 31,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.6-Android-Mobile.apk",
     "mandatory": false
   }
 }

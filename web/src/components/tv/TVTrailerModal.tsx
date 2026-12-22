@@ -167,7 +167,7 @@ export function TVTrailerModal({
       </div>
 
       {/* Bottom 10-Foot Controls */}
-      <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 bg-gradient-to-t from-black/95 to-transparent px-6 py-5">
+      <div className="relative z-10 flex flex-wrap items-center justify-center bg-gradient-to-t from-black/95 to-transparent px-6 py-5">
         <button
           ref={(el) => {
             btnRefs.current[0] = el;
@@ -175,7 +175,7 @@ export function TVTrailerModal({
           type="button"
           onFocus={() => setFocusedIdx(0)}
           onClick={togglePlay}
-          className="inline-flex items-center gap-2 rounded-xl border-2 border-white bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
+          className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border-2 border-white bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
         >
           {paused ? <Play className="h-4 w-4 fill-white" /> : <Pause className="h-4 w-4" />}
           {paused ? 'Reproduzir' : 'Pausar'}
@@ -188,7 +188,7 @@ export function TVTrailerModal({
           type="button"
           onFocus={() => setFocusedIdx(1)}
           onClick={toggleMute}
-          className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
         >
           {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           {muted ? 'Ativar Som' : 'Silenciar'}
@@ -201,7 +201,7 @@ export function TVTrailerModal({
           type="button"
           onFocus={() => setFocusedIdx(2)}
           onClick={handleClose}
-          className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
         >
           <X className="h-4 w-4" />
           Fechar / Voltar

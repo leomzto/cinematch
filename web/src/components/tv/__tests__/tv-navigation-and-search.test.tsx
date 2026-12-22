@@ -2,13 +2,19 @@ import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { TVHeroBanner } from '../TVHeroBanner';
 import { MediaCard } from '../MediaCard';
 import { MediaRail } from '../MediaRail';
 import { TVSearchView } from '../TVSearchView';
 import { TVSettingsView } from '../TVSettingsView';
 import { useTVGridNavigation } from '../useTVGridNavigation';
-import { DEFAULT_TV_PREFERENCES, type TVCatalogRailItem } from '../tv-types';
+import {
+  CLAQUET_APP_VERSION,
+  DEFAULT_TV_PREFERENCES,
+  type TVCatalogRailItem,
+} from '../tv-types';
 
 vi.mock('@/lib/api', () => ({
   apiRequest: vi.fn().mockResolvedValue({
@@ -372,5 +378,27 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     expect(themeRow).not.toBeNull();
     expect(screen.getByRole('button', { name: /Tema:/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Verificar Atualizações/i })).toBeInTheDocument();
+  });
+
+  it('Fase 4 Ciclo 3: version.json está sincronizado com CLAQUET_APP_VERSION e URLs oficiais', () => {
+    const versionPath = path.resolve(process.cwd(), 'public/tv/version.json');
+    const raw = fs.readFileSync(versionPath, 'utf-8');
+    const versionJson = JSON.parse(raw) as {
+      version: string;
+      apkUrl: string;
+      tv: { version: string; apkUrl: string };
+      mobile: { version: string; apkUrl: string };
+    };
+
+    const expectedVersion = CLAQUET_APP_VERSION.replace(/^v/, '');
+    expect(versionJson.version).toBe(expectedVersion);
+    expect(versionJson.tv.version).toBe(expectedVersion);
+    expect(versionJson.mobile.version).toBe(expectedVersion);
+
+    const prefix = 'https://github.com/leomzto/cinematch/releases/latest/download/';
+    for (const url of [versionJson.apkUrl, versionJson.tv.apkUrl, versionJson.mobile.apkUrl]) {
+      expect(url.startsWith(prefix)).toBe(true);
+      expect(url).toContain(`v${expectedVersion}`);
+    }
   });
 });
