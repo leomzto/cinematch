@@ -24,6 +24,7 @@ export default function SharedCollectionPage() {
   const [error, setError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [cloning, setCloning] = useState(false);
+  const [cloneError, setCloneError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -144,10 +145,15 @@ export default function SharedCollectionPage() {
                 type="button"
                 onClick={() => {
                   if (typeof window !== 'undefined' && navigator.clipboard?.writeText) {
-                    void navigator.clipboard.writeText(window.location.href).then(() => {
-                      setCopiedLink(true);
-                      window.setTimeout(() => setCopiedLink(false), 2000);
-                    });
+                    void navigator.clipboard
+                      .writeText(window.location.href)
+                      .then(() => {
+                        setCopiedLink(true);
+                        window.setTimeout(() => setCopiedLink(false), 2000);
+                      })
+                      .catch(() => {
+                        setCloneError('Não foi possível copiar o link.');
+                      });
                   }
                 }}
                 className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]/60"
@@ -162,6 +168,7 @@ export default function SharedCollectionPage() {
                   onClick={() => {
                     if (!collection || cloning) return;
                     setCloning(true);
+                    setCloneError(null);
                     void createCollection({
                       name: `${collection.name} (Cópia)`,
                       description: collection.description ?? undefined,
@@ -172,7 +179,7 @@ export default function SharedCollectionPage() {
                         router.push(`/colecoes/${created.id}`);
                       })
                       .catch((err) => {
-                        setError(
+                        setCloneError(
                           err instanceof ApiError
                             ? err.message
                             : 'Não foi possível clonar esta coleção agora.',
@@ -194,6 +201,7 @@ export default function SharedCollectionPage() {
                 Abrir no Claquet
               </Link>
             </div>
+            {cloneError ? <AlertBanner variant="error" message={cloneError} /> : null}
           </div>
         </div>
       </Card>

@@ -43,42 +43,48 @@ export function initNativeTvAdapters(): void {
   // Samsung Tizen: registra teclas de mídia do controle remoto
   try {
     if (w.tizen?.tvinputdevice?.registerKey) {
-      const mediaKeys = [
-        'MediaPlay',
-        'MediaPause',
-        'Play',
-        'Pause',
-        'MediaPlayPause',
-        'PlayPause',
-        'MediaFastForward',
-        'MediaRewind',
-        'FastForward',
-        'Rewind',
-        'MediaStop',
-        'Stop',
-        'MediaTrackNext',
-        'MediaTrackPrevious',
-        'MediaNext',
-        'MediaPrevious',
-        'Search',
-        'Info',
-        'Caption',
-        'Menu',
-        'Exit',
-        'Tools',
-        'ChannelUp',
-        'ChannelDown',
-        'ChannelList',
-        'PreviousChannel',
-        'Guide',
-        'Subtitle',
-        'Audio',
-        'ColorF0Red',
-        'ColorF1Green',
-        'ColorF2Yellow',
-        'ColorF3Blue',
-        'Exit',
-      ];
+      const mediaKeys = Array.from(
+        new Set([
+          'MediaPlay',
+          'MediaPause',
+          'Play',
+          'Pause',
+          'MediaPlayPause',
+          'PlayPause',
+          'MediaFastForward',
+          'MediaRewind',
+          'FastForward',
+          'Rewind',
+          'MediaStop',
+          'Stop',
+          'MediaTrackNext',
+          'MediaTrackPrevious',
+          'MediaNext',
+          'MediaPrevious',
+          'MediaSkipForward',
+          'MediaSkipBackward',
+          'Search',
+          'Info',
+          'Caption',
+          'AudioTrack',
+          'Menu',
+          'Exit',
+          'Tools',
+          'ChannelUp',
+          'ChannelDown',
+          'ChannelList',
+          'PreviousChannel',
+          'Guide',
+          'Subtitle',
+          'Audio',
+          'ColorF0Red',
+          'ColorF1Green',
+          'ColorF2Yellow',
+          'ColorF3Blue',
+          'PageUp',
+          'PageDown',
+        ]),
+      );
       for (const k of mediaKeys) {
         try {
           w.tizen.tvinputdevice.registerKey(k);
@@ -131,9 +137,10 @@ export function initNativeTvAdapters(): void {
     document.addEventListener('webOSRelaunch', (ev: Event) => {
       ensureTvFocusReady();
       try {
+        window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
         window.dispatchEvent(new CustomEvent('claquet:tv-relaunch'));
         window.dispatchEvent(new CustomEvent('claquet:tv-resume-recovery'));
-        const detail = (ev as CustomEvent<Record<string, unknown>>).detail;
+        const detail = (ev as CustomEvent<Record<string, unknown> | undefined>).detail;
         if (detail && Object.keys(detail).length > 0) {
           window.dispatchEvent(new CustomEvent('claquet:tv-deep-link', { detail }));
         }
@@ -337,6 +344,13 @@ export function initNativeTvAdapters(): void {
     });
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
       const kc = ev.keyCode || ev.which;
+      const targetEl = ev.target as HTMLElement | null;
+      const isTextInputFocused = Boolean(
+        targetEl &&
+          (targetEl.tagName === 'INPUT' ||
+            targetEl.tagName === 'TEXTAREA' ||
+            targetEl.isContentEditable),
+      );
       const colorMap: Record<number, 'red' | 'green' | 'yellow' | 'blue'> = {
         403: 'red',
         183: 'red',
@@ -365,7 +379,7 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-      if (ev.key === 'Search' || ev.key === 'BrowserSearch' || kc === 84) {
+      if (ev.key === 'Search' || ev.key === 'BrowserSearch' || (!isTextInputFocused && kc === 84)) {
         const bridge = w.ClaquetNativeApp as
           | (Record<string, unknown> & { startVoiceSearch?: () => void })
           | undefined;
@@ -403,7 +417,7 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-      if (ev.key === 'Favorites' || ev.key === 'Bookmarks' || kc === 174) {
+      if (ev.key === 'Favorites' || ev.key === 'Bookmarks' || (!isTextInputFocused && kc === 174)) {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'green' } }));
         } catch {
@@ -417,7 +431,7 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-      if (ev.key === 'AudioTrack' || ev.key === 'MediaAudioTrack' || kc === 10209 || kc === 222) {
+      if (ev.key === 'AudioTrack' || ev.key === 'MediaAudioTrack' || kc === 10209 || (!isTextInputFocused && kc === 222)) {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-toggle-audio'));
         } catch {
@@ -443,6 +457,7 @@ export function initNativeTvAdapters(): void {
         }
       }
       if ((isWebOsEnv && kc === 461 && ev.key !== 'GoBack') || ev.key === 'XF86Back') {
+        ev.preventDefault();
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));
         } catch {

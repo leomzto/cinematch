@@ -1469,31 +1469,39 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
 
         {/* Presets rápidos de descoberta em 1 clique */}
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Presets rápidos de busca">
-          {(settings?.streamingProviders?.length ?? 0) > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                const myIds = (settings?.streamingProviders ?? []).map((p) => p.providerId);
-                setFilters((prev) => ({
-                  ...prev,
-                  providerIds:
-                    prev.providerIds.length === myIds.length &&
-                    myIds.every((id) => prev.providerIds.includes(id))
-                      ? []
-                      : myIds,
-                }));
-              }}
-              className="touch-manipulation rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1 text-[11px] font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
-            >
-              Nos meus streamings
-            </button>
-          )}
+          {(settings?.streamingProviders?.length ?? 0) > 0 && (() => {
+            const myIds = (settings?.streamingProviders ?? []).map((p) => p.providerId);
+            const myProvidersActive =
+              myIds.length > 0 &&
+              filters.providerIds.length === myIds.length &&
+              myIds.every((id) => filters.providerIds.includes(id));
+            return (
+              <button
+                type="button"
+                aria-pressed={myProvidersActive}
+                onClick={() =>
+                  applyFilterUpdate((prev) => ({
+                    ...prev,
+                    providerIds: myProvidersActive ? [] : myIds,
+                  }))
+                }
+                className={`touch-manipulation rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                  myProvidersActive
+                    ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                    : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]'
+                }`}
+              >
+                Nos meus streamings
+              </button>
+            );
+          })()}
           <button
             type="button"
+            aria-pressed={filters.maxRuntime === '100'}
             onClick={() =>
-              setFilters((prev) => ({
+              applyFilterUpdate((prev) => ({
                 ...prev,
-                type: prev.maxRuntime === '100' ? prev.type : 'MOVIE',
+                type: prev.maxRuntime === '100' ? 'ALL' : 'MOVIE',
                 maxRuntime: prev.maxRuntime === '100' ? '' : '100',
               }))
             }
@@ -1507,8 +1515,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           </button>
           <button
             type="button"
+            aria-pressed={filters.seriesType === 'MINISERIES'}
             onClick={() =>
-              setFilters((prev) => ({
+              applyFilterUpdate((prev) => ({
                 ...prev,
                 type: prev.seriesType === 'MINISERIES' ? 'ALL' : 'SERIES',
                 seriesType: prev.seriesType === 'MINISERIES' ? '' : 'MINISERIES',
@@ -1524,8 +1533,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           </button>
           <button
             type="button"
+            aria-pressed={filters.minTmdbRating === '7.5'}
             onClick={() =>
-              setFilters((prev) => ({
+              applyFilterUpdate((prev) => ({
                 ...prev,
                 minTmdbRating: prev.minTmdbRating === '7.5' ? '' : '7.5',
               }))
@@ -1540,8 +1550,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           </button>
           <button
             type="button"
+            aria-pressed={filters.watchedState === 'UNWATCHED'}
             onClick={() =>
-              setFilters((prev) => ({
+              applyFilterUpdate((prev) => ({
                 ...prev,
                 watchedState: prev.watchedState === 'UNWATCHED' ? 'ALL' : 'UNWATCHED',
               }))

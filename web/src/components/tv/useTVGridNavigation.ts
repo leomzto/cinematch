@@ -33,7 +33,12 @@ function findInMatrix(
 }
 
 function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
-  const rowContainers = Array.from(scope.querySelectorAll<HTMLElement>('[data-tv-nav-row]'));
+  const rowContainers = Array.from(scope.querySelectorAll<HTMLElement>('[data-tv-nav-row]')).filter(
+    (container) => {
+      const parentRow = container.parentElement?.closest('[data-tv-nav-row]');
+      return !parentRow || !scope.contains(parentRow);
+    },
+  );
   const matrix: HTMLElement[][] = [];
 
   for (const container of rowContainers) {
@@ -397,8 +402,8 @@ export function useTVGridNavigation({
       const code = e.keyCode || e.which;
       const active = document.activeElement as HTMLElement | null;
 
-      // Suporte explícito a DPAD_CENTER (keyCode 23) na Android TV
-      if ((e.key === 'DPadCenter' || (e.key === 'Unidentified' && code === 23)) && active) {
+      // Suporte explícito a DPAD_CENTER / Select (keyCode 23) na Android TV
+      if ((e.key === 'DPadCenter' || e.key === 'Select' || code === 23) && active) {
         e.preventDefault();
         active.click();
         return;

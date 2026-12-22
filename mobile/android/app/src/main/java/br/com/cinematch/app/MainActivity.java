@@ -93,7 +93,7 @@ public class MainActivity extends BridgeActivity {
                     getResources().getDisplayMetrics().widthPixels,
                     getResources().getDisplayMetrics().heightPixels
                 );
-                int tvScale = Math.max(100, Math.round(widthPx * 100f / 1280f));
+                int tvScale = Math.min(150, Math.max(100, Math.round(widthPx * 100f / 1280f)));
                 webView.setInitialScale(tvScale);
             }
             settings.setSupportZoom(false);
@@ -140,6 +140,10 @@ public class MainActivity extends BridgeActivity {
                             } else {
                                 long now = System.currentTimeMillis();
                                 if (now - lastBackPressedAtMs < 2000L) {
+                                    webView.evaluateJavascript(
+                                        "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
+                                        null
+                                    );
                                     moveTaskToBack(true);
                                 } else {
                                     lastBackPressedAtMs = now;
@@ -264,10 +268,10 @@ public class MainActivity extends BridgeActivity {
                 android.speech.RecognizerIntent.EXTRA_RESULTS
             );
             if (matches != null && !matches.isEmpty() && getBridge() != null && getBridge().getWebView() != null) {
-                String spoken = matches.get(0).replace("\\", "\\\\").replace("'", "\\'");
+                String spokenJson = org.json.JSONObject.quote(matches.get(0));
                 WebView wv = getBridge().getWebView();
                 wv.post(() -> wv.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('claquet:tv-voice-query', { detail: { query: '" + spoken + "' } }));",
+                    "window.dispatchEvent(new CustomEvent('claquet:tv-voice-query', { detail: { query: " + spokenJson + " } }));",
                     null
                 ));
             }
@@ -281,10 +285,8 @@ public class MainActivity extends BridgeActivity {
         if (!"tv".equals(BuildConfig.FLAVOR) && getBridge() != null && getBridge().getWebView() != null) {
             String currentUrl = getBridge().getWebView().getUrl();
             if (currentUrl != null && (
-                currentUrl.contains("/login") ||
-                currentUrl.contains("/cadastro") ||
                 currentUrl.contains("/sso-callback") ||
-                currentUrl.contains("clerk")
+                currentUrl.contains("clerk.")
             )) {
                 pendingAuthResumeReload = true;
             }
@@ -297,13 +299,14 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             webView.post(() -> {
                 try {
-                    if (!isFinishing() && !isDestroyed() && webView.isAttachedToWindow()) {
-                        webView.evaluateJavascript(
-                            "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
-                            null
-                        );
+                    if (!isDestroyed() && webView.isAttachedToWindow()) {
                         if (isFinishing()) {
                             webView.onPause();
+                        } else {
+                            webView.evaluateJavascript(
+                                "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
+                                null
+                            );
                         }
                     }
                 } catch (Throwable ignored) {}
@@ -416,7 +419,6 @@ public class MainActivity extends BridgeActivity {
                 keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
                 keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
                 keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
-                keyCode == KeyEvent.KEYCODE_SEARCH ||
                 keyCode == KeyEvent.KEYCODE_INFO ||
                 keyCode == KeyEvent.KEYCODE_GUIDE ||
                 keyCode == KeyEvent.KEYCODE_BOOKMARK ||

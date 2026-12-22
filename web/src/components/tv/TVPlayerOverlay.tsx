@@ -1067,7 +1067,35 @@ export function TVPlayerOverlay({
       const isUp = key === 'ArrowUp' || keyCode === 38;
       const isRight = key === 'ArrowRight' || keyCode === 39;
       const isDown = key === 'ArrowDown' || keyCode === 40;
-      const isEnter = key === 'Enter' || keyCode === 13;
+      const isEnter = key === 'Enter' || key === 'DPadCenter' || keyCode === 13 || keyCode === 23;
+
+      if (errorMsg && activeDrawer === 'none') {
+        const errBtns = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('[data-tv-player-error-actions] button'),
+        );
+        if (isLeft || isRight || isUp || isDown) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (errBtns.length > 0) {
+            const cur = errBtns.indexOf(document.activeElement as HTMLButtonElement);
+            const delta = isLeft || isUp ? -1 : 1;
+            const next = cur < 0 ? 0 : (cur + delta + errBtns.length) % errBtns.length;
+            errBtns[next]?.focus();
+          }
+          return;
+        }
+        if (isEnter) {
+          e.preventDefault();
+          e.stopPropagation();
+          const activeEl =
+            document.activeElement instanceof HTMLButtonElement &&
+            errBtns.includes(document.activeElement)
+              ? document.activeElement
+              : errBtns[0];
+          activeEl?.click();
+          return;
+        }
+      }
 
       if (exitConfirmOpen) {
         if (isBack) {
@@ -1128,11 +1156,6 @@ export function TVPlayerOverlay({
         e.preventDefault();
         showHudTemporarily();
         setSubtitleDelaySeconds((prev) => Number(Math.min(10, prev + 0.5).toFixed(1)));
-        return;
-      }
-      if (key === 'MediaStop' || key === 'Stop' || keyCode === 413) {
-        e.preventDefault();
-        handleClose();
         return;
       }
       if (key === 'MediaStepForward') {
@@ -1586,7 +1609,7 @@ export function TVPlayerOverlay({
           <div className="max-w-md rounded-2xl border border-rose-500/40 bg-[#0d1424] p-6 text-center shadow-2xl">
             <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-rose-400" />
             <p className="text-base font-bold">{errorMsg}</p>
-            <div className="mt-5 flex justify-center">
+            <div data-tv-player-error-actions="true" className="mt-5 flex justify-center">
               <button
                 type="button"
                 autoFocus
@@ -2031,7 +2054,7 @@ export function TVPlayerOverlay({
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     2ª Legenda Simultânea (Topo)
                   </p>
-                  <div className="flex flex-wrap gap-2">
+                  <div data-drawer-group="subtitle-secondary" className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => setSecondarySubtitleIndex(null)}

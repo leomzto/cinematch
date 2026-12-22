@@ -1,22 +1,22 @@
 {
-  "version": "1.10.16",
-  "versionCode": 157,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.16/Claquet-TV-v1.10.16-AndroidTV.apk",
-  "sha256": "97692d9583126c5bf3ddcd69851b140541fa79211b1ce32a972991cd2bdd1569",
+  "version": "1.10.17",
+  "versionCode": 158,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.17/Claquet-TV-v1.10.17-AndroidTV.apk",
+  "sha256": "aa5ae8625c9da823ec5f66d7d1be80b8219995604f8033e7e3912d549b25b266",
   "mandatory": false,
-  "changelog": "v1.10.16: Coop Match com opção de ocultar títulos já assistidos pelos participantes (Web/Mobile e TVProfileView) e eventos claquet:tv-next-episode / claquet:tv-prev-episode para teclas MediaTrackNext/Previous em Smart TVs.",
+  "changelog": "v1.10.17: presets rápidos em /busca agora disparam busca e URL; deduplicação de filtros em /tendencias; contagem e empty state em /calendario; erro inline ao clonar coleção compartilhada; DPadCenter/Select no TVPlayerOverlay e useTVGridNavigation; correções nativas em MainActivity.java e webOS.",
   "tv": {
-    "version": "1.10.16",
-    "versionCode": 157,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.16/Claquet-TV-v1.10.16-AndroidTV.apk",
-    "sha256": "97692d9583126c5bf3ddcd69851b140541fa79211b1ce32a972991cd2bdd1569",
+    "version": "1.10.17",
+    "versionCode": 158,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.17/Claquet-TV-v1.10.17-AndroidTV.apk",
+    "sha256": "aa5ae8625c9da823ec5f66d7d1be80b8219995604f8033e7e3912d549b25b266",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.16",
-    "versionCode": 157,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.16/Claquet-v1.10.16-Android-Mobile.apk",
-    "sha256": "cd3b50cb5f98ef2fb08fe28d7e53bdd084a9e32e980f8ce2e310cee79310b518",
+    "version": "1.10.17",
+    "versionCode": 158,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.17/Claquet-v1.10.17-Android-Mobile.apk",
+    "sha256": "daff34b14ce9b093ef67d1a140b31c73a56b89089c0705cbfdea867aa505f66f",
     "mandatory": false
   }
 }

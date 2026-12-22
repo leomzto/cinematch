@@ -218,30 +218,6 @@ export default function TendenciasPage() {
               {tab.label}
             </button>
           ))}
-          <button
-            type="button"
-            aria-pressed={hideWatchedOrListed}
-            onClick={() => setHideWatchedOrListed((prev) => !prev)}
-            className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-              hideWatchedOrListed
-                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
-                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            Ocultar assistidos/lista
-          </button>
-          <button
-            type="button"
-            aria-pressed={highRatedOnly}
-            onClick={() => setHighRatedOnly((prev) => !prev)}
-            className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-              highRatedOnly
-                ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            Nota ≥ 7.0
-          </button>
         </div>
       </div>
 

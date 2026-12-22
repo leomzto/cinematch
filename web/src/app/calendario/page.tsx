@@ -303,20 +303,24 @@ export default function CalendarioPage() {
         </div>
       ) : null}
 
-      {data ? (
+      {data ? (() => {
+        const visibleItems = data.items.filter((entry) => !onlyImminent || entry.isImminent);
+        return (
         <div className={`space-y-10 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           <section className="space-y-3">
             <h2 className="flex items-center gap-2 font-display text-2xl font-medium text-[var(--text)]">
               <CalendarDays className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
-              <span>Cronograma ({data.items.length})</span>
+              <span>Cronograma ({visibleItems.length})</span>
             </h2>
 
-            {data.items.length === 0 ? (
+            {visibleItems.length === 0 ? (
               <Card className="space-y-2 p-6 text-sm text-[var(--text-muted)]">
                 <p>
-                  {onlyCompatible
-                    ? 'Nenhum lançamento compatível com o seu perfil e preferências foi encontrado neste período.'
-                    : 'Nenhum lançamento encontrado para os filtros selecionados neste período.'}
+                  {onlyImminent
+                    ? 'Nenhum lançamento iminente encontrado para este período.'
+                    : onlyCompatible
+                      ? 'Nenhum lançamento compatível com o seu perfil e preferências foi encontrado neste período.'
+                      : 'Nenhum lançamento encontrado para os filtros selecionados neste período.'}
                 </p>
                 {onlyCompatible ? (
                   <p className="text-xs">
@@ -334,9 +338,7 @@ export default function CalendarioPage() {
               </Card>
             ) : (
               <div className="space-y-3">
-                {data.items
-                  .filter((entry) => !onlyImminent || entry.isImminent)
-                  .map((entry) => {
+                {visibleItems.map((entry) => {
                   const poster = getTmdbPosterUrl(entry.posterPath, 'w342');
                   const relLabel = formatDaysUntil(entry.daysUntil);
                   return (
@@ -509,7 +511,8 @@ export default function CalendarioPage() {
             </section>
           ) : null}
         </div>
-      ) : null}
+        );
+      })() : null}
 
       <QuickActionsSheet
         open={Boolean(quickActionItem)}
