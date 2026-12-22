@@ -586,7 +586,7 @@ export function TVSettingsView({
                     subtitleOffsetSec: Number(((preferences.subtitleOffsetSec ?? 0) - 0.5).toFixed(1)),
                   })
                 }
-                className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
+                className="touch-manipulation rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
               >
                 -0.5s
               </button>
@@ -603,7 +603,7 @@ export function TVSettingsView({
                     subtitleOffsetSec: Number(((preferences.subtitleOffsetSec ?? 0) + 0.5).toFixed(1)),
                   })
                 }
-                className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
+                className="touch-manipulation rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
               >
                 +0.5s
               </button>
@@ -614,19 +614,20 @@ export function TVSettingsView({
         <div className="flex flex-wrap items-center gap-4 pt-2">
           <button
             type="button"
+            aria-pressed={preferences.autoplayNextEpisode}
             onClick={() =>
               onUpdatePreferences({
                 ...preferences,
                 autoplayNextEpisode: !preferences.autoplayNextEpisode,
               })
             }
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold ${
+            className={`inline-flex touch-manipulation items-center rounded-xl border px-4 py-2 text-xs font-bold ${
               preferences.autoplayNextEpisode
                 ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : 'border-white/15 bg-white/5 opacity-70'
             }`}
           >
-            {preferences.autoplayNextEpisode && <Check className="h-3.5 w-3.5" />}
+            {preferences.autoplayNextEpisode && <Check className="mr-2 h-3.5 w-3.5" />}
             Autoplay Próximo Episódio
           </button>
         </div>
@@ -645,7 +646,7 @@ export function TVSettingsView({
                 theme: preferences.theme === 'dark' ? 'light' : 'dark',
               })
             }
-            className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
+            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
           >
             {isLight ? <Moon className="mr-2 h-4 w-4" /> : <Sun className="mr-2 h-4 w-4" />}
             Tema: {isLight ? 'Light Mode' : 'Dark Mode'}
@@ -659,7 +660,7 @@ export function TVSettingsView({
                 cardDensity: preferences.cardDensity === 'comfortable' ? 'compact' : 'comfortable',
               })
             }
-            className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
+            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
           >
             Densidade: {preferences.cardDensity === 'comfortable' ? 'Confortável' : 'Compacta'}
           </button>

@@ -1,19 +1,19 @@
 {
-  "version": "1.8.38",
-  "versionCode": 63,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.38/Claquet-TV-v1.8.38-AndroidTV.apk",
+  "version": "1.8.39",
+  "versionCode": 64,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.39/Claquet-TV-v1.8.39-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.38: /sorteio com touch-manipulation nos seletores e links, TVSettingsView com touch-manipulation e paridade flex LG webOS no botão Instalar Manifesto, evento claquet:network-restored no retorno de conexão das Smart TVs e atualização de lastStatus/lastUpdatedAt em play/pause/stop no DLNA.",
+  "changelog": "v1.8.39: /watchlist com touch-manipulation nos links/botões principais, TVSettingsView com aria-pressed no autoplay + touch-manipulation e paridade flex LG webOS, registro de tecla Info no Tizen e encaminhamento de KEYCODE_GUIDE/KEYCODE_BOOKMARK na Android TV.",
   "tv": {
-    "version": "1.8.38",
-    "versionCode": 63,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.38/Claquet-TV-v1.8.38-AndroidTV.apk",
+    "version": "1.8.39",
+    "versionCode": 64,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.39/Claquet-TV-v1.8.39-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.38",
-    "versionCode": 63,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.38/Claquet-v1.8.38-Android-Mobile.apk",
+    "version": "1.8.39",
+    "versionCode": 64,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.39/Claquet-v1.8.39-Android-Mobile.apk",
     "mandatory": false
   }
 }

@@ -432,13 +432,13 @@ export default function WatchlistPage() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/login"
-              className="rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-[13px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+              className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-[13px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
             >
               Entrar
             </Link>
             <Link
               href="/cadastro"
-              className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-[13px] font-semibold text-[var(--text)]"
+              className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-5 py-2.5 text-[13px] font-semibold text-[var(--text)]"
             >
               Criar conta
             </Link>
@@ -460,7 +460,7 @@ export default function WatchlistPage() {
           <>
             <Link
               href="/historico"
-              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/45 hover:bg-[var(--bg-hover)]"
+              className="inline-flex h-[42px] touch-manipulation items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 text-[12px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/45 hover:bg-[var(--bg-hover)]"
             >
               <History className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
               <span>Histórico</span>
@@ -472,14 +472,14 @@ export default function WatchlistPage() {
                 setDrawOpen((prev) => !prev);
               }}
               aria-expanded={drawOpen}
-              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary)]/45"
+              className="inline-flex h-[42px] touch-manipulation items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--primary)]/45"
             >
               <Dices className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
               <span>Sortear</span>
             </button>
             <Link
               href="/busca"
-              className="inline-flex h-[42px] items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+              className="inline-flex h-[42px] touch-manipulation items-center gap-2 rounded-[6px] bg-[var(--primary)] px-4 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Adicionar título</span>
@@ -500,7 +500,7 @@ export default function WatchlistPage() {
             onClick={() => {
               if (typeTab === 'ALERTS') setTypeTab('ALL');
             }}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+            className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
               typeTab !== 'ALERTS'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -513,7 +513,7 @@ export default function WatchlistPage() {
             type="button"
             aria-pressed={typeTab === 'ALERTS'}
             onClick={() => setTypeTab('ALERTS')}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+            className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
               typeTab === 'ALERTS'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text)]'
