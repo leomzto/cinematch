@@ -167,6 +167,10 @@ textarea::placeholder {
   pointer-events: none;
 }
 
+[data-tv-hero="true"] img {
+  pointer-events: none;
+}
+
 [data-tv-focusable="true"] {
   touch-action: manipulation;
 }

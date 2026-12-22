@@ -31,6 +31,8 @@ export function initNativeTvAdapters(): void {
       const mediaKeys = [
         'MediaPlay',
         'MediaPause',
+        'Play',
+        'Pause',
         'MediaPlayPause',
         'PlayPause',
         'MediaFastForward',

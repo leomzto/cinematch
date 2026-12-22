@@ -637,7 +637,7 @@ export function TVTitleDetailModal({
               type="button"
               disabled={loadingTrailer}
               onClick={(e) => void handleOpenTrailer(e.currentTarget)}
-              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm font-semibold last:mr-0 focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
                 isLightTheme
                   ? 'border-slate-300 bg-slate-100 text-slate-800'
                   : 'border-white/20 bg-white/10 text-white'

@@ -998,7 +998,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={handleQuickThemeToggle}
                 aria-label={effectiveTheme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+                className="inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
               >
                 {effectiveTheme === 'dark' ? (
                   <Sun className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -1011,7 +1011,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 aria-label="Buscar"
                 aria-expanded={mobileSearchOpen}
                 onClick={() => setMobileSearchOpen((prev) => !prev)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+                className="inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
               >
                 <Search className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -1022,7 +1022,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     ? `Notificações (${unreadCount} não lidas)`
                     : 'Notificações'
                 }
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+                className="relative inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
               >
                 <Bell className="h-5 w-5" aria-hidden="true" />
                 {badgeText ? (
@@ -1034,7 +1034,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <Link
                 href="/configuracoes"
                 aria-label="Configurações"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+                className="inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
               >
                 <Settings className="h-[18px] w-[18px]" aria-hidden="true" />
               </Link>
@@ -1043,7 +1043,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 aria-label={menuOpen ? 'Fechar menu do perfil' : 'Abrir menu do perfil'}
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="inline-flex h-[34px] w-[34px] items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]"
+                className="inline-flex h-[34px] w-[34px] touch-manipulation items-center justify-center overflow-hidden rounded-full bg-[var(--primary-tint)] text-[11px] font-bold text-[var(--gold)] ring-1 ring-[var(--border)]"
               >
                 {menuOpen ? (
                   <X className="h-4 w-4 text-[var(--text)]" />
