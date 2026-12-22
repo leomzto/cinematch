@@ -318,7 +318,11 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 }
                 final String script =
                     "window.__claquetUpdateProgress && window.__claquetUpdateProgress(" + json.toString() + ");";
-                MAIN_HANDLER.post(() -> webView.evaluateJavascript(script, null));
+                MAIN_HANDLER.post(() -> {
+                    if (webView.isAttachedToWindow()) {
+                        webView.evaluateJavascript(script, null);
+                    }
+                });
             } catch (Exception ignored) {
                 // ignore JSON formatting errors
             }

@@ -874,7 +874,7 @@ export function QuickActionsSheet({
             type="button"
             onClick={onClose}
             aria-label="Fechar ações rápidas"
-            className="absolute right-0 top-0 inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+            className="absolute right-0 top-0 inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -922,7 +922,7 @@ export function QuickActionsSheet({
             <Link
               href="/login"
               onClick={onClose}
-              className="shrink-0 font-semibold text-[var(--primary)] hover:underline"
+              className="shrink-0 touch-manipulation font-semibold text-[var(--primary)] hover:underline"
             >
               Entrar
             </Link>
@@ -936,7 +936,7 @@ export function QuickActionsSheet({
               <button
                 type="button"
                 onClick={() => setShowCollectionsView(false)}
-                className="text-xs font-semibold text-[var(--primary)] hover:underline"
+                className="touch-manipulation text-xs font-semibold text-[var(--primary)] hover:underline"
               >
                 Voltar
               </button>

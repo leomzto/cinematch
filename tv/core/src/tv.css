@@ -178,3 +178,7 @@ textarea::placeholder {
 [role="dialog"] {
   overscroll-behavior: contain;
 }
+
+[role="dialog"] button:active {
+  opacity: 0.85;
+}

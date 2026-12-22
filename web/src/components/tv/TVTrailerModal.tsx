@@ -218,7 +218,7 @@ export function TVTrailerModal({
           aria-pressed={muted}
           onFocus={() => setFocusedIdx(1)}
           onClick={toggleMute}
-          className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white last:mr-0 focus:outline-none focus:ring-2 focus:ring-white"
         >
           {muted ? <VolumeX className="mr-2 h-4 w-4" /> : <Volume2 className="mr-2 h-4 w-4" />}
           {muted ? 'Ativar Som' : 'Silenciar'}
@@ -231,7 +231,7 @@ export function TVTrailerModal({
           type="button"
           onFocus={() => setFocusedIdx(2)}
           onClick={handleClose}
-          className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+          className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white last:mr-0 focus:outline-none focus:ring-2 focus:ring-white"
         >
           <X className="mr-2 h-4 w-4" />
           Fechar / Voltar
