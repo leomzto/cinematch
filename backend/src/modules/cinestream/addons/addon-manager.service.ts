@@ -1,8 +1,11 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import type { Prisma } from '@claquet/database';
 import type {
@@ -14,6 +17,7 @@ import { AddonCacheService } from './addon-cache.service';
 import { AddonConfigurationService } from './addon-configuration.service';
 import { AddonManifestService } from './addon-manifest.service';
 import { AddonSecurityService } from './addon-security.service';
+import { AddonStreamService } from './addon-stream.service';
 import { DefaultAddonsService } from './default-addons.service';
 
 export interface CineStreamAddonViewDto {
@@ -63,6 +67,9 @@ export class AddonManagerService {
     private readonly configService: AddonConfigurationService,
     private readonly security: AddonSecurityService,
     private readonly cache: AddonCacheService,
+    @Optional()
+    @Inject(forwardRef(() => AddonStreamService))
+    private readonly addonStreams?: AddonStreamService,
   ) {}
 
   registerNativeAddon(handler: CineStreamNativeAddonHandler): void {
@@ -252,6 +259,7 @@ export class AddonManagerService {
 
     const pref = await this.configService.upsertUserPreference(userId, saved.id, { enabled: true });
     this.cache.invalidateAddon(saved.id);
+    this.addonStreams?.invalidateUserCache(userId);
     return this.toViewDto(saved, { enabled: pref.enabled, priority: pref.priority }, userId);
   }
 
@@ -268,6 +276,7 @@ export class AddonManagerService {
     }
 
     const pref = await this.configService.upsertUserPreference(userId, addon.id, input);
+    this.addonStreams?.invalidateUserCache(userId);
     return this.toViewDto(addon, { enabled: pref.enabled, priority: pref.priority }, userId);
   }
 
@@ -281,6 +290,7 @@ export class AddonManagerService {
 
     await this.prisma.cineStreamAddon.delete({ where: { id: addon.id } });
     this.cache.invalidateAddon(addon.id);
+    this.addonStreams?.invalidateUserCache(userId);
     return { removed: true };
   }
 

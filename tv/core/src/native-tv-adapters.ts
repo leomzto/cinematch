@@ -207,6 +207,21 @@ export function initNativeTvAdapters(): void {
         ev.preventDefault();
       }
     });
+    document.addEventListener('webOSRelaunch', () => {
+      ensureTvFocusReady();
+      try {
+        window.dispatchEvent(new CustomEvent('claquet:tv-resume-recovery'));
+      } catch {
+        // ignore
+      }
+    });
+    window.addEventListener('beforeunload', () => {
+      try {
+        window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+      } catch {
+        // ignore
+      }
+    });
   }
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)

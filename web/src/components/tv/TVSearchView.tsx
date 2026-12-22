@@ -164,6 +164,7 @@ export function TVSearchView({
   const [totalResults, setTotalResults] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const requestIdRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -249,6 +250,7 @@ export function TVSearchView({
       qs.set('saveHistory', query.trim() ? 'true' : 'false');
 
       try {
+        setSearchError(null);
         const res = await apiRequest<SearchApiResponse>(`/search?${qs.toString()}`);
         if (reqId !== requestIdRef.current) return;
         const incoming = res.items ?? [];
@@ -265,6 +267,7 @@ export function TVSearchView({
       } catch {
         if (reqId === requestIdRef.current && !append) {
           setResults(initialSuggestions);
+          setSearchError('Não foi possível carregar os resultados da busca. Verifique sua conexão.');
         }
       } finally {
         if (reqId === requestIdRef.current) {
@@ -298,11 +301,18 @@ export function TVSearchView({
   useEffect(() => {
     if (!preferences || !onUpdatePreferences) return;
     const nextAudio = audioFilter === 'en' ? 'en' : audioFilter === 'pt-BR' ? 'pt-BR' : preferences.preferredAudio;
+    const nextAudioMode =
+      audioFilter === 'en' ? 'legendado' : audioFilter === 'pt-BR' ? 'dublado' : preferences.preferredAudioMode;
     const nextSub = subtitleFilter !== 'all' ? subtitleFilter : preferences.subtitleLanguage;
-    if (nextAudio !== preferences.preferredAudio || nextSub !== preferences.subtitleLanguage) {
+    if (
+      nextAudio !== preferences.preferredAudio ||
+      nextAudioMode !== preferences.preferredAudioMode ||
+      nextSub !== preferences.subtitleLanguage
+    ) {
       onUpdatePreferences({
         ...preferences,
         preferredAudio: nextAudio,
+        preferredAudioMode: nextAudioMode,
         subtitleLanguage: nextSub,
       });
     }
@@ -691,6 +701,19 @@ export function TVSearchView({
             </h2>
             {loading && <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" />}
           </div>
+
+          {searchError && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
+              <span>{searchError}</span>
+              <button
+                type="button"
+                onClick={() => void fetchSearchPage(1, false)}
+                className="shrink-0 rounded-lg border border-rose-400/50 bg-rose-500/25 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
 
           {results.length === 0 && !loading ? (
             <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm opacity-70">

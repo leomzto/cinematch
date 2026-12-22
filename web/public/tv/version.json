@@ -1,19 +1,19 @@
 {
-  "version": "1.8.85",
-  "versionCode": 110,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.85/Claquet-TV-v1.8.85-AndroidTV.apk",
+  "version": "1.8.86",
+  "versionCode": 111,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.86/Claquet-TV-v1.8.86-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.85: Correções de UX/D-Pad e paridade nos 3 pilares: refresh silencioso em /series, envio automático de liked ao avaliar baldes no QuickActionsSheet, remoção de role=button aninhado em /perfil, navegação D-Pad (DPadCenter + ArrowUp/Down) no TVTrailerModal, focus trap D-Pad no modal de saída do TVProfileView, dialog/row D-Pad no modal de áudio inglês do /tv, fallbacks CSS para Chromium legado de TV, flush de progresso no pagehide de Smart TVs, suporte a legendas <sec:CaptionInfoEx> no DLNA Android e método invalidateUserCache no AddonStreamService.",
+  "changelog": "v1.8.86: Flush de debounces no unmount em /configuracoes; D-Pad completo nos modais de Pareamento e Saída do /tv e no overlay de Próximo Episódio; estado de erro com retry em /tv e TVSearchView; sincronização de preferredAudioMode na busca TV+; linhas D-Pad e feedback de erro em TVSettingsView; status (indisponível) de legendas no CineStreamPlayer; DLNA Android com subtitleUrl no DIDL-Lite e SSDP via MulticastSocket Wi-Fi; listener webOSRelaunch e flush em beforeunload; invalidação de cache por usuário no AddonManagerService e ping de banco no /health.",
   "tv": {
-    "version": "1.8.85",
-    "versionCode": 110,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.85/Claquet-TV-v1.8.85-AndroidTV.apk",
+    "version": "1.8.86",
+    "versionCode": 111,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.86/Claquet-TV-v1.8.86-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.85",
-    "versionCode": 110,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.85/Claquet-v1.8.85-Android-Mobile.apk",
+    "version": "1.8.86",
+    "versionCode": 111,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.86/Claquet-v1.8.86-Android-Mobile.apk",
     "mandatory": false
   }
 }

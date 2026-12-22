@@ -1335,7 +1335,7 @@ export function CineStreamPlayer({
                   sub.format === 'embedded' && !sub.url
                     ? ' (no player)'
                     : sub.format === 'srt' && sub.url && !convertedSubtitles[key]
-                      ? ' (carregando...)'
+                      ? ' (indisponível)'
                       : '';
                 return (
                   <option

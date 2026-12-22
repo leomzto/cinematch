@@ -157,6 +157,7 @@ export default function ClaquetTvPage() {
 
   // Dados de catálogo, Watchlist e Continuar Assistindo
   const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [heroItems, setHeroItems] = useState<TVCatalogRailItem[]>([]);
   const [shelves, setShelves] = useState<CinestreamCatalogShelf[]>([]);
   const [genres, setGenres] = useState<Array<{ id: number; name: string }>>([]);
@@ -370,7 +371,10 @@ export default function ClaquetTvPage() {
 
   const loadCatalog = useCallback(
     async (targetSection: TVSection, page = 1, append = false) => {
-      if (!append) setLoadingCatalog(true);
+      if (!append) {
+        setLoadingCatalog(true);
+        setCatalogError(null);
+      }
       const typeParam =
         targetSection === 'movies' ? 'MOVIE' : targetSection === 'series' ? 'SERIES' : 'ALL';
       try {
@@ -406,7 +410,9 @@ export default function ClaquetTvPage() {
           );
         }
       } catch {
-        // ignore
+        if (!append) {
+          setCatalogError('Não foi possível carregar o catálogo. Verifique sua conexão.');
+        }
       } finally {
         if (!append) setLoadingCatalog(false);
       }
@@ -470,7 +476,9 @@ export default function ClaquetTvPage() {
           return [...prev, ...incoming.filter((x) => !seen.has(x.id))];
         });
       } catch {
-        // ignore
+        if (!append) {
+          setCatalogError('Não foi possível carregar o catálogo. Verifique sua conexão.');
+        }
       } finally {
         if (append) setLoadingExploreMore(false);
       }
@@ -695,6 +703,21 @@ export default function ClaquetTvPage() {
         e.preventDefault();
         setPairModalOpen(false);
         setTimeout(() => focusFirstInTVMain('[data-tv-main="true"]'), 40);
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || code === 37 || code === 38 || code === 39 || code === 40) {
+        const dialog = document.querySelector('[data-tv-pair-dialog="true"]');
+        if (!dialog) return;
+        const focusables = Array.from(
+          dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)'),
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const idx = focusables.indexOf(document.activeElement as HTMLElement);
+        const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' || code === 37 || code === 38 ? -1 : 1;
+        e.preventDefault();
+        e.stopPropagation();
+        const nextIdx = idx < 0 ? 0 : (idx + dir + focusables.length) % focusables.length;
+        focusables[nextIdx]?.focus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1597,6 +1620,18 @@ export default function ClaquetTvPage() {
                     Carregando catálogo Claquet TV+...
                   </div>
                 </div>
+              ) : catalogError && heroItems.length === 0 && shelves.length === 0 ? (
+                <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-3xl border border-rose-500/30 bg-rose-500/10 p-6 text-center">
+                  <p className="text-sm font-bold text-rose-200">{catalogError}</p>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => void loadCatalog(section, 1, false)}
+                    className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                  >
+                    Tentar novamente
+                  </button>
+                </div>
               ) : (
                 <>
                   <TVHeroBanner
@@ -2185,7 +2220,13 @@ export default function ClaquetTvPage() {
 
       {/* Modal Login Simplificado QR Code / 6 dígitos (Preservado) */}
       {pairModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Entrar na TV"
+          data-tv-pair-dialog="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+        >
           <div className="relative w-full max-w-md rounded-3xl border border-white/15 bg-[#0d1424] p-6 text-center text-white shadow-2xl">
             <button
               id="tv-pair-close-btn"
@@ -2556,7 +2597,21 @@ export default function ClaquetTvPage() {
             <p className="text-xs text-slate-300">
               Você está na tela inicial. Confirme se deseja encerrar o aplicativo.
             </p>
-            <div className="flex justify-end gap-2.5">
+            <div
+              data-tv-nav-row="exit-modal-actions"
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
+                  const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+                  if (btns.length > 0) {
+                    btns[(idx + 1) % btns.length]?.focus();
+                  }
+                }
+              }}
+              className="flex justify-end gap-2.5"
+            >
               <button
                 type="button"
                 autoFocus

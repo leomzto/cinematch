@@ -282,11 +282,19 @@ export default function ConfiguracoesPage() {
   const providersTimerRef = useRef<number | null>(null);
   const notificationsTimerRef = useRef<number | null>(null);
   const statusClearTimerRef = useRef<number | null>(null);
+  const pendingSettingsFlushRef = useRef<(() => void) | null>(null);
+  const pendingProfileFlushRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
-      if (settingsTimerRef.current) window.clearTimeout(settingsTimerRef.current);
-      if (profileTimerRef.current) window.clearTimeout(profileTimerRef.current);
+      if (settingsTimerRef.current) {
+        window.clearTimeout(settingsTimerRef.current);
+        pendingSettingsFlushRef.current?.();
+      }
+      if (profileTimerRef.current) {
+        window.clearTimeout(profileTimerRef.current);
+        pendingProfileFlushRef.current?.();
+      }
       if (genresTimerRef.current) window.clearTimeout(genresTimerRef.current);
       if (providersTimerRef.current) window.clearTimeout(providersTimerRef.current);
       if (notificationsTimerRef.current) window.clearTimeout(notificationsTimerRef.current);
@@ -527,9 +535,12 @@ export default function ConfiguracoesPage() {
     nextTimeZone: string,
   ) {
     if (profileTimerRef.current) window.clearTimeout(profileTimerRef.current);
-    profileTimerRef.current = window.setTimeout(() => {
+    const flush = () => {
+      pendingProfileFlushRef.current = null;
       void commitProfile(nextDisplayName, nextUsername, nextTimeZone);
-    }, 550);
+    };
+    pendingProfileFlushRef.current = flush;
+    profileTimerRef.current = window.setTimeout(flush, 550);
   }
 
   async function commitSettings(nextForm: UserSettingsDto) {
@@ -586,6 +597,7 @@ export default function ConfiguracoesPage() {
   function updateFormImmediate(patch: Partial<UserSettingsDto>) {
     if (!form) return;
     if (settingsTimerRef.current) window.clearTimeout(settingsTimerRef.current);
+    pendingSettingsFlushRef.current = null;
     const nextForm: UserSettingsDto = { ...form, ...patch };
     setForm(nextForm);
     void commitSettings(nextForm);
@@ -596,9 +608,12 @@ export default function ConfiguracoesPage() {
     const nextForm: UserSettingsDto = { ...form, ...patch };
     setForm(nextForm);
     if (settingsTimerRef.current) window.clearTimeout(settingsTimerRef.current);
-    settingsTimerRef.current = window.setTimeout(() => {
+    const flush = () => {
+      pendingSettingsFlushRef.current = null;
       void commitSettings(nextForm);
-    }, 550);
+    };
+    pendingSettingsFlushRef.current = flush;
+    settingsTimerRef.current = window.setTimeout(flush, 550);
   }
 
   function updateUiPrefs(patch: Partial<ClaquetUiPrefs>) {

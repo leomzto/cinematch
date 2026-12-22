@@ -298,22 +298,24 @@ export function TVSettingsView({
   };
 
   const handleToggleAddon = async (addon: CinestreamAddonView) => {
+    setAddonFeedback(null);
     try {
       await updateCinestreamAddonPreference(addon.id, {
         enabled: !addon.enabledForUser,
       });
       await loadAddons();
-    } catch {
-      // ignore
+    } catch (err) {
+      setAddonFeedback(err instanceof Error ? err.message : 'Erro ao atualizar add-on.');
     }
   };
 
   const handleRemoveAddon = async (addon: CinestreamAddonView) => {
+    setAddonFeedback(null);
     try {
       await removeCinestreamAddon(addon.id);
       await loadAddons();
-    } catch {
-      // ignore
+    } catch (err) {
+      setAddonFeedback(err instanceof Error ? err.message : 'Erro ao remover add-on.');
     }
   };
 
@@ -410,7 +412,7 @@ export function TVSettingsView({
         {/* Loja de Addons integrada na TV/Web */}
         {storeOpen && (
           <div className="space-y-3 rounded-2xl border border-white/15 bg-black/25 p-4">
-            <div className="flex items-center gap-2">
+            <div data-tv-nav-row="settings-store-search" className="flex items-center gap-2">
               <Search className="h-4 w-4 opacity-60" />
               <input
                 type="text"
@@ -427,7 +429,7 @@ export function TVSettingsView({
                 <Loader2 className="h-4 w-4 animate-spin" /> Carregando catálogo da Loja...
               </div>
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div data-tv-nav-row="settings-store-grid" data-tv-nav-wrap="true" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {storeAddons.map((st) => (
                   <div
                     key={st.uuid}
@@ -515,7 +517,7 @@ export function TVSettingsView({
       {/* 2. Reprodução */}
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${cardSurface}`}>
         <h2 className="text-lg font-extrabold">Reprodução (Player)</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div data-tv-nav-row="settings-playback-selects" data-tv-nav-wrap="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <label className="space-y-1.5 text-xs font-semibold">
             <span className="opacity-70">Qualidade Preferida</span>
             <select
@@ -599,7 +601,7 @@ export function TVSettingsView({
 
           <div className="space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Sincronia de Legenda</span>
-            <div className="flex items-center gap-2">
+            <div data-tv-nav-row="settings-sub-sync" className="flex items-center gap-2">
               <button
                 type="button"
                 aria-label="Diminuir atraso de legenda em 0,5 segundo"
@@ -635,7 +637,7 @@ export function TVSettingsView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 pt-2">
+        <div data-tv-nav-row="settings-autoplay" className="flex flex-wrap items-center gap-4 pt-2">
           <button
             type="button"
             aria-pressed={preferences.autoplayNextEpisode}
@@ -746,7 +748,7 @@ export function TVSettingsView({
 
       {/* 4. Diagnóstico Técnico */}
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${cardSurface}`}>
-        <div className="flex items-center justify-between gap-2">
+        <div data-tv-nav-row="settings-diag" className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold">Diagnóstico Técnico</h2>
             <p className="text-[11px] opacity-60">

@@ -1093,6 +1093,27 @@ export function TVPlayerOverlay({
 
       showHudTemporarily();
 
+      if (nextEpCountdownRef.current !== null && nextEpisode && onSelectEpisode) {
+        const cancelBtn = document.getElementById('tv-next-ep-cancel-btn');
+        const playBtn = document.getElementById('tv-next-ep-play-btn');
+        if (isLeft || isRight) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (document.activeElement === playBtn) {
+            cancelBtn?.focus();
+          } else {
+            playBtn?.focus();
+          }
+          return;
+        }
+        if (isEnter && (document.activeElement === playBtn || document.activeElement === cancelBtn)) {
+          e.preventDefault();
+          e.stopPropagation();
+          (document.activeElement as HTMLButtonElement).click();
+          return;
+        }
+      }
+
       if (isUp) {
         e.preventDefault();
         stopAndCommitSeekHold();
@@ -1386,6 +1407,7 @@ export function TVPlayerOverlay({
           <p className="mt-0.5 text-xs text-slate-400">Continua em reprodução automática</p>
           <div className="mt-3.5 flex">
             <button
+              id="tv-next-ep-play-btn"
               type="button"
               autoFocus
               onClick={() => onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)}
@@ -1395,6 +1417,7 @@ export function TVPlayerOverlay({
               Assistir Próximo
             </button>
             <button
+              id="tv-next-ep-cancel-btn"
               type="button"
               onClick={() => setNextEpCountdown(null)}
               className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"

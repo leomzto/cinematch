@@ -24,6 +24,7 @@ import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InterfaceAddress;
+import java.net.MulticastSocket;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -247,7 +248,8 @@ public class ClaquetDlnaPlugin extends Plugin {
                             targetUrl,
                             targetMime,
                             durationSeconds,
-                            resolved.contentLength
+                            resolved.contentLength,
+                            subtitleUrl
                         );
                     } catch (Exception err) {
                         lastSetUriErr = err;
@@ -265,7 +267,8 @@ public class ClaquetDlnaPlugin extends Plugin {
                             proxyUrl,
                             targetMime,
                             durationSeconds,
-                            resolved.contentLength
+                            resolved.contentLength,
+                            subtitleUrl
                         );
                     }
                 }
@@ -422,12 +425,13 @@ public class ClaquetDlnaPlugin extends Plugin {
         String mediaUrl,
         String mimeType,
         int durationSeconds,
-        long contentLength
+        long contentLength,
+        String subtitleUrl
     ) throws Exception {
         String[] metadataAttempts = new String[] {
-            buildDidlLiteMetadata(title, mediaUrl, mimeType, durationSeconds, contentLength, DlnaProfileMode.FULL),
-            buildDidlLiteMetadata(title, mediaUrl, mimeType, durationSeconds, contentLength, DlnaProfileMode.OP_CI_ONLY),
-            buildDidlLiteMetadata(title, mediaUrl, mimeType != null ? mimeType : "*", 0, -1, DlnaProfileMode.WILDCARD),
+            buildDidlLiteMetadata(title, mediaUrl, mimeType, durationSeconds, contentLength, DlnaProfileMode.FULL, subtitleUrl),
+            buildDidlLiteMetadata(title, mediaUrl, mimeType, durationSeconds, contentLength, DlnaProfileMode.OP_CI_ONLY, subtitleUrl),
+            buildDidlLiteMetadata(title, mediaUrl, mimeType != null ? mimeType : "*", 0, -1, DlnaProfileMode.WILDCARD, subtitleUrl),
             ""
         };
         Exception lastErr = null;
@@ -924,12 +928,18 @@ public class ClaquetDlnaPlugin extends Plugin {
 
     private Set<String> sendSsdpDiscovery(int timeoutMs) throws Exception {
         Set<String> locations = new LinkedHashSet<>();
-        DatagramSocket socket = null;
+        MulticastSocket socket = null;
         try {
-            socket = new DatagramSocket();
+            socket = new MulticastSocket();
             socket.setReuseAddress(true);
             socket.setBroadcast(true);
             socket.setSoTimeout(400);
+            try {
+                NetworkInterface wifiIf = findActiveWifiInterface();
+                if (wifiIf != null) {
+                    socket.setNetworkInterface(wifiIf);
+                }
+            } catch (Exception ignored) {}
             InetAddress group = InetAddress.getByName(SSDP_ADDRESS);
 
             for (String st : SEARCH_TARGETS) {
@@ -965,6 +975,21 @@ public class ClaquetDlnaPlugin extends Plugin {
             }
         }
         return locations;
+    }
+
+    private NetworkInterface findActiveWifiInterface() {
+        try {
+            java.util.Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface ni = interfaces.nextElement();
+                if (!ni.isUp() || ni.isLoopback() || !ni.supportsMulticast()) continue;
+                String name = ni.getName().toLowerCase(Locale.ROOT);
+                if (name.contains("wlan") || name.contains("eth") || name.contains("wifi")) {
+                    return ni;
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 
     private JSObject fetchDeviceDescription(String locationUrl) {
