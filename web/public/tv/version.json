@@ -1,22 +1,22 @@
 {
-  "version": "1.10.9",
-  "versionCode": 150,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.9/Claquet-TV-v1.10.9-AndroidTV.apk",
-  "sha256": "d612e0103de06452a8a1a51b226974c6668fff617b25993cbc0128348d95fc2d",
+  "version": "1.10.10",
+  "versionCode": 151,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.10/Claquet-TV-v1.10.10-AndroidTV.apk",
+  "sha256": "412515118440292669fbe78f72efde8d38df4f4d752352b35f0a7d32355e65bc",
   "mandatory": false,
-  "changelog": "v1.10.9: botão Copiar código na lista de salas Co-op (/coop), evento claquet:tv-toggle-captions no TVPlayerOverlay e registro/suporte à tecla física Caption/Subtitle (keyCode 10221/460) em Smart TVs.",
+  "changelog": "v1.10.10: botão Limpar busca em /stream, duração formatada Xh Ym no TVTitleDetailModal, listener claquet:tv-toggle-audio no TVPlayerOverlay e suporte/registro de tecla AudioTrack (keyCode 10209/222) em Smart TVs.",
   "tv": {
-    "version": "1.10.9",
-    "versionCode": 150,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.9/Claquet-TV-v1.10.9-AndroidTV.apk",
-    "sha256": "d612e0103de06452a8a1a51b226974c6668fff617b25993cbc0128348d95fc2d",
+    "version": "1.10.10",
+    "versionCode": 151,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.10/Claquet-TV-v1.10.10-AndroidTV.apk",
+    "sha256": "412515118440292669fbe78f72efde8d38df4f4d752352b35f0a7d32355e65bc",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.9",
-    "versionCode": 150,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.9/Claquet-v1.10.9-Android-Mobile.apk",
-    "sha256": "4012bbc6b712780cf30edddd60142706980beaf554f20d39687c92671d7e7ba1",
+    "version": "1.10.10",
+    "versionCode": 151,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.10/Claquet-v1.10.10-Android-Mobile.apk",
+    "sha256": "780ae63a8359cb305bde23c577cb8f8832a5b536e69abbd969523155b6168789",
     "mandatory": false
   }
 }

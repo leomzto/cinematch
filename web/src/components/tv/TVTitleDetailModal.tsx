@@ -549,9 +549,14 @@ export function TVTitleDetailModal({
               {(detail?.releaseYear ?? item.releaseYear) && (
                 <span className="mr-2 mb-1">• {detail?.releaseYear ?? item.releaseYear}</span>
               )}
-              {item.type === 'MOVIE' && (detail?.runtimeMinutes ?? item.runtimeMinutes) && (
-                <span className="mr-2 mb-1">• {detail?.runtimeMinutes ?? item.runtimeMinutes} min</span>
-              )}
+              {item.type === 'MOVIE' && (detail?.runtimeMinutes ?? item.runtimeMinutes) && (() => {
+                const mins = detail?.runtimeMinutes ?? item.runtimeMinutes ?? 0;
+                return (
+                  <span className="mr-2 mb-1">
+                    • {mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`}
+                  </span>
+                );
+              })()}
               {typeof (detail?.effectiveBrAge ?? item.effectiveBrAge) === 'number' && (
                 <span className="mr-2 mb-1 rounded border border-current/30 px-1.5 py-0.5 text-[11px] font-bold">
                   {(detail?.effectiveBrAge ?? item.effectiveBrAge) === 0

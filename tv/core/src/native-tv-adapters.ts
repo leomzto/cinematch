@@ -253,6 +253,7 @@ export function initNativeTvAdapters(): void {
         'ChannelDown',
         'Exit',
         'Caption',
+        'AudioTrack',
         'MediaSkipForward',
         'MediaSkipBackward',
       ];
@@ -359,6 +360,13 @@ export function initNativeTvAdapters(): void {
       if (ev.key === 'Captions' || ev.key === 'Subtitle' || kc === 10221 || kc === 460) {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-toggle-captions'));
+        } catch {
+          // ignore
+        }
+      }
+      if (ev.key === 'AudioTrack' || ev.key === 'MediaAudioTrack' || kc === 10209 || kc === 222) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-toggle-audio'));
         } catch {
           // ignore
         }

@@ -854,6 +854,18 @@ export default function CineStreamHomePage() {
             >
               Buscar
             </button>
+            {(searchInput || appliedQuery) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput('');
+                  setAppliedQuery('');
+                }}
+                className="h-9 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+              >
+                Limpar
+              </button>
+            )}
           </form>
         </div>
       </nav>
