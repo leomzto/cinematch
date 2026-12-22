@@ -77,6 +77,7 @@ function StoreAddonCard({
                 src={addon.logoUrl}
                 alt={`Ícone de ${addon.name}`}
                 loading="lazy"
+                decoding="async"
                 className="h-10 w-10 shrink-0 rounded-[8px] bg-white/10 object-cover"
               />
             ) : (
@@ -606,6 +607,8 @@ export function AddonStoreSection({
                             <img
                               src={addon.logoUrl}
                               alt=""
+                              loading="lazy"
+                              decoding="async"
                               className="h-9 w-9 shrink-0 rounded-[7px] bg-white/10 object-cover"
                             />
                           ) : (
@@ -639,7 +642,7 @@ export function AddonStoreSection({
                           aria-pressed={addon.enabledForUser}
                           disabled={isMutating}
                           onClick={() => onToggleInstalledAddon(addon)}
-                          className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1 text-xs font-bold transition-colors ${
+                          className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[5px] border px-2.5 py-1 text-xs font-bold transition-colors ${
                             addon.enabledForUser
                               ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
                               : 'border-white/15 bg-white/5 text-slate-200'

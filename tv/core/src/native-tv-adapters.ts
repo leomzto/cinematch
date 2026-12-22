@@ -36,6 +36,7 @@ export function initNativeTvAdapters(): void {
         'Search',
         'Info',
         'Caption',
+        'Exit',
       ];
       for (const k of mediaKeys) {
         try {
@@ -82,6 +83,15 @@ export function initNativeTvAdapters(): void {
     // LG webOS: suporte nativo ao evento webOSRelaunch e cursorStateChange (Magic Remote)
     document.addEventListener('webOSRelaunch', () => {
       ensureTvFocusReady();
+      window.dispatchEvent(new CustomEvent('claquet:tv-relaunch'));
+    });
+
+    // Samsung Tizen: tecla dedicada Exit (10182) encerra o app nativo de forma limpa
+    window.addEventListener('keydown', (ev: KeyboardEvent) => {
+      if (ev.keyCode === 10182 || ev.key === 'Exit') {
+        ev.preventDefault();
+        w.ClaquetNativeApp?.exitApp?.();
+      }
     });
 
     document.addEventListener('cursorStateChange', (ev: Event) => {

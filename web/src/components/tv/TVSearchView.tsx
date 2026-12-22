@@ -443,8 +443,8 @@ export function TVSearchView({
           isLightTheme ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.03]'
         }`}
       >
-        <div className="flex items-center gap-2">
-          <Search className="h-4 w-4 text-[#0064FF]" />
+        <div className="flex items-center">
+          <Search className="mr-2 h-4 w-4 text-[#0064FF]" />
           <h1 className="text-lg font-black tracking-tight">Buscar</h1>
         </div>
 

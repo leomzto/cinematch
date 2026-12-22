@@ -169,22 +169,22 @@ export function TVProfileView({
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div data-tv-nav-row="profile-sub-back" className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between">
+          <div data-tv-nav-row="profile-sub-back" className="mb-3 flex items-center sm:mb-0">
             <button
               type="button"
               autoFocus
               onClick={() => setSubPage('hub')}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+              className={`mr-3 inline-flex items-center rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="mr-2 h-4 w-4" />
               Voltar ao Perfil
             </button>
             <h1 className="text-xl sm:text-2xl font-black">{titleMap[activeSubPage]}</h1>
           </div>
 
           {activeSubPage === 'watchlist' && (
-            <div data-tv-nav-row="profile-wl-tabs" className="flex items-center gap-2">
+            <div data-tv-nav-row="profile-wl-tabs" className="flex items-center">
               {(
                 [
                   { id: 'ALL', label: 'Todos' },
@@ -195,8 +195,9 @@ export function TVProfileView({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={watchlistTab === tab.id}
                   onClick={() => setWatchlistTab(tab.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-2 last:mr-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     watchlistTab === tab.id
                       ? 'bg-[#0064FF] text-white'
                       : isLightTheme
@@ -293,17 +294,18 @@ export function TVProfileView({
       {/* Cabeçalho Perfil */}
       <div
         data-tv-nav-row="profile-header"
-        className={`flex flex-wrap items-center justify-between gap-4 rounded-3xl border p-6 ${cardSurface}`}
+        className={`flex flex-wrap items-center justify-between rounded-3xl border p-6 ${cardSurface}`}
       >
-        <div className="flex items-center gap-4">
+        <div className="mb-3 flex items-center sm:mb-0">
           {userAvatarUrl ? (
             <img
               src={userAvatarUrl}
               alt={userName || 'Usuário'}
-              className="h-16 w-16 rounded-full object-cover ring-2 ring-[#0064FF]"
+              decoding="async"
+              className="mr-4 h-16 w-16 rounded-full object-cover ring-2 ring-[#0064FF]"
             />
           ) : (
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#0064FF]/20 text-[#0064FF]">
+            <div className="mr-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#0064FF]/20 text-[#0064FF]">
               <User className="h-8 w-8" />
             </div>
           )}
@@ -319,9 +321,9 @@ export function TVProfileView({
         <button
           type="button"
           onClick={() => setConfirmLogout(true)}
-          className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-400 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
+          className="inline-flex items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-400 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-rose-400"
         >
-          <LogOut className="h-4 w-4" />
+          <LogOut className="mr-2 h-4 w-4" />
           Trocar conta / Sair
         </button>
       </div>
@@ -329,29 +331,29 @@ export function TVProfileView({
       {/* Estatísticas Reais */}
       <div className="flex flex-wrap -mx-1.5">
         <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
-          <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
-            <Film className="h-4 w-4 text-[#0064FF]" />
+          <div className="flex items-center text-xs font-semibold opacity-70">
+            <Film className="mr-2 h-4 w-4 text-[#0064FF]" />
             Assistidos
           </div>
           <p className="mt-2 text-2xl font-black">{watchedCount ?? '—'}</p>
         </div>
         <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
-          <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
-            <Bookmark className="h-4 w-4 text-emerald-400" />
+          <div className="flex items-center text-xs font-semibold opacity-70">
+            <Bookmark className="mr-2 h-4 w-4 text-emerald-400" />
             Minha Lista
           </div>
           <p className="mt-2 text-2xl font-black">{wishlistCount}</p>
         </div>
         <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
-          <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
-            <Popcorn className="h-4 w-4 text-amber-400" />
+          <div className="flex items-center text-xs font-semibold opacity-70">
+            <Popcorn className="mr-2 h-4 w-4 text-amber-400" />
             Avaliações
           </div>
           <p className="mt-2 text-2xl font-black">{ratedCount ?? '—'}</p>
         </div>
         <div className={`flex-1 min-w-[140px] mx-1.5 mb-3 rounded-2xl border p-4 ${cardSurface}`}>
-          <div className="flex items-center gap-2 text-xs font-semibold opacity-70">
-            <Tv className="h-4 w-4 text-purple-400" />
+          <div className="flex items-center text-xs font-semibold opacity-70">
+            <Tv className="mr-2 h-4 w-4 text-purple-400" />
             Favoritos
           </div>
           <p className="mt-2 text-2xl font-black">{favoritesCount ?? '—'}</p>
@@ -370,8 +372,8 @@ export function TVProfileView({
             onClick={() => setSubPage('watchlist')}
             className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
+            <div className="flex items-center">
+              <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
                 <Bookmark className="h-6 w-6" />
               </div>
               <div>
@@ -387,8 +389,8 @@ export function TVProfileView({
             onClick={() => setSubPage('continue')}
             className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0064FF]/15 text-[#3b82f6]">
+            <div className="flex items-center">
+              <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0064FF]/15 text-[#3b82f6]">
                 <Clock className="h-6 w-6" />
               </div>
               <div>
@@ -404,8 +406,8 @@ export function TVProfileView({
             onClick={() => setSubPage('library')}
             className={`group flex flex-1 min-w-[220px] mx-2 mb-3 items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
+            <div className="flex items-center">
+              <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
                 <Film className="h-6 w-6" />
               </div>
               <div>
@@ -428,12 +430,12 @@ export function TVProfileView({
             <p className="mt-2 text-sm text-slate-300">
               Você precisará escanear o QR Code ou entrar novamente para acessar sua lista e addons.
             </p>
-            <div data-tv-nav-row="profile-logout-actions" className="mt-5 flex justify-end gap-2.5">
+            <div data-tv-nav-row="profile-logout-actions" className="mt-5 flex justify-end">
               <button
                 type="button"
                 autoFocus
                 onClick={() => setConfirmLogout(false)}
-                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-2.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Cancelar
               </button>

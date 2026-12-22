@@ -88,7 +88,15 @@ public class ClaquetDlnaPlugin extends Plugin {
                 getActivity().getWindow(),
                 getActivity().getWindow().getDecorView()
             );
-            if ("landscape".equalsIgnoreCase(mode)) {
+            if ("tv".equals(BuildConfig.FLAVOR)) {
+                getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                if (controller != null) {
+                    controller.setSystemBarsBehavior(
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    );
+                    controller.hide(WindowInsetsCompat.Type.systemBars());
+                }
+            } else if ("landscape".equalsIgnoreCase(mode)) {
                 getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 if (controller != null) {
                     controller.setSystemBarsBehavior(
