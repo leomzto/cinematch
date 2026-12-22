@@ -243,7 +243,30 @@ export function initNativeTvAdapters(): void {
         requestAnimationFrame(() => ensureTvFocusReady());
       }
     });
-    // Samsung Tizen: garante registro de teclas de mídia do controle remoto
+    // Samsung Tizen: garante registro de teclas de mídia do controle remoto e lê app-control de deep-link
+    try {
+      const app = w.tizen?.application?.getCurrentApplication?.() as
+        | {
+            getRequestedAppControl?: () => {
+              appControl?: { data?: Array<{ key?: string; value?: string[] }> };
+            };
+          }
+        | undefined;
+      const appData = app?.getRequestedAppControl?.()?.appControl?.data ?? [];
+      if (appData.length > 0) {
+        const mapped: Record<string, string> = {};
+        for (const entry of appData) {
+          if (entry?.key && Array.isArray(entry.value) && entry.value[0]) {
+            mapped[entry.key] = entry.value[0];
+          }
+        }
+        if (mapped.contentId || mapped.section || mapped.url) {
+          window.dispatchEvent(new CustomEvent('claquet:tv-deep-link', { detail: mapped }));
+        }
+      }
+    } catch {
+      // ignore unsupported Tizen app-control
+    }
     if (w.tizen?.tvinputdevice?.registerKey) {
       const mediaKeys = [
         'MediaPlayPause',

@@ -720,6 +720,9 @@ export interface SmartCollectionCriteria {
   yearTo?: number;
   inList?: SmartCollectionInList;
   maxBrAge?: number;
+  maxRuntimeMinutes?: number;
+  onlyMyProviders?: boolean;
+  excludeWatched?: boolean;
   [key: string]: unknown;
 }
 

@@ -37,6 +37,9 @@ export const smartCriteriaSchema = z
       .optional(),
     personId: z.number().int().positive().optional(),
     franchiseId: z.number().int().positive().optional(),
+    maxRuntimeMinutes: z.number().int().positive().max(600).optional(),
+    onlyMyProviders: z.boolean().optional(),
+    excludeWatched: z.boolean().optional(),
   })
   .strict()
   .refine(

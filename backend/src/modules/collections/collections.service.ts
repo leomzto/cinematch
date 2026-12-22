@@ -170,6 +170,24 @@ export class CollectionsService {
     if (criteria.franchiseId !== undefined) {
       and.push({ franchises: { some: { franchiseId: criteria.franchiseId } } });
     }
+    if (criteria.maxRuntimeMinutes !== undefined) {
+      and.push({
+        OR: [{ runtimeMinutes: null }, { runtimeMinutes: { lte: criteria.maxRuntimeMinutes } }],
+      });
+    }
+    if (criteria.onlyMyProviders) {
+      const myProviders = await db.userStreamingProvider.findMany({
+        where: { userId },
+        select: { providerId: true },
+      });
+      const providerIds = myProviders.map((p) => p.providerId);
+      if (providerIds.length > 0) {
+        and.push({ availability: { some: { providerId: { in: providerIds } } } });
+      }
+    }
+    if (criteria.excludeWatched) {
+      and.push({ userContents: { none: { userId, isWatched: true } } });
+    }
 
     const userContentFilter: Prisma.UserContentWhereInput = { userId };
     let needsUserContentFilter = false;

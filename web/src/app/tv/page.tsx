@@ -927,6 +927,17 @@ export default function ClaquetTvPage() {
   }, [heroItems, navigateToSection]);
 
   useEffect(() => {
+    const onDeepLink = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ section?: TVSection }>).detail;
+      if (detail?.section) {
+        navigateToSection(detail.section);
+      }
+    };
+    window.addEventListener('claquet:tv-deep-link', onDeepLink);
+    return () => window.removeEventListener('claquet:tv-deep-link', onDeepLink);
+  }, [navigateToSection]);
+
+  useEffect(() => {
     if (!directEnglishModal.open) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
       const code = e.keyCode || e.which;

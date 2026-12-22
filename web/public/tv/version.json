@@ -1,22 +1,22 @@
 {
-  "version": "1.10.14",
-  "versionCode": 155,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.14/Claquet-TV-v1.10.14-AndroidTV.apk",
-  "sha256": "d5b4c13761509b74df598d6b4dfef0a6cc0a972bfa2e1db657e8435caccc2c8e",
+  "version": "1.10.15",
+  "versionCode": 156,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.15/Claquet-TV-v1.10.15-AndroidTV.apk",
+  "sha256": "cc9e9ef0ad457894ddbea01691eb17ab124d7fe21051187a994c39af9dcd4e9f",
   "mandatory": false,
-  "changelog": "v1.10.14: Sorteio SMART (POST /recommendations/draw + botão Não estou no clima em /sorteio), Smart Source Handoff em fallback direto no TVPlayerOverlay e suporte a claquet:// + webOSRelaunch deep-links.",
+  "changelog": "v1.10.15: Coleções Inteligentes com duração máxima (maxRuntimeMinutes), filtro Somente nos meus streamings e Ocultar já assistidos; handler claquet:tv-deep-link em /tv e leitura de Tizen app-control.",
   "tv": {
-    "version": "1.10.14",
-    "versionCode": 155,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.14/Claquet-TV-v1.10.14-AndroidTV.apk",
-    "sha256": "d5b4c13761509b74df598d6b4dfef0a6cc0a972bfa2e1db657e8435caccc2c8e",
+    "version": "1.10.15",
+    "versionCode": 156,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.15/Claquet-TV-v1.10.15-AndroidTV.apk",
+    "sha256": "cc9e9ef0ad457894ddbea01691eb17ab124d7fe21051187a994c39af9dcd4e9f",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.14",
-    "versionCode": 155,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.14/Claquet-v1.10.14-Android-Mobile.apk",
-    "sha256": "5e37b3279ca9c630e17a6502ac46f21c5b11b4533f48ef66fe413ab7cee78e13",
+    "version": "1.10.15",
+    "versionCode": 156,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.15/Claquet-v1.10.15-Android-Mobile.apk",
+    "sha256": "118aebdfe0205e44c5461173c620b8b91014ecacfc5d63f8d0e4e9e623962ab5",
     "mandatory": false
   }
 }

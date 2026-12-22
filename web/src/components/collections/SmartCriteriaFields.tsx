@@ -35,6 +35,15 @@ export function formatSmartCriteriaSummary(
   if (typeof criteria.maxBrAge === 'number') {
     tags.push(`Até ${formatBrAgeLabel(criteria.maxBrAge)}`);
   }
+  if (typeof criteria.maxRuntimeMinutes === 'number') {
+    tags.push(`Até ${criteria.maxRuntimeMinutes} min`);
+  }
+  if (criteria.onlyMyProviders) {
+    tags.push('Nos meus streamings');
+  }
+  if (criteria.excludeWatched) {
+    tags.push('Não assistidos');
+  }
   if (Array.isArray(criteria.genreIds) && criteria.genreIds.length > 0) {
     const genreMap = new Map(genres.map((g) => [g.id, g.name]));
     const names = criteria.genreIds.map((id) => genreMap.get(id) ?? `#${id}`);
@@ -240,6 +249,62 @@ export function SmartCriteriaFields({
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor={`${idPrefix}-max-runtime`}
+            className="block text-xs font-medium text-[var(--text-muted)]"
+          >
+            Duração máxima (min)
+          </label>
+          <input
+            id={`${idPrefix}-max-runtime`}
+            type="number"
+            min={20}
+            max={600}
+            value={criteria.maxRuntimeMinutes ?? ''}
+            placeholder="Ex.: 100"
+            onChange={(e) => {
+              const raw = e.target.value.trim();
+              onChange({
+                ...criteria,
+                maxRuntimeMinutes: raw === '' ? undefined : Number(raw),
+              });
+            }}
+            className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 pt-2 sm:col-span-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text)]">
+            <input
+              type="checkbox"
+              checked={Boolean(criteria.onlyMyProviders)}
+              onChange={(e) =>
+                onChange({
+                  ...criteria,
+                  onlyMyProviders: e.target.checked ? true : undefined,
+                })
+              }
+              className="h-4 w-4 rounded border-[var(--border)] accent-[var(--primary)]"
+            />
+            Somente nos meus streamings
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text)]">
+            <input
+              type="checkbox"
+              checked={Boolean(criteria.excludeWatched)}
+              onChange={(e) =>
+                onChange({
+                  ...criteria,
+                  excludeWatched: e.target.checked ? true : undefined,
+                })
+              }
+              className="h-4 w-4 rounded border-[var(--border)] accent-[var(--primary)]"
+            />
+            Ocultar já assistidos
+          </label>
         </div>
       </div>
 
