@@ -615,6 +615,7 @@ public class ClaquetDlnaPlugin extends Plugin {
                 StringBuilder respHeaders = new StringBuilder();
                 respHeaders.append("HTTP/1.1 200 OK\r\n");
                 respHeaders.append("Content-Type: application/vnd.apple.mpegurl; charset=utf-8\r\n");
+                respHeaders.append("Access-Control-Allow-Origin: *\r\n");
                 respHeaders.append("Accept-Ranges: bytes\r\n");
                 respHeaders.append("transferMode.dlna.org: Streaming\r\n");
                 respHeaders.append("contentFeatures.dlna.org: DLNA.ORG_OP=10;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n");
@@ -629,6 +630,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             StringBuilder respHeaders = new StringBuilder();
             respHeaders.append("HTTP/1.1 ").append(status).append(" ").append(statusText).append("\r\n");
             respHeaders.append("Content-Type: ").append(contentType).append("\r\n");
+            respHeaders.append("Access-Control-Allow-Origin: *\r\n");
             respHeaders.append("Accept-Ranges: bytes\r\n");
             respHeaders.append("transferMode.dlna.org: Streaming\r\n");
             String dlnaOp = isHlsPlaylist

@@ -809,7 +809,7 @@ export function SeriesTrackerSection({
                                 `Marcação da ${seasonLabel} removida.`,
                               );
                             }}
-                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)] transition-colors hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="inline-flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)] transition-colors hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <Check className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -842,7 +842,7 @@ export function SeriesTrackerSection({
                                     checked={ep.watched}
                                     disabled={!ep.isAired || busyKey !== null}
                                     onChange={() => handleToggleEpisodeWatched(ep)}
-                                    className="mt-1 h-4 w-4 shrink-0 rounded border-[var(--border)] accent-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                                    className="mt-1 h-4 w-4 shrink-0 touch-manipulation rounded border-[var(--border)] accent-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-40"
                                   />
 
                                   {ep.spoilerHidden ? (
@@ -859,6 +859,8 @@ export function SeriesTrackerSection({
                                     <img
                                       src={stillUrl}
                                       alt={`Cena do episódio ${ep.episodeNumber}`}
+                                      loading="lazy"
+                                      decoding="async"
                                       className="h-20 w-36 shrink-0 rounded-[6px] border border-[var(--border)] object-cover"
                                     />
                                   ) : null}

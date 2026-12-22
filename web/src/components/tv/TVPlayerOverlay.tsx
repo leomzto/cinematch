@@ -1881,7 +1881,7 @@ export function TVPlayerOverlay({
                   setExitConfirmOpen(false);
                   showHudTemporarily();
                 }}
-                className={`mr-3 rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
+                className={`mr-3 touch-manipulation rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
                   exitConfirmIndex === 0
                     ? 'bg-[#0064FF] text-white ring-2 ring-white'
                     : 'bg-white/10 text-slate-200 hover:bg-white/15'
@@ -1896,7 +1896,7 @@ export function TVPlayerOverlay({
                   setExitConfirmOpen(false);
                   handleClose();
                 }}
-                className={`rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
+                className={`touch-manipulation rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
                   exitConfirmIndex === 1
                     ? 'bg-rose-600 text-white ring-2 ring-white'
                     : 'bg-white/10 text-slate-200 hover:bg-white/15'

@@ -148,6 +148,10 @@ textarea {
   touch-action: manipulation;
 }
 
+[data-tv-nav-row] {
+  touch-action: manipulation;
+}
+
 [data-tv-nav-row] button:active {
   opacity: 0.88;
 }
