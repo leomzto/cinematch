@@ -40,7 +40,9 @@ public class ClaquetWebView extends CapacitorWebView {
         }
         InputConnection ic = super.onCreateInputConnection(outAttrs);
         if (outAttrs != null) {
-            outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN;
+            outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                | EditorInfo.IME_FLAG_NO_FULLSCREEN
+                | EditorInfo.IME_FLAG_NO_ACCESSORY_ACTION;
         }
         return ic;
     }

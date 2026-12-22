@@ -704,7 +704,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                         key={href}
                         href={href}
                         aria-current={active ? 'page' : undefined}
-                        className={`flex items-center justify-between rounded-[8px] px-3 py-2 text-[11px] transition-colors ${
+                        className={`flex touch-manipulation items-center justify-between rounded-[8px] px-3 py-2 text-[11px] transition-colors ${
                           active
                             ? 'bg-[var(--bg-muted)] font-semibold text-[var(--text)]'
                             : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
@@ -739,7 +739,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </p>
             <Link
               href="/coop"
-              className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--primary)] hover:underline"
+              className="mt-2 inline-flex touch-manipulation items-center gap-1.5 text-[11px] font-semibold text-[var(--primary)] hover:underline"
             >
               <span>Criar sessão</span>
               <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -752,7 +752,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <Link
             href="/perfil"
             aria-current={pathname === '/perfil' ? 'page' : undefined}
-            className={`relative flex h-[40px] items-center gap-3 rounded-[6px] px-3 text-[12px] transition-colors ${
+            className={`relative flex h-[40px] touch-manipulation items-center gap-3 rounded-[6px] px-3 text-[12px] transition-colors ${
               pathname === '/perfil'
                 ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
                 : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
@@ -771,7 +771,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <Link
             href="/configuracoes"
             aria-current={isRouteActive(pathname, '/configuracoes') ? 'page' : undefined}
-            className={`relative flex h-[40px] items-center gap-3 rounded-[6px] px-3 text-[12px] transition-colors ${
+            className={`relative flex h-[40px] touch-manipulation items-center gap-3 rounded-[6px] px-3 text-[12px] transition-colors ${
               isRouteActive(pathname, '/configuracoes')
                 ? 'bg-[var(--primary-tint)] font-bold text-[var(--text)]'
                 : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'

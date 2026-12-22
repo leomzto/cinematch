@@ -40,6 +40,8 @@ export function initNativeTvAdapters(): void {
         'MediaStop',
         'MediaTrackNext',
         'MediaTrackPrevious',
+        'MediaNext',
+        'MediaPrevious',
         'Search',
         'Info',
         'Caption',

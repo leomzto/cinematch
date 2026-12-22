@@ -466,7 +466,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
               ref={laterBtnRef}
               type="button"
               onClick={handleDismiss}
-              className="mr-3 mb-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-200 transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white sm:flex-none"
+              className="mr-3 mb-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-zinc-200 transition last:mr-0 hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white sm:flex-none"
             >
               Mais Tarde
             </button>

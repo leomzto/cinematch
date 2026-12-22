@@ -1,19 +1,19 @@
 {
-  "version": "1.8.58",
-  "versionCode": 83,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.58/Claquet-TV-v1.8.58-AndroidTV.apk",
+  "version": "1.8.59",
+  "versionCode": 84,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.59/Claquet-TV-v1.8.59-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.58: QuickActionsSheet com touch-manipulation no cabeçalho e coleções; TVTrailerModal com last:mr-0 para centralização simétrica; Tizen com registro de FastForward/Rewind; webOS com feedback visual de clique em botões de diálogos; Android com guarda isAttachedToWindow no progresso de atualização.",
+  "changelog": "v1.8.59: AppShell com touch-manipulation em links laterais; TVUpdateModal com last:mr-0 em Mais Tarde; Tizen com registro de MediaNext/MediaPrevious; webOS com touch-action: manipulation em seekbar; Android TV com IME_FLAG_NO_ACCESSORY_ACTION no ClaquetWebView.",
   "tv": {
-    "version": "1.8.58",
-    "versionCode": 83,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.58/Claquet-TV-v1.8.58-AndroidTV.apk",
+    "version": "1.8.59",
+    "versionCode": 84,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.59/Claquet-TV-v1.8.59-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.58",
-    "versionCode": 83,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.58/Claquet-v1.8.58-Android-Mobile.apk",
+    "version": "1.8.59",
+    "versionCode": 84,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.59/Claquet-v1.8.59-Android-Mobile.apk",
     "mandatory": false
   }
 }

@@ -171,6 +171,10 @@ textarea::placeholder {
   touch-action: manipulation;
 }
 
+[data-tv-seekbar-focused="true"] {
+  touch-action: manipulation;
+}
+
 [data-tv-row] {
   scroll-margin-top: 24px;
 }
