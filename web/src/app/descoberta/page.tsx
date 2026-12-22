@@ -1304,6 +1304,7 @@ export default function DescobertaPage() {
                     src={getTmdbPosterUrl(topCard.posterPath, 'w500')}
                     alt={`Pôster de ${topCard.title}`}
                     draggable={false}
+                    decoding="async"
                     className="pointer-events-none aspect-[310/455] w-full object-cover"
                   />
                 </Link>

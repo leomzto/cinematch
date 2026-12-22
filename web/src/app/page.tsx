@@ -337,6 +337,8 @@ export default function HomePage() {
                 src={featuredBackdrop}
                 alt=""
                 aria-hidden="true"
+                fetchPriority="high"
+                decoding="async"
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
               />
             ) : null}
@@ -552,6 +554,8 @@ export default function HomePage() {
                     <img
                       src={getTmdbPosterUrl(item.content?.posterPath, 'w342')}
                       alt={item.content?.title ? `Pôster de ${item.content.title}` : ''}
+                      loading="lazy"
+                      decoding="async"
                       className="h-[67px] w-[46px] shrink-0 rounded-[4px] border border-[var(--border)]/60 object-cover"
                     />
                     <div className="min-w-0 space-y-1">
@@ -674,6 +678,8 @@ export default function HomePage() {
               src={heroBg}
               alt=""
               aria-hidden="true"
+              fetchPriority="high"
+              decoding="async"
               className="pointer-events-none absolute inset-0 h-full w-full object-cover"
             />
           ) : null}
@@ -937,6 +943,8 @@ export default function HomePage() {
                       <img
                         src={getTmdbPosterUrl(item.posterPath, 'w500')}
                         alt={`Pôster de ${item.title}`}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                       <div
@@ -983,6 +991,8 @@ export default function HomePage() {
               <img
                 src={getTmdbPosterUrl(activePreview.posterPath, 'w500')}
                 alt={`Pôster de ${activePreview.title}`}
+                loading="lazy"
+                decoding="async"
                 className="mx-auto aspect-[2/3] w-44 rounded-[6px] border border-[var(--border)] object-cover lg:w-full"
               />
               <div className="space-y-4">
@@ -1106,6 +1116,8 @@ export default function HomePage() {
                   <img
                     src={coopPoster}
                     alt={coopPreviewItem ? `Pôster de ${coopPreviewItem.title}` : ''}
+                    loading="lazy"
+                    decoding="async"
                     className="mx-auto aspect-[2/3] w-36 rounded-[5px] border border-[var(--border)] object-cover sm:w-full"
                   />
                 ) : (

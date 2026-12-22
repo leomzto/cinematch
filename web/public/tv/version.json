@@ -1,19 +1,19 @@
 {
-  "version": "1.8.9",
-  "versionCode": 34,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.9-AndroidTV.apk",
+  "version": "1.8.10",
+  "versionCode": 35,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.10-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.9: reuso modular de CLAQUET_STREAMING_CATALOG_SERVICES entre App Padrão (/stream) e Web /tv, atalho / na busca principal (/busca) e decodificação assíncrona de imagens em Streaming Mobile/Web.",
+  "changelog": "v1.8.10: otimização de carregamento/decodificação assíncrona de imagens na Home (/) e Descoberta (/descoberta) do App Padrão e controles touch-manipulation com aria-pressed no player de Streaming Mobile.",
   "tv": {
-    "version": "1.8.9",
-    "versionCode": 34,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.9-AndroidTV.apk",
+    "version": "1.8.10",
+    "versionCode": 35,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.10-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.9",
-    "versionCode": 34,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.9-Android-Mobile.apk",
+    "version": "1.8.10",
+    "versionCode": 35,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.10-Android-Mobile.apk",
     "mandatory": false
   }
 }

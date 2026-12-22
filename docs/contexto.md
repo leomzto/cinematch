@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.9`** (`versionCode 34` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.10`** (`versionCode 35` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-22` (`v1.8.10`):** Sprint 2/5 Anti-Monofoco — `fetchPriority="high"` + `decoding="async"` nos Hero backdrops e `loading="lazy"` + `decoding="async"` nos pôsteres da Home (`web/src/app/page.tsx`), `decoding="async"` no card de Descoberta (`web/src/app/descoberta/page.tsx`), e `touch-manipulation` + `aria-pressed` nos controles de transporte do player (`CineStreamPlayer.tsx`).
 - **`2026-12-21` (`v1.8.9`):** Sprint 1/5 Anti-Monofoco — reuso modular de `CLAQUET_STREAMING_CATALOG_SERVICES` (`web/src/lib/streaming-providers.ts`) entre App Padrão (`/stream`) e Web `/tv` (`tv-types.ts`); atalho `/` para foco instantâneo em `/busca`; `loading="lazy"` + `decoding="async"` em cards/logos de `/stream` e cobertura em `streaming-providers.test.ts`.
 - **`2026-12-21` (`v1.8.8`):** Ciclo 2/5 — paridade LG webOS sem `flex-gap` em `RatingPopcornSelector.tsx` e `TVTitleDetailModal.tsx`; `aria-pressed` nos 6 baldes de pipoca e reações; exibição de duração (`runtimeMinutes`) e classificação BR (`effectiveBrAge`) + `decoding="async"` no backdrop de `TVTitleDetailModal.tsx`; teste unitário para `RatingPopcornSelector`.
 - **`2026-12-21` (`v1.8.7`):** Ciclo 1/5 — paridade LG webOS sem `flex-gap` no HUD inferior de `TVPlayerOverlay.tsx`, `aria-label` nos controles de player (`Voltar do player`, `Voltar 15 segundos`, `Avançar 15 segundos`), `aria-pressed` no botão de legendas e `decoding="async"` na imagem de proteção OLED.

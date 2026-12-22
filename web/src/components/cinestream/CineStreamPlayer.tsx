@@ -1657,7 +1657,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={togglePlay}
                   aria-label={playing ? 'Pausar' : 'Reproduzir'}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_20px_-4px_rgba(104,123,255,0.85)] transition-transform hover:scale-105 hover:bg-[var(--primary-hover)] sm:h-10 sm:w-10"
+                  className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_20px_-4px_rgba(104,123,255,0.85)] transition-transform hover:scale-105 hover:bg-[var(--primary-hover)] sm:h-10 sm:w-10"
                 >
                   {playing ? (
                     <Pause className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
@@ -1669,7 +1669,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => seekBy(-10)}
                   aria-label="Retroceder 10 segundos"
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-3"
+                  className="inline-flex h-8 touch-manipulation items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-3"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">-10s</span>
@@ -1678,7 +1678,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => seekBy(10)}
                   aria-label="Avançar 10 segundos"
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-3"
+                  className="inline-flex h-8 touch-manipulation items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-3"
                 >
                   <span className="hidden sm:inline">+10s</span>
                   <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1688,7 +1688,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={toggleMute}
                   aria-label={muted ? 'Ativar som' : 'Silenciar'}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:ml-1 sm:h-9 sm:w-9"
+                  className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:ml-1 sm:h-9 sm:w-9"
                 >
                   {muted || volume === 0 ? (
                     <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
@@ -1714,7 +1714,7 @@ export function CineStreamPlayer({
                   onClick={handleCyclePlaybackRate}
                   aria-label="Velocidade de reprodução"
                   title="Alterar velocidade de reprodução"
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-black/40 px-2 text-[11px] font-semibold text-slate-100 backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-2.5 sm:text-xs"
+                  className="inline-flex h-8 touch-manipulation items-center gap-1 rounded-lg border border-white/15 bg-black/40 px-2 text-[11px] font-semibold text-slate-100 backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:px-2.5 sm:text-xs"
                 >
                   <Gauge className="hidden h-3.5 w-3.5 text-[var(--gold)] sm:block" aria-hidden="true" />
                   {playbackRate}x
@@ -1723,8 +1723,9 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => setSubtitlePanelOpen((prev) => !prev)}
                   aria-label="Personalizar legendas"
+                  aria-pressed={subtitlePanelOpen}
                   title="Configurar legenda (atraso, cor, tamanho, fonte)"
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-medium backdrop-blur-sm transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 ${
+                  className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-lg border px-2 text-xs font-medium backdrop-blur-sm transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 ${
                     subtitlePanelOpen || subtitleSettings.delaySeconds !== 0
                       ? 'border-[var(--primary)] bg-[var(--primary)]/20 text-white'
                       : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
@@ -1758,7 +1759,7 @@ export function CineStreamPlayer({
                   onClick={() => setDlnaModalOpen(true)}
                   aria-label="Transmitir via DLNA ou TV"
                   title="Transmitir via Claquet Cast (Google Cast e DLNA)"
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-medium backdrop-blur-sm transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 ${
+                  className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-lg border px-2 text-xs font-medium backdrop-blur-sm transition-colors sm:h-9 sm:gap-1.5 sm:px-2.5 ${
                     castSession.status === 'connected'
                       ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
                       : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
@@ -1775,8 +1776,9 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => void toggleRotateScreen()}
                   aria-label="Rotacionar tela"
+                  aria-pressed={isLandscapeLocked}
                   title={isLandscapeLocked ? 'Voltar para retrato' : 'Rotacionar para paisagem'}
-                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border backdrop-blur-sm transition-colors sm:hidden ${
+                  className={`inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-lg border backdrop-blur-sm transition-colors sm:hidden ${
                     isLandscapeLocked
                       ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
                       : 'border-white/15 bg-black/40 text-white hover:bg-white/20'
@@ -1791,7 +1793,7 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => void toggleFullscreen()}
                   aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
+                  className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
                 >
                   {isFullscreen ? (
                     <Minimize className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
