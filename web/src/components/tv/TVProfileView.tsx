@@ -11,6 +11,7 @@ import {
   getCoopRooms,
   getLibrary,
   joinCoopRoom,
+  startCoopRound,
   voteCoopRound,
 } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
@@ -261,6 +262,17 @@ export function TVProfileView({
       .then((rooms) => setCoopRooms(Array.isArray(rooms) ? rooms : []))
       .catch(() => setCoopRooms([]));
   }, [activeSubPage]);
+
+  useEffect(() => {
+    if (activeSubPage !== 'coop' || !activeCoopRoom?.code) return undefined;
+    const roomCode = activeCoopRoom.code;
+    const interval = window.setInterval(() => {
+      void getCoopRoom(roomCode)
+        .then((fresh) => setActiveCoopRoom(fresh))
+        .catch(() => {});
+    }, 4000);
+    return () => window.clearInterval(interval);
+  }, [activeSubPage, activeCoopRoom?.code]);
 
   useEffect(() => {
     if (!drawModalOpen) return undefined;
@@ -851,8 +863,37 @@ export function TVProfileView({
                     );
                   })()
                 ) : (
-                  <div className={`rounded-2xl border border-dashed p-6 text-center text-xs opacity-75 ${cardSurface}`}>
-                    Nenhum cartão pendente nesta rodada.
+                  <div className={`rounded-2xl border border-dashed p-6 text-center text-xs space-y-3 ${cardSurface}`}>
+                    <p className="opacity-75">
+                      {activeCoopRoom.activeRound
+                        ? 'Nenhum cartão pendente nesta rodada.'
+                        : 'Nenhuma rodada ativa nesta sala ainda.'}
+                    </p>
+                    {(!activeCoopRoom.activeRound || activeCoopRoom.activeRound.status !== 'ACTIVE') && (
+                      <div data-tv-nav-row="coop-start-round" className="flex justify-center">
+                        <button
+                          type="button"
+                          disabled={coopLoading}
+                          onClick={async () => {
+                            setCoopLoading(true);
+                            setCoopError(null);
+                            try {
+                              await startCoopRound(activeCoopRoom.code, {});
+                              const refreshed = await getCoopRoom(activeCoopRoom.code);
+                              setActiveCoopRoom(refreshed);
+                              setCoopNotice('Nova rodada iniciada!');
+                            } catch {
+                              setCoopError('Apenas o anfitrião pode iniciar uma nova rodada ou a sala já possui rodada ativa.');
+                            } finally {
+                              setCoopLoading(false);
+                            }
+                          }}
+                          className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-50"
+                        >
+                          Iniciar Rodada
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 

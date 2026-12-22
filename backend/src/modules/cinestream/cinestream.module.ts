@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { RedisModule } from '../../common/redis.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { ConfiguredMediaAdapter } from './adapters/configured-media.adapter';
 import { OfficialAvailabilityAdapter } from './adapters/official-availability.adapter';
@@ -25,7 +26,7 @@ import { DlnaService } from './dlna/dlna.service';
 import { ProviderManagerService } from './provider-manager.service';
 
 @Module({
-  imports: [CatalogModule],
+  imports: [CatalogModule, RedisModule],
   controllers: [
     CinestreamController,
     AddonDirectoryController,

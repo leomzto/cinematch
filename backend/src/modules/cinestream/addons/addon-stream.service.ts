@@ -1,10 +1,11 @@
-import { Inject, Injectable, Logger, NotFoundException, forwardRef } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import type {
   NormalizedAddonStream,
   NormalizedAddonSubtitle,
   StremioStream,
 } from '@claquet/tv-addon-types';
 import { buildStremioExternalIds } from '@claquet/tv-addon-utils';
+import { RedisService } from '../../../common/redis.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AddonCacheService } from './addon-cache.service';
 import { AddonManagerService, type ResolvedActiveAddon } from './addon-manager.service';
@@ -101,6 +102,7 @@ export class AddonStreamService {
     private readonly stremio: StremioCompatibilityService,
     private readonly security: AddonSecurityService,
     private readonly cache: AddonCacheService,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   invalidateAll(): void {
@@ -233,12 +235,21 @@ export class AddonStreamService {
     }
 
     const cacheKey = `${userId ?? 'anon'}:${stremioType}:${contentId}:${params.season ?? 0}:${params.episode ?? 0}`;
+    const redisCacheKey = `addon:streams:${cacheKey}`;
     const cached = this.responseCache.get(cacheKey);
     if (cached) {
       if (cached.expiresAt > Date.now()) {
         return cached.value;
       }
       this.responseCache.delete(cacheKey);
+    }
+    const remoteCached = await this.redis?.getJson<AddonStreamsResult>(redisCacheKey);
+    if (remoteCached) {
+      this.responseCache.set(cacheKey, {
+        value: remoteCached,
+        expiresAt: Date.now() + AGGREGATED_STREAM_CACHE_TTL_MS,
+      });
+      return remoteCached;
     }
 
     const existingFlight = this.inFlight.get(cacheKey);
@@ -465,6 +476,11 @@ export class AddonStreamService {
           value: result,
           expiresAt: Date.now() + AGGREGATED_STREAM_CACHE_TTL_MS,
         });
+        void this.redis?.setJson(
+          redisCacheKey,
+          result,
+          Math.ceil(AGGREGATED_STREAM_CACHE_TTL_MS / 1000),
+        );
       }
 
       return result;

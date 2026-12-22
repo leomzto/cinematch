@@ -1,21 +1,21 @@
 {
-  "version": "1.8.103",
-  "versionCode": 128,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.103/Claquet-TV-v1.8.103-AndroidTV.apk",
+  "version": "1.8.104",
+  "versionCode": 129,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.104/Claquet-TV-v1.8.104-AndroidTV.apk",
   "sha256": "d749a51118fb0ff1c5acc7d464acc8fac337fe6dcc159f0fa12411cd71c4717b",
   "mandatory": false,
-  "changelog": "v1.8.103: motor compartilhado HLS/DASH (playback-engine.ts), módulos 10-foot (Descoberta SMART, Tendências, Calendário, Minhas Séries), Histórico & Claquet Match (Coop) no TVProfileView, sync de preferências TV & Top 4 no backend, Timeline q/order no backend + AbortController, TvPairSession no Prisma, e melhorias nativas Tizen/webOS/Android TV.",
+  "changelog": "v1.8.104: TVProfileView Coop Match com botão Iniciar Rodada + polling 4s; CinestreamService getCatalog e listPlaybackProgress com select enxuto; RedisModule integrado aos caches quentes de streams, catálogo streaming e bloqueio de pareamento; Tizen/webOS/Android TV unificando limpeza de buffers no evento claquet:tv-low-memory.",
   "tv": {
-    "version": "1.8.103",
-    "versionCode": 128,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.103/Claquet-TV-v1.8.103-AndroidTV.apk",
+    "version": "1.8.104",
+    "versionCode": 129,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.104/Claquet-TV-v1.8.104-AndroidTV.apk",
     "sha256": "d749a51118fb0ff1c5acc7d464acc8fac337fe6dcc159f0fa12411cd71c4717b",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.103",
-    "versionCode": 128,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.103/Claquet-v1.8.103-Android-Mobile.apk",
+    "version": "1.8.104",
+    "versionCode": 129,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.104/Claquet-v1.8.104-Android-Mobile.apk",
     "sha256": "71550cb6573b7ad9d618bb41aa9d104c7264d463d4b134e167b6da9db72c21ee",
     "mandatory": false
   }

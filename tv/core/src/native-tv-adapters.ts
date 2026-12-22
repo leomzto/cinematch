@@ -291,7 +291,7 @@ export function initNativeTvAdapters(): void {
         }
       }
     });
-    window.addEventListener('lowmemory', () => {
+    const clearPausedVideoBuffers = () => {
       try {
         document.querySelectorAll('video').forEach((v) => {
           if (v.paused && v.readyState > 0 && !v.currentSrc.startsWith('blob:')) {
@@ -299,11 +299,19 @@ export function initNativeTvAdapters(): void {
             v.load();
           }
         });
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('lowmemory', () => {
+      clearPausedVideoBuffers();
+      try {
         window.dispatchEvent(new CustomEvent('claquet:tv-low-memory'));
       } catch {
         // ignore
       }
     });
+    window.addEventListener('claquet:tv-low-memory', clearPausedVideoBuffers);
   }
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)

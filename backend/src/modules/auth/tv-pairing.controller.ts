@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
+  Optional,
   Post,
   Query,
   ServiceUnavailableException,
@@ -17,6 +18,7 @@ import { Throttle } from '@nestjs/throttler';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { signTvSessionToken } from '../../common/tv-token.util';
+import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const TV_PAIR_TTL_MS = 5 * 60_000;
@@ -26,7 +28,10 @@ export class TvPairingController {
   private readonly logger = new Logger(TvPairingController.name);
   private readonly approveFailures = new Map<string, { count: number; lockedUntil: number }>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly redis?: RedisService,
+  ) {}
 
   private async pruneExpired(force = false): Promise<void> {
     if (!force && Math.random() > 0.1) return;
@@ -132,7 +137,10 @@ export class TvPairingController {
     }
 
     const now = Date.now();
-    const failEntry = this.approveFailures.get(userId);
+    const failKey = `tvpair:fail:${userId}`;
+    const failEntry =
+      (await this.redis?.getJson<{ count: number; lockedUntil: number }>(failKey)) ??
+      this.approveFailures.get(userId);
     if (failEntry && failEntry.lockedUntil > now) {
       throw new BadRequestException('Muitas tentativas inválidas. Aguarde 1 minuto.');
     }
@@ -149,13 +157,16 @@ export class TvPairingController {
     });
     if (!existingSession) {
       const nextCount = (failEntry?.count ?? 0) + 1;
-      this.approveFailures.set(userId, {
+      const nextFail = {
         count: nextCount,
         lockedUntil: nextCount >= 5 ? now + 60_000 : 0,
-      });
+      };
+      this.approveFailures.set(userId, nextFail);
+      await this.redis?.setJson(failKey, nextFail, 60);
       throw new BadRequestException('Código expirado ou inválido. Gere um novo código na TV.');
     }
     this.approveFailures.delete(userId);
+    await this.redis?.del(failKey);
 
     const dbUser = await this.prisma.user.findUnique({
       where: { id: userId },

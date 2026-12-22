@@ -5,6 +5,7 @@ import {
   hasExcludedRealityGenre,
   toContentCardDto,
 } from '../../common/content-helpers';
+import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { AddonManagerService } from './addons/addon-manager.service';
@@ -199,6 +200,7 @@ export class CinestreamService {
     @Optional() private readonly addonManager?: AddonManagerService,
     @Optional() private readonly addonSecurity?: AddonSecurityService,
     @Optional() private readonly stremio?: StremioCompatibilityService,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   private buildDirectMatchMap(matches: StreamingProviderCatalogMatch[]) {
@@ -274,9 +276,22 @@ export class CinestreamService {
     limit: number,
   ): Promise<{ shelves: CinestreamCatalogShelfDto[]; hero: CinestreamCatalogItemDto | null }> {
     const cacheKey = `${streamingCatalogId}:${typeFilter ?? 'ALL'}:${limit}`;
+    const redisKey = `cinestream:streaming:${cacheKey}`;
     const cached = this.streamingCatalogCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       return { shelves: cached.shelves, hero: cached.hero };
+    }
+    const remoteCached = await this.redis?.getJson<{
+      shelves: CinestreamCatalogShelfDto[];
+      hero: CinestreamCatalogItemDto | null;
+    }>(redisKey);
+    if (remoteCached) {
+      this.streamingCatalogCache.set(cacheKey, {
+        expiresAt: Date.now() + 15 * 60_000,
+        shelves: remoteCached.shelves,
+        hero: remoteCached.hero,
+      });
+      return remoteCached;
     }
 
     const existingFlight = this.streamingCatalogInFlight.get(cacheKey);
@@ -400,6 +415,7 @@ export class CinestreamService {
       shelves,
       hero,
     });
+    void this.redis?.setJson(redisKey, { shelves, hero }, 15 * 60);
     return { shelves, hero };
     })();
 
@@ -505,9 +521,26 @@ export class CinestreamService {
         : { tmdbId: { gt: 0 } }),
     };
 
-    const includeSpec = {
-      translations: true,
-      genres: { include: { genre: true } },
+    const catalogSelect = {
+      id: true,
+      type: true,
+      tmdbId: true,
+      originalTitle: true,
+      releaseYear: true,
+      releaseDate: true,
+      status: true,
+      runtimeMinutes: true,
+      posterPath: true,
+      backdropPath: true,
+      tmdbRating: true,
+      tmdbVoteCount: true,
+      imdbRating: true,
+      effectiveBrAge: true,
+      translations: {
+        where: { language: { in: ['pt-BR', 'pt', 'en-US', 'en'] } },
+        select: { language: true, title: true, overview: true },
+      },
+      genres: { select: { genre: { select: { id: true, name: true } } } },
       _count: {
         select: {
           availability: {
@@ -515,7 +548,7 @@ export class CinestreamService {
           },
         },
       },
-    } as const;
+    };
 
     const page = Math.max(1, query.page ?? 1);
     const skipOffset = (page - 1) * query.limit;
@@ -533,7 +566,7 @@ export class CinestreamService {
     ] = await Promise.all([
       this.prisma.content.findMany({
         where: baseWhere,
-        include: includeSpec,
+        select: catalogSelect,
         skip: skipOffset,
         take: query.limit,
         orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
@@ -549,7 +582,7 @@ export class CinestreamService {
                 ? { tmdbId: { in: availableTmdbIds } }
                 : { tmdbId: { gt: 0 } }),
             },
-            include: includeSpec,
+            select: catalogSelect,
             skip: skipOffset,
             take: query.limit,
             orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }],
@@ -565,7 +598,7 @@ export class CinestreamService {
                 ? { tmdbId: { in: availableTmdbIds } }
                 : { tmdbId: { gt: 0 } }),
             },
-            include: includeSpec,
+            select: catalogSelect,
             skip: skipOffset,
             take: query.limit,
             orderBy: [{ tmdbRating: 'desc' }, { tmdbPopularity: 'desc' }],
@@ -575,7 +608,7 @@ export class CinestreamService {
           ...baseWhere,
           releaseDate: { not: null },
         },
-        include: includeSpec,
+        select: catalogSelect,
         skip: skipOffset,
         take: query.limit,
         orderBy: [{ releaseDate: 'desc' }, { tmdbPopularity: 'desc' }],
@@ -586,7 +619,7 @@ export class CinestreamService {
               ...baseWhere,
               genres: { some: { genreId: { in: [28, 878, 10759] } } },
             },
-            include: includeSpec,
+            select: catalogSelect,
             skip: skipOffset,
             take: query.limit,
             orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }],
@@ -601,7 +634,7 @@ export class CinestreamService {
                 { translations: { some: { title: { contains: searchQ, mode: 'insensitive' } } } },
               ],
             },
-            include: includeSpec,
+            select: catalogSelect,
             take: 24,
             orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
           })
@@ -630,7 +663,7 @@ export class CinestreamService {
                 },
               },
             },
-            include: includeSpec,
+            select: catalogSelect,
             skip: skipOffset,
             take: query.limit,
             orderBy: [{ updatedAt: 'desc' }, { tmdbPopularity: 'desc' }],
@@ -651,7 +684,7 @@ export class CinestreamService {
               ...baseWhere,
               tmdbId: { in: directTmdbIds },
             },
-            include: includeSpec,
+            select: catalogSelect,
             take: query.limit,
           })
         : [];
@@ -670,7 +703,7 @@ export class CinestreamService {
             : {}),
           userContents: { none: { userId, isWatched: true } },
         },
-        include: includeSpec,
+        select: catalogSelect,
         take: query.limit,
         orderBy: [{ tmdbRating: 'desc' }, { tmdbPopularity: 'desc' }],
       });
@@ -1357,9 +1390,12 @@ export class CinestreamService {
         where: { userId },
         orderBy: { lastInteractionAt: 'desc' },
         take: 30,
-        include: {
+        select: {
+          seriesId: true,
+          status: true,
+          lastInteractionAt: true,
           series: {
-            include: {
+            select: {
               content: {
                 select: {
                   id: true,
@@ -1375,7 +1411,8 @@ export class CinestreamService {
               seasons: {
                 where: { seasonNumber: { gt: 0 } },
                 orderBy: { seasonNumber: 'asc' },
-                include: {
+                select: {
+                  seasonNumber: true,
                   episodes: {
                     orderBy: { episodeNumber: 'asc' },
                     select: {
