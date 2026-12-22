@@ -111,3 +111,7 @@ select:focus,
   z-index: 25;
   pointer-events: none;
 }
+
+img {
+  -webkit-user-drag: none;
+}

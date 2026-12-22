@@ -80,8 +80,8 @@ export const MediaRail = memo(function MediaRail({
 
   return (
     <section aria-labelledby={`rail-${id}`} className="group/rail relative">
-      <div className="mb-3 flex items-end justify-between gap-4 px-1">
-        <div>
+      <div className="mb-3 flex items-end justify-between px-1">
+        <div className="mr-4">
           <h2
             id={`rail-${id}`}
             className={`text-base sm:text-lg md:text-xl font-extrabold tracking-tight ${
@@ -97,12 +97,12 @@ export const MediaRail = memo(function MediaRail({
           )}
         </div>
 
-        <div className="hidden md:flex items-center gap-1.5 opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">
+        <div className="hidden md:flex items-center opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100">
           <button
             type="button"
             aria-label={`Rolar ${title} para esquerda`}
             onClick={() => scrollByAmount('left')}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform duration-150 active:scale-95 ${
+            className={`mr-1.5 flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border transition-transform duration-150 active:scale-95 ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -114,7 +114,7 @@ export const MediaRail = memo(function MediaRail({
             type="button"
             aria-label={`Rolar ${title} para direita`}
             onClick={() => scrollByAmount('right')}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform duration-150 active:scale-95 ${
+            className={`flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border transition-transform duration-150 active:scale-95 ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'

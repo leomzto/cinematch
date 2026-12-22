@@ -1271,6 +1271,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                               <img
                                 src={getTmdbPosterUrl(c.posterPath, 'w342')}
                                 alt=""
+                                loading="lazy"
+                                decoding="async"
                                 className="h-10 w-7 shrink-0 rounded object-cover"
                               />
                               <div className="min-w-0 flex-1">
@@ -1304,6 +1306,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                                 <img
                                   src={getTmdbProfileUrl(person.profilePath, 'w185') ?? ''}
                                   alt=""
+                                  loading="lazy"
+                                  decoding="async"
                                   className="h-8 w-8 shrink-0 rounded-full object-cover"
                                 />
                               ) : (
@@ -1488,6 +1492,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                         key={prov.id}
                         src={logo}
                         alt=""
+                        loading="lazy"
+                        decoding="async"
                         className="h-4 w-4 rounded-full border border-[var(--bg-elevated)] object-cover"
                       />
                     ) : (
@@ -1933,6 +1939,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                             <img
                               src={logoUrl}
                               alt=""
+                              loading="lazy"
+                              decoding="async"
                               className="h-4 w-4 shrink-0 rounded-full object-cover"
                             />
                           ) : null}
@@ -2757,6 +2765,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                 <img
                   src={getTmdbPosterUrl(item.posterPath, 'w342')}
                   alt={`Pôster de ${item.title}`}
+                  loading="lazy"
+                  decoding="async"
                   className="h-28 w-20 rounded-[6px] border border-[var(--border)] object-cover"
                 />
               </Link>
@@ -2793,7 +2803,7 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                   type="button"
                   aria-label={`Mais opções para ${item.title}`}
                   onClick={() => setQuickActionItem(item)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)]"
+                  className="inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--primary)]/60 hover:text-[var(--text)]"
                 >
                   <MoreVertical className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -2906,6 +2916,8 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                         <img
                           src={getTmdbPosterUrl(card.posterPath, 'w342')}
                           alt=""
+                          loading="lazy"
+                          decoding="async"
                           className="h-16 w-11 shrink-0 rounded-lg object-cover"
                         />
                         <div className="min-w-0 flex-1">

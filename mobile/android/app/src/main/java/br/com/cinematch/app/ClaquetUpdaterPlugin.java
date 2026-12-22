@@ -127,6 +127,10 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 if (statusCode < 200 || statusCode >= 300) {
                     throw new IllegalStateException("Falha HTTP " + statusCode + " ao baixar atualização.");
                 }
+                String contentType = connection.getContentType();
+                if (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).contains("text/html")) {
+                    throw new IllegalStateException("Resposta inválida ao baixar APK da atualização.");
+                }
 
                 long contentLength = connection.getContentLengthLong();
                 long downloaded = 0L;
