@@ -299,4 +299,20 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     expect(onOpenActions).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
+
+  it('Fase 3: TVHeroBanner exibe data-tv-hero-banner, gêneros e badge Dublado PT-BR', () => {
+    const { container } = render(
+      <TVHeroBanner
+        items={[sampleItem]}
+        watchlistIds={new Set()}
+        onPlay={vi.fn()}
+        onDetails={vi.fn()}
+        onToggleWatchlist={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('[data-tv-hero-banner="true"]')).not.toBeNull();
+    expect(screen.getByText('Dublado PT-BR')).toBeInTheDocument();
+    expect(screen.getByText('Ação')).toBeInTheDocument();
+  });
 });

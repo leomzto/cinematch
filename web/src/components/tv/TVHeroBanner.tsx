@@ -61,6 +61,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
           src={backdrop}
           alt={current.title}
           decoding="async"
+          fetchPriority="high"
           className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700"
         />
       )}
@@ -74,26 +75,43 @@ export const TVHeroBanner = memo(function TVHeroBanner({
       />
 
       <div className="relative z-10 w-full max-w-2xl p-5 sm:p-8 md:p-10 text-white">
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-200">
-          <span className="rounded-full bg-[#0064FF] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+        <div className="mb-3 flex flex-wrap items-center text-xs font-semibold text-slate-200">
+          <span className="mr-2 mb-1 rounded-full bg-[#0064FF] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
             Em Destaque
           </span>
-          <span>{current.type === 'SERIES' ? 'Série' : 'Filme'}</span>
-          {current.releaseYear && <span>• {current.releaseYear}</span>}
+          <span className="mr-2 mb-1">{current.type === 'SERIES' ? 'Série' : 'Filme'}</span>
+          {current.releaseYear && <span className="mr-2 mb-1">• {current.releaseYear}</span>}
           {current.runtimeMinutes && current.type === 'MOVIE' && (
-            <span>• {current.runtimeMinutes} min</span>
+            <span className="mr-2 mb-1">• {current.runtimeMinutes} min</span>
           )}
           {typeof current.effectiveBrAge === 'number' && (
-            <span className="rounded border border-white/30 px-1.5 py-0.5 text-[11px] font-bold">
+            <span className="mr-2 mb-1 rounded border border-white/30 px-1.5 py-0.5 text-[11px] font-bold">
               {current.effectiveBrAge === 0 ? 'L' : `${current.effectiveBrAge}+`}
             </span>
           )}
           {typeof current.tmdbRating === 'number' && current.tmdbRating > 0 && (
-            <span className="inline-flex items-center gap-1 text-amber-400">
-              <Star className="h-3.5 w-3.5 fill-amber-400" />
+            <span className="mr-2 mb-1 inline-flex items-center text-amber-400">
+              <Star className="mr-1 h-3.5 w-3.5 fill-amber-400" />
               {current.tmdbRating.toFixed(1)}
             </span>
           )}
+          {current.hasPtBrAudio ? (
+            <span className="mr-2 mb-1 rounded border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-200">
+              Dublado PT-BR
+            </span>
+          ) : current.hasPtBrSubtitles ? (
+            <span className="mr-2 mb-1 rounded border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[11px] font-bold text-sky-200">
+              Leg. PT-BR
+            </span>
+          ) : null}
+          {current.genres?.slice(0, 2).map((g) => (
+            <span
+              key={g.id}
+              className="mr-2 mb-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-100"
+            >
+              {g.name}
+            </span>
+          ))}
         </div>
 
         <h1 className="text-2xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight text-white drop-shadow">
@@ -106,7 +124,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
           </p>
         )}
 
-        <div data-tv-nav-row="hero" className="mt-5 flex flex-wrap items-center gap-3">
+        <div data-tv-nav-row="hero" className="mt-5 flex flex-wrap items-center">
           <button
             type="button"
             data-tv-focusable="true"
@@ -117,9 +135,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               }
             }}
             onClick={() => onPlay(current)}
-            className="inline-flex items-center gap-2.5 rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
+            className="mr-3 mb-2 inline-flex items-center rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
           >
-            <Play className="h-4 w-4 sm:h-5 sm:w-5 fill-white" />
+            <Play className="mr-2.5 h-4 w-4 sm:h-5 sm:w-5 fill-white" />
             Assistir
           </button>
 
@@ -128,9 +146,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               type="button"
               data-tv-focusable="true"
               onClick={(e) => onWatchTrailer(current, e.currentTarget)}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
             >
-              <Play className="h-4 w-4" />
+              <Play className="mr-2 h-4 w-4" />
               Ver Trailer
             </button>
           )}
@@ -139,9 +157,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onClick={() => onDetails(current)}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+            className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
           >
-            <Info className="h-4 w-4 sm:h-5 sm:w-5" />
+            <Info className="mr-2 h-4 w-4 sm:h-5 sm:w-5" />
             Detalhes
           </button>
 
@@ -149,16 +167,16 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onClick={() => onToggleWatchlist(current)}
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm sm:text-base font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+            className={`mr-3 mb-2 inline-flex items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
               inWatchlist
                 ? 'border-emerald-400/60 bg-emerald-950/85 text-emerald-200'
                 : 'border-white/25 bg-[#070B14]/80 text-white hover:bg-[#070B14]/92'
             }`}
           >
             {inWatchlist ? (
-              <BookmarkCheck className="h-4 w-4 sm:h-5 sm:w-5" />
+              <BookmarkCheck className="mr-2 h-4 w-4 sm:h-5 sm:w-5" />
             ) : (
-              <Bookmark className="h-4 w-4 sm:h-5 sm:w-5" />
+              <Bookmark className="mr-2 h-4 w-4 sm:h-5 sm:w-5" />
             )}
             <span className="hidden sm:inline">
               {inWatchlist ? 'Na Minha Lista' : '+ Minha Lista'}
@@ -167,14 +185,14 @@ export const TVHeroBanner = memo(function TVHeroBanner({
         </div>
 
         {candidates.length > 1 && (
-          <div className="mt-5 flex items-center gap-2">
+          <div className="mt-5 flex items-center">
             {candidates.map((c, idx) => (
               <button
                 key={`${c.id}-${idx}`}
                 type="button"
                 aria-label={`Destaque ${idx + 1}: ${c.title}`}
                 onClick={() => setActiveIndex(idx)}
-                className={`h-1.5 rounded-full transition-transform duration-150 ${
+                className={`mr-2 last:mr-0 h-1.5 rounded-full transition-transform duration-150 ${
                   idx === activeIndex ? 'w-7 bg-[#0064FF]' : 'w-2 bg-white/35 hover:bg-white/60'
                 }`}
               />

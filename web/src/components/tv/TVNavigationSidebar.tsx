@@ -180,7 +180,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       }`}
     >
       {/* Topo: Logo + Perfil */}
-      <div className="flex flex-col gap-3 pt-5 px-3">
+      <div className="flex flex-col space-y-3 pt-5 px-3">
         <div className="flex items-center gap-3 px-2 pb-2">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/30">
             <Clapperboard className="h-5 w-5" />
@@ -238,7 +238,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       </div>
 
       {/* Centro: Navegação principal */}
-      <nav aria-label="Navegação Claquet TV+" className="flex flex-col gap-1.5 px-3">
+      <nav aria-label="Navegação Claquet TV+" className="flex flex-col space-y-1.5 px-3">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;

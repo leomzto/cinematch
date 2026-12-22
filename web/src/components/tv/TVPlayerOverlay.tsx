@@ -805,6 +805,19 @@ export function TVPlayerOverlay({
         showHudTemporarily();
         return;
       }
+      if (key === 'MediaStop' || keyCode === 413) {
+        e.preventDefault();
+        stopAndCommitSeekHold();
+        const video = videoRef.current;
+        if (video && !video.paused) {
+          video.pause();
+          setPlaying(false);
+        }
+        showHudTemporarily();
+        setExitConfirmIndex(0);
+        setExitConfirmOpen(true);
+        return;
+      }
       if (key === 'MediaTrackNext' && nextEpisode && onSelectEpisode) {
         e.preventDefault();
         stopAndCommitSeekHold();
