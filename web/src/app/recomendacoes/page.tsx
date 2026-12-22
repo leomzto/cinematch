@@ -401,7 +401,12 @@ export default function RecomendacoesPage() {
 
   const emptyMessage = (data as RecommendationsWithEmptyMessage | null)?.emptyMessage ?? null;
   const firstFeaturedItem =
-    data?.sections.flatMap((section) => section.items)[0] ?? null;
+    data?.sections
+      .flatMap((section) => section.items)
+      .find(
+        (item) =>
+          !shortOnly || !item.content.runtimeMinutes || item.content.runtimeMinutes <= 100,
+      ) ?? null;
   const featuredBackdrop = firstFeaturedItem
     ? getTmdbBackdropUrl(firstFeaturedItem.content.backdropPath, 'w1280') ||
       getTmdbPosterUrl(firstFeaturedItem.content.posterPath, 'w780')

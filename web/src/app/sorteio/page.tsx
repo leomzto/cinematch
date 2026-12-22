@@ -183,8 +183,12 @@ export default function SorteioPage() {
     <div className="space-y-8">
       <PageHeader
         eyebrow="Sessão rápida"
-        title="Sorteio da Watchlist"
-        subtitle="Filtre sua lista de desejos e sorteie o que assistir hoje sem indecisão."
+        title={sourceMode === 'SMART' ? 'Sorteio SMART' : 'Sorteio da Watchlist'}
+        subtitle={
+          sourceMode === 'SMART'
+            ? 'Deixe o motor SMART escolher um filme ou série alinhado ao seu perfil de gosto.'
+            : 'Filtre sua lista de desejos e sorteie o que assistir hoje sem indecisão.'
+        }
         className="border-b border-[var(--border-subtle)] pb-5"
         actions={
           <Link
@@ -386,7 +390,9 @@ export default function SorteioPage() {
           ) : !drawnItem ? (
             <Card className="flex h-full flex-col items-center justify-center space-y-4 py-16 text-center">
               <p className="text-base font-semibold text-[var(--text)]">
-                Nenhum título encontrado na sua Watchlist para estes filtros.
+                {sourceMode === 'SMART'
+                  ? 'Nenhuma recomendação SMART encontrada para estes filtros.'
+                  : 'Nenhum título encontrado na sua Watchlist para estes filtros.'}
               </p>
               <p className="max-w-md text-sm text-[var(--text-muted)]">
                 Candidatos compatíveis: {totalCandidates}. Tente remover algum filtro ou adicionar novos títulos na Descoberta.

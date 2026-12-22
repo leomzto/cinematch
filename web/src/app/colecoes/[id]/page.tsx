@@ -135,6 +135,7 @@ export default function ColecaoDetailPage() {
   useEffect(() => {
     const q = searchQuery.trim();
     if (!isAuthenticated || q.length < 2) {
+      setSearching(false);
       setSuggestions([]);
       return;
     }

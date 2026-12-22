@@ -148,7 +148,11 @@ export default function CalendarioPage() {
         const toggleList = (list: CalendarEntryDto[]) =>
           list.map((it) =>
             it.contentId === entry.contentId
-              ? { ...it, releaseAlertActive: !entry.releaseAlertActive, isTracked: true }
+              ? {
+                  ...it,
+                  releaseAlertActive: !entry.releaseAlertActive,
+                  isTracked: entry.releaseAlertActive ? it.isTracked : true,
+                }
               : it,
           );
         return {

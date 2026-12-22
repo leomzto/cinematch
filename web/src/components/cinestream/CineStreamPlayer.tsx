@@ -1363,6 +1363,12 @@ export function CineStreamPlayer({
               if (g.side === 'left') {
                 setBrightnessLevel(nextVal);
                 setGestureHud(`Brilho: ${Math.round(nextVal * 100)}%`);
+                const nativeBridge = (
+                  window as unknown as {
+                    ClaquetNativeApp?: { setScreenBrightness?: (v: number) => void };
+                  }
+                ).ClaquetNativeApp;
+                nativeBridge?.setScreenBrightness?.(nextVal);
               } else if (videoRef.current) {
                 videoRef.current.volume = nextVal;
                 videoRef.current.muted = nextVal === 0;
@@ -1597,11 +1603,13 @@ export function CineStreamPlayer({
             className={
               isFullscreen
                 ? `absolute inset-x-0 bottom-0 z-20 space-y-1.5 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-3 pb-3 pt-8 transition-opacity duration-300 sm:space-y-2.5 sm:px-6 sm:pb-4 sm:pt-10 ${
-                    controlsVisible || !playing || subtitlePanelOpen
+                    !screenLocked && (controlsVisible || !playing || subtitlePanelOpen)
                       ? 'opacity-100'
                       : 'pointer-events-none opacity-0'
                   }`
-                : 'space-y-2 border-t border-white/10 bg-[#0a101e] px-3 py-2.5 sm:px-5 sm:py-3'
+                : `space-y-2 border-t border-white/10 bg-[#0a101e] px-3 py-2.5 sm:px-5 sm:py-3 ${
+                    screenLocked ? 'pointer-events-none opacity-40' : ''
+                  }`
             }
           >
             <div className="group flex items-center gap-3">

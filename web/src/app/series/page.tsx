@@ -270,10 +270,14 @@ export default function SeriesPage() {
       if (sortBy === 'releaseDate') {
         const aYear = a.content.releaseDate
           ? new Date(a.content.releaseDate).getTime()
-          : (a.content.releaseYear ?? 0);
+          : a.content.releaseYear
+            ? Date.UTC(a.content.releaseYear, 0, 1)
+            : 0;
         const bYear = b.content.releaseDate
           ? new Date(b.content.releaseDate).getTime()
-          : (b.content.releaseYear ?? 0);
+          : b.content.releaseYear
+            ? Date.UTC(b.content.releaseYear, 0, 1)
+            : 0;
         return (aYear - bYear) * dir;
       }
       const aTime = new Date(a.lastInteractionAt).getTime();

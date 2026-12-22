@@ -209,6 +209,7 @@ export function TVTrailerModal({
             ref={iframeRef}
             key={embedSrc}
             src={embedSrc}
+            tabIndex={-1}
             title={`Trailer de ${title}`}
             referrerPolicy="strict-origin-when-cross-origin"
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"

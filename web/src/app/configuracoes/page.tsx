@@ -936,11 +936,17 @@ export default function ConfiguracoesPage() {
       setForm(merged);
       setSettingsState(merged);
       applyTheme(merged.theme);
-    } catch {
+    } catch (err) {
       const rolledBack: UserSettingsDto = { ...nextForm, theme: prevTheme };
       setForm(rolledBack);
       setSettingsState(rolledBack);
       applyTheme(prevTheme);
+      setAutoSaveStatus('error');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Não foi possível salvar a aparência selecionada.',
+      );
     }
   }
 

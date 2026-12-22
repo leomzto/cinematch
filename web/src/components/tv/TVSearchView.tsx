@@ -736,6 +736,7 @@ export function TVSearchView({
             </button>
 
             <button
+              id="tv-search-genre-btn"
               type="button"
               aria-expanded={genrePickerOpen}
               onClick={() => setGenrePickerOpen((prev) => !prev)}
@@ -791,6 +792,9 @@ export function TVSearchView({
                   onClick={() => {
                     setSelectedGenreId(g.id);
                     setGenrePickerOpen(false);
+                    window.requestAnimationFrame(() =>
+                      document.getElementById('tv-search-genre-btn')?.focus(),
+                    );
                   }}
                   className={`rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     selectedGenreId === g.id ? 'bg-[#0064FF] text-white' : 'bg-white/10 text-slate-200'

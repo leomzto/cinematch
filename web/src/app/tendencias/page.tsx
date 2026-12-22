@@ -172,18 +172,20 @@ export default function TendenciasPage() {
               {opt.label}
             </button>
           ))}
-          <button
-            type="button"
-            aria-pressed={hideWatchedOrListed}
-            onClick={() => setHideWatchedOrListed((prev) => !prev)}
-            className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-              hideWatchedOrListed
-                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
-                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            Ocultar assistidos/lista
-          </button>
+          {isAuthenticated ? (
+            <button
+              type="button"
+              aria-pressed={hideWatchedOrListed}
+              onClick={() => setHideWatchedOrListed((prev) => !prev)}
+              className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                hideWatchedOrListed
+                  ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                  : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Ocultar assistidos/lista
+            </button>
+          ) : null}
           <button
             type="button"
             aria-pressed={highRatedOnly}
