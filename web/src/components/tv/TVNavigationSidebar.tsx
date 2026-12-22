@@ -254,6 +254,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               data-tv-nav={item.id}
               tabIndex={expanded ? 0 : -1}
               type="button"
+              title={item.label}
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
               onClick={() => selectAndReturnFocus(item.id)}
@@ -292,6 +293,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           data-tv-nav="settings"
           tabIndex={expanded ? 0 : -1}
           type="button"
+          title="Configurações"
           aria-label="Configurações"
           aria-current={activeSection === 'settings' ? 'page' : undefined}
           onClick={() => selectAndReturnFocus('settings')}

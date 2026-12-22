@@ -118,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('online', onOnline);
     window.addEventListener('pageshow', onOnline);
     window.addEventListener('claquet:tv-relaunch', onOnline);
+    window.addEventListener('claquet:tv-visible', onOnline);
     window.addEventListener('claquet:network-restored', onOnline);
     document.addEventListener('visibilitychange', onVisibilityChange);
     document.addEventListener('webkitvisibilitychange', onVisibilityChange);
@@ -126,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('pageshow', onOnline);
       window.removeEventListener('claquet:tv-relaunch', onOnline);
+      window.removeEventListener('claquet:tv-visible', onOnline);
       window.removeEventListener('claquet:network-restored', onOnline);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       document.removeEventListener('webkitvisibilitychange', onVisibilityChange);

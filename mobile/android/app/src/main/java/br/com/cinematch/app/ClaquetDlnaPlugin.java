@@ -773,7 +773,8 @@ public class ClaquetDlnaPlugin extends Plugin {
                 if (!iface.isUp() || iface.isLoopback() || iface.isVirtual()) continue;
                 String name = iface.getName() != null ? iface.getName().toLowerCase(Locale.ROOT) : "";
                 if (name.startsWith("tun") || name.startsWith("tap") || name.startsWith("ppp")
-                    || name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("v4-")) {
+                    || name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("v4-")
+                    || name.startsWith("p2p") || name.startsWith("dummy")) {
                     continue;
                 }
                 boolean isLanIface = name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("ap");

@@ -1137,7 +1137,7 @@ export default function CoopRoomPage() {
                                 variant="secondary"
                                 disabled={busyAction !== null}
                                 onClick={() => void handleChoose('MANUAL', match.contentId)}
-                                className="mt-2 px-2.5 py-1 text-xs"
+                                className="mt-2 px-2.5 py-1 text-xs touch-manipulation"
                               >
                                 <Check className="h-3 w-3" aria-hidden="true" />
                                 Escolher este
@@ -1192,7 +1192,7 @@ export default function CoopRoomPage() {
                         id="coop-type"
                         value={filterType}
                         onChange={(e) => setFilterType(e.target.value as 'ALL' | 'MOVIE' | 'SERIES')}
-                        className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+                        className="w-full touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
                       >
                         <option value="ALL">Filmes e Séries</option>
                         <option value="MOVIE">Somente Filmes</option>
