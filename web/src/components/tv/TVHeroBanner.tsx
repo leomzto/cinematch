@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Bookmark, BookmarkCheck, ChevronRight, Info, Play, Star } from 'lucide-react';
+import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Info, Play, Star } from 'lucide-react';
 import { tmdbImageUrl, type TVCatalogRailItem } from './tv-types';
 
 interface TVHeroBannerProps {
@@ -39,6 +39,12 @@ export const TVHeroBanner = memo(function TVHeroBanner({
     }, 10_000);
     return () => clearInterval(timer);
   }, [candidates.length, paused]);
+
+  useEffect(() => {
+    if (candidates.length > 0 && activeIndex >= candidates.length) {
+      setActiveIndex(0);
+    }
+  }, [candidates.length, activeIndex]);
 
   const current = candidates[activeIndex] ?? items[0] ?? null;
   if (!current) return null;
@@ -184,17 +190,32 @@ export const TVHeroBanner = memo(function TVHeroBanner({
           </button>
 
           {candidates.length > 1 && (
-            <button
-              type="button"
-              data-tv-focusable="true"
-              aria-label="Próximo destaque"
-              title="Próximo destaque"
-              onClick={() => setActiveIndex((prev) => (prev + 1) % candidates.length)}
-              className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
-            >
-              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
-              <span className="sr-only">Próximo destaque</span>
-            </button>
+            <>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                aria-label="Destaque anterior"
+                title="Destaque anterior"
+                onClick={() =>
+                  setActiveIndex((prev) => (prev - 1 + candidates.length) % candidates.length)
+                }
+                className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+                <span className="sr-only">Destaque anterior</span>
+              </button>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                aria-label="Próximo destaque"
+                title="Próximo destaque"
+                onClick={() => setActiveIndex((prev) => (prev + 1) % candidates.length)}
+                className="mr-3 mb-2 inline-flex items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+                <span className="sr-only">Próximo destaque</span>
+              </button>
+            </>
           )}
         </div>
 
@@ -205,6 +226,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
                 key={`${c.id}-${idx}`}
                 type="button"
                 aria-label={`Destaque ${idx + 1}: ${c.title}`}
+                aria-current={idx === activeIndex ? 'true' : undefined}
                 onClick={() => setActiveIndex(idx)}
                 className={`mr-2 last:mr-0 h-1.5 rounded-full transition-transform duration-150 ${
                   idx === activeIndex ? 'w-7 bg-[#0064FF]' : 'w-2 bg-white/35 hover:bg-white/60'

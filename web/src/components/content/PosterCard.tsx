@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { Check, MoreHorizontal, Star } from 'lucide-react';
 import { getTmdbPosterUrl } from '@/lib/api';
 import type { ContentCardDto, LibraryItemDto } from '@/lib/types';
@@ -55,6 +55,8 @@ export function PosterCard({
     }
     startPointRef.current = null;
   }
+
+  useEffect(() => () => clearTimer(), []);
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -111,6 +113,8 @@ export function PosterCard({
           <img
             src={getTmdbPosterUrl(item.posterPath, 'w342')}
             alt={`Pôster de ${item.title}`}
+            loading="lazy"
+            decoding="async"
             draggable={false}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
@@ -125,7 +129,7 @@ export function PosterCard({
             event.stopPropagation();
             onQuickActions(item);
           }}
-          className="absolute left-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#0b101b]/75 text-white opacity-90 backdrop-blur-sm transition-opacity hover:bg-[var(--primary)] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+          className="absolute left-2 top-2 inline-flex h-7 w-7 touch-manipulation items-center justify-center rounded-full bg-[#0b101b]/75 text-white opacity-90 backdrop-blur-sm transition-opacity hover:bg-[var(--primary)] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
         >
           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
         </button>

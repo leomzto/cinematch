@@ -202,6 +202,8 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           data-tv-nav="profile"
           tabIndex={expanded ? 0 : -1}
           type="button"
+          aria-label={userName || 'Perfil'}
+          aria-current={activeSection === 'profile' ? 'page' : undefined}
           onClick={() => selectAndReturnFocus('profile')}
           className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none ${
             profileFocused
@@ -252,6 +254,8 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               data-tv-nav={item.id}
               tabIndex={expanded ? 0 : -1}
               type="button"
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
               onClick={() => selectAndReturnFocus(item.id)}
               className={`group relative flex items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
                 isFocused
@@ -288,6 +292,8 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           data-tv-nav="settings"
           tabIndex={expanded ? 0 : -1}
           type="button"
+          aria-label="Configurações"
+          aria-current={activeSection === 'settings' ? 'page' : undefined}
           onClick={() => selectAndReturnFocus('settings')}
           className={`group relative flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
             settingsFocused

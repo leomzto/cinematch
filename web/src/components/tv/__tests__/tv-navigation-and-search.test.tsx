@@ -5,6 +5,7 @@ import { useState } from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { TVHeroBanner } from '../TVHeroBanner';
+import { TVNavigationSidebar } from '../TVNavigationSidebar';
 import { MediaCard } from '../MediaCard';
 import { MediaRail } from '../MediaRail';
 import { RatingPopcornSelector } from '../RatingPopcornSelector';
@@ -433,5 +434,52 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     fireEvent.click(naoGostei);
     expect(onToggleLike).toHaveBeenNthCalledWith(1, true);
     expect(onToggleLike).toHaveBeenNthCalledWith(2, false);
+  });
+
+  it('Sprint 3/5 (v1.8.11): TVHeroBanner navega entre destaques e TVNavigationSidebar expõe aria-current', () => {
+    const secondItem: TVCatalogRailItem = {
+      ...sampleItem,
+      id: 202,
+      tmdbId: 202,
+      title: 'Segundo Destaque',
+    };
+
+    render(
+      <TVHeroBanner
+        items={[sampleItem, secondItem]}
+        watchlistIds={new Set()}
+        onPlay={vi.fn()}
+        onDetails={vi.fn()}
+        onToggleWatchlist={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Filme Destaque' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Destaque 1: Filme Destaque' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo destaque' }));
+    expect(screen.getByRole('heading', { name: 'Segundo Destaque' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Destaque 2: Segundo Destaque' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Destaque anterior' }));
+    expect(screen.getByRole('heading', { name: 'Filme Destaque' })).toBeInTheDocument();
+
+    render(
+      <TVNavigationSidebar
+        activeSection="movies"
+        onSelectSection={vi.fn()}
+        expanded={false}
+        onExpandedChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Filmes' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Buscar' })).not.toHaveAttribute('aria-current');
   });
 });
