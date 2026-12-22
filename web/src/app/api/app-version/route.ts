@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
       version: target.version,
       versionCode: target.versionCode,
       apkUrl: pinReleaseUrl(target.apkUrl, target.version),
+      sha256: target.sha256,
       mandatory: target.mandatory,
       changelog: versionManifest.changelog,
       tv,

@@ -276,13 +276,6 @@ export function initNativeTvAdapters(): void {
       }
     });
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
-      if (w.tizen && (ev.key === 'Exit' || ev.keyCode === 10182)) {
-        try {
-          w.tizen.application?.getCurrentApplication?.()?.exit?.();
-        } catch {
-          // ignore
-        }
-      }
       if (isWebOsEnv && ev.keyCode === 461 && ev.key !== 'GoBack') {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));

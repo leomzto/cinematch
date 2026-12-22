@@ -1,22 +1,22 @@
 {
-  "version": "1.8.104",
-  "versionCode": 129,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.104/Claquet-TV-v1.8.104-AndroidTV.apk",
-  "sha256": "d749a51118fb0ff1c5acc7d464acc8fac337fe6dcc159f0fa12411cd71c4717b",
+  "version": "1.8.105",
+  "versionCode": 130,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.105/Claquet-TV-v1.8.105-AndroidTV.apk",
+  "sha256": "e0c252edfc0ad0b1a3a844c68c27a13b8937e0eeffb54ea9cf4c69a720190622",
   "mandatory": false,
-  "changelog": "v1.8.104: TVProfileView Coop Match com botão Iniciar Rodada + polling 4s; CinestreamService getCatalog e listPlaybackProgress com select enxuto; RedisModule integrado aos caches quentes de streams, catálogo streaming e bloqueio de pareamento; Tizen/webOS/Android TV unificando limpeza de buffers no evento claquet:tv-low-memory.",
+  "changelog": "v1.8.105: correção definitiva da verificação SHA-256 no auto-updater (hashes exatos sincronizados pós-assinatura no version.json + sha256 no /api/app-version) e remoção de listener duplicado no native-tv-adapters.ts.",
   "tv": {
-    "version": "1.8.104",
-    "versionCode": 129,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.104/Claquet-TV-v1.8.104-AndroidTV.apk",
-    "sha256": "d749a51118fb0ff1c5acc7d464acc8fac337fe6dcc159f0fa12411cd71c4717b",
+    "version": "1.8.105",
+    "versionCode": 130,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.105/Claquet-TV-v1.8.105-AndroidTV.apk",
+    "sha256": "e0c252edfc0ad0b1a3a844c68c27a13b8937e0eeffb54ea9cf4c69a720190622",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.104",
-    "versionCode": 129,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.104/Claquet-v1.8.104-Android-Mobile.apk",
-    "sha256": "71550cb6573b7ad9d618bb41aa9d104c7264d463d4b134e167b6da9db72c21ee",
+    "version": "1.8.105",
+    "versionCode": 130,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.105/Claquet-v1.8.105-Android-Mobile.apk",
+    "sha256": "9a7d2cd17097863cb681420ae732f1f81484c754fe136129b9d65c895212e6ae",
     "mandatory": false
   }
 }
