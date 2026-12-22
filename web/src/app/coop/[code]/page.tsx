@@ -927,6 +927,7 @@ export default function CoopRoomPage() {
                       <img
                         src={getTmdbPosterUrl(nextDeckItem.content.posterPath, 'w500')}
                         alt={`Pôster de ${nextDeckItem.content.title}`}
+                        decoding="async"
                         className="h-72 w-full shrink-0 object-cover sm:h-auto sm:w-56"
                       />
                       <div className="flex flex-1 flex-col justify-between space-y-4 p-6">
@@ -1044,6 +1045,8 @@ export default function CoopRoomPage() {
                         <img
                           src={getTmdbPosterUrl(chosenMatch.content.posterPath, 'w342')}
                           alt={`Pôster de ${chosenMatch.content.title}`}
+                          loading="lazy"
+                          decoding="async"
                           className="h-24 w-16 rounded-[5px] border border-[var(--border)] object-cover"
                         />
                         <div>
@@ -1109,6 +1112,8 @@ export default function CoopRoomPage() {
                           <img
                             src={getTmdbPosterUrl(match.content.posterPath, 'w342')}
                             alt={`Pôster de ${match.content.title}`}
+                            loading="lazy"
+                            decoding="async"
                             className="h-24 w-16 shrink-0 rounded-[6px] object-cover"
                           />
                           <div className="flex min-w-0 flex-1 flex-col justify-between">

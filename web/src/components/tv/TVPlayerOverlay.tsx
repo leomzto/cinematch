@@ -846,6 +846,25 @@ export function TVPlayerOverlay({
         setActiveDrawer((prev) => (prev === 'subtitles' ? 'none' : 'subtitles'));
         return;
       }
+      if (key === 'm' || key === 'M') {
+        e.preventDefault();
+        const video = videoRef.current;
+        if (video) {
+          video.muted = !video.muted;
+        }
+        showHudTemporarily();
+        return;
+      }
+      if (key === 'f' || key === 'F') {
+        e.preventDefault();
+        if (document.fullscreenElement) {
+          void document.exitFullscreen?.().catch(() => {});
+        } else {
+          void document.documentElement.requestFullscreen?.().catch(() => {});
+        }
+        showHudTemporarily();
+        return;
+      }
 
       // Navegação D-Pad completa dentro dos drawers ('subtitles', 'sources', 'episodes')
       if (activeDrawer !== 'none') {

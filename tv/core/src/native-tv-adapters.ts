@@ -93,12 +93,14 @@ export function initNativeTvAdapters(): void {
       }
     });
 
-    // Samsung Tizen / webOS: recupera foco espacial ao retornar do Smart Hub / Launcher
+    // Samsung Tizen / webOS: recupera foco espacial ao retornar do Smart Hub / Launcher / Overlays
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         ensureTvFocusReady();
       }
     });
+    window.addEventListener('focus', ensureTvFocusReady);
+    window.addEventListener('pageshow', ensureTvFocusReady);
   }
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)

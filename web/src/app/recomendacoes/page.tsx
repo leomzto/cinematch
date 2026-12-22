@@ -696,6 +696,8 @@ export default function RecomendacoesPage() {
               <img
                 src={featuredBackdrop}
                 alt={`Destaque: ${firstFeaturedItem.content.title}`}
+                fetchPriority="high"
+                decoding="async"
                 className="h-full w-full object-cover"
               />
             </div>

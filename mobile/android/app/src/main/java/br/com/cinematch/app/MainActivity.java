@@ -232,6 +232,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && "tv".equals(BuildConfig.FLAVOR) && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().requestFocus();
+        }
+    }
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
@@ -266,6 +274,8 @@ public class MainActivity extends BridgeActivity {
                 keyCode == KeyEvent.KEYCODE_MEDIA_REWIND ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_NEXT ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS ||
+                keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD ||
+                keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_STOP
             )) {
                 return webView.dispatchKeyEvent(event);

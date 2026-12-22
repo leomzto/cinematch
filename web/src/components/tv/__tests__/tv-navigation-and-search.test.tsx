@@ -534,6 +534,7 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     };
 
     const addDocListenerSpy = vi.spyOn(document, 'addEventListener');
+    const addWinListenerSpy = vi.spyOn(window, 'addEventListener');
     initNativeTvAdapters();
     initNativeTvAdapters();
 
@@ -541,6 +542,14 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
       ([eventName]) => eventName === 'cursorStateChange',
     );
     expect(cursorListeners).toHaveLength(1);
+    const focusListeners = addWinListenerSpy.mock.calls.filter(
+      ([eventName]) => eventName === 'focus',
+    );
+    const pageshowListeners = addWinListenerSpy.mock.calls.filter(
+      ([eventName]) => eventName === 'pageshow',
+    );
+    expect(focusListeners.length).toBeLessThanOrEqual(1);
+    expect(pageshowListeners.length).toBeLessThanOrEqual(1);
 
     expect(registerKey).toHaveBeenCalledWith('MediaPlayPause');
     expect(registerKey).toHaveBeenCalledWith('MediaStop');
