@@ -1,22 +1,22 @@
 {
-  "version": "1.10.15",
-  "versionCode": 156,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.15/Claquet-TV-v1.10.15-AndroidTV.apk",
-  "sha256": "cc9e9ef0ad457894ddbea01691eb17ab124d7fe21051187a994c39af9dcd4e9f",
+  "version": "1.10.16",
+  "versionCode": 157,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.16/Claquet-TV-v1.10.16-AndroidTV.apk",
+  "sha256": "97692d9583126c5bf3ddcd69851b140541fa79211b1ce32a972991cd2bdd1569",
   "mandatory": false,
-  "changelog": "v1.10.15: Coleções Inteligentes com duração máxima (maxRuntimeMinutes), filtro Somente nos meus streamings e Ocultar já assistidos; handler claquet:tv-deep-link em /tv e leitura de Tizen app-control.",
+  "changelog": "v1.10.16: Coop Match com opção de ocultar títulos já assistidos pelos participantes (Web/Mobile e TVProfileView) e eventos claquet:tv-next-episode / claquet:tv-prev-episode para teclas MediaTrackNext/Previous em Smart TVs.",
   "tv": {
-    "version": "1.10.15",
-    "versionCode": 156,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.15/Claquet-TV-v1.10.15-AndroidTV.apk",
-    "sha256": "cc9e9ef0ad457894ddbea01691eb17ab124d7fe21051187a994c39af9dcd4e9f",
+    "version": "1.10.16",
+    "versionCode": 157,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.16/Claquet-TV-v1.10.16-AndroidTV.apk",
+    "sha256": "97692d9583126c5bf3ddcd69851b140541fa79211b1ce32a972991cd2bdd1569",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.15",
-    "versionCode": 156,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.15/Claquet-v1.10.15-Android-Mobile.apk",
-    "sha256": "118aebdfe0205e44c5461173c620b8b91014ecacfc5d63f8d0e4e9e623962ab5",
+    "version": "1.10.16",
+    "versionCode": 157,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.16/Claquet-v1.10.16-Android-Mobile.apk",
+    "sha256": "cd3b50cb5f98ef2fb08fe28d7e53bdd084a9e32e980f8ce2e310cee79310b518",
     "mandatory": false
   }
 }

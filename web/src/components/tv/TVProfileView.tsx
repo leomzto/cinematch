@@ -932,7 +932,9 @@ export function TVProfileView({
                             setCoopLoading(true);
                             setCoopError(null);
                             try {
-                              await startCoopRound(activeCoopRoom.code, {});
+                              await startCoopRound(activeCoopRoom.code, {
+                                filters: { type: 'ALL', limit: 30, excludeWatched: true },
+                              });
                               const refreshed = await getCoopRoom(activeCoopRoom.code);
                               setActiveCoopRoom(refreshed);
                               setCoopNotice('Nova rodada iniciada!');

@@ -988,6 +988,7 @@ export interface CoopRoundFiltersDto {
   yearFrom?: number;
   yearTo?: number;
   maxBrAge?: number;
+  excludeWatched?: boolean;
   limit?: number;
 }
 

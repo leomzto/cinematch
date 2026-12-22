@@ -46,6 +46,7 @@ export const coopRoundFiltersSchema = z.object({
   yearFrom: z.coerce.number().int().min(1880).max(2100).optional(),
   yearTo: z.coerce.number().int().min(1880).max(2100).optional(),
   maxBrAge: brAgeSchema.optional(),
+  excludeWatched: z.boolean().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 

@@ -27,15 +27,15 @@ qWGDuUc8OQ==</DigestValue>
 <DigestValue>F0Y4FT4AVEok3FwqthJgUUod0gmIZIPxsoRf3fL+5YXHV3cx5bf+b1rZMtuVaT/08V17EJDemskn
 tT56TDfSwg==</DigestValue>
 </Reference>
-<Reference URI="assets%2Findex-DDuqU1MN.js">
+<Reference URI="assets%2Findex-DsZ9Y8y7.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>Ql3rx1blzTNPeNXLKrjWJOZX3x22FfPBDdqb0qJnEUhSkCFgUWK0TBbRBMe5K6Yarnk+H6Rw4e+f
-r6wn+B9qFA==</DigestValue>
+<DigestValue>T6XQqCxGRTtB/J3a6UqUUq7+o6W7vMCBRDIZRH9dyb4AkNqG2HKqY1sNAU5rZs4eSfquT5L9vlGG
+YjWB4tPYNQ==</DigestValue>
 </Reference>
-<Reference URI="assets%2Findex-legacy-sWf5R-sQ.js">
+<Reference URI="assets%2Findex-legacy-BQnJ9E1c.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>v7P9qm7s/18uCkeF+5za7n0/gJlDjtUv7OIqsa/YI49x5TiZxgatk3K50ZAECkCm79tqoCPe9rgJ
-vGS+oYSpOQ==</DigestValue>
+<DigestValue>+2NiOdFXLXFomntcsMz4rdcPC5v88xPOEsdtTAEiQc6As6nN6YyxPkScGk92DEZOchHOCsveEdm8
+WrotraphHA==</DigestValue>
 </Reference>
 <Reference URI="assets%2Fpolyfills-BI4X9lyK.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -49,13 +49,13 @@ m7SJhtnl2Q==</DigestValue>
 </Reference>
 <Reference URI="author-signature.xml">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>nvFpPeeQb9bmuXEUiWbOsAKLSmBmXE0qciw6liUqvRZleokML/FUtbOHFleDqgd7xM8jml/cJqRU
-S9X8MJUFdQ==</DigestValue>
+<DigestValue>ecV3AxAgNz5Fjgk06OTTYTMi204AU/BSgtSfK4bkTJ4iHk/vD+yHo+yJkO7Z8BMGYxGEx2sAyElu
+EZHQDlbPFw==</DigestValue>
 </Reference>
 <Reference URI="config.xml">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>qUPelsW4bivDVa5oEM74VsBgqemzIhCZQoGPtthP864u+siSxhBKKffNd1bd4vq0K7ku5WgNPFG2
-ujcOlcqQHA==</DigestValue>
+<DigestValue>ftm42KnZQDUxPqvsEzbGq00RTEq0rLcw63I+9U80Da8F+Xkq87XyO342ZMWI8fgzWRttYa9sI83w
+nuTBPTXOJA==</DigestValue>
 </Reference>
 <Reference URI="icon.png">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -64,8 +64,8 @@ pdhLBygSEg==</DigestValue>
 </Reference>
 <Reference URI="index.html">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>7Vhvj9uYsH4AsWM9cOhiyky/TZfpIAGgltgOvYFAt45RNAQ3hrej/UTq+SffnAl1nA/gm7JqEupK
-eHb/LdlrDg==</DigestValue>
+<DigestValue>PRAUfHzuGLss8lJeRW0UbI8c5WoihjfmgKF3DI7Oa8lFBGkGSkohJ7s1+HWx0ekRDIXE28mlF620
+CUSI3POXhA==</DigestValue>
 </Reference>
 <Reference URI="#prop">
 <Transforms>
@@ -77,9 +77,9 @@ GyvKX9Snig==</DigestValue>
 </Reference>
 </SignedInfo>
 <SignatureValue>
-q0/vi+MvNuIX75rhOlUGyAJ6m7BuTAu7FG/qBs2S76w5y3m+8ArT2jRaQsyWA3R4P2FeWltYi8p0
-xa/WH3V8j+fHmDModIxciIKj2TPvWLmaRleAUfob2CpfLvAKWxeaEQyz1rJpYxjBsgseNwmljkkZ
-arJiGS612GylS4emJe0=
+c3WX3KYY1Qegsgn7FR1Rkx+yeR7Ut8TkXSYhwJQI8AfnPS7FzBt15jWVlxs85bfoqv7jAz+gmuOp
+Ax9vT3JGEqEdPHH6HHZWqg6GEIRmHGgIgEoLSlwM2ENc9I9iAigDhKz5RgWGg5RWyBGpaltirA+3
+u1eQPDMUWTB8fs8djhQ=
 </SignatureValue>
 <KeyInfo>
 <X509Data>

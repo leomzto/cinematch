@@ -517,6 +517,16 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
         },
       });
     }
+    if (filters.excludeWatched && participantUserIds.length > 0) {
+      andClauses.push({
+        userContents: {
+          none: {
+            userId: { in: participantUserIds },
+            isWatched: true,
+          },
+        },
+      });
+    }
 
     const where: Prisma.ContentWhereInput =
       andClauses.length > 0 ? { AND: andClauses } : {};

@@ -449,6 +449,20 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
+      if (ev.key === 'MediaTrackNext' || kc === 176 || kc === 10233) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-next-episode'));
+        } catch {
+          // ignore
+        }
+      }
+      if (ev.key === 'MediaTrackPrevious' || kc === 177 || kc === 10232) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-prev-episode'));
+        } catch {
+          // ignore
+        }
+      }
     });
     const clearPausedVideoBuffers = () => {
       try {

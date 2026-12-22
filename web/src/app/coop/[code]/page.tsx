@@ -116,6 +116,7 @@ export default function CoopRoomPage() {
   const [yearFrom, setYearFrom] = useState('');
   const [yearTo, setYearTo] = useState('');
   const [maxBrAge, setMaxBrAge] = useState('');
+  const [excludeWatched, setExcludeWatched] = useState(true);
   const [deckLimit, setDeckLimit] = useState('20');
   const [startingRound, setStartingRound] = useState(false);
   const [confirmModal, setConfirmModal] = useState<
@@ -437,6 +438,7 @@ export default function CoopRoomPage() {
           ...(yearFrom && Number.isInteger(parsedYearFrom) ? { yearFrom: parsedYearFrom } : {}),
           ...(yearTo && Number.isInteger(parsedYearTo) ? { yearTo: parsedYearTo } : {}),
           ...(maxBrAge !== '' ? { maxBrAge: Number(maxBrAge) } : {}),
+          ...(excludeWatched ? { excludeWatched: true } : {}),
           ...(Number.isInteger(parsedLimit) && parsedLimit > 0 ? { limit: parsedLimit } : {}),
         },
       })) as CoopRoomDetailWithAutoClose;
@@ -1321,6 +1323,16 @@ export default function CoopRoomPage() {
                       </div>
                     </div>
                   ) : null}
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text)]">
+                    <input
+                      type="checkbox"
+                      checked={excludeWatched}
+                      onChange={(e) => setExcludeWatched(e.target.checked)}
+                      className="h-4 w-4 rounded border-[var(--border)] accent-[var(--primary)]"
+                    />
+                    Ocultar títulos já assistidos pelos participantes
+                  </label>
 
                   <Button type="submit" disabled={startingRound} className="touch-manipulation">
                     <Play className="h-4 w-4" aria-hidden="true" />
