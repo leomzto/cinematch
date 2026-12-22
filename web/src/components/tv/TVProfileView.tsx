@@ -405,6 +405,7 @@ export function TVProfileView({
 
           <button
             type="button"
+            aria-label={`Abrir Biblioteca (${watchedCount !== undefined ? `${watchedCount} assistidos` : 'Assistidos e avaliados'})`}
             onClick={() => setSubPage('library')}
             className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
           >
@@ -435,7 +436,7 @@ export function TVProfileView({
               setConfirmLogout(false);
             }
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/80 p-4"
         >
           <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl">
             <h3 className="text-lg font-extrabold">Deseja sair da conta?</h3>

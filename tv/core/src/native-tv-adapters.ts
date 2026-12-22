@@ -107,7 +107,8 @@ export function initNativeTvAdapters(): void {
       document.addEventListener('DOMContentLoaded', ensureTvFocusReady, { once: true });
     }
 
-    // LG webOS: suporte nativo ao evento webOSRelaunch e cursorStateChange (Magic Remote)
+    // LG webOS: suporte nativo aos eventos webOSLaunch, webOSRelaunch e cursorStateChange (Magic Remote)
+    document.addEventListener('webOSLaunch', ensureTvFocusReady);
     document.addEventListener('webOSRelaunch', () => {
       ensureTvFocusReady();
       window.dispatchEvent(new CustomEvent('claquet:tv-relaunch'));

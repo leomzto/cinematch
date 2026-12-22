@@ -178,6 +178,10 @@ textarea::placeholder {
   touch-action: manipulation;
 }
 
+[data-tv-card]:active {
+  opacity: 0.92;
+}
+
 [data-tv-card] img {
   pointer-events: none;
 }

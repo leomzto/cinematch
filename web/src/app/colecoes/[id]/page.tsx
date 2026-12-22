@@ -633,7 +633,7 @@ export default function ColecaoDetailPage() {
                 aria-pressed={coverModeDraft === opt.mode}
                 disabled={busy}
                 onClick={() => void handleApplyCoverMode(opt.mode)}
-                className={`rounded-[6px] border px-3 py-2 text-xs font-semibold transition-colors ${
+                className={`touch-manipulation rounded-[6px] border px-3 py-2 text-xs font-semibold transition-colors ${
                   coverModeDraft === opt.mode
                     ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]'
                     : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -681,7 +681,7 @@ export default function ColecaoDetailPage() {
             <div className="space-y-2">
               <label
                 htmlFor="custom-cover-upload"
-                className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] border border-dashed border-[var(--primary)]/60 bg-[var(--bg)] px-4 py-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--bg-muted)]"
+                className="inline-flex touch-manipulation cursor-pointer items-center gap-2 rounded-[6px] border border-dashed border-[var(--primary)]/60 bg-[var(--bg)] px-4 py-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--bg-muted)]"
               >
                 <Upload className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                 <span>
