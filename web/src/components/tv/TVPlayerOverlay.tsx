@@ -1364,15 +1364,15 @@ export function TVPlayerOverlay({
               type="button"
               autoFocus
               onClick={() => onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)}
-              className="mr-2.5 inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-white bg-[#0064FF] px-3 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2.5 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border-2 border-white bg-[#0064FF] px-3 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
             >
-              <SkipForward className="h-4 w-4" />
+              <SkipForward className="mr-1.5 h-4 w-4" />
               Assistir Próximo
             </button>
             <button
               type="button"
               onClick={() => setNextEpCountdown(null)}
-              className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+              className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
             >
               Cancelar
             </button>
@@ -1390,7 +1390,7 @@ export function TVPlayerOverlay({
                 type="button"
                 aria-label="Voltar do player"
                 onClick={handleClose}
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
+                className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>

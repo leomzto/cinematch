@@ -145,3 +145,7 @@ textarea {
 [data-tv-scroll-container="true"] {
   -webkit-overflow-scrolling: touch;
 }
+
+video {
+  background-color: #000000;
+}
