@@ -558,14 +558,14 @@ export function TVSearchView({
             <div
               data-tv-nav-row="search-suggestions"
               data-tv-nav-wrap="true"
-              className="flex flex-wrap gap-1.5"
+              className="flex flex-wrap"
             >
               {(recentSearches.length > 0 ? recentSearches : QUICK_SUGGESTIONS).map((term) => (
                 <button
                   key={term}
                   type="button"
                   onClick={() => setQuery(term)}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-1.5 mb-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLightTheme
                       ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-200'
                       : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
@@ -592,8 +592,8 @@ export function TVSearchView({
             isLightTheme ? 'border-slate-200 bg-white' : 'border-white/10 bg-white/[0.03]'
           }`}
         >
-          <div data-tv-nav-row="search-types" className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+          <div data-tv-nav-row="search-types" className="flex flex-wrap items-center justify-between">
+            <div className="flex flex-wrap items-center">
               {(
                 [
                   { id: 'ALL', label: 'Todos' },
@@ -605,7 +605,7 @@ export function TVSearchView({
                   key={tab.id}
                   type="button"
                   onClick={() => setTypeFilter(tab.id)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-2 mb-2 rounded-full px-4 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     typeFilter === tab.id
                       ? 'bg-[#0064FF] text-white'
                       : isLightTheme
@@ -622,7 +622,7 @@ export function TVSearchView({
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                className="mb-2 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Limpar filtros ({activeFilterCount})
@@ -633,44 +633,44 @@ export function TVSearchView({
           <div
             data-tv-nav-row="search-filters"
             data-tv-nav-wrap="true"
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap"
           >
-            <button type="button" onClick={cycleAudio} className={filterChipCls(audioFilter !== 'all')}>
+            <button type="button" onClick={cycleAudio} className={`mr-2 mb-2 ${filterChipCls(audioFilter !== 'all')}`}>
               <Volume2 className="h-3.5 w-3.5" />
               Áudio: {audioLabel}
             </button>
 
-            <button type="button" onClick={cycleSubtitle} className={filterChipCls(subtitleFilter !== 'all')}>
+            <button type="button" onClick={cycleSubtitle} className={`mr-2 mb-2 ${filterChipCls(subtitleFilter !== 'all')}`}>
               <Captions className="h-3.5 w-3.5" />
               Legenda: {subtitleLabel}
             </button>
 
-            <button type="button" onClick={cycleYear} className={filterChipCls(yearRangeId !== 'all')}>
+            <button type="button" onClick={cycleYear} className={`mr-2 mb-2 ${filterChipCls(yearRangeId !== 'all')}`}>
               <Calendar className="h-3.5 w-3.5" />
               Ano: {yearLabel}
             </button>
 
-            <button type="button" onClick={cycleGenre} className={filterChipCls(Boolean(selectedGenreId))}>
+            <button type="button" onClick={cycleGenre} className={`mr-2 mb-2 ${filterChipCls(Boolean(selectedGenreId))}`}>
               <Film className="h-3.5 w-3.5" />
               Gênero: {genreLabel}
             </button>
 
-            <button type="button" onClick={cycleProvider} className={filterChipCls(providerId > 0)}>
+            <button type="button" onClick={cycleProvider} className={`mr-2 mb-2 ${filterChipCls(providerId > 0)}`}>
               <Tv className="h-3.5 w-3.5" />
               Streaming: {providerLabel}
             </button>
 
-            <button type="button" onClick={cycleRating} className={filterChipCls(minRating > 0)}>
+            <button type="button" onClick={cycleRating} className={`mr-2 mb-2 ${filterChipCls(minRating > 0)}`}>
               <Star className="h-3.5 w-3.5" />
               Nota: {ratingLabel}
             </button>
 
-            <button type="button" onClick={cycleAge} className={filterChipCls(maxBrAge >= 0)}>
+            <button type="button" onClick={cycleAge} className={`mr-2 mb-2 ${filterChipCls(maxBrAge >= 0)}`}>
               <ShieldCheck className="h-3.5 w-3.5" />
               Idade: {ageLabel}
             </button>
 
-            <button type="button" onClick={cycleSort} className={filterChipCls(sortBy !== 'popularity')}>
+            <button type="button" onClick={cycleSort} className={`mr-2 mb-2 ${filterChipCls(sortBy !== 'popularity')}`}>
               <ArrowUpDown className="h-3.5 w-3.5" />
               Ordem: {sortLabel}
             </button>
@@ -689,7 +689,22 @@ export function TVSearchView({
 
           {results.length === 0 && !loading ? (
             <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm opacity-70">
-              Nenhum título encontrado para os filtros selecionados.
+              <p>Nenhum título encontrado para os filtros selecionados.</p>
+              {(query.trim() || activeFilterCount > 0) && (
+                <div data-tv-nav-row="search-empty-reset" className="mt-4 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      resetAllFilters();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2 text-xs font-bold text-white hover:bg-[#0064FF]/35 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Limpar busca e filtros
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div

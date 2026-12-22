@@ -1,19 +1,19 @@
 {
-  "version": "1.8.3",
-  "versionCode": 28,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.3-AndroidTV.apk",
+  "version": "1.8.4",
+  "versionCode": 29,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.4-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.3: suporte completo a teclas de mídia dedicadas do controle remoto (incluindo MediaStop no player), Hero Banner 10-foot UI com gêneros, badges Dublado/Leg. PT-BR e LCP acelerado, e paridade de espaçamento sem flex-gap no LG webOS.",
+  "changelog": "v1.8.4: navegação manual de destaques no Hero Banner via D-Pad, reset acionável no estado vazio da busca TV, paridade LG webOS em TVSearchView e TVProfileView, e safe-area-inset-top na barra superior mobile.",
   "tv": {
-    "version": "1.8.3",
-    "versionCode": 28,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.3-AndroidTV.apk",
+    "version": "1.8.4",
+    "versionCode": 29,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.4-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.3",
-    "versionCode": 28,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.3-Android-Mobile.apk",
+    "version": "1.8.4",
+    "versionCode": 29,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.4-Android-Mobile.apk",
     "mandatory": false
   }
 }

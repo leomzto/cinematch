@@ -315,4 +315,46 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     expect(screen.getByText('Dublado PT-BR')).toBeInTheDocument();
     expect(screen.getByText('Ação')).toBeInTheDocument();
   });
+
+  it('Fase 4: TVHeroBanner permite avançar manualmente para o próximo destaque via D-Pad', () => {
+    const secondItem: TVCatalogRailItem = {
+      ...sampleItem,
+      id: 202,
+      tmdbId: 202,
+      title: 'Segundo Destaque',
+    };
+
+    render(
+      <TVHeroBanner
+        items={[sampleItem, secondItem]}
+        watchlistIds={new Set()}
+        onPlay={vi.fn()}
+        onDetails={vi.fn()}
+        onToggleWatchlist={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Filme Destaque' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo destaque' }));
+    expect(screen.getByRole('heading', { name: 'Segundo Destaque' })).toBeInTheDocument();
+  });
+
+  it('Fase 4: TVSearchView exibe e aciona Limpar busca e filtros no estado vazio', () => {
+    render(
+      <TVSearchView
+        genres={[{ id: 28, name: 'Ação' }]}
+        watchlistIds={new Set()}
+        initialSuggestions={[]}
+        onSelectItem={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'X' }));
+    const visor = screen.getByLabelText('Texto da busca');
+    expect(visor).toHaveTextContent('X');
+
+    const resetBtn = screen.getByRole('button', { name: /Limpar busca e filtros/i });
+    fireEvent.click(resetBtn);
+    expect(visor).toHaveTextContent('Selecione as letras abaixo...');
+  });
 });

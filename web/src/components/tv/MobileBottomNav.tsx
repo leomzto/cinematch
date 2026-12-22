@@ -23,7 +23,7 @@ export function MobileTopBar({
 }: MobileBottomNavProps) {
   return (
     <header
-      className={`md:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 backdrop-blur-xl border-b ${
+      className={`md:hidden sticky top-0 z-30 flex items-center justify-between px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl border-b ${
         isLightTheme
           ? 'bg-white/85 border-slate-200 text-slate-900'
           : 'bg-[#050811]/85 border-white/10 text-white'

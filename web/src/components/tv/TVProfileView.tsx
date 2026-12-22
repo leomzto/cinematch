@@ -217,17 +217,18 @@ export function TVProfileView({
               Nenhum título na sua Watchlist para este filtro.
             </div>
           ) : (
-            <div data-tv-nav-row="profile-wl-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
+            <div data-tv-nav-row="profile-wl-grid" data-tv-nav-wrap="true" className="flex flex-wrap">
               {filteredWatchlist.map((item) => (
-                <MediaCard
-                  key={item.id}
-                  item={item}
-                  inWatchlist
-                  userBadge={resolveUserBadge(userBadges, item)}
-                  isLightTheme={isLightTheme}
-                  onSelect={onSelectItem}
-                  onOpenActions={onOpenActions}
-                />
+                <div key={item.id} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
+                  <MediaCard
+                    item={item}
+                    inWatchlist
+                    userBadge={resolveUserBadge(userBadges, item)}
+                    isLightTheme={isLightTheme}
+                    onSelect={onSelectItem}
+                    onOpenActions={onOpenActions}
+                  />
+                </div>
               ))}
             </div>
           ))}
@@ -238,18 +239,19 @@ export function TVProfileView({
               Nenhum título em andamento no momento.
             </div>
           ) : (
-            <div data-tv-nav-row="profile-cw-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
+            <div data-tv-nav-row="profile-cw-grid" data-tv-nav-wrap="true" className="flex flex-wrap">
               {continueItems.map((item) => (
-                <MediaCard
-                  key={`cw-${item.id}`}
-                  item={item}
-                  variant="continue"
-                  inWatchlist={isItemInWatchlist(item, watchlistItems, userBadges)}
-                  userBadge={resolveUserBadge(userBadges, item)}
-                  isLightTheme={isLightTheme}
-                  onSelect={onSelectItem}
-                  onOpenActions={onOpenActions}
-                />
+                <div key={`cw-${item.id}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
+                  <MediaCard
+                    item={item}
+                    variant="continue"
+                    inWatchlist={isItemInWatchlist(item, watchlistItems, userBadges)}
+                    userBadge={resolveUserBadge(userBadges, item)}
+                    isLightTheme={isLightTheme}
+                    onSelect={onSelectItem}
+                    onOpenActions={onOpenActions}
+                  />
+                </div>
               ))}
             </div>
           ))}
@@ -264,19 +266,20 @@ export function TVProfileView({
               Você ainda não assistiu ou avaliou títulos.
             </div>
           ) : (
-            <div data-tv-nav-row="profile-library-grid" data-tv-nav-wrap="true" className="flex flex-wrap gap-3 sm:gap-4">
+            <div data-tv-nav-row="profile-library-grid" data-tv-nav-wrap="true" className="flex flex-wrap">
               {libraryItems.map((item) => {
                 const badge = resolveUserBadge(userBadges, item);
                 return (
-                  <MediaCard
-                    key={`lib-${item.id}`}
-                    item={item}
-                    inWatchlist={isItemInWatchlist(item, watchlistItems, userBadges)}
-                    userBadge={badge}
-                    isLightTheme={isLightTheme}
-                    onSelect={onSelectItem}
-                    onOpenActions={onOpenActions}
-                  />
+                  <div key={`lib-${item.id}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
+                    <MediaCard
+                      item={item}
+                      inWatchlist={isItemInWatchlist(item, watchlistItems, userBadges)}
+                      userBadge={badge}
+                      isLightTheme={isLightTheme}
+                      onSelect={onSelectItem}
+                      onOpenActions={onOpenActions}
+                    />
+                  </div>
                 );
               })}
             </div>
