@@ -1670,7 +1670,7 @@ export default function ClaquetTvPage() {
                       <h2 className="text-base sm:text-lg md:text-xl font-extrabold tracking-tight">
                         Em Alta nos Streamings
                       </h2>
-                      <div data-tv-nav-row="streaming-bar" className="flex gap-2 overflow-x-auto pb-1">
+                      <div data-tv-nav-row="streaming-bar" className="flex overflow-x-auto pb-1">
                         {TV_STREAMING_SERVICES.map((svc) => {
                           const active = svc.catalogId === selectedStreamingId;
                           return (
@@ -1678,7 +1678,7 @@ export default function ClaquetTvPage() {
                               key={svc.catalogId}
                               type="button"
                               onClick={() => setSelectedStreamingId(svc.catalogId)}
-                              className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                              className={`mr-2 last:mr-0 inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                                 active
                                   ? 'border-[#0064FF] bg-[#0064FF] text-white'
                                   : isLight
@@ -1728,28 +1728,29 @@ export default function ClaquetTvPage() {
                       <div
                         data-tv-nav-row="explore-grid"
                         data-tv-nav-wrap="true"
-                        className="flex flex-wrap gap-3 sm:gap-4"
+                        className="flex flex-wrap"
                       >
                         {exploreItems.map((item, idx) => {
                           const badge = resolveUserBadge(userBadges, item);
                           return (
-                            <MediaCard
-                              key={`explore-${item.id}-${idx}`}
-                              item={item}
-                              inWatchlist={watchlistIds.has(item.id) || Boolean(badge?.inWishlist)}
-                              userBadge={badge}
-                              compact={preferences.cardDensity === 'compact'}
-                              isLightTheme={isLight}
-                              onSelect={handleSelectDetailItem}
-                              onOpenActions={handleOpenCardActions}
-                            />
+                            <div key={`explore-${item.id}-${idx}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
+                              <MediaCard
+                                item={item}
+                                inWatchlist={watchlistIds.has(item.id) || Boolean(badge?.inWishlist)}
+                                userBadge={badge}
+                                compact={preferences.cardDensity === 'compact'}
+                                isLightTheme={isLight}
+                                onSelect={handleSelectDetailItem}
+                                onOpenActions={handleOpenCardActions}
+                              />
+                            </div>
                           );
                         })}
                         {loadingExploreMore &&
                           Array.from({ length: 7 }).map((_, sk) => (
                             <div
                               key={`exp-sk-${sk}`}
-                              className="aspect-[2/3] w-full animate-pulse rounded-xl bg-white/10"
+                              className="mr-3 mb-3 sm:mr-4 sm:mb-4 aspect-[2/3] w-36 sm:w-44 md:w-48 shrink-0 animate-pulse rounded-xl bg-white/10"
                             />
                           ))}
                       </div>
@@ -1773,27 +1774,37 @@ export default function ClaquetTvPage() {
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Minha Lista</h1>
               {watchlistItems.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm opacity-70">
-                  Sua Watchlist está vazia. Adicione filmes e séries para vê-los aqui e no Claquet.
+                  <p>Sua Watchlist está vazia. Adicione filmes e séries para vê-los aqui e no Claquet.</p>
+                  <div data-tv-nav-row="watchlist-empty-cta" className="mt-4 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => navigateToSection('home')}
+                      className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
+                    >
+                      Explorar Catálogo
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div
                   data-tv-nav-row="watchlist-grid"
                   data-tv-nav-wrap="true"
-                  className="flex flex-wrap gap-3 sm:gap-4"
+                  className="flex flex-wrap"
                 >
                   {watchlistItems.map((item, idx) => {
                     const badge = resolveUserBadge(userBadges, item);
                     return (
-                      <MediaCard
-                        key={`wl-${item.id}-${idx}`}
-                        item={item}
-                        inWatchlist
-                        userBadge={badge}
-                        compact={preferences.cardDensity === 'compact'}
-                        isLightTheme={isLight}
-                        onSelect={handleSelectDetailItem}
-                        onOpenActions={handleOpenCardActions}
-                      />
+                      <div key={`wl-${item.id}-${idx}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
+                        <MediaCard
+                          item={item}
+                          inWatchlist
+                          userBadge={badge}
+                          compact={preferences.cardDensity === 'compact'}
+                          isLightTheme={isLight}
+                          onSelect={handleSelectDetailItem}
+                          onOpenActions={handleOpenCardActions}
+                        />
+                      </div>
                     );
                   })}
                 </div>

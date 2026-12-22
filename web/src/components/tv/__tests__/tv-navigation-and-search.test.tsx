@@ -6,8 +6,9 @@ import { TVHeroBanner } from '../TVHeroBanner';
 import { MediaCard } from '../MediaCard';
 import { MediaRail } from '../MediaRail';
 import { TVSearchView } from '../TVSearchView';
+import { TVSettingsView } from '../TVSettingsView';
 import { useTVGridNavigation } from '../useTVGridNavigation';
-import type { TVCatalogRailItem } from '../tv-types';
+import { DEFAULT_TV_PREFERENCES, type TVCatalogRailItem } from '../tv-types';
 
 vi.mock('@/lib/api', () => ({
   apiRequest: vi.fn().mockResolvedValue({
@@ -356,5 +357,20 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     const resetBtn = screen.getByRole('button', { name: /Limpar busca e filtros/i });
     fireEvent.click(resetBtn);
     expect(visor).toHaveTextContent('Selecione as letras abaixo...');
+  });
+
+  it('Fase 4 Ciclo 2: TVSettingsView renderiza settings-theme com botões focáveis', () => {
+    const { container } = render(
+      <TVSettingsView
+        preferences={DEFAULT_TV_PREFERENCES}
+        onUpdatePreferences={vi.fn()}
+        onClearLocalCache={vi.fn()}
+      />,
+    );
+
+    const themeRow = container.querySelector('[data-tv-nav-row="settings-theme"]');
+    expect(themeRow).not.toBeNull();
+    expect(screen.getByRole('button', { name: /Tema:/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Verificar Atualizações/i })).toBeInTheDocument();
   });
 });

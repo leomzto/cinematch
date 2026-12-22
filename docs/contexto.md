@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.4`** (`versionCode 29` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.5`** (`versionCode 30` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-21` (`v1.8.5`):** Fase 4 Ciclo 2 — paridade LG webOS sem CSS Grid / `flex-gap` em `tv/page.tsx` (`streaming-bar`, `explore-grid`, `watchlist-grid`), `TVPlayerOverlay.tsx` e `TVSettingsView.tsx` (`settings-addons`, `settings-theme`); CTA `"Explorar Catálogo"` na Watchlist vazia; skeleton de largura fixa no Explore; foco automático D-Pad no erro de stream (`"Trocar Fonte"`).
 - **`2026-12-21` (`v1.8.4`):** Fase 4 Ciclo 1 — botão focável `"Próximo destaque"` no `TVHeroBanner.tsx` para troca manual de destaques via D-Pad; ação `"Limpar busca e filtros"` no estado vazio do `TVSearchView.tsx`; paridade LG webOS sem `flex-gap` em `TVSearchView.tsx` e `TVProfileView.tsx`; `safe-area-inset-top` no `MobileTopBar` (`MobileBottomNav.tsx`).
 - **`2026-12-21` (`v1.8.3`):** Fase 3 — encaminhamento nativo de teclas de mídia (`MEDIA_PLAY_PAUSE`, `MEDIA_PLAY`, `MEDIA_PAUSE`, `MEDIA_FAST_FORWARD`, `MEDIA_REWIND`, `MEDIA_STOP`) em `MainActivity.java` e suporte a `MediaStop` com confirmação de saída em `TVPlayerOverlay.tsx`; Hero Banner 10-foot UI (`fetchPriority="high"`, gêneros e badges `Dublado PT-BR`/`Leg. PT-BR`); paridade de espaçamento sem `flex-gap` no LG webOS em `TVHeroBanner.tsx`, `TVNavigationSidebar.tsx` e `TVTitleDetailModal.tsx`.
 - **`2026-12-21` (`v1.8.2`):** Fase 2 — reuso de `TMDB_BR_STREAMING_PROVIDERS` entre app padrão e `TVSearchView`, estabilização de callbacks em `MediaRail`/`tv/page.tsx` para preservar `React.memo`, reset de `loadedMoreRef` para paginação contínua nos trilhos, substituição de `flex gap` por margens explícitas em `MediaRail` (LG webOS), cleanup de timer long-press e `decoding="async"` em `MediaCard`, remoção de props mortas (`onRemoveContinue`/`onMoveLeftToSidebar`/`onRemoveContinueItem`) e correção de URL em `version.json`.

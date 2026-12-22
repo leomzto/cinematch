@@ -438,11 +438,11 @@ export function TVSettingsView({
             <Loader2 className="h-4 w-4 animate-spin" /> Carregando seus add-ons...
           </div>
         ) : (
-          <div data-tv-nav-row="settings-addons" data-tv-nav-wrap="true" className="grid gap-3 sm:grid-cols-2">
+          <div data-tv-nav-row="settings-addons" data-tv-nav-wrap="true" className="flex flex-wrap -mx-1.5">
             {addons.map((addon) => (
               <div
                 key={addon.id}
-                className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                className={`w-full sm:w-[calc(50%-12px)] mx-1.5 mb-3 flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
                   isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-black/25'
                 }`}
               >
@@ -634,7 +634,7 @@ export function TVSettingsView({
       {/* 3. Aparência & Conta */}
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${cardSurface}`}>
         <h2 className="text-lg font-extrabold">Aparência e Conta</h2>
-        <div data-tv-nav-row="settings-theme" className="flex flex-wrap items-center gap-3">
+        <div data-tv-nav-row="settings-theme" className="flex flex-wrap items-center">
           <button
             type="button"
             onClick={() =>
@@ -643,7 +643,7 @@ export function TVSettingsView({
                 theme: preferences.theme === 'dark' ? 'light' : 'dark',
               })
             }
-            className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
+            className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
           >
             {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             Tema: {isLight ? 'Light Mode' : 'Dark Mode'}
@@ -657,7 +657,7 @@ export function TVSettingsView({
                 cardDensity: preferences.cardDensity === 'comfortable' ? 'compact' : 'comfortable',
               })
             }
-            className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
+            className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
           >
             Densidade: {preferences.cardDensity === 'comfortable' ? 'Confortável' : 'Compacta'}
           </button>
@@ -670,7 +670,7 @@ export function TVSettingsView({
                 introSplashEnabled: !preferences.introSplashEnabled,
               })
             }
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               preferences.introSplashEnabled
                 ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : 'border-white/15 bg-white/10 opacity-75'
@@ -684,7 +684,7 @@ export function TVSettingsView({
             type="button"
             disabled={checkingUpdate}
             onClick={() => void handleCheckUpdates()}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2.5 text-xs font-bold text-[#3b82f6] disabled:opacity-60"
+            className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2.5 text-xs font-bold text-[#3b82f6] disabled:opacity-60"
           >
             {checkingUpdate ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             Verificar Atualizações
@@ -697,7 +697,7 @@ export function TVSettingsView({
               setCacheClearedMsg(true);
               setTimeout(() => setCacheClearedMsg(false), 3000);
             }}
-            className="inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-400"
+            className="mr-3 mb-2 inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-400"
           >
             <RefreshCw className="h-4 w-4" />
             Limpar cache local

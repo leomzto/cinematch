@@ -1087,21 +1087,22 @@ export function TVPlayerOverlay({
           <div className="max-w-md rounded-2xl border border-rose-500/40 bg-[#0d1424] p-6 text-center shadow-2xl">
             <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-rose-400" />
             <p className="text-base font-bold">{errorMsg}</p>
-            <div className="mt-5 flex justify-center gap-3">
+            <div className="mt-5 flex justify-center">
               <button
                 type="button"
+                autoFocus
                 onClick={() => {
                   setActiveDrawer('sources');
                   setFocusZone('drawer');
                 }}
-                className="rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white"
+                className="mr-3 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Trocar Fonte
               </button>
               <button
                 type="button"
                 onClick={handleClose}
-                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold"
+                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Voltar
               </button>
@@ -1146,12 +1147,12 @@ export function TVPlayerOverlay({
             T{nextEpisode.seasonNumber}:E{nextEpisode.episodeNumber} — {nextEpisode.name}
           </p>
           <p className="mt-0.5 text-xs text-slate-400">Continua em reprodução automática</p>
-          <div className="mt-3.5 flex gap-2.5">
+          <div className="mt-3.5 flex">
             <button
               type="button"
               autoFocus
               onClick={() => onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-white bg-[#0064FF] px-3 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2.5 inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-white bg-[#0064FF] px-3 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
             >
               <SkipForward className="h-4 w-4" />
               Assistir Próximo
@@ -1159,7 +1160,7 @@ export function TVPlayerOverlay({
             <button
               type="button"
               onClick={() => setNextEpCountdown(null)}
-              className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold"
+              className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
             >
               Cancelar
             </button>
