@@ -1,22 +1,22 @@
 {
-  "version": "1.10.21",
-  "versionCode": 162,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.21/Claquet-TV-v1.10.21-AndroidTV.apk",
-  "sha256": "97de8f1518b11716d257a561f61b37ed865c72bdca93c5869d3895948407e540",
+  "version": "1.10.22",
+  "versionCode": 163,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.22/Claquet-TV-v1.10.22-AndroidTV.apk",
+  "sha256": "0801c95823ae14b23dc96e8f8121727c4576bf3ca773687e16e9aa4325723ce4",
   "mandatory": false,
-  "changelog": "v1.10.21: polimento final dos 5 avaliadores — /tendencias, /calendario (isTracked), /recomendacoes (firstFeaturedItem shortOnly), /series (Date.UTC), /colecoes/[id] (searching reset), /configuracoes (erro aparência), /sorteio (labels SMART), CineStreamPlayer (lock + brilho nativo), TVTrailerModal (iframe tabIndex=-1) e TVSearchView (retorno de foco).",
+  "changelog": "v1.10.22: polimento de UX e D-Pad — /stream/[id] (scroll automático ao clicar em Assistir), /colecoes (erro inline no modal), /historico (limpeza de busca no diário), /notificacoes (controle de concorrência), /descoberta (prefetch para Sessão Curta), /stream (área de toque do menu), TVPlayerOverlay (D-Pad completo nos botões extras do HUD), TVSearchView (retorno de foco ao clicar em sugestão) e Tizen CSP restrita.",
   "tv": {
-    "version": "1.10.21",
-    "versionCode": 162,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.21/Claquet-TV-v1.10.21-AndroidTV.apk",
-    "sha256": "97de8f1518b11716d257a561f61b37ed865c72bdca93c5869d3895948407e540",
+    "version": "1.10.22",
+    "versionCode": 163,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.22/Claquet-TV-v1.10.22-AndroidTV.apk",
+    "sha256": "0801c95823ae14b23dc96e8f8121727c4576bf3ca773687e16e9aa4325723ce4",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.21",
-    "versionCode": 162,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.21/Claquet-v1.10.21-Android-Mobile.apk",
-    "sha256": "a429e3e354e87ac033e36d2993369c48b8ccd46e32f3f97274d249413a54e7da",
+    "version": "1.10.22",
+    "versionCode": 163,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.22/Claquet-v1.10.22-Android-Mobile.apk",
+    "sha256": "c5c40e0913131f9f65f4e208524be8d0a1c6eae311a99f89ba8eeabc51fc76e2",
     "mandatory": false
   }
 }

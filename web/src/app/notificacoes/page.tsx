@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   BellOff,
@@ -89,8 +89,11 @@ export default function NotificacoesPage() {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const inboxSeqRef = useRef(0);
+
   const loadInbox = useCallback(async () => {
     if (!isAuthenticated) return;
+    const seq = ++inboxSeqRef.current;
     setLoadingInbox(true);
     setError(null);
     try {
@@ -100,15 +103,19 @@ export default function NotificacoesPage() {
         page,
         limit,
       });
+      if (seq !== inboxSeqRef.current) return;
       setNotifications(res.items);
       setUnreadCount(res.unreadCount);
       setTotal(res.total);
     } catch (err) {
+      if (seq !== inboxSeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar as notificações.',
       );
     } finally {
-      setLoadingInbox(false);
+      if (seq === inboxSeqRef.current) {
+        setLoadingInbox(false);
+      }
     }
   }, [isAuthenticated, unreadOnly, category, page]);
 

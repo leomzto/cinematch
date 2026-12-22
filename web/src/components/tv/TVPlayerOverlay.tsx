@@ -362,6 +362,7 @@ export function TVPlayerOverlay({
   const hideHudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekBarRef = useRef<TVPlayerSeekBarHandle | null>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const hudButtonsBarRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const origCueTimesRef = useRef<WeakMap<TextTrackCue, { start: number; end: number }>>(new WeakMap());
   const seekHoldRef = useRef<{
@@ -1022,7 +1023,10 @@ export function TVPlayerOverlay({
   // Foco visual nos botões quando focusZone === 'buttons' e na seekbar quando focusZone === 'seekbar'
   useEffect(() => {
     if (focusZone === 'buttons' && hudVisible && activeDrawer === 'none') {
-      buttonRefs.current[focusedBtnIndex]?.focus();
+      const barButtons = hudButtonsBarRef.current
+        ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+        : buttonRefs.current.filter((b): b is HTMLButtonElement => Boolean(b));
+      (barButtons[focusedBtnIndex] ?? barButtons[0])?.focus();
     } else if (focusZone === 'seekbar' && hudVisible && activeDrawer === 'none') {
       seekBarRef.current?.focus();
     }
@@ -1400,8 +1404,12 @@ export function TVPlayerOverlay({
             repeatTimer: null,
           };
         } else {
-          if (totalButtons > 0) {
-            setFocusedBtnIndex((i) => (i + direction + totalButtons) % totalButtons);
+          const barButtons = hudButtonsBarRef.current
+            ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+            : [];
+          const count = barButtons.length || totalButtons;
+          if (count > 0) {
+            setFocusedBtnIndex((i) => (i + direction + count) % count);
           }
         }
       } else if (isEnter) {
@@ -1410,7 +1418,14 @@ export function TVPlayerOverlay({
         if (focusZone === 'seekbar') {
           togglePlayPause();
         } else if (focusZone === 'buttons') {
-          buttonRefs.current[focusedBtnIndex]?.click();
+          const barButtons = hudButtonsBarRef.current
+            ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+            : [];
+          const activeBarBtn =
+            document.activeElement instanceof HTMLButtonElement && barButtons.includes(document.activeElement)
+              ? document.activeElement
+              : (barButtons[focusedBtnIndex] ?? buttonRefs.current[focusedBtnIndex]);
+          activeBarBtn?.click();
         }
       }
     };
@@ -1736,7 +1751,7 @@ export function TVPlayerOverlay({
 
             {/* Linha de botões (índices contínuos em buttonRefs) */}
             <div className="flex flex-wrap items-center justify-between">
-              <div className="flex flex-wrap items-center">
+              <div ref={hudButtonsBarRef} className="flex flex-wrap items-center">
                 <button
                   ref={(el) => {
                     buttonRefs.current[0] = el;
@@ -1858,6 +1873,14 @@ export function TVPlayerOverlay({
                   (videoRef.current?.currentTime ?? 0) <= 180 && (
                   <button
                     type="button"
+                    onFocus={(e) => {
+                      const btns = hudButtonsBarRef.current
+                        ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+                        : [];
+                      const idx = btns.indexOf(e.currentTarget);
+                      setFocusZone('buttons');
+                      if (idx >= 0) setFocusedBtnIndex(idx);
+                    }}
                     onClick={() => seekBarRef.current?.seekBy(85)}
                     className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/60 bg-[#0064FF]/25 px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                   >
@@ -1868,6 +1891,14 @@ export function TVPlayerOverlay({
 
                 <button
                   type="button"
+                  onFocus={(e) => {
+                    const btns = hudButtonsBarRef.current
+                      ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+                      : [];
+                    const idx = btns.indexOf(e.currentTarget);
+                    setFocusZone('buttons');
+                    if (idx >= 0) setFocusedBtnIndex(idx);
+                  }}
                   onClick={() => {
                     const speeds = [0.75, 1, 1.25, 1.5];
                     const next = speeds[(speeds.indexOf(playbackRate) + 1) % speeds.length];
@@ -1883,6 +1914,14 @@ export function TVPlayerOverlay({
                 <button
                   type="button"
                   aria-pressed={nightModeAudio}
+                  onFocus={(e) => {
+                    const btns = hudButtonsBarRef.current
+                      ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+                      : [];
+                    const idx = btns.indexOf(e.currentTarget);
+                    setFocusZone('buttons');
+                    if (idx >= 0) setFocusedBtnIndex(idx);
+                  }}
                   onClick={() => {
                     const next = !nightModeAudio;
                     setNightModeAudio(next);

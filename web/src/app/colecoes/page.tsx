@@ -92,6 +92,7 @@ export default function ColecoesPage() {
   const [newKind, setNewKind] = useState<CollectionKind>('MANUAL');
   const [newPinned, setNewPinned] = useState(false);
   const [newCriteria, setNewCriteria] = useState<SmartCollectionCriteria>({});
+  const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   // Permanent delete confirm
@@ -184,11 +185,12 @@ export default function ColecoesPage() {
     event.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) {
-      setError('Informe um nome para a coleção.');
+      setCreateError('Informe um nome para a coleção.');
       return;
     }
 
     setCreating(true);
+    setCreateError(null);
     setError(null);
     setFeedback(null);
     try {
@@ -208,7 +210,7 @@ export default function ColecoesPage() {
       setFeedback(`Coleção "${trimmed}" criada com sucesso.`);
       await loadCollections();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Não foi possível criar a coleção.');
+      setCreateError(err instanceof ApiError ? err.message : 'Não foi possível criar a coleção.');
     } finally {
       setCreating(false);
     }
@@ -774,12 +776,16 @@ export default function ColecoesPage() {
       {/* Create Collection Modal */}
       <Modal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          setCreateOpen(false);
+          setCreateError(null);
+        }}
         title="Nova coleção"
         description="Crie uma lista manual curada ou configure regras SMART automáticas."
         maxWidthClass="max-w-xl"
       >
         <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-4">
+          {createError ? <AlertBanner variant="error" message={createError} /> : null}
           <Input
             label="Nome da coleção"
             name="collectionName"

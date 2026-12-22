@@ -401,6 +401,7 @@ export default function HistoricoPage() {
       });
       setNewBody('');
       setNewContentId('');
+      setDiaryTitleQuery('');
       setCreateOpen(false);
       setDiaryPage(1);
       setFeedback('Registro adicionado ao diário.');

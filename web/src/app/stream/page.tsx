@@ -320,7 +320,7 @@ function ContinueWatchingCard({
             clearTimer();
             onOpenActions(entry);
           }}
-          className="absolute top-2 right-2 z-10 inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/75 text-white shadow-md backdrop-blur-sm transition-colors hover:border-[#0064FF] hover:bg-[#0064FF]"
+          className="absolute top-2 right-2 z-10 inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-white/20 bg-black/75 text-white shadow-md backdrop-blur-sm transition-colors hover:border-[#0064FF] hover:bg-[#0064FF]"
         >
           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
         </button>

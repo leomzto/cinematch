@@ -83,6 +83,7 @@ export default function CineStreamTitlePage() {
   const [savingRating, setSavingRating] = useState(false);
 
   const sessionRecordedKeysRef = useRef<Set<string>>(new Set());
+  const playerSectionRef = useRef<HTMLDivElement | null>(null);
   const lastSavedTickRef = useRef(0);
   const lastRemoteSyncRef = useRef(0);
   const [remoteProgressVersion, setRemoteProgressVersion] = useState(0);
@@ -583,7 +584,12 @@ export default function CineStreamTitlePage() {
             <div className="flex flex-wrap items-center gap-3 pt-1.5">
               <Button
                 variant="primary"
-                onClick={() => setShowPlayer(true)}
+                onClick={() => {
+                  setShowPlayer(true);
+                  window.requestAnimationFrame(() => {
+                    playerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  });
+                }}
                 className="touch-manipulation gap-2 rounded-[4px] border-0 bg-[#0064FF] px-7 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_12px_28px_-8px_rgba(0,100,255,0.7)] hover:bg-[#0052d4]"
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
@@ -631,7 +637,10 @@ export default function CineStreamTitlePage() {
 
       {/* Theater-Mode Player Section */}
       {showPlayer ? (
-        <div className="rounded-[20px] bg-gradient-to-b from-[#0b101b]/50 to-transparent p-1 sm:p-1.5">
+        <div
+          ref={playerSectionRef}
+          className="rounded-[20px] bg-gradient-to-b from-[#0b101b]/50 to-transparent p-1 sm:p-1.5"
+        >
           <CineStreamPlayer
             title={content.title}
             subtitle={

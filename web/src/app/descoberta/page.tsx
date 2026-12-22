@@ -409,6 +409,15 @@ export default function DescobertaPage() {
     void loadDeck();
   }, [authLoading, isAuthenticated, loadDeck, smartReloadNonce]);
 
+  const visibleDeck = useMemo(
+    () =>
+      shortSessionOnly
+        ? deck.filter((d) => !d.runtimeMinutes || d.runtimeMinutes <= 100)
+        : deck,
+    [deck, shortSessionOnly],
+  );
+  const topCard = visibleDeck[0] ?? null;
+
   // Silently top up deck while user swipes through remaining cards
   useEffect(() => {
     if (
@@ -422,9 +431,9 @@ export default function DescobertaPage() {
     ) {
       return;
     }
-    if (deck.length > 0 && deck.length <= 5) {
+    if (visibleDeck.length > 0 && visibleDeck.length <= 5) {
       void prefetchMoreDeck();
-    } else if (deck.length === 0 && deckEmptyRetriesRef.current < 2) {
+    } else if (visibleDeck.length === 0 && deckEmptyRetriesRef.current < 2) {
       deckEmptyRetriesRef.current += 1;
       void loadDeck();
     }
@@ -434,7 +443,7 @@ export default function DescobertaPage() {
     hasLoadedOnce,
     loadingDeck,
     hasMore,
-    deck.length,
+    visibleDeck.length,
     swiping,
     prefetchMoreDeck,
     loadDeck,
@@ -456,15 +465,6 @@ export default function DescobertaPage() {
     }
     return settingsMaxAge;
   }, [filters.maxAge, settingsMaxAge]);
-
-  const visibleDeck = useMemo(
-    () =>
-      shortSessionOnly
-        ? deck.filter((d) => !d.runtimeMinutes || d.runtimeMinutes <= 100)
-        : deck,
-    [deck, shortSessionOnly],
-  );
-  const topCard = visibleDeck[0] ?? null;
 
   useEffect(() => {
     resetDragState(false);

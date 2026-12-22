@@ -630,7 +630,12 @@ export function TVSearchView({
                 <button
                   key={term}
                   type="button"
-                  onClick={() => setQuery(term)}
+                  onClick={() => {
+                    setQuery(term);
+                    window.requestAnimationFrame(() => {
+                      document.getElementById('tv-search-clear-btn')?.focus();
+                    });
+                  }}
                   className={`mr-1.5 mb-1.5 touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLightTheme
                       ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-200'
