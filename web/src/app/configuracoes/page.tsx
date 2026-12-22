@@ -967,26 +967,36 @@ export default function ConfiguracoesPage() {
         title="Configurações"
         subtitle="Personalize conta, aparência OLED, acompanhamento, catálogo, notificações e seus dados LGPD."
         actions={
-          <div aria-live="polite" className="inline-flex items-center gap-1.5 text-xs">
-            {autoSaveStatus === 'saving' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-muted)]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)]" aria-hidden="true" />
-                Salvando automaticamente...
-              </span>
-            ) : autoSaveStatus === 'saved' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-1.5 font-medium text-[var(--success-text)]">
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Salvo automaticamente
-              </span>
-            ) : autoSaveStatus === 'error' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-1.5 font-medium text-[var(--danger-text)]">
-                Falha ao salvar alterações
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-muted)]">
-                Salvamento automático ativo
-              </span>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={exportBusy !== null}
+              onClick={() => void handleExportData('JSON')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50"
+            >
+              {exportBusy === 'JSON' ? 'Exportando...' : 'Exportar JSON'}
+            </button>
+            <div aria-live="polite" className="inline-flex items-center gap-1.5 text-xs">
+              {autoSaveStatus === 'saving' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-muted)]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)]" aria-hidden="true" />
+                  Salvando automaticamente...
+                </span>
+              ) : autoSaveStatus === 'saved' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-1.5 font-medium text-[var(--success-text)]">
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  Salvo automaticamente
+                </span>
+              ) : autoSaveStatus === 'error' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-1.5 font-medium text-[var(--danger-text)]">
+                  Falha ao salvar alterações
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-muted)]">
+                  Salvamento automático ativo
+                </span>
+              )}
+            </div>
           </div>
         }
       />

@@ -260,6 +260,8 @@ export function initNativeTvAdapters(): void {
         'ColorF1Green',
         'ColorF2Yellow',
         'ColorF3Blue',
+        'PageUp',
+        'PageDown',
       ];
       for (const k of mediaKeys) {
         try {

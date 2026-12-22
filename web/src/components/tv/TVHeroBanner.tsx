@@ -152,7 +152,11 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
           >
             <Play className="mr-2.5 h-4 w-4 sm:h-5 sm:w-5 fill-white" aria-hidden="true" />
-            Assistir
+            {(current.progressSeconds ?? 0) > 30
+              ? current.seasonNumber && current.episodeNumber
+                ? `Continuar T${current.seasonNumber}:E${current.episodeNumber}`
+                : 'Continuar'
+              : 'Assistir'}
           </button>
 
           {onWatchTrailer && current.trailerKey !== null && (

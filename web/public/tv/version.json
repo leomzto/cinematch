@@ -1,22 +1,22 @@
 {
-  "version": "1.10.11",
-  "versionCode": 152,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.11/Claquet-TV-v1.10.11-AndroidTV.apk",
-  "sha256": "4339465c4753efdcc409a6a09553633eb9c81ea750f1cab6966b680fb650c435",
+  "version": "1.10.12",
+  "versionCode": 153,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.12/Claquet-TV-v1.10.12-AndroidTV.apk",
+  "sha256": "9eaac0027173cdd27f105da7f693483873d14899675b8844e8d6cb588cb9d4c3",
   "mandatory": false,
-  "changelog": "v1.10.11: atalho rápido Claquet Wrapped em /perfil, guia completo de atalhos do controle remoto em TVSettingsView (Captions, Audio, Stop) e registro nativo das teclas coloridas ColorF0Red/Green/Yellow/Blue no Tizen.",
+  "changelog": "v1.10.12: botão rápido Exportar JSON em /configuracoes, CTA inteligente Continuar no TVHeroBanner quando há progresso salvo e registro explícito de PageUp/PageDown no Tizen.",
   "tv": {
-    "version": "1.10.11",
-    "versionCode": 152,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.11/Claquet-TV-v1.10.11-AndroidTV.apk",
-    "sha256": "4339465c4753efdcc409a6a09553633eb9c81ea750f1cab6966b680fb650c435",
+    "version": "1.10.12",
+    "versionCode": 153,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.12/Claquet-TV-v1.10.12-AndroidTV.apk",
+    "sha256": "9eaac0027173cdd27f105da7f693483873d14899675b8844e8d6cb588cb9d4c3",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.11",
-    "versionCode": 152,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.11/Claquet-v1.10.11-Android-Mobile.apk",
-    "sha256": "894b8db52bfbfc9f9a0258ab70d9374b9d321f42f5d826d51deae6f7035dd249",
+    "version": "1.10.12",
+    "versionCode": 153,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.12/Claquet-v1.10.12-Android-Mobile.apk",
+    "sha256": "50ac24b29ee97f241152225fefaa1a28e84a63d23660aeec736e19baba838f3a",
     "mandatory": false
   }
 }
