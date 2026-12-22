@@ -32,7 +32,7 @@ export function MobileTopBar({
       <button
         type="button"
         onClick={() => onSelectSection('home')}
-        className="flex items-center gap-2.5"
+        className="flex touch-manipulation items-center gap-2.5"
       >
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0064FF] text-white shadow-md shadow-[#0064FF]/40">
           <Clapperboard className="h-4 w-4" />
@@ -43,8 +43,9 @@ export function MobileTopBar({
       <div className="flex items-center gap-2">
         <button
           type="button"
+          aria-current={activeSection === 'movies' ? 'page' : undefined}
           onClick={() => onSelectSection('movies')}
-          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+          className={`touch-manipulation rounded-full px-3 py-1 text-xs font-semibold transition ${
             activeSection === 'movies'
               ? 'bg-[#0064FF] text-white'
               : isLightTheme
@@ -56,8 +57,9 @@ export function MobileTopBar({
         </button>
         <button
           type="button"
+          aria-current={activeSection === 'series' ? 'page' : undefined}
           onClick={() => onSelectSection('series')}
-          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+          className={`touch-manipulation rounded-full px-3 py-1 text-xs font-semibold transition ${
             activeSection === 'series'
               ? 'bg-[#0064FF] text-white'
               : isLightTheme
@@ -70,8 +72,9 @@ export function MobileTopBar({
         <button
           type="button"
           aria-label="Configurações"
+          aria-current={activeSection === 'settings' ? 'page' : undefined}
           onClick={() => onSelectSection('settings')}
-          className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+          className={`flex h-8 w-8 touch-manipulation items-center justify-center rounded-full transition ${
             activeSection === 'settings'
               ? 'bg-[#0064FF] text-white'
               : isLightTheme
@@ -107,8 +110,9 @@ export function MobileBottomNav({
           <button
             key={tab.id}
             type="button"
+            aria-current={active ? 'page' : undefined}
             onClick={() => onSelectSection(tab.id)}
-            className={`flex flex-col items-center gap-1 rounded-xl px-3 py-1 text-[11px] font-semibold transition ${
+            className={`flex touch-manipulation flex-col items-center gap-1 rounded-xl px-3 py-1 text-[11px] font-semibold transition ${
               active
                 ? 'text-[#0064FF]'
                 : isLightTheme

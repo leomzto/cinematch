@@ -905,6 +905,8 @@ export default function ConteudoDetailPage() {
               src={backdropUrl}
               alt=""
               aria-hidden="true"
+              fetchPriority="high"
+              decoding="async"
               className="h-full w-full object-cover opacity-50"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-elevated)] via-[var(--bg-elevated)]/70 to-transparent" />
@@ -921,6 +923,7 @@ export default function ConteudoDetailPage() {
             <img
               src={getTmdbPosterUrl(detail.posterPath, 'w500')}
               alt={`Pôster de ${detail.title}`}
+              decoding="async"
               className="h-60 w-40 rounded-[12px] border border-[var(--border)] object-cover shadow-2xl sm:h-64 sm:w-44"
             />
             {primaryTrailer ? (
@@ -1642,6 +1645,8 @@ export default function ConteudoDetailPage() {
                         <img
                           src={logoUrl}
                           alt=""
+                          loading="lazy"
+                          decoding="async"
                           className="h-9 w-9 shrink-0 rounded-[8px] border border-[var(--border)] object-cover"
                         />
                       ) : (
@@ -1757,6 +1762,8 @@ export default function ConteudoDetailPage() {
                     <img
                       src={thumbUrl}
                       alt={video.name ?? kindLabel}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                     <div className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors group-hover:bg-black/40">
@@ -1810,6 +1817,8 @@ export default function ConteudoDetailPage() {
                           <img
                             src={profileUrl}
                             alt={actor.name}
+                            loading="lazy"
+                            decoding="async"
                             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                           />
                         ) : (
@@ -1852,6 +1861,8 @@ export default function ConteudoDetailPage() {
                           <img
                             src={profileUrl}
                             alt={member.name}
+                            loading="lazy"
+                            decoding="async"
                             className="h-full w-full object-cover"
                           />
                         ) : (
@@ -1884,6 +1895,8 @@ export default function ConteudoDetailPage() {
                 <img
                   src={getTmdbPosterUrl(detail.extendedMeta.collection.posterPath, 'w342')}
                   alt={detail.extendedMeta.collection.name}
+                  loading="lazy"
+                  decoding="async"
                   className="h-20 w-14 shrink-0 rounded-[8px] border border-[var(--border)] object-cover"
                 />
                 <div className="space-y-1">
@@ -1946,6 +1959,8 @@ export default function ConteudoDetailPage() {
               <img
                 src={getTmdbPosterUrl(mediaSummary.samplePosters[0] ?? detail.posterPath, 'w342')}
                 alt="Prévia de pôsteres"
+                loading="lazy"
+                decoding="async"
                 className="h-16 w-11 shrink-0 rounded-[6px] border border-[var(--border)] object-cover"
               />
               <div className="min-w-0 flex-1">
@@ -1972,6 +1987,8 @@ export default function ConteudoDetailPage() {
                     )!
                   }
                   alt="Prévia de planos de fundo"
+                  loading="lazy"
+                  decoding="async"
                   className="h-14 w-24 shrink-0 rounded-[6px] border border-[var(--border)] object-cover"
                 />
               ) : (
@@ -2357,7 +2374,7 @@ export default function ConteudoDetailPage() {
               >
                 <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--bg-muted)]">
                   {profileUrl ? (
-                    <img src={profileUrl} alt={member.name} className="h-full w-full object-cover" />
+                    <img src={profileUrl} alt={member.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
                       <User className="h-5 w-5" aria-hidden="true" />
@@ -2422,6 +2439,8 @@ export default function ConteudoDetailPage() {
                     key={`poster-${i}`}
                     src={getTmdbPosterUrl(path, 'w500')}
                     alt={`Pôster ${i + 1}`}
+                    loading="lazy"
+                    decoding="async"
                     className="aspect-[2/3] w-full rounded-[10px] border border-[var(--border)] object-cover"
                   />
                 ))}
@@ -2438,6 +2457,8 @@ export default function ConteudoDetailPage() {
                     key={`backdrop-${i}`}
                     src={getTmdbBackdropUrl(path, 'w780')!}
                     alt={`Plano de fundo ${i + 1}`}
+                    loading="lazy"
+                    decoding="async"
                     className="aspect-video w-full rounded-[10px] border border-[var(--border)] object-cover"
                   />
                 ))}

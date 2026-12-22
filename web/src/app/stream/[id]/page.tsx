@@ -500,6 +500,8 @@ export default function CineStreamTitlePage() {
             src={backdropUrl}
             alt=""
             aria-hidden="true"
+            fetchPriority="high"
+            decoding="async"
             className="absolute inset-0 h-full w-full scale-[1.02] object-cover opacity-45"
           />
         ) : null}
@@ -510,6 +512,7 @@ export default function CineStreamTitlePage() {
           <img
             src={getTmdbPosterUrl(content.posterPath, 'w342')}
             alt={`Pôster de ${content.title}`}
+            decoding="async"
             className="h-60 w-40 shrink-0 rounded-[8px] border border-white/15 object-cover shadow-[0_18px_40px_rgba(0,0,0,0.85)] ring-1 ring-white/15"
           />
 
@@ -749,12 +752,13 @@ export default function CineStreamTitlePage() {
                 <button
                   key={ep.episodeNumber}
                   type="button"
+                  aria-current={active ? 'true' : undefined}
                   onClick={() => {
                     if (currentSeasonObj) {
                       navigateToEpisode(currentSeasonObj.seasonNumber, ep.episodeNumber);
                     }
                   }}
-                  className={`group flex flex-col overflow-hidden rounded-[8px] border text-left transition-all duration-200 ${
+                  className={`group flex touch-manipulation flex-col overflow-hidden rounded-[8px] border text-left transition-all duration-200 ${
                     active
                       ? 'border-white bg-[#0064FF]/15 ring-1 ring-white shadow-[0_12px_28px_-14px_rgba(0,100,255,0.6)]'
                       : 'border-[var(--border)] bg-[var(--bg-muted)]/50 hover:-translate-y-0.5 hover:border-white/75'
@@ -765,6 +769,8 @@ export default function CineStreamTitlePage() {
                       <img
                         src={getTmdbStillUrl(ep.stillPath, 'w300') ?? undefined}
                         alt=""
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (

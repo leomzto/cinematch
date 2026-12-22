@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { TVHeroBanner } from '../TVHeroBanner';
 import { TVNavigationSidebar } from '../TVNavigationSidebar';
+import { MobileBottomNav, MobileTopBar } from '../MobileBottomNav';
 import { MediaCard } from '../MediaCard';
 import { MediaRail } from '../MediaRail';
 import { RatingPopcornSelector } from '../RatingPopcornSelector';
@@ -481,5 +482,28 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
 
     expect(screen.getByRole('button', { name: 'Filmes' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Buscar' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('Sprint 4/5 (v1.8.12): MobileTopBar e MobileBottomNav expõem aria-current="page" e acionam onSelectSection', () => {
+    const onSelectSection = vi.fn();
+    render(
+      <>
+        <MobileTopBar activeSection="movies" onSelectSection={onSelectSection} />
+        <MobileBottomNav activeSection="watchlist" onSelectSection={onSelectSection} />
+      </>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Filmes' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Séries' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: 'Minha Lista' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('button', { name: 'Buscar' })).not.toHaveAttribute('aria-current');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Séries' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    expect(onSelectSection).toHaveBeenNthCalledWith(1, 'series');
+    expect(onSelectSection).toHaveBeenNthCalledWith(2, 'search');
   });
 });

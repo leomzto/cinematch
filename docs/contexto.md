@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.11`** (`versionCode 36` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.12`** (`versionCode 37` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-22` (`v1.8.12`):** Sprint 4/5 Anti-Monofoco — `/stream/[id]` (Streaming Mobile) com `fetchPriority="high"`/`decoding="async"` no hero, `loading="lazy"`/`decoding="async"` nas miniaturas de episódios e `touch-manipulation` + `aria-current` nos cards de episódio; `MobileTopBar` e `MobileBottomNav` com `touch-manipulation` e `aria-current="page"`; `/conteudo/[id]` (App Padrão) com `fetchPriority="high"`/`decoding="async"` no hero e `loading="lazy"`/`decoding="async"` em 10 imagens abaixo da dobra; testes unitários em `tv-navigation-and-search.test.tsx`.
 - **`2026-12-22` (`v1.8.11`):** Sprint 3/5 Anti-Monofoco — `PosterCard.tsx` (App Padrão) com `loading="lazy"`, `decoding="async"`, `touch-manipulation` e cleanup de timer long-press no unmount; `TVHeroBanner.tsx` (Web `/tv`) com botão `"Destaque anterior"`, `aria-current` nos indicadores e reset seguro de índice; `TVNavigationSidebar.tsx` com `aria-label` e `aria-current="page"`; cobertura unitária em `tv-navigation-and-search.test.tsx`.
 - **`2026-12-22` (`v1.8.10`):** Sprint 2/5 Anti-Monofoco — `fetchPriority="high"` + `decoding="async"` nos Hero backdrops e `loading="lazy"` + `decoding="async"` nos pôsteres da Home (`web/src/app/page.tsx`), `decoding="async"` no card de Descoberta (`web/src/app/descoberta/page.tsx`), e `touch-manipulation` + `aria-pressed` nos controles de transporte do player (`CineStreamPlayer.tsx`).
 - **`2026-12-21` (`v1.8.9`):** Sprint 1/5 Anti-Monofoco — reuso modular de `CLAQUET_STREAMING_CATALOG_SERVICES` (`web/src/lib/streaming-providers.ts`) entre App Padrão (`/stream`) e Web `/tv` (`tv-types.ts`); atalho `/` para foco instantâneo em `/busca`; `loading="lazy"` + `decoding="async"` em cards/logos de `/stream` e cobertura em `streaming-providers.test.ts`.

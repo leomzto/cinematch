@@ -1,19 +1,19 @@
 {
-  "version": "1.8.11",
-  "versionCode": 36,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.11-AndroidTV.apk",
+  "version": "1.8.12",
+  "versionCode": 37,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.12-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.11: otimização de PosterCard no App Padrão (loading=lazy, decoding=async, touch-manipulation e cleanup de timer long-press), navegação bilateral no TVHeroBanner e acessibilidade aria-current/aria-label na TVNavigationSidebar.",
+  "changelog": "v1.8.12: otimização de imagens em /stream/[id] e /conteudo/[id] (fetchPriority=high, loading=lazy e decoding=async), touch-manipulation e aria-current nos episódios e navegação mobile (MobileTopBar e MobileBottomNav).",
   "tv": {
-    "version": "1.8.11",
-    "versionCode": 36,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.11-AndroidTV.apk",
+    "version": "1.8.12",
+    "versionCode": 37,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.12-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.11",
-    "versionCode": 36,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.11-Android-Mobile.apk",
+    "version": "1.8.12",
+    "versionCode": 37,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.12-Android-Mobile.apk",
     "mandatory": false
   }
 }
