@@ -1366,6 +1366,8 @@ export function CineStreamPlayer({
               } else if (videoRef.current) {
                 videoRef.current.volume = nextVal;
                 videoRef.current.muted = nextVal === 0;
+                setVolume(nextVal);
+                setMuted(nextVal === 0);
                 setGestureHud(`Volume: ${Math.round(nextVal * 100)}%`);
               }
             }}
@@ -1402,6 +1404,7 @@ export function CineStreamPlayer({
               const video = e.currentTarget as VideoWithAudioTracks;
               const dur = Number.isFinite(video.duration) ? video.duration : 0;
               setDuration(dur);
+              video.playbackRate = playbackRate;
 
               // Inspect native audioTracks when available on MP4 / native HLS
               if (
@@ -1461,9 +1464,6 @@ export function CineStreamPlayer({
               if (now - lastTimeUpdateProgressRef.current >= 4000) {
                 lastTimeUpdateProgressRef.current = now;
                 onProgress?.(pos, dur);
-              }
-              if (dur > 0 && pos / dur >= 0.9) {
-                handleMarkComplete();
               }
             }}
             onEnded={() => {
@@ -1774,32 +1774,26 @@ export function CineStreamPlayer({
                     aria-hidden="true"
                   />
                 </button>
-                <button
-                  type="button"
-                  onClick={handleCyclePlaybackRate}
-                  aria-label="Alterar velocidade de reprodução"
-                  title="Velocidade de reprodução"
-                  className="inline-flex h-8 px-2 touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-black/40 text-[11px] font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9"
-                >
-                  {playbackRate}x
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
-                    if (v && typeof v.requestPictureInPicture === 'function') {
-                      void v.requestPictureInPicture().catch(() => {});
-                    }
-                  }}
-                  aria-label="Picture-in-Picture"
-                  title="Picture-in-Picture (PiP)"
-                  className="inline-flex h-8 px-2 touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-black/40 text-[11px] font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9"
-                >
-                  PiP
-                </button>
+                {typeof document !== 'undefined' && document.pictureInPictureEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
+                      if (v && typeof v.requestPictureInPicture === 'function') {
+                        void v.requestPictureInPicture().catch(() => {});
+                      }
+                    }}
+                    aria-label="Picture-in-Picture"
+                    title="Picture-in-Picture (PiP)"
+                    className="inline-flex h-8 px-2 touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-black/40 text-[11px] font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9"
+                  >
+                    PiP
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
+                    setControlsVisible(false);
                     setScreenLocked(true);
                   }}
                   aria-label="Bloquear tela contra toques acidentais"

@@ -892,13 +892,15 @@ export function TVSearchView({
               </div>
             )}
             {!loading && !loadingMore && page < totalPages && (
-              <button
-                type="button"
-                onClick={() => void fetchSearchPage(page + 1, true)}
-                className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-bold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
-              >
-                Carregar mais títulos (página {page + 1} de {totalPages})
-              </button>
+              <div data-tv-nav-row="search-load-more">
+                <button
+                  type="button"
+                  onClick={() => void fetchSearchPage(page + 1, true)}
+                  className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-bold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                >
+                  Carregar mais títulos (página {page + 1} de {totalPages})
+                </button>
+              </div>
             )}
           </div>
         </div>

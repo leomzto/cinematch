@@ -364,29 +364,37 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
         }
         return;
       }
-      if (e.key === 'ArrowRight' && !updateInfo.mandatory && laterBtnRef.current) {
+      const isRight = e.key === 'ArrowRight' || e.key === 'Right' || kc === 39;
+      const isLeft = e.key === 'ArrowLeft' || e.key === 'Left' || kc === 37;
+      const isUp = e.key === 'ArrowUp' || e.key === 'Up' || kc === 38;
+      const isDown = e.key === 'ArrowDown' || e.key === 'Down' || kc === 40;
+      if (isRight && !updateInfo.mandatory && laterBtnRef.current) {
         if (document.activeElement === updateBtnRef.current) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           laterBtnRef.current.focus();
         }
-      } else if (e.key === 'ArrowLeft' && updateBtnRef.current) {
+      } else if (isLeft && updateBtnRef.current) {
         if (document.activeElement === laterBtnRef.current) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           updateBtnRef.current.focus();
         }
-      } else if (e.key === 'ArrowUp' && !updateInfo.mandatory) {
+      } else if (isUp && !updateInfo.mandatory) {
         const closeBtn = document.getElementById('tv-update-close-btn');
         if (closeBtn) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           closeBtn.focus();
         }
-      } else if (e.key === 'ArrowDown' && updateBtnRef.current) {
+      } else if (isDown && updateBtnRef.current) {
         if (document.activeElement?.id === 'tv-update-close-btn') {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           updateBtnRef.current.focus();
         }
       }

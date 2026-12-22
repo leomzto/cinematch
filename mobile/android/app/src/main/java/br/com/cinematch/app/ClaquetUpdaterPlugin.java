@@ -315,6 +315,9 @@ public class ClaquetUpdaterPlugin extends Plugin {
     private static HttpURLConnection openWithRedirects(String startUrl, int maxRedirects) throws Exception {
         String currentUrl = startUrl;
         for (int i = 0; i <= maxRedirects; i++) {
+            if (currentUrl == null || !currentUrl.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
+                throw new IllegalArgumentException("URL de atualização deve usar HTTPS.");
+            }
             URL url = new URL(currentUrl);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(false);

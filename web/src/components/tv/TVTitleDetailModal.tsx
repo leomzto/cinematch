@@ -807,7 +807,7 @@ export function TVTitleDetailModal({
                     este título/episódio.
                   </p>
                 </div>
-                <div className="flex items-center">
+                <div data-tv-nav-row="detail-english-banner" className="flex items-center">
                   <button
                     type="button"
                     onClick={() => {
@@ -964,9 +964,21 @@ export function TVTitleDetailModal({
               Não foi encontrado áudio em Português (PT-BR) para este título/episódio nos seus
               add-ons ativos no momento. Deseja exibir/reproduzir fontes com áudio em inglês?
             </p>
-            <div className="mt-5 flex flex-wrap justify-end">
+            <div data-tv-nav-row="english-confirm-actions" className="mt-5 flex flex-wrap justify-end">
               <button
                 type="button"
+                onKeyDown={(e) => {
+                  const kc = e.keyCode || e.which;
+                  if (e.key === 'ArrowRight' || kc === 39 || e.key === 'ArrowDown' || kc === 40) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    (e.currentTarget.nextElementSibling as HTMLButtonElement | null)?.focus();
+                  } else if (e.key === 'Escape' || e.key === 'Backspace' || kc === 10009 || kc === 461) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setEnglishConfirmModal({ open: false, nonPtSources: [] });
+                  }
+                }}
                 onClick={() =>
                   setEnglishConfirmModal({ open: false, nonPtSources: [] })
                 }
@@ -977,6 +989,22 @@ export function TVTitleDetailModal({
               <button
                 type="button"
                 autoFocus
+                onKeyDown={(e) => {
+                  const kc = e.keyCode || e.which;
+                  if (e.key === 'ArrowLeft' || kc === 37 || e.key === 'ArrowUp' || kc === 38) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    (e.currentTarget.previousElementSibling as HTMLButtonElement | null)?.focus();
+                  } else if (e.key === 'DPadCenter' || kc === 23) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.click();
+                  } else if (e.key === 'Escape' || e.key === 'Backspace' || kc === 10009 || kc === 461) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setEnglishConfirmModal({ open: false, nonPtSources: [] });
+                  }
+                }}
                 onClick={() => {
                   const payload = englishConfirmModal;
                   setEnglishConfirmModal({ open: false, nonPtSources: [] });

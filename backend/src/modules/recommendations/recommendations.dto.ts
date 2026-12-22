@@ -71,7 +71,9 @@ export type RecommendationFeedbackDto = z.infer<typeof recommendationFeedbackSch
 export const drawRecommendationSchema = z.object({
   type: z.enum(['ALL', 'MOVIE', 'SERIES']).default('ALL'),
   genreIds: z.array(z.number().int().positive()).max(20).optional(),
-  maxBrAge: z.number().int().min(0).max(18).optional(),
+  maxBrAge: z
+    .union([z.literal(0), z.literal(10), z.literal(12), z.literal(14), z.literal(16), z.literal(18)])
+    .optional(),
   maxRuntimeMinutes: z.number().int().positive().max(600).optional(),
   excludeContentIds: z.array(z.number().int().positive()).max(100).optional(),
 });

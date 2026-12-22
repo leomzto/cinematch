@@ -40,15 +40,21 @@ const brAgeSchema = z.union([
   z.literal(18),
 ]);
 
-export const coopRoundFiltersSchema = z.object({
-  type: z.enum(['ALL', 'MOVIE', 'SERIES']).default('ALL'),
-  genreIds: z.array(z.coerce.number().int().positive()).max(20).optional(),
-  yearFrom: z.coerce.number().int().min(1880).max(2100).optional(),
-  yearTo: z.coerce.number().int().min(1880).max(2100).optional(),
-  maxBrAge: brAgeSchema.optional(),
-  excludeWatched: z.boolean().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(30),
-});
+export const coopRoundFiltersSchema = z
+  .object({
+    type: z.enum(['ALL', 'MOVIE', 'SERIES']).default('ALL'),
+    genreIds: z.array(z.coerce.number().int().positive()).max(20).optional(),
+    yearFrom: z.coerce.number().int().min(1880).max(2100).optional(),
+    yearTo: z.coerce.number().int().min(1880).max(2100).optional(),
+    maxBrAge: brAgeSchema.optional(),
+    excludeWatched: z.boolean().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+  })
+  .strict()
+  .refine(
+    (v) => v.yearFrom === undefined || v.yearTo === undefined || v.yearFrom <= v.yearTo,
+    { message: 'yearFrom não pode ser maior que yearTo' },
+  );
 
 export type CoopRoundFilters = z.infer<typeof coopRoundFiltersSchema>;
 

@@ -626,7 +626,7 @@ export function TVSettingsView({
 
           <div className="space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Sincronia de Legenda</span>
-            <div data-tv-nav-row="settings-sub-sync" className="flex items-center gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 aria-label="Diminuir atraso de legenda em 0,5 segundo"

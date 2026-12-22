@@ -119,20 +119,24 @@ export default function CineStreamTitlePage() {
     }
     setLoading(true);
     setError(null);
+    const parsedSeason = initialSeasonParam ? Number(initialSeasonParam) : NaN;
+    const parsedEpisode = initialEpisodeParam ? Number(initialEpisodeParam) : NaN;
+    const seasonNum = Number.isInteger(parsedSeason) && parsedSeason > 0 ? parsedSeason : undefined;
+    const episodeNum = Number.isInteger(parsedEpisode) && parsedEpisode > 0 ? parsedEpisode : undefined;
     try {
       const res = await getCinestreamTitleDetail(contentId, {
-        season: selectedSeason,
-        episode: selectedEpisode,
+        season: seasonNum,
+        episode: episodeNum,
       });
       setData(res);
 
       if (res.content.type === 'SERIES' && res.seasons.length > 0) {
         const currentSeason =
-          res.seasons.find((s) => s.seasonNumber === selectedSeason) ?? res.seasons[0];
-        if (selectedSeason === undefined && currentSeason) {
+          res.seasons.find((s) => s.seasonNumber === seasonNum) ?? res.seasons[0];
+        if (seasonNum === undefined && currentSeason) {
           setSelectedSeason(currentSeason.seasonNumber);
         }
-        if (selectedEpisode === undefined && currentSeason?.episodes[0]) {
+        if (episodeNum === undefined && currentSeason?.episodes[0]) {
           setSelectedEpisode(currentSeason.episodes[0].episodeNumber);
         }
       }
@@ -145,7 +149,7 @@ export default function CineStreamTitlePage() {
     } finally {
       setLoading(false);
     }
-  }, [contentId, selectedSeason, selectedEpisode]);
+  }, [contentId, initialSeasonParam, initialEpisodeParam]);
 
   useEffect(() => {
     void loadDetail();

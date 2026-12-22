@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -1625,15 +1626,13 @@ export class RecommendationsService {
           }
           if (
             dto.maxBrAge !== undefined &&
-            c.effectiveBrAge !== null &&
-            c.effectiveBrAge > dto.maxBrAge
+            (c.effectiveBrAge === null || c.effectiveBrAge > dto.maxBrAge)
           ) {
             continue;
           }
           if (
             dto.maxRuntimeMinutes !== undefined &&
-            c.runtimeMinutes !== null &&
-            c.runtimeMinutes > dto.maxRuntimeMinutes
+            (c.runtimeMinutes === null || c.runtimeMinutes > dto.maxRuntimeMinutes)
           ) {
             continue;
           }
@@ -1645,13 +1644,41 @@ export class RecommendationsService {
 
     let candidates = filterItems(data.sections);
     if (candidates.length === 0) {
-      data = await this.generateRecommendations(userId, { type: dto.type, limit: 36 });
-      candidates = filterItems(data.sections);
+      const andWhere: Prisma.ContentWhereInput[] = [EXCLUDED_REALITY_VARIETY_WHERE];
+      if (dto.type !== 'ALL') andWhere.push({ type: dto.type });
+      if (dto.genreIds && dto.genreIds.length > 0) {
+        andWhere.push({ genres: { some: { genreId: { in: dto.genreIds } } } });
+      }
+      if (dto.maxBrAge !== undefined) {
+        andWhere.push({ effectiveBrAge: { not: null, lte: dto.maxBrAge } });
+      }
+      if (dto.maxRuntimeMinutes !== undefined) {
+        andWhere.push({ runtimeMinutes: { not: null, lte: dto.maxRuntimeMinutes } });
+      }
+      if (excludeSet.size > 0) {
+        andWhere.push({ id: { notIn: Array.from(excludeSet) } });
+      }
+      const fallbackRows = await this.prisma.content.findMany({
+        where: { AND: andWhere },
+        select: { id: true },
+        orderBy: [{ tmdbPopularity: 'desc' }, { tmdbRating: 'desc' }],
+        take: 36,
+      });
+      if (fallbackRows.length > 0) {
+        const cardMap = await loadContentCardMap(
+          this.prisma,
+          fallbackRows.map((r) => r.id),
+          userId,
+        );
+        candidates = fallbackRows
+          .map((r) => cardMap.get(r.id))
+          .filter((c): c is NonNullable<typeof c> => Boolean(c));
+      }
     }
     if (candidates.length === 0) {
       return { item: null, totalCandidates: 0 };
     }
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? candidates[0];
+    const chosen = candidates[randomInt(candidates.length)] ?? candidates[0];
     return {
       item: chosen,
       totalCandidates: candidates.length,

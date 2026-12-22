@@ -349,6 +349,7 @@ export function TVProfileView({
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         const btns = Array.from(
           document.querySelectorAll<HTMLButtonElement>('[data-tv-nav-row="profile-logout-actions"] button'),
         );

@@ -172,7 +172,7 @@ export class CollectionsService {
     }
     if (criteria.maxRuntimeMinutes !== undefined) {
       and.push({
-        OR: [{ runtimeMinutes: null }, { runtimeMinutes: { lte: criteria.maxRuntimeMinutes } }],
+        runtimeMinutes: { not: null, lte: criteria.maxRuntimeMinutes },
       });
     }
     if (criteria.onlyMyProviders) {
@@ -181,9 +181,10 @@ export class CollectionsService {
         select: { providerId: true },
       });
       const providerIds = myProviders.map((p) => p.providerId);
-      if (providerIds.length > 0) {
-        and.push({ availability: { some: { providerId: { in: providerIds } } } });
+      if (providerIds.length === 0) {
+        return [];
       }
+      and.push({ availability: { some: { providerId: { in: providerIds } } } });
     }
     if (criteria.excludeWatched) {
       and.push({ userContents: { none: { userId, isWatched: true } } });

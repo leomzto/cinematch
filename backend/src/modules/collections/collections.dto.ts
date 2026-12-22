@@ -45,7 +45,10 @@ export const smartCriteriaSchema = z
   .refine(
     (val) => val.yearFrom === undefined || val.yearTo === undefined || val.yearFrom <= val.yearTo,
     { message: 'yearFrom não pode ser maior que yearTo' },
-  );
+  )
+  .refine((val) => !(val.inList === 'WATCHED' && val.excludeWatched === true), {
+    message: 'Não é possível combinar inList="WATCHED" com excludeWatched=true',
+  });
 
 export type SmartCriteriaDto = z.infer<typeof smartCriteriaSchema>;
 
