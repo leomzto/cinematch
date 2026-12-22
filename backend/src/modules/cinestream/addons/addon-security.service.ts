@@ -57,11 +57,21 @@ export class AddonSecurityService {
 
   private getEncryptionKey(): Buffer | null {
     const raw = process.env.CINESTREAM_ADDON_ENCRYPTION_KEY?.trim();
-    if (!raw) return null;
-    if (/^[0-9a-fA-F]{64}$/.test(raw)) {
-      return Buffer.from(raw, 'hex');
+    if (raw) {
+      if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+        return Buffer.from(raw, 'hex');
+      }
+      return crypto.createHash('sha256').update(raw).digest();
     }
-    return crypto.createHash('sha256').update(raw).digest();
+    const fallbackSecret =
+      process.env.JWT_ACCESS_SECRET?.trim() ||
+      process.env.CLERK_SECRET_KEY?.trim() ||
+      process.env.DATABASE_URL?.trim();
+    if (!fallbackSecret) return null;
+    return crypto
+      .createHash('sha256')
+      .update(`claquet-addon-enc-v1:${fallbackSecret}`)
+      .digest();
   }
 
   encryptSecret(plaintext: string): string {

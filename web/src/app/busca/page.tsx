@@ -1467,6 +1467,79 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           ) : null}
         </div>
 
+        {/* Presets rápidos de descoberta em 1 clique */}
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Presets rápidos de busca">
+          {(settings?.streamingProviders?.length ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const myIds = (settings?.streamingProviders ?? []).map((p) => p.providerId);
+                setFilters((prev) => ({
+                  ...prev,
+                  providerIds:
+                    prev.providerIds.length === myIds.length &&
+                    myIds.every((id) => prev.providerIds.includes(id))
+                      ? []
+                      : myIds,
+                }));
+              }}
+              className="touch-manipulation rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1 text-[11px] font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+            >
+              Nos meus streamings
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              setFilters((prev) => ({
+                ...prev,
+                type: prev.maxRuntime === '100' ? prev.type : 'MOVIE',
+                maxRuntime: prev.maxRuntime === '100' ? '' : '100',
+              }))
+            }
+            className={`touch-manipulation rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+              filters.maxRuntime === '100'
+                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Sessão rápida (≤ 100 min)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setFilters((prev) => ({
+                ...prev,
+                type: prev.seriesType === 'MINISERIES' ? 'ALL' : 'SERIES',
+                seriesType: prev.seriesType === 'MINISERIES' ? '' : 'MINISERIES',
+              }))
+            }
+            className={`touch-manipulation rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+              filters.seriesType === 'MINISERIES'
+                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Minisséries fechadas
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setFilters((prev) => ({
+                ...prev,
+                watchedState: prev.watchedState === 'UNWATCHED' ? 'ALL' : 'UNWATCHED',
+              }))
+            }
+            className={`touch-manipulation rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+              filters.watchedState === 'UNWATCHED'
+                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Não assistidos
+          </button>
+        </div>
+
         {/* Always-visible scrollable filter pill bar */}
         <div ref={filterBarContainerRef} className="relative min-w-0 space-y-2.5">
           <div

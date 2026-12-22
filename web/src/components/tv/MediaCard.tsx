@@ -96,6 +96,14 @@ function MediaCardImpl({
     (item.progressSeconds ?? 0) > 0
       ? Math.min(100, Math.max(2, Math.round(((item.progressSeconds ?? 0) / item.durationSeconds) * 100)))
       : 0;
+  const remainingMinutes =
+    isContinue &&
+    item.durationSeconds &&
+    item.durationSeconds > 0 &&
+    typeof item.progressSeconds === 'number' &&
+    item.progressSeconds >= 0
+      ? Math.max(1, Math.round((item.durationSeconds - item.progressSeconds) / 60))
+      : null;
   const progressPct =
     episodePct > 0
       ? episodePct
@@ -190,7 +198,7 @@ function MediaCardImpl({
           }
           onSelect(item);
         }}
-        className={`group relative flex touch-manipulation flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
+        className={`group relative flex touch-manipulation flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-transform duration-150 focus:scale-105 focus:z-20 focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900 shadow-sm hover:shadow-xl'
             : 'border-white/10 bg-[#0d1424] text-white hover:border-white/30'
@@ -300,8 +308,10 @@ function MediaCardImpl({
           <p className="truncate text-xs sm:text-sm font-bold">{item.title}</p>
           <p className="mt-0.5 truncate text-[11px] opacity-65">
             {isContinue && item.type === 'SERIES' && item.seasonNumber && item.episodeNumber
-              ? `T${item.seasonNumber} · E${item.episodeNumber} · ${progressPct}%`
-              : `${item.type === 'SERIES' ? 'Série' : 'Filme'}${item.releaseYear ? ` · ${item.releaseYear}` : ''}`}
+              ? `T${item.seasonNumber} · E${item.episodeNumber}${remainingMinutes ? ` · Faltam ${remainingMinutes}m` : ` · ${progressPct}%`}`
+              : isContinue && remainingMinutes
+                ? `Faltam ${remainingMinutes}m · ${progressPct}%`
+                : `${item.type === 'SERIES' ? 'Série' : 'Filme'}${item.releaseYear ? ` · ${item.releaseYear}` : ''}`}
           </p>
         </div>
       </button>

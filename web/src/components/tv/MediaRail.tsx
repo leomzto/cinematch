@@ -142,7 +142,7 @@ export const MediaRail = memo(function MediaRail({
             onLoadMore();
           }
         }}
-        className="flex overflow-x-auto py-3 px-2 snap-x snap-mandatory scrollbar-none"
+        className="flex overflow-x-auto py-4 px-3 snap-x snap-mandatory scrollbar-none"
       >
         {items.map((item, idx) => {
           const badge = resolveUserBadge(userBadges, item);

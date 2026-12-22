@@ -525,86 +525,104 @@ export function TVSettingsView({
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${cardSurface}`}>
         <h2 className="text-lg font-extrabold">Reprodução (Player)</h2>
         <div data-tv-nav-row="settings-playback-selects" data-tv-nav-wrap="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="space-y-1.5 text-xs font-semibold">
-            <span className="opacity-70">Qualidade Preferida</span>
-            <select
-              value={preferences.defaultQuality}
-              onChange={(e) =>
-                onUpdatePreferences({
-                  ...preferences,
-                  defaultQuality: e.target.value as TVPreferences['defaultQuality'],
-                })
-              }
-              className={`w-full touch-manipulation rounded-xl border p-2.5 text-sm font-semibold ${
+          <div className="space-y-1.5 text-xs font-semibold">
+            <span className="opacity-70 block">Qualidade Preferida</span>
+            <button
+              type="button"
+              onClick={() => {
+                const order: Array<TVPreferences['defaultQuality']> = ['4K', '1080p', '720p'];
+                const next = order[(order.indexOf(preferences.defaultQuality) + 1) % order.length];
+                onUpdatePreferences({ ...preferences, defaultQuality: next });
+              }}
+              className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >
-              <option value="4K">4K Ultra HD</option>
-              <option value="1080p">1080p Full HD</option>
-              <option value="720p">720p HD</option>
-            </select>
-          </label>
+              <span>
+                {preferences.defaultQuality === '4K'
+                  ? '4K Ultra HD'
+                  : preferences.defaultQuality === '1080p'
+                    ? '1080p Full HD'
+                    : '720p HD'}
+              </span>
+              <span className="text-[11px] opacity-60">OK alternar</span>
+            </button>
+          </div>
 
-          <label className="space-y-1.5 text-xs font-semibold">
-            <span className="opacity-70">Áudio Preferido</span>
-            <select
-              value={preferences.preferredAudioMode ?? (preferences.preferredAudio === 'en' ? 'legendado' : 'dublado')}
-              onChange={(e) => {
-                const mode = e.target.value as 'dublado' | 'legendado';
+          <div className="space-y-1.5 text-xs font-semibold">
+            <span className="opacity-70 block">Áudio Preferido</span>
+            <button
+              type="button"
+              onClick={() => {
+                const cur = preferences.preferredAudioMode ?? (preferences.preferredAudio === 'en' ? 'legendado' : 'dublado');
+                const mode = cur === 'dublado' ? 'legendado' : 'dublado';
                 onUpdatePreferences({
                   ...preferences,
                   preferredAudioMode: mode,
                   preferredAudio: mode === 'legendado' ? 'en' : 'pt-BR',
                 });
               }}
-              className={`w-full touch-manipulation rounded-xl border p-2.5 text-sm font-semibold ${
+              className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >
-              <option value="dublado">Dublado (PT-BR Prioritário)</option>
-              <option value="legendado">Legendado (Áudio Original)</option>
-            </select>
-          </label>
+              <span>
+                {(preferences.preferredAudioMode ?? (preferences.preferredAudio === 'en' ? 'legendado' : 'dublado')) === 'dublado'
+                  ? 'Dublado (PT-BR)'
+                  : 'Legendado (Original)'}
+              </span>
+              <span className="text-[11px] opacity-60">OK alternar</span>
+            </button>
+          </div>
 
-          <label className="space-y-1.5 text-xs font-semibold">
-            <span className="opacity-70">Legendas Padrão</span>
-            <select
-              value={preferences.subtitleLanguage}
-              onChange={(e) =>
-                onUpdatePreferences({
-                  ...preferences,
-                  subtitleLanguage: e.target.value as TVPreferences['subtitleLanguage'],
-                })
-              }
-              className={`w-full touch-manipulation rounded-xl border p-2.5 text-sm font-semibold ${
+          <div className="space-y-1.5 text-xs font-semibold">
+            <span className="opacity-70 block">Legendas Padrão</span>
+            <button
+              type="button"
+              onClick={() => {
+                const order: Array<TVPreferences['subtitleLanguage']> = ['pt-BR', 'en', 'off'];
+                const next = order[(order.indexOf(preferences.subtitleLanguage) + 1) % order.length];
+                onUpdatePreferences({ ...preferences, subtitleLanguage: next });
+              }}
+              className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >
-              <option value="pt-BR">Português (Brasil)</option>
-              <option value="en">Inglês</option>
-              <option value="off">Desativadas</option>
-            </select>
-          </label>
+              <span>
+                {preferences.subtitleLanguage === 'pt-BR'
+                  ? 'Português (Brasil)'
+                  : preferences.subtitleLanguage === 'en'
+                    ? 'Inglês'
+                    : 'Desativadas'}
+              </span>
+              <span className="text-[11px] opacity-60">OK alternar</span>
+            </button>
+          </div>
 
-          <label className="space-y-1.5 text-xs font-semibold">
-            <span className="opacity-70">Tamanho da Legenda</span>
-            <select
-              value={preferences.subtitleSize ?? 'md'}
-              onChange={(e) =>
-                onUpdatePreferences({
-                  ...preferences,
-                  subtitleSize: e.target.value as 'sm' | 'md' | 'lg',
-                })
-              }
-              className={`w-full touch-manipulation rounded-xl border p-2.5 text-sm font-semibold ${
+          <div className="space-y-1.5 text-xs font-semibold">
+            <span className="opacity-70 block">Tamanho da Legenda</span>
+            <button
+              type="button"
+              onClick={() => {
+                const order: Array<'sm' | 'md' | 'lg'> = ['sm', 'md', 'lg'];
+                const cur = preferences.subtitleSize ?? 'md';
+                const next = order[(order.indexOf(cur) + 1) % order.length];
+                onUpdatePreferences({ ...preferences, subtitleSize: next });
+              }}
+              className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
               }`}
             >
-              <option value="sm">Pequena</option>
-              <option value="md">Média</option>
-              <option value="lg">Grande</option>
-            </select>
-          </label>
+              <span>
+                {(preferences.subtitleSize ?? 'md') === 'sm'
+                  ? 'Pequena'
+                  : (preferences.subtitleSize ?? 'md') === 'lg'
+                    ? 'Grande'
+                    : 'Média'}
+              </span>
+              <span className="text-[11px] opacity-60">OK alternar</span>
+            </button>
+          </div>
 
           <div className="space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Sincronia de Legenda</span>

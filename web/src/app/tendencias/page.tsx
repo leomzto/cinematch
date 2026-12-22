@@ -98,6 +98,19 @@ export default function TendenciasPage() {
   const [error, setError] = useState<string | null>(null);
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
   const [hiddenIds, setHiddenIds] = useState<Set<number>>(() => new Set());
+  const [hideWatchedOrListed, setHideWatchedOrListed] = useState(false);
+
+  const filterTrendItems = useCallback(
+    (items: TrendContentItemDto[]) =>
+      items.filter((i) => {
+        if (hiddenIds.has(i.id)) return false;
+        if (hideWatchedOrListed && (i.userState?.isWatched || i.userState?.inWishlist)) {
+          return false;
+        }
+        return true;
+      }),
+    [hiddenIds, hideWatchedOrListed],
+  );
 
   const loadTrends = useCallback(async () => {
     setLoading(true);
@@ -155,6 +168,18 @@ export default function TendenciasPage() {
               {opt.label}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={hideWatchedOrListed}
+            onClick={() => setHideWatchedOrListed((prev) => !prev)}
+            className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              hideWatchedOrListed
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Ocultar assistidos/lista
+          </button>
         </div>
 
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Categorias de tendências">
@@ -177,6 +202,18 @@ export default function TendenciasPage() {
               {tab.label}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={hideWatchedOrListed}
+            onClick={() => setHideWatchedOrListed((prev) => !prev)}
+            className={`touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              hideWatchedOrListed
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            Ocultar assistidos/lista
+          </button>
         </div>
       </div>
 
@@ -210,7 +247,7 @@ export default function TendenciasPage() {
                 <Badge>TMDB + Trakt</Badge>
               </div>
               <TrendGrid
-                items={data.sections.trending.items.filter((i) => !hiddenIds.has(i.id))}
+                items={filterTrendItems(data.sections.trending.items)}
                 onQuickActions={setQuickActionItem}
               />
             </section>
@@ -228,7 +265,7 @@ export default function TendenciasPage() {
                 </p>
               </div>
               <TrendGrid
-                items={data.sections.popular.items.filter((i) => !hiddenIds.has(i.id))}
+                items={filterTrendItems(data.sections.popular.items)}
                 onQuickActions={setQuickActionItem}
               />
             </section>
@@ -246,7 +283,7 @@ export default function TendenciasPage() {
                 </p>
               </div>
               <TrendGrid
-                items={data.sections.anticipated.items.filter((i) => !hiddenIds.has(i.id))}
+                items={filterTrendItems(data.sections.anticipated.items)}
                 onQuickActions={setQuickActionItem}
               />
             </section>
@@ -263,7 +300,7 @@ export default function TendenciasPage() {
                 </p>
               </div>
               <TrendGrid
-                items={data.sections.nowPlaying.items.filter((i) => !hiddenIds.has(i.id))}
+                items={filterTrendItems(data.sections.nowPlaying.items)}
                 onQuickActions={setQuickActionItem}
               />
             </section>

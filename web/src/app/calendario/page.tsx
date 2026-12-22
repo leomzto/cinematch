@@ -59,6 +59,40 @@ function formatDaysUntil(daysUntil: number | null): string | null {
   return `Há ${Math.abs(daysUntil)} dias`;
 }
 
+function downloadCalendarIcs(entry: {
+  contentId: number;
+  title: string;
+  releaseDate: string;
+  episodeInfo?: string | null;
+  streamingNote?: string | null;
+}) {
+  const compactDate = entry.releaseDate.slice(0, 10).replace(/-/g, '');
+  if (!/^\d{8}$/.test(compactDate)) return;
+  const summary = entry.episodeInfo ? `${entry.title} (${entry.episodeInfo})` : entry.title;
+  const desc = entry.streamingNote ?? 'Lançamento acompanhado no Claquet';
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Claquet//Calendario//PT',
+    'BEGIN:VEVENT',
+    `UID:claquet-${entry.contentId}-${compactDate}@claquet.app`,
+    `DTSTART;VALUE=DATE:${compactDate}`,
+    `SUMMARY:${summary.replace(/[\r\n,;]/g, ' ')}`,
+    `DESCRIPTION:${desc.replace(/[\r\n,;]/g, ' ')}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `claquet-${entry.contentId}-${compactDate}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function CalendarioPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [typeFilter, setTypeFilter] = useState<'ALL' | ContentType>('ALL');
@@ -377,6 +411,25 @@ export default function CalendarioPage() {
                                 <span>Avisar na estreia</span>
                               </>
                             )}
+                          </button>
+                        ) : null}
+                        {entry.releaseDate ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadCalendarIcs({
+                                contentId: entry.contentId,
+                                title: entry.title,
+                                releaseDate: entry.releaseDate!,
+                                episodeInfo: entry.episodeInfo,
+                                streamingNote: entry.streamingNote,
+                              })
+                            }
+                            title="Exportar para Google/Apple Calendar (.ics)"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs font-medium text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+                          >
+                            <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>.ics</span>
                           </button>
                         ) : null}
                         <button
