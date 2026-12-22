@@ -1,19 +1,19 @@
 {
-  "version": "1.8.17",
-  "versionCode": 42,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.17-AndroidTV.apk",
+  "version": "1.8.18",
+  "versionCode": 43,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.18-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.17: cobertura 3 pilares — fetchPriority/lazy/decoding em /recomendacoes e /coop/[code], atalhos m (mudo) e f (tela cheia) no TVPlayerOverlay, listeners focus/pageshow em native-tv-adapters.ts e onWindowFocusChanged + MEDIA_SKIP_FORWARD/BACKWARD no Android TV.",
+  "changelog": "v1.8.18: cobertura 3 pilares — fetchPriority/lazy/decoding no /perfil, role=dialog + aria-modal + fechar ao clicar fora no TVTitleDetailModal (/tv), timeout de 8s com AbortController no fallback de auth (Tizen/webOS) e navigation em configChanges no AndroidManifest.xml.",
   "tv": {
-    "version": "1.8.17",
-    "versionCode": 42,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.17-AndroidTV.apk",
+    "version": "1.8.18",
+    "versionCode": 43,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.18-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.17",
-    "versionCode": 42,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.17-Android-Mobile.apk",
+    "version": "1.8.18",
+    "versionCode": 43,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.18-Android-Mobile.apk",
     "mandatory": false
   }
 }

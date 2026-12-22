@@ -62,11 +62,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         return;
       }
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
       try {
         const directRes = await fetch('https://cinematch-azure.vercel.app/api/v1/auth/me', {
           method: 'GET',
           cache: 'no-store',
           headers: { 'X-Claquet-Tv-Token': token },
+          signal: controller?.signal,
         });
         if (directRes.status === 401) {
           setTvSessionToken(null);
@@ -79,6 +82,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         // Preserva o usuário atual/otimista em erros transitórios de rede
+      } finally {
+        if (timeoutId !== null) {
+          clearTimeout(timeoutId);
+        }
       }
     } finally {
       setLoading(false);

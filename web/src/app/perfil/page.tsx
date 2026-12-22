@@ -605,6 +605,8 @@ export default function PerfilPage() {
             <img
               src={coverBackdrop}
               alt="Capa do perfil"
+              fetchPriority="high"
+              decoding="async"
               style={{ objectPosition: `${coverPosX}% ${coverPosY}%` }}
               className="h-full w-full object-cover opacity-80"
             />
@@ -656,6 +658,7 @@ export default function PerfilPage() {
                     <img
                       src={activeAvatarUrl}
                       alt={`Foto de perfil de ${displayName}`}
+                      decoding="async"
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -1064,6 +1067,8 @@ export default function PerfilPage() {
                 <img
                   src={coverBackdrop}
                   alt="Prévia da capa"
+                  loading="lazy"
+                  decoding="async"
                   style={{ objectPosition: `${editCoverPosX}% ${editCoverPosY}%` }}
                   className="h-full w-full object-cover opacity-75"
                 />
@@ -1094,6 +1099,8 @@ export default function PerfilPage() {
                     <img
                       src={activeAvatarUrl}
                       alt={displayName}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -1416,6 +1423,8 @@ export default function PerfilPage() {
                   <img
                     src={getTmdbPosterUrl(candidate.content.posterPath, 'w342')}
                     alt={`Pôster de ${candidate.content.title}`}
+                    loading="lazy"
+                    decoding="async"
                     className="h-14 w-10 shrink-0 rounded-[6px] object-cover"
                   />
                   <div className="min-w-0 flex-1">

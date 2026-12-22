@@ -471,6 +471,14 @@ export function TVTitleDetailModal({
   return (
     <div
       data-tv-detail-modal="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Detalhes de ${detail?.title ?? item.title}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/85 p-0 md:p-6"
     >
       <div

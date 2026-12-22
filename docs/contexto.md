@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.17`** (`versionCode 42` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.18`** (`versionCode 43` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-22` (`v1.8.18`):** Cobertura Total 3 Pilares — Pilar A (`/perfil`): `fetchPriority="high"`, `loading="lazy"` e `decoding="async"` em capa, avatar e prévias; Pilar B (`/tv`): `role="dialog"`, `aria-modal="true"`, `aria-label` e fechamento por clique no backdrop em `TVTitleDetailModal.tsx`; Pilar C (Smart TVs & Android): timeout de 8s com `AbortController` no fallback `/auth/me` de `tv-auth-shim.tsx` (Tizen/webOS) e `navigation` em `android:configChanges` no `AndroidManifest.xml` (evita recriar `MainActivity` ao parear controles Bluetooth).
 - **`2026-12-22` (`v1.8.17`):** Cobertura Total 3 Pilares — Pilar A (`/recomendacoes` e `/coop/[code]`): `fetchPriority="high"`/`loading="lazy"` + `decoding="async"`; Pilar B (`/tv` Player): atalhos `m`/`M` (mudo) e `f`/`F` (tela cheia) em `TVPlayerOverlay.tsx`; Pilar C (Smart TVs): restauração de foco `focus`/`pageshow` em `native-tv-adapters.ts` (Tizen/webOS) e `onWindowFocusChanged()` + `KEYCODE_MEDIA_SKIP_FORWARD`/`BACKWARD` em `MainActivity.java` (Android TV).
 - **`2026-12-22` (`v1.8.16`):** Cobertura Total 3 Pilares — Pilar A (`/calendario` e `/sorteio`): `loading="lazy"` + `decoding="async"`; Pilar B (`/tv` Player): atalho de legendas (`ClosedCaptionToggle`/`Caption`/`c`/460/10221) em `TVPlayerOverlay.tsx`; Pilar C (Smart TVs): registro de `Caption` no Samsung Tizen (`native-tv-adapters.ts`), affordance de ponteiro para Magic Remote (`[data-webos-cursor="visible"]`) em `tv/core/src/tv.css` e encaminhamento de `KEYCODE_CAPTIONS` em `MainActivity.java` (Android TV).
 - **`2026-12-22` (`v1.8.15`):** Cobertura Total 3 Pilares — Pilar A (`/biblioteca` e `/historico`): `loading="lazy"` + `decoding="async"` em pôsteres; Pilar B (`/tv` Player & Testes): alternância do HUD pela tecla `Info`/`i` (457) e avanço de episódio por `MediaTrackNext` (`10233`) em `TVPlayerOverlay.tsx`; Pilar C (Smart TVs): registro de `MediaTrackNext`/`MediaTrackPrevious` no Samsung Tizen (`native-tv-adapters.ts`) e `FLAG_KEEP_SCREEN_ON` + ocultação de scrollbars na WebView do flavor `tv` em `MainActivity.java` (Android TV).
