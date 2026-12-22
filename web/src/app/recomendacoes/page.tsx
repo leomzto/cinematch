@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { classifyRatingBucket, MAX_RATING_BUCKETS } from '@claquet/shared';
 import {
   ArrowRight,
@@ -152,8 +152,11 @@ export default function RecomendacoesPage() {
     setWishlistMap(nextMap);
   }
 
+  const recsSeqRef = useRef(0);
+
   const loadAll = useCallback(async () => {
     if (!isAuthenticated) return;
+    const seq = ++recsSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -162,6 +165,7 @@ export default function RecomendacoesPage() {
         getTasteProfiles().catch(() => null),
         getRecommendationsHistory().catch(() => []),
       ]);
+      if (seq !== recsSeqRef.current) return;
       setData(recs);
       syncWishlistMapFromResponse(recs);
       setHistory(hist);
@@ -178,11 +182,14 @@ export default function RecomendacoesPage() {
         setSelectedProfileId((prev) => prev || recs.profileUsed!.id);
       }
     } catch (err) {
+      if (seq !== recsSeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar suas recomendações.',
       );
     } finally {
-      setLoading(false);
+      if (seq === recsSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [isAuthenticated]);
 
@@ -204,8 +211,9 @@ export default function RecomendacoesPage() {
       });
       setData(next);
       syncWishlistMapFromResponse(next);
-      const hist = await getRecommendationsHistory().catch(() => history);
-      setHistory(hist);
+      void getRecommendationsHistory()
+        .then((hist) => setHistory(hist))
+        .catch(() => {});
       setFeedbackBanner(
         next.totalItems > 0
           ? 'Novas recomendações geradas com base no perfil selecionado.'

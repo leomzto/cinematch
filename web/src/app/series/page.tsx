@@ -199,19 +199,26 @@ export default function SeriesPage() {
     }
   }, [isAuthenticated, statusFilter]);
 
+  const upcomingSeqRef = useRef(0);
+
   const loadUpcoming = useCallback(async () => {
     if (!isAuthenticated || typeof getUpcomingSeriesEpisodes !== 'function') return;
+    const seq = ++upcomingSeqRef.current;
     setLoadingUpcoming(true);
     setUpcomingError(null);
     try {
       const res = await getUpcomingSeriesEpisodes(60);
+      if (seq !== upcomingSeqRef.current) return;
       setUpcomingEpisodes(res?.items ?? []);
     } catch (err) {
+      if (seq !== upcomingSeqRef.current) return;
       setUpcomingError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar os próximos episódios.',
       );
     } finally {
-      setLoadingUpcoming(false);
+      if (seq === upcomingSeqRef.current) {
+        setLoadingUpcoming(false);
+      }
     }
   }, [isAuthenticated]);
 

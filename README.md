@@ -4,7 +4,7 @@ Super App multiplataforma de descoberta social de filmes e séries (**Claquet**)
 
 ---
 
-## Plataformas Suportadas (`v1.10.27`)
+## Plataformas Suportadas (`v1.10.28`)
 
 | Superfície | Tecnologia | Artefato / Deploy |
 | :--- | :--- | :--- |

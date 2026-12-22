@@ -281,8 +281,11 @@ export default function HistoricoPage() {
     timelineType,
   ]);
 
+  const diarySeqRef = useRef(0);
+
   const loadDiary = useCallback(async () => {
     if (!isAuthenticated) return;
+    const seq = ++diarySeqRef.current;
     setLoadingDiary(true);
     setError(null);
     try {
@@ -293,14 +296,18 @@ export default function HistoricoPage() {
         page: diaryPage,
         limit,
       });
+      if (seq !== diarySeqRef.current) return;
       setDiaryItems(res.items);
       setDiaryTotal(res.total);
     } catch (err) {
+      if (seq !== diarySeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar o diário.',
       );
     } finally {
-      setLoadingDiary(false);
+      if (seq === diarySeqRef.current) {
+        setLoadingDiary(false);
+      }
     }
   }, [appliedDiaryQuery, diaryDateFrom, diaryDateTo, diaryPage, isAuthenticated]);
 

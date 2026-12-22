@@ -19,18 +19,40 @@ export async function OPTIONS() {
   });
 }
 
+const GITHUB_RAW_VERSION_URL =
+  'https://raw.githubusercontent.com/leomzto/cinematch/main/web/public/tv/version.json';
+
+async function resolveLatestManifest(): Promise<typeof versionManifest> {
+  try {
+    const res = await fetch(GITHUB_RAW_VERSION_URL, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(2500),
+    });
+    if (res.ok) {
+      const remote = (await res.json()) as Partial<typeof versionManifest>;
+      if (remote && typeof remote.version === 'string' && remote.tv?.apkUrl && remote.mobile?.apkUrl) {
+        return remote as typeof versionManifest;
+      }
+    }
+  } catch {
+    // Fallback to bundled manifest
+  }
+  return versionManifest;
+}
+
 export async function GET(request: NextRequest) {
+  const manifest = await resolveLatestManifest();
   const platformParam = request.nextUrl.searchParams.get('platform');
   const platform = platformParam === 'mobile' ? 'mobile' : 'tv';
-  const target = versionManifest[platform];
+  const target = manifest[platform];
 
   const tv = {
-    ...versionManifest.tv,
-    apkUrl: pinReleaseUrl(versionManifest.tv.apkUrl, versionManifest.tv.version),
+    ...manifest.tv,
+    apkUrl: pinReleaseUrl(manifest.tv.apkUrl, manifest.tv.version),
   };
   const mobile = {
-    ...versionManifest.mobile,
-    apkUrl: pinReleaseUrl(versionManifest.mobile.apkUrl, versionManifest.mobile.version),
+    ...manifest.mobile,
+    apkUrl: pinReleaseUrl(manifest.mobile.apkUrl, manifest.mobile.version),
   };
 
   return NextResponse.json(
@@ -40,7 +62,7 @@ export async function GET(request: NextRequest) {
       apkUrl: pinReleaseUrl(target.apkUrl, target.version),
       sha256: target.sha256,
       mandatory: target.mandatory,
-      changelog: versionManifest.changelog,
+      changelog: manifest.changelog,
       tv,
       mobile,
     },

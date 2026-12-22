@@ -25,7 +25,7 @@ interface NativeAppInfo {
 
 interface UpdateProgressEvent {
   progress?: number;
-  status?: 'downloading' | 'installing' | 'error';
+  status?: 'downloading' | 'installing' | 'error' | 'permission_required_tv';
   error?: string;
 }
 
@@ -145,10 +145,25 @@ export async function checkAndroidAppUpdate(
     }
   };
 
+  const githubRawEndpoint = `https://raw.githubusercontent.com/leomzto/cinematch/main/web/public/tv/version.json?_t=${cacheBust}`;
+
   try {
+    const [primaryData, githubData] = await Promise.all([
+      fetchJsonWithTimeout(primaryEndpoint, 6000).then((d) => d ?? fetchJsonWithTimeout(fallbackEndpoint, 6000)),
+      fetchJsonWithTimeout(githubRawEndpoint, 5000),
+    ]);
+
+    const pickVersion = (d: NonNullable<typeof primaryData>) => {
+      const t = d[platform] ?? d;
+      return t.version || d.version || '0.0.0';
+    };
+
     const data =
-      (await fetchJsonWithTimeout(primaryEndpoint, 8000)) ??
-      (await fetchJsonWithTimeout(fallbackEndpoint, 8000));
+      primaryData && githubData
+        ? compareSemver(pickVersion(githubData), pickVersion(primaryData)) > 0
+          ? githubData
+          : primaryData
+        : (githubData ?? primaryData);
     if (!data) return null;
 
     const target = data[platform] ?? data;

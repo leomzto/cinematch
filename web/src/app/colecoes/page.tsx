@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -107,8 +107,11 @@ export default function ColecoesPage() {
     }
   }, [settings, viewInitialized]);
 
+  const collectionsSeqRef = useRef(0);
+
   const loadCollections = useCallback(async () => {
     if (!isAuthenticated) return;
+    const seq = ++collectionsSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -116,13 +119,17 @@ export default function ColecoesPage() {
         includeDeleted: tab === 'TRASH',
         kind: tab === 'MANUAL' || tab === 'SMART' ? tab : undefined,
       });
+      if (seq !== collectionsSeqRef.current) return;
       setCollections(items);
     } catch (err) {
+      if (seq !== collectionsSeqRef.current) return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar suas coleções.',
       );
     } finally {
-      setLoading(false);
+      if (seq === collectionsSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [isAuthenticated, tab]);
 
