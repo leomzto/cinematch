@@ -13,6 +13,7 @@ import {
   partitionSourcesByPtBr,
   pickBestTrailer,
   listTrailerKeys,
+  mergeRemotePlaybackProgress,
   removePlaybackProgress,
   syncPlaybackProgressToServer,
   type CinestreamCatalogItem,
@@ -261,7 +262,9 @@ export default function ClaquetTvPage() {
     }
     try {
       const res = await fetchRemotePlaybackProgress();
-      const list = res.continueWatching ?? res.items ?? [];
+      const rawList = res.continueWatching ?? res.items ?? [];
+      const merged = mergeRemotePlaybackProgress(user.id, rawList);
+      const list = merged.continueWatching;
       setContinueWatching(list);
       setUserBadges((prev) => {
         const next: TVUserBadgesMap = { ...prev };
@@ -813,8 +816,7 @@ export default function ClaquetTvPage() {
         e.key === 'Search' ||
         e.key === 'BrowserSearch' ||
         e.key === '/' ||
-        code === 10225 ||
-        code === 84;
+        code === 10225;
       if (
         isSearchShortcut &&
         !isTextInput &&
@@ -1884,9 +1886,14 @@ export default function ClaquetTvPage() {
               preferences={preferences}
               onUpdatePreferences={handleUpdatePreferences}
               onClearLocalCache={() => {
+                clearApiResponseCache();
                 if (typeof window !== 'undefined') {
                   window.localStorage.removeItem('cinematch:cinestream-progress-v1');
+                  window.localStorage.removeItem('cinematch:cinestream-removed-progress-v1');
+                  window.localStorage.removeItem('cinematch:cinestream-pending-deletes-v1');
+                  window.localStorage.removeItem('claquet:tv:recent-searches:v1');
                 }
+                void loadContinueWatching();
               }}
               onUpdateAvailable={(info) => {
                 if (!info.apkUrl) return;

@@ -251,10 +251,14 @@ export function SeriesTrackerSection({
     setGuestPrompt('Entre para marcar episódios vistos');
   }
 
-  async function runMutation(key: string, fn: () => Promise<unknown>, successMessage?: string) {
+  async function runMutation(
+    key: string,
+    fn: () => Promise<unknown>,
+    successMessage?: string,
+  ): Promise<boolean> {
     if (!isAuthenticated) {
       promptGuestLogin();
-      return;
+      return false;
     }
     const prevPct = progress?.completionPercent ?? 0;
     setBusyKey(key);
@@ -277,8 +281,10 @@ export function SeriesTrackerSection({
       }
       onProgressUpdated?.();
       if (successMessage) setFeedback(successMessage);
+      return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível salvar a alteração.');
+      return false;
     } finally {
       setBusyKey(null);
     }
@@ -1022,9 +1028,11 @@ export function SeriesTrackerSection({
                                               comment: (commentDrafts[ep.id] ?? '').trim() || null,
                                             }),
                                           'Comentário salvo.',
-                                        ).then(() =>
-                                          setOpenComments((prev) => ({ ...prev, [ep.id]: false })),
-                                        )
+                                        ).then((ok) => {
+                                          if (ok) {
+                                            setOpenComments((prev) => ({ ...prev, [ep.id]: false }));
+                                          }
+                                        })
                                       }
                                       className="px-2.5 py-1 text-xs touch-manipulation"
                                     >

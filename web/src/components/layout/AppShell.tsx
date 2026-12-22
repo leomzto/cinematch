@@ -88,6 +88,8 @@ const EXPLORE_NAV_ITEMS = [
 
 const MORE_NAV_ITEMS = [
   { label: 'Coleções', href: '/colecoes', icon: FolderHeart },
+  { label: 'Sorteio Watchlist', href: '/sorteio', icon: Dices },
+  { label: 'Estatísticas', href: '/estatisticas', icon: BarChart3 },
 ] as const;
 
 const MOBILE_DOCK_ITEM_MAP: Record<
@@ -555,7 +557,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-5 sm:flex-row sm:items-center sm:px-10">
             <div className="flex flex-wrap items-center gap-4">
               <span className="font-bold tracking-[-0.02em] text-[var(--text)] text-[18px]">
-                cinematch
+                claquet
               </span>
               <span className="text-[12px] text-[var(--text-muted)]">
                 O cinema continua com você.

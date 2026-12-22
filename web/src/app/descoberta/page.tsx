@@ -322,7 +322,11 @@ export default function DescobertaPage() {
       setDeck(eligibleItems);
       setSuggestions(res.suggestions ?? []);
       setHasLoadedOnce(true);
-      setHasMore(isAuthenticated ? res.items.length > 0 : false);
+      setHasMore(
+        isAuthenticated
+          ? res.items.length > 0 && (eligibleItems.length > 0 || deckEmptyRetriesRef.current < 2)
+          : false,
+      );
       if (eligibleItems.length > 0) {
         deckEmptyRetriesRef.current = 0;
       }
@@ -566,7 +570,7 @@ export default function DescobertaPage() {
           interactedIdsRef.current.delete(current.id);
           setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
           setRatingPromptItem((prev) => (prev?.id === current.id ? null : prev));
-          setUndoCount(previousUndoCount);
+          setUndoCount((prev) => Math.max(0, prev - 1));
           hideUndoToast();
           setFeedback(null);
           setError(
@@ -634,7 +638,7 @@ export default function DescobertaPage() {
         } catch (err) {
           interactedIdsRef.current.delete(current.id);
           setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
-          setUndoCount(previousUndoCount);
+          setUndoCount((prev) => Math.max(0, prev - 1));
           hideUndoToast();
           setFeedback(null);
           setError(
@@ -1367,7 +1371,7 @@ export default function DescobertaPage() {
             {/* Coluna direita: Detalhes, 6 baldes Figma, 4 botões de ação */}
             <div className="space-y-6">
               <div className="space-y-3">
-                <p className="eyebrow">SELEÇÃO CINEMATCH</p>
+                <p className="eyebrow">SELEÇÃO CLAQUET</p>
 
                 <h2 className="font-display line-clamp-2 min-h-[42px] text-[37px] font-medium leading-[1.08] text-[var(--text)] sm:min-h-[56px] sm:text-[50px]">
                   {topCard.title}

@@ -208,7 +208,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
   const updateBtnRef = useRef<HTMLButtonElement | null>(null);
   const laterBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const isBusy = status === 'downloading' || status === 'installing';
+  const isBusy = status === 'downloading';
 
   const handleDismiss = useCallback(() => {
     if (updateInfo.mandatory || isBusy) return;
@@ -245,6 +245,9 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
         setStatus('installing');
         setProgress(100);
         setErrorMessage(null);
+        window.setTimeout(() => {
+          setStatus((curr) => (curr === 'installing' ? 'idle' : curr));
+        }, 4000);
       } else if (evt.status === 'error') {
         setStatus('error');
         setErrorMessage(evt.error || 'Falha ao baixar a atualização.');
@@ -409,7 +412,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
           </div>
         )}
 
-        {isBusy && (
+        {(isBusy || status === 'installing') && (
           <div className="mt-5">
             <div className="mb-2 flex items-center justify-between text-xs font-medium text-zinc-300">
               <span>

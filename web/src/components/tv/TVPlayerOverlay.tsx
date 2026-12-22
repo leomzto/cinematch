@@ -285,6 +285,23 @@ const TVPlayerSeekBar = memo(
               scheduleSeek(pendingTargetRef.current, true);
             }
           }}
+          onMouseDown={(e) => {
+            if (typeof window !== 'undefined' && 'PointerEvent' in window) return;
+            draggingRef.current = true;
+            onFocusZone();
+            scheduleSeek(computeTargetFromClientX(e.clientX), false);
+          }}
+          onMouseMove={(e) => {
+            if (typeof window !== 'undefined' && 'PointerEvent' in window) return;
+            if (!draggingRef.current) return;
+            scheduleSeek(computeTargetFromClientX(e.clientX), false);
+          }}
+          onMouseUp={(e) => {
+            if (typeof window !== 'undefined' && 'PointerEvent' in window) return;
+            if (!draggingRef.current) return;
+            draggingRef.current = false;
+            scheduleSeek(computeTargetFromClientX(e.clientX), true);
+          }}
           className={`group relative flex h-7 cursor-pointer touch-none items-center rounded-full px-1 outline-none transition ${
             focused ? 'ring-2 ring-[#0064FF] bg-white/10 shadow-[0_0_20px_rgba(0,100,255,0.75)]' : ''
           }`}
@@ -356,9 +373,16 @@ export function TVPlayerOverlay({
   const [activeDrawer, setActiveDrawer] = useState<DrawerType>('none');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(preferences.subtitleLanguage !== 'off');
   const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState(0);
-  const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>('medium');
+  const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>(
+    preferences.subtitleSize === 'sm' ? 'small' : preferences.subtitleSize === 'lg' ? 'large' : 'medium',
+  );
   const [subtitleColor, setSubtitleColor] = useState<SubtitleColor>('white');
-  const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState(0);
+  const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState(preferences.subtitleOffsetSec ?? 0);
+
+  useEffect(() => {
+    setActiveSourceIndex(initialSourceIndex);
+    setErrorMsg(null);
+  }, [sources, initialSourceIndex, currentSeasonNumber, currentEpisodeNumber]);
   const [parsedSubtitleCues, setParsedSubtitleCues] = useState<Record<number, SubtitleCue[]>>({});
   const [convertedTrackUrls, setConvertedTrackUrls] = useState<Record<number, string>>({});
   const [activeSubtitleLines, setActiveSubtitleLines] = useState<string[]>([]);
@@ -439,7 +463,7 @@ export function TVPlayerOverlay({
       return undefined;
     }
 
-    const controller = new AbortController();
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     let cancelled = false;
     const apiBaseUrl = getApiBaseUrl();
 
@@ -454,7 +478,7 @@ export function TVPlayerOverlay({
           if (!primaryUrl) return;
 
           const fetchSubtitleText = async (targetUrl: string): Promise<string> => {
-            const res = await fetch(targetUrl, { signal: controller.signal });
+            const res = await fetch(targetUrl, controller ? { signal: controller.signal } : undefined);
             if (!res.ok) {
               throw new Error(`HTTP ${res.status}`);
             }
@@ -500,7 +524,7 @@ export function TVPlayerOverlay({
 
     return () => {
       cancelled = true;
-      controller.abort();
+      controller?.abort();
       for (const blobUrl of createdBlobUrls) {
         URL.revokeObjectURL(blobUrl);
       }
@@ -674,7 +698,8 @@ export function TVPlayerOverlay({
           const HlsMod = (await import('hls.js')).default;
           if (cancelled) return;
           if (HlsMod.isSupported()) {
-            const hls = new HlsMod({ enableWorker: true });
+            const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
+            const hls = new HlsMod({ enableWorker: !isFileProtocol });
             hlsRef.current = hls;
             hls.loadSource(activeSource.url);
             hls.attachMedia(video);

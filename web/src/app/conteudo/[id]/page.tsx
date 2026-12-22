@@ -374,8 +374,8 @@ export default function ConteudoDetailPage() {
       }
       return;
     }
-    if (isAuthenticated && !initialAuthSnapshotRef.current) {
-      initialAuthSnapshotRef.current = true;
+    if (isAuthenticated !== initialAuthSnapshotRef.current) {
+      initialAuthSnapshotRef.current = isAuthenticated;
       void loadContent(true);
     }
   }, [authLoading, isAuthenticated, loadContent]);
@@ -509,7 +509,7 @@ export default function ConteudoDetailPage() {
     setError(null);
     try {
       await updateLibraryItem(detail.id, payload);
-      await loadContent();
+      await loadContent(true);
       if (message) setFeedback(message);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível salvar alteração.');
@@ -610,7 +610,7 @@ export default function ConteudoDetailPage() {
       setSavingUserState(true);
       try {
         await removeWatchedFromLibrary(detail.id);
-        await loadContent();
+        await loadContent(true);
         setFeedback('Título removido de Assistidos.');
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Erro ao remover de Assistidos.');
@@ -651,7 +651,7 @@ export default function ConteudoDetailPage() {
     try {
       await removeWatchedFromLibrary(detail.id, { removeFromFavorites });
       setRemoveModalOpen(false);
-      await loadContent();
+      await loadContent(true);
       setFeedback('Filme removido de Assistidos. Sessões, notas e histórico preservados.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao remover de Assistidos.');
@@ -688,7 +688,7 @@ export default function ConteudoDetailPage() {
       setNewSessionNote('');
       setNewSessionStartTime('');
       setNewSessionEndTime('');
-      await loadContent();
+      await loadContent(true);
       setFeedback('Sessão de visualização registrada.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao criar sessão.');
@@ -732,7 +732,7 @@ export default function ConteudoDetailPage() {
         note: editNote.trim() || null,
       });
       setEditingSessionId(null);
-      await loadContent();
+      await loadContent(true);
       setFeedback('Sessão atualizada.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao atualizar sessão.');
@@ -746,7 +746,7 @@ export default function ConteudoDetailPage() {
     setError(null);
     try {
       await deleteSession(sessionId);
-      await loadContent();
+      await loadContent(true);
       setFeedback('Sessão removida.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao excluir sessão.');
@@ -2328,7 +2328,7 @@ export default function ConteudoDetailPage() {
             <div className="aspect-video w-full overflow-hidden rounded-[10px] bg-black">
               <iframe
                 title={activeVideo.name ?? `Vídeo de ${detail.title}`}
-                src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeVideo.key)}?autoplay=1`}
+                src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeVideo.key)}?autoplay=1&hl=pt-BR&cc_lang_pref=pt`}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
                 className="h-full w-full"

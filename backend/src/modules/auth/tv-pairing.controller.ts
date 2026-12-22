@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { randomInt } from 'crypto';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { signTvSessionToken } from '../../common/tv-token.util';
@@ -209,6 +210,7 @@ export class TvPairingController {
   }
 
   @Post('password-login')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async passwordLogin(@Body() body: { identifier?: string; password?: string }) {
     const identifier = (body?.identifier ?? '').trim();

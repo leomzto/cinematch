@@ -1331,6 +1331,8 @@ export class CinestreamService {
     if (typeof this.prisma.userSeries?.findMany === 'function') {
       const userSeriesRows = await this.prisma.userSeries.findMany({
         where: { userId },
+        orderBy: { lastInteractionAt: 'desc' },
+        take: 30,
         include: {
           series: {
             include: {

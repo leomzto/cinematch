@@ -651,7 +651,7 @@ public class ClaquetDlnaPlugin extends Plugin {
                 ? "DLNA.ORG_OP=10;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
                 : "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
             respHeaders.append("contentFeatures.dlna.org: ").append(dlnaOp).append("\r\n");
-            if (contentLength >= 0) {
+            if (contentLength >= 0 && status >= 200 && status < 300) {
                 respHeaders.append("Content-Length: ").append(contentLength).append("\r\n");
             }
             if (contentRange != null && !contentRange.isEmpty()) {
@@ -682,12 +682,17 @@ public class ClaquetDlnaPlugin extends Plugin {
     }
 
     private String resolveProxyTargetFromPath(String reqPath) {
-        if (reqPath != null && reqPath.startsWith("/proxy?")) {
+            if (reqPath != null && reqPath.startsWith("/proxy?")) {
             String query = reqPath.substring(7);
             for (String param : query.split("&")) {
                 if (param.startsWith("u=")) {
                     try {
-                        return URLDecoder.decode(param.substring(2), "UTF-8");
+                        String decoded = URLDecoder.decode(param.substring(2), "UTF-8");
+                        String lower = decoded.toLowerCase(Locale.ROOT);
+                        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+                            return decoded;
+                        }
+                        return null;
                     } catch (Exception ignored) {}
                 }
             }

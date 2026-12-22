@@ -264,6 +264,10 @@ export default function BibliotecaPage() {
     if (urlTab === 'watched' || urlTab === 'wishlist' || urlTab === 'favorites' || urlTab === 'rated') {
       setTab(urlTab);
     }
+    const urlType = params.get('type');
+    if (urlType === 'MOVIE' || urlType === 'SERIES' || urlType === 'ALL') {
+      setTypeFilter(urlType);
+    }
   }, []);
 
   const loadSummary = useCallback(async () => {
@@ -863,7 +867,7 @@ export default function BibliotecaPage() {
             </Link>
 
             <Link
-              href="/configuracoes#cfg-privacidade"
+              href="/configuracoes#cfg-conta"
               className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5 transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-hover)]"
             >
               <div className="min-w-0 space-y-0.5">

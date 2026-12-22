@@ -211,6 +211,7 @@ export function TVSearchView({
       if (e.key === 'Backspace') {
         if (queryRef.current.length > 0) {
           e.preventDefault();
+          e.stopPropagation();
           setQuery((q) => q.slice(0, -1));
         }
         return;

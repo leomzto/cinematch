@@ -451,7 +451,22 @@ export function mergeRemotePlaybackProgress(
   const removedMap = loadRemovedProgressMap();
 
   const remoteMap = new Map<string, CinestreamContinueWatchingEntry>();
+  let pendingDeletes: number[] = [];
+  try {
+    const rawPending = window.localStorage.getItem('cinematch:cinestream-pending-deletes-v1');
+    if (rawPending) pendingDeletes = JSON.parse(rawPending) as number[];
+  } catch {
+    // ignore
+  }
+  if (pendingDeletes.length > 0) {
+    for (const delId of pendingDeletes) {
+      void deleteRemotePlaybackProgress(delId);
+    }
+  }
   for (const item of remoteItems) {
+    if (pendingDeletes.includes(item.contentId)) {
+      continue;
+    }
     const removedAt = removedMap[removedProgressKey(item.contentId, userId)];
     if (removedAt && item.updatedAt.localeCompare(removedAt) <= 0) {
       continue;
@@ -527,8 +542,31 @@ export async function deleteRemotePlaybackProgress(contentId: number): Promise<b
     await apiRequest<{ removed: boolean }>(`/cinestream/progress/${contentId}`, {
       method: 'DELETE',
     });
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('cinematch:cinestream-pending-deletes-v1');
+        if (raw) {
+          const parsed = (JSON.parse(raw) as number[]).filter((id) => id !== contentId);
+          window.localStorage.setItem('cinematch:cinestream-pending-deletes-v1', JSON.stringify(parsed));
+        }
+      } catch {
+        // ignore
+      }
+    }
     return true;
   } catch {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('cinematch:cinestream-pending-deletes-v1');
+        const list = raw ? (JSON.parse(raw) as number[]) : [];
+        if (!list.includes(contentId)) {
+          list.push(contentId);
+          window.localStorage.setItem('cinematch:cinestream-pending-deletes-v1', JSON.stringify(list));
+        }
+      } catch {
+        // ignore
+      }
+    }
     return false;
   }
 }

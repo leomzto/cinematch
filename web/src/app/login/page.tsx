@@ -78,6 +78,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
+  const [mfaNotice, setMfaNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [ssoLoading, setSsoLoading] = useState<'oauth_google' | 'oauth_apple' | null>(null);
 
@@ -346,11 +347,23 @@ export default function LoginPage() {
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void signIn.mfa.sendEmailCode()}
+                onClick={async () => {
+                  setLocalError(null);
+                  setMfaNotice(null);
+                  const { error: resendErr } = await signIn.mfa.sendEmailCode();
+                  if (resendErr) {
+                    setLocalError(translateClerkError(resendErr));
+                  } else {
+                    setMfaNotice('Novo código de verificação enviado para o seu e-mail.');
+                  }
+                }}
                 className="touch-manipulation font-medium text-[var(--gold)] hover:underline disabled:opacity-50"
               >
                 Reenviar código
               </button>
+              {mfaNotice ? (
+                <span className="text-[11px] text-emerald-400">{mfaNotice}</span>
+              ) : null}
               <button
                 type="button"
                 disabled={busy}

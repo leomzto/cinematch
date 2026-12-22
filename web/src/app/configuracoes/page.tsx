@@ -83,6 +83,7 @@ import {
 } from '@/lib/preferences';
 import { partitionStreamingProviders } from '@/lib/streaming-providers';
 import {
+  clearApiResponseCache,
   ApiError,
   createUserExport,
   deleteBlock,
@@ -776,6 +777,10 @@ export default function ConfiguracoesPage() {
     setFeedback(null);
     try {
       await resetUserData(resetScope);
+      clearApiResponseCache();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('claquet:library-updated'));
+      }
       setFeedback(`${RESET_SCOPE_COPY[resetScope].title}: operação concluída.`);
       setResetScope(null);
       setResetConfirmText('');
@@ -816,12 +821,12 @@ export default function ConfiguracoesPage() {
           Ajuste tema, classificação indicativa, serviços de streaming, bloqueios e dados LGPD.
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
-          <a
-            href="/auth/login"
+          <Link
+            href="/login"
             className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
-          </a>
+          </Link>
         </div>
       </Card>
     );
@@ -1173,6 +1178,12 @@ export default function ConfiguracoesPage() {
                               const refreshed = await getTraktStatus().catch(() => null);
                               if (refreshed) setTraktStatus(refreshed);
                               setFeedback('Conta Trakt desconectada.');
+                            } catch (err) {
+                              setError(
+                                err instanceof ApiError
+                                  ? err.message
+                                  : 'Não foi possível desconectar a conta Trakt.',
+                              );
                             } finally {
                               setTraktBusy(false);
                             }

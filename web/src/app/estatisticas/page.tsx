@@ -290,7 +290,7 @@ export default function EstatisticasPage() {
                 <div className="text-right">
                   <p className="flex items-center justify-end gap-1 text-lg font-bold text-[var(--primary)]">
                     <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-hidden="true" />
-                    {overview.ratings.averageEffectiveRating !== null
+                    {typeof overview.ratings.averageEffectiveRating === 'number'
                       ? overview.ratings.averageEffectiveRating.toFixed(2)
                       : '—'}
                   </p>

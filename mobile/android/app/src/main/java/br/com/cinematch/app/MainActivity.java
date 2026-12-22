@@ -104,8 +104,10 @@ public class MainActivity extends BridgeActivity {
             settings.setDatabaseEnabled(true);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
             settings.setAllowFileAccess(true);
-            settings.setAllowFileAccessFromFileURLs(true);
-            settings.setAllowUniversalAccessFromFileURLs(true);
+            if ("tv".equals(BuildConfig.FLAVOR)) {
+                settings.setAllowFileAccessFromFileURLs(true);
+                settings.setAllowUniversalAccessFromFileURLs(true);
+            }
             settings.setAllowContentAccess(true);
             webView.setFocusable(true);
             webView.setFocusableInTouchMode(true);
@@ -381,7 +383,8 @@ public class MainActivity extends BridgeActivity {
         Uri data = intent.getData();
         if (data == null) return;
         String url = data.toString();
-        if (url.startsWith("https://cinematch-azure.vercel.app/") && getBridge() != null && getBridge().getWebView() != null) {
+        String host = data.getHost();
+        if ("cinematch-azure.vercel.app".equalsIgnoreCase(host) && getBridge() != null && getBridge().getWebView() != null) {
             pendingAuthResumeReload = false;
             handledAppLinkOnResume = true;
             CookieManager.getInstance().flush();

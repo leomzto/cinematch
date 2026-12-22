@@ -18,6 +18,7 @@ export function initNativeTvAdapters(): void {
   const w = window as Window & {
     tizen?: TizenGlobal;
     webOS?: WebOSGlobal;
+    webOSSystem?: WebOSGlobal;
     ClaquetNativeApp?: {
       exitApp?: () => void;
       hideSplash?: () => void;
@@ -25,8 +26,10 @@ export function initNativeTvAdapters(): void {
     };
   };
 
+  const isWebOsEnv = Boolean(w.webOS || w.webOSSystem);
+
   try {
-    document.documentElement.dataset.tvPlatform = w.tizen ? 'tizen' : w.webOS ? 'webos' : 'web';
+    document.documentElement.dataset.tvPlatform = w.tizen ? 'tizen' : isWebOsEnv ? 'webos' : 'web';
   } catch {
     // ignore
   }
@@ -125,6 +128,11 @@ export function initNativeTvAdapters(): void {
       if (ev.keyCode === 10182 || ev.key === 'Exit') {
         ev.preventDefault();
         ev.stopPropagation();
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+        } catch {
+          // ignore
+        }
         w.ClaquetNativeApp?.exitApp?.();
       }
     });
@@ -178,17 +186,17 @@ export function initNativeTvAdapters(): void {
       window.dispatchEvent(new CustomEvent('claquet:network-lost'));
     });
     document.addEventListener('contextmenu', (ev: Event) => {
-      if (w.tizen || w.webOS) {
+      if (w.tizen || isWebOsEnv) {
         ev.preventDefault();
       }
     });
     document.addEventListener('dragstart', (ev: Event) => {
-      if (w.tizen || w.webOS) {
+      if (w.tizen || isWebOsEnv) {
         ev.preventDefault();
       }
     });
     document.addEventListener('selectstart', (ev: Event) => {
-      if (w.tizen || w.webOS) {
+      if (w.tizen || isWebOsEnv) {
         ev.preventDefault();
       }
     });
@@ -216,6 +224,10 @@ export function initNativeTvAdapters(): void {
         try {
           if (w.webOS?.platformBack) {
             w.webOS.platformBack();
+            return;
+          }
+          if (w.webOSSystem?.platformBack) {
+            w.webOSSystem.platformBack();
             return;
           }
           const palm = (w as Window & { PalmSystem?: { deactivate?: () => void } }).PalmSystem;

@@ -58,7 +58,7 @@ function formatDaysUntil(daysUntil: number | null): string | null {
 }
 
 export default function CalendarioPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [typeFilter, setTypeFilter] = useState<'ALL' | ContentType>('ALL');
   const [period, setPeriod] = useState<CalendarPeriod>('MONTH');
   const [onlyTracked, setOnlyTracked] = useState(false);
@@ -91,8 +91,9 @@ export default function CalendarioPage() {
   }, [typeFilter, period, onlyTracked, onlyCompatible, isAuthenticated]);
 
   useEffect(() => {
+    if (authLoading) return;
     void loadCalendar();
-  }, [loadCalendar]);
+  }, [authLoading, loadCalendar]);
 
   async function handleToggleAlert(entry: CalendarEntryDto) {
     if (!isAuthenticated || busyAlertId !== null) return;
@@ -270,8 +271,8 @@ export default function CalendarioPage() {
                 {onlyCompatible ? (
                   <p className="text-xs">
                     Você pode ajustar gêneros e preferências em{' '}
-                    <Link href="/preferencias" className="font-semibold text-[var(--primary)] hover:underline">
-                      Preferências
+                    <Link href="/perfil/gosto" className="font-semibold text-[var(--primary)] hover:underline">
+                      Preferências de Gosto
                     </Link>{' '}
                     ou{' '}
                     <Link href="/configuracoes" className="font-semibold text-[var(--primary)] hover:underline">

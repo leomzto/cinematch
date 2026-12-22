@@ -97,6 +97,28 @@ public class ClaquetUpdaterPlugin extends Plugin {
             if (call != null) call.reject("URL do APK inválida.");
             return;
         }
+        final Context appContext = context.getApplicationContext();
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !appContext.getPackageManager().canRequestPackageInstalls()
+        ) {
+            String permissionMsg =
+                "Autorize a instalação de apps desconhecidos para o Claquet nas Configurações e toque em Atualizar Agora novamente.";
+            Intent settingsIntent = new Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + appContext.getPackageName())
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            MAIN_HANDLER.post(() -> {
+                try {
+                    appContext.startActivity(settingsIntent);
+                } catch (Exception ignored) {}
+                emitProgress(webView, listener, 0, "error", permissionMsg);
+                if (call != null) {
+                    call.reject(permissionMsg);
+                }
+            });
+            return;
+        }
         if (!IS_DOWNLOADING.compareAndSet(false, true)) {
             String msg = "Download de atualização já está em andamento.";
             emitProgress(webView, listener, 0, "error", msg);
@@ -104,7 +126,6 @@ public class ClaquetUpdaterPlugin extends Plugin {
             return;
         }
 
-        final Context appContext = context.getApplicationContext();
         EXECUTOR.execute(() -> {
             HttpURLConnection connection = null;
             File apkFile = null;

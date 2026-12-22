@@ -95,6 +95,9 @@ function tizenLegacyCssPlugin(): AcceptedPlugin {
       });
 
       root.walkDecls((decl) => {
+        if (typeof decl.value === 'string' && /\s+in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/i.test(decl.value)) {
+          decl.value = decl.value.replace(/\s+in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/gi, '');
+        }
         const pair = LOGICAL_PAIR_MAP[decl.prop];
         if (pair) {
           const args = splitCssArgs(decl.value);

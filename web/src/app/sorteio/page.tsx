@@ -85,6 +85,22 @@ export default function SorteioPage() {
     setError(null);
     try {
       await updateLibraryItem(drawnItem.id, { isWatched: true, liked });
+      setDrawnItem((prev) =>
+        prev
+          ? {
+              ...prev,
+              userState: {
+                ...(prev.userState ?? {}),
+                inWishlist: prev.userState?.inWishlist ?? false,
+                isFavorite: prev.userState?.isFavorite ?? false,
+                rating: prev.userState?.rating ?? null,
+                effectiveRating: prev.userState?.effectiveRating ?? null,
+                isWatched: true,
+                liked,
+              },
+            }
+          : prev,
+      );
       setMarkWatchedModalOpen(false);
       setFeedback(
         `"${drawnItem.title}" marcado como Assistido (${liked ? 'Gostei' : 'Não gostei'})!`,

@@ -41,6 +41,7 @@ import {
   type InternalAudioTrackOption,
 } from '@/lib/cinestream-player-utils';
 import {
+  buildSubtitleProxyFallbackUrl,
   DEFAULT_SUBTITLE_SETTINGS,
   getActiveSubtitleCues,
   loadSubtitleSettings,
@@ -650,7 +651,13 @@ export function CineStreamPlayer({
           const primaryUrl = resolveSubtitleFetchUrl(sub.url, apiBaseUrl);
           if (!primaryUrl) return;
           try {
-            const res = await fetch(primaryUrl, { signal: controller.signal });
+            let res = await fetch(primaryUrl, { signal: controller.signal });
+            if (!res.ok) {
+              const proxyUrl = buildSubtitleProxyFallbackUrl(primaryUrl, apiBaseUrl);
+              if (proxyUrl) {
+                res = await fetch(proxyUrl, { signal: controller.signal });
+              }
+            }
             if (!res.ok) {
               if (sub.format === 'srt' || sub.url.includes('/subtitles/proxy')) {
                 hadError = true;
@@ -1458,13 +1465,6 @@ export function CineStreamPlayer({
             ref={videoRef}
             playsInline
             preload="metadata"
-            crossOrigin={
-              resolvedTracks.some(
-                (t) => !t.resolvedUrl.startsWith('blob:') && !t.resolvedUrl.startsWith('data:'),
-              )
-                ? 'anonymous'
-                : undefined
-            }
             onClick={toggleControlsVisibility}
             onDoubleClick={() => void toggleFullscreen()}
             className="h-full w-full bg-black object-contain"

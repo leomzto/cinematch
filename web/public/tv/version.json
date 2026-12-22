@@ -1,19 +1,19 @@
 {
-  "version": "1.8.83",
-  "versionCode": 108,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.83/Claquet-TV-v1.8.83-AndroidTV.apk",
+  "version": "1.8.84",
+  "versionCode": 109,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.84/Claquet-TV-v1.8.84-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.83: Coleções com touch-manipulation nas ações dos cards (Abrir, Duplicar, Fixar, Lixeira, Restaurar, Excluir); TVHeroBanner com aria-hidden='true' nos ícones de lista e setas; Tizen/webOS bloqueando selectstart acidental e aplicando pointer-events: none na imagem de [data-tv-hero-banner]; Android DLNA fetchDeviceDescription com setUseCaches(false).",
+  "changelog": "v1.8.84: Correção definitiva de remoção em Continuar Assistindo (fila offline + merge remoto no /tv), comparação semver em Verificar Atualizações, desbloqueio do TVUpdateModal após abrir instalador, privilégio tv.inputdevice no Tizen, detecção webOSSystem, remoção de 'in oklab' no CSS legado de TV, guarda AbortController no player de TV, correções em Descoberta/Conteúdo/Calendário/Configurações e rate-limit/otimização no backend.",
   "tv": {
-    "version": "1.8.83",
-    "versionCode": 108,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.83/Claquet-TV-v1.8.83-AndroidTV.apk",
+    "version": "1.8.84",
+    "versionCode": 109,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.84/Claquet-TV-v1.8.84-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.83",
-    "versionCode": 108,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.83/Claquet-v1.8.83-Android-Mobile.apk",
+    "version": "1.8.84",
+    "versionCode": 109,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.84/Claquet-v1.8.84-Android-Mobile.apk",
     "mandatory": false
   }
 }

@@ -201,7 +201,26 @@ export function TVSettingsView({
       const resolvedVersionCode = target.versionCode ?? data.versionCode;
       const resolvedMandatory = target.mandatory ?? data.mandatory;
       const resolvedNotes = data.changelog || data.notes;
-      if (latest && latest !== CLAQUET_APP_VERSION && resolvedApkUrl && onUpdateAvailable) {
+      const normalizeVer = (v?: string | null) => String(v ?? '').trim().replace(/^v/i, '');
+      const compareSemver = (a: string, b: string) => {
+        const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+        const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+          const da = pa[i] ?? 0;
+          const db = pb[i] ?? 0;
+          if (da !== db) return da - db;
+        }
+        return 0;
+      };
+      const tvPlatform =
+        typeof document !== 'undefined' ? document.documentElement.dataset.tvPlatform : undefined;
+      if (tvPlatform === 'tizen' || tvPlatform === 'webos') {
+        setUpdateFeedback('Smart TVs Tizen/webOS são atualizadas via pacote da loja/instalador.');
+        return;
+      }
+      const normLatest = normalizeVer(latest);
+      const normCurrent = normalizeVer(CLAQUET_APP_VERSION);
+      if (latest && normLatest && compareSemver(normLatest, normCurrent) > 0 && resolvedApkUrl && onUpdateAvailable) {
         onUpdateAvailable({
           version: latest,
           versionCode: resolvedVersionCode,
@@ -214,7 +233,7 @@ export function TVSettingsView({
         setUpdateFeedback('App já está na versão mais recente.');
       }
     } catch {
-      setUpdateFeedback('App já está na versão mais recente.');
+      setUpdateFeedback('Não foi possível verificar atualizações agora. Tente novamente.');
     } finally {
       setCheckingUpdate(false);
     }
