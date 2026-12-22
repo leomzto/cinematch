@@ -548,7 +548,10 @@ export default function CineStreamHomePage() {
     fetchRemotePlaybackProgress()
       .then((res) => {
         if (cancelled) return;
-        const merged = mergeRemotePlaybackProgress(activeUserId, res.items ?? []);
+        const merged = mergeRemotePlaybackProgress(
+          activeUserId,
+          res.continueWatching ?? res.items ?? [],
+        );
         setContinueList(merged.continueWatching);
         for (const pending of merged.pendingSync) {
           void syncPlaybackProgressToServer(pending);

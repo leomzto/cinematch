@@ -13,6 +13,7 @@ import {
   partitionSourcesByPtBr,
   pickBestTrailer,
   listTrailerKeys,
+  removePlaybackProgress,
   syncPlaybackProgressToServer,
   type CinestreamCatalogItem,
   type CinestreamCatalogShelf,
@@ -294,10 +295,20 @@ export default function ClaquetTvPage() {
     }
   }, []);
 
-  const handleRemoveContinueWatching = useCallback(async (item: TVCatalogRailItem) => {
-    setContinueWatching((prev) => prev.filter((cw) => cw.contentId !== item.id));
-    await deleteRemotePlaybackProgress(item.id);
-  }, []);
+  const handleRemoveContinueWatching = useCallback(
+    async (item: TVCatalogRailItem) => {
+      removePlaybackProgress(item.id, user?.id ?? null);
+      setContinueWatching((prev) => prev.filter((cw) => cw.contentId !== item.id));
+      setUserBadges((prev) => {
+        const key = String(item.id);
+        const existing = prev[key];
+        if (!existing || existing.seriesStatus !== 'IN_PROGRESS') return prev;
+        return { ...prev, [key]: { ...existing, seriesStatus: undefined } };
+      });
+      await deleteRemotePlaybackProgress(item.id);
+    },
+    [user?.id],
+  );
 
   const loadUserBadges = useCallback(async () => {
     if (!user) {

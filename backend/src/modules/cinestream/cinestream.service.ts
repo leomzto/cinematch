@@ -1780,6 +1780,13 @@ export class CinestreamService {
     await this.prisma.cineStreamPlaybackProgress.deleteMany({
       where: { userId, contentId },
     });
+    // Evita que a reconciliação com userSeries ressuscite a série em Continuar Assistindo após remoção explícita
+    if (typeof this.prisma.userSeries?.updateMany === 'function') {
+      await this.prisma.userSeries.updateMany({
+        where: { userId, seriesId: contentId, status: 'WATCHING' },
+        data: { status: 'PAUSED' },
+      });
+    }
     return { removed: true, contentId };
   }
 }

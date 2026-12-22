@@ -31,6 +31,7 @@ import {
 } from '@/components/cinestream/SubtitleSettingsPanel';
 import { Button } from '@/components/ui/Button';
 import { useClaquetCast } from '@/context/ClaquetCastContext';
+import { getApiBaseUrl } from '@/lib/api';
 import type { CinestreamSource } from '@/lib/cinestream-api';
 import type { CastSeasonItem } from '@/lib/claquet-cast/types';
 import {
@@ -45,6 +46,7 @@ import {
   loadSubtitleSettings,
   parseVttCues,
   probeStreamSource,
+  resolveSubtitleFetchUrl,
   saveSubtitleSettings,
   type SubtitleCue,
   type SubtitleSettings,
@@ -640,11 +642,15 @@ export function CineStreamPlayer({
       const nextCues: Record<string, SubtitleCue[]> = {};
       let hadError = false;
 
+      const apiBaseUrl = getApiBaseUrl();
+
       await Promise.all(
         externalSubs.map(async ({ sub, key }) => {
           if (!sub.url) return;
+          const primaryUrl = resolveSubtitleFetchUrl(sub.url, apiBaseUrl);
+          if (!primaryUrl) return;
           try {
-            const res = await fetch(sub.url, { signal: controller.signal });
+            const res = await fetch(primaryUrl, { signal: controller.signal });
             if (!res.ok) {
               if (sub.format === 'srt' || sub.url.includes('/subtitles/proxy')) {
                 hadError = true;

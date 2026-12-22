@@ -219,6 +219,52 @@ export interface CinestreamContinueWatchingEntry {
 }
 
 const PROGRESS_STORAGE_KEY = 'cinematch:cinestream-progress-v1';
+const REMOVED_PROGRESS_STORAGE_KEY = 'cinematch:cinestream-removed-progress-v1';
+
+function removedProgressKey(contentId: number, userId?: string | null): string {
+  return `${userId ?? 'anon'}:${contentId}`;
+}
+
+function loadRemovedProgressMap(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(REMOVED_PROGRESS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function markRemovedProgress(contentId: number, userId?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = loadRemovedProgressMap();
+    map[removedProgressKey(contentId, userId)] = new Date().toISOString();
+    const entries = Object.entries(map)
+      .sort((a, b) => b[1].localeCompare(a[1]))
+      .slice(0, 100);
+    window.localStorage.setItem(REMOVED_PROGRESS_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearRemovedProgress(contentId: number, userId?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = loadRemovedProgressMap();
+    const key = removedProgressKey(contentId, userId);
+    if (key in map) {
+      delete map[key];
+      window.localStorage.setItem(REMOVED_PROGRESS_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export async function getCinestreamCatalog(params: {
   type?: 'ALL' | ContentType;
@@ -322,6 +368,7 @@ export function getSavedPlaybackProgress(
 
 export function savePlaybackProgress(entry: CinestreamContinueWatchingEntry): void {
   if (typeof window === 'undefined') return;
+  clearRemovedProgress(entry.contentId, entry.userId ?? null);
   try {
     const current = loadRawPlaybackProgressList();
     const entryUserKey = entry.userId ?? null;
@@ -348,7 +395,7 @@ export async function fetchRemotePlaybackProgress(): Promise<{
   return apiRequest<{
     items: CinestreamContinueWatchingEntry[];
     continueWatching: CinestreamContinueWatchingEntry[];
-  }>('/cinestream/progress');
+  }>('/cinestream/progress', { cache: 'no-store' });
 }
 
 export async function syncPlaybackProgressToServer(
@@ -401,9 +448,14 @@ export function mergeRemotePlaybackProgress(
   const allLocal = loadRawPlaybackProgressList();
   const otherUsersEntries = allLocal.filter((item) => (item.userId ?? null) !== userId);
   const localUserEntries = allLocal.filter((item) => (item.userId ?? null) === userId);
+  const removedMap = loadRemovedProgressMap();
 
   const remoteMap = new Map<string, CinestreamContinueWatchingEntry>();
   for (const item of remoteItems) {
+    const removedAt = removedMap[removedProgressKey(item.contentId, userId)];
+    if (removedAt && item.updatedAt.localeCompare(removedAt) <= 0) {
+      continue;
+    }
     remoteMap.set(progressEntryKey(item), { ...item, userId });
   }
 
@@ -414,6 +466,9 @@ export function mergeRemotePlaybackProgress(
     const key = progressEntryKey(localItem);
     const remoteItem = remoteMap.get(key);
     if (!remoteItem) {
+      if (removedMap[removedProgressKey(localItem.contentId, userId)]) {
+        continue;
+      }
       mergedMap.set(key, localItem);
       if (pendingSync.length < 10) {
         pendingSync.push(localItem);
@@ -454,6 +509,7 @@ export function removePlaybackProgress(
 ): CinestreamContinueWatchingEntry[] {
   if (typeof window === 'undefined') return [];
   const normalizedUserId = userId ?? null;
+  markRemovedProgress(contentId, normalizedUserId);
   try {
     const current = loadRawPlaybackProgressList();
     const next = current.filter(

@@ -1,19 +1,19 @@
 {
-  "version": "1.8.23",
-  "versionCode": 48,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.23/Claquet-TV-v1.8.23-AndroidTV.apk",
+  "version": "1.8.24",
+  "versionCode": 49,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.24/Claquet-TV-v1.8.24-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.23: AddonStoreSection com decoding=async/loading=lazy/touch-manipulation, TVProfileView e TVSearchView com paridade de layout sem flex-gap para LG webOS, guarda de orientação paisagem/imersiva na Android TV (ClaquetDlnaPlugin) e suporte à tecla Exit no Samsung Tizen + evento claquet:tv-relaunch no webOS.",
+  "changelog": "v1.8.24: legendas customizadas cross-platform no TVPlayerOverlay (Android TV/Tizen/webOS/Web) com fallback via proxy e suporte SRT->VTT, fallback de proxy em CineStreamPlayer, permissão setAllowFileAccessFromFileURLs na WebView Android TV e correção definitiva da remoção de Continuar Assistindo (sem ressurreição por cache local ou userSeries).",
   "tv": {
-    "version": "1.8.23",
-    "versionCode": 48,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.23/Claquet-TV-v1.8.23-AndroidTV.apk",
+    "version": "1.8.24",
+    "versionCode": 49,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.24/Claquet-TV-v1.8.24-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.23",
-    "versionCode": 48,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.23/Claquet-v1.8.23-Android-Mobile.apk",
+    "version": "1.8.24",
+    "versionCode": 49,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.8.24/Claquet-v1.8.24-Android-Mobile.apk",
     "mandatory": false
   }
 }

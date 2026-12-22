@@ -185,6 +185,42 @@ export function getActiveSubtitleCues(
   return active;
 }
 
+/**
+ * Resolve uma URL de legenda (relativa ao backend ou absoluta) para fetch seguro
+ * em Web, Mobile Capacitor e Smart TVs empacotadas (file:// / capacitor://).
+ */
+export function resolveSubtitleFetchUrl(rawUrl: string, apiBaseUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (/^(?:https?:|blob:|data:)/i.test(trimmed)) {
+    return trimmed;
+  }
+  const normalizedBase = apiBaseUrl.trim().replace(/\/+$/, '');
+  if (/^\/api\/v1(?:\/|$)/i.test(trimmed)) {
+    return `${normalizedBase}${trimmed.replace(/^\/api\/v1/i, '')}`;
+  }
+  if (trimmed.startsWith('/')) {
+    const originBase = normalizedBase.replace(/\/api\/v1\/?$/i, '');
+    return `${originBase}${trimmed}`;
+  }
+  return trimmed;
+}
+
+/**
+ * Monta URL de fallback via proxy de legendas do Claquet (CORS + SRT->VTT)
+ * quando o fetch direto falha por CORS ou restrição de origem em WebViews de TV/Mobile.
+ */
+export function buildSubtitleProxyFallbackUrl(
+  rawUrl: string,
+  apiBaseUrl: string,
+): string | null {
+  const trimmed = rawUrl.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  if (trimmed.includes('/cinestream/addons/subtitles/proxy')) return null;
+  const normalizedBase = apiBaseUrl.trim().replace(/\/+$/, '');
+  return `${normalizedBase}/cinestream/addons/subtitles/proxy?url=${encodeURIComponent(trimmed)}`;
+}
+
 export type SourceProbeStatus = 'ok' | 'broken' | 'unknown';
 
 /**

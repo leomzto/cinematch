@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import fs from 'node:fs';
@@ -11,9 +11,15 @@ import { initNativeTvAdapters } from '../../../../../tv/core/src/native-tv-adapt
 import { MediaCard } from '../MediaCard';
 import { MediaRail } from '../MediaRail';
 import { RatingPopcornSelector } from '../RatingPopcornSelector';
+import { TVPlayerOverlay } from '../TVPlayerOverlay';
 import { TVSearchView } from '../TVSearchView';
 import { TVSettingsView } from '../TVSettingsView';
 import { useTVGridNavigation } from '../useTVGridNavigation';
+import {
+  mergeRemotePlaybackProgress,
+  removePlaybackProgress,
+  savePlaybackProgress,
+} from '@/lib/cinestream-api';
 import {
   CLAQUET_APP_VERSION,
   DEFAULT_TV_PREFERENCES,
@@ -21,6 +27,7 @@ import {
 } from '../tv-types';
 
 vi.mock('@/lib/api', () => ({
+  getApiBaseUrl: () => 'http://localhost:3001/api/v1',
   apiRequest: vi.fn().mockResolvedValue({
     items: [],
     page: 1,
@@ -586,5 +593,101 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     expect(leftPane).toHaveClass('md:w-[36%]');
     expect(rightPane).not.toBeNull();
     expect(searchCard).toHaveClass('sm:w-1/3');
+  });
+
+  it('v1.8.24: TVPlayerOverlay converte legenda SRT e exibe overlay customizado sincronizado com currentTime', async () => {
+    const srtPayload = '1\n00:00:01,000 --> 00:00:05,000\nOlá Android TV\n';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      text: async () => srtPayload,
+    } as Response);
+
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Matrix"
+        sources={[
+          {
+            providerId: 'king-cine',
+            providerName: 'King Cine',
+            kind: 'DIRECT_PLAYBACK',
+            url: 'https://cdn.example.com/movie.mp4',
+            format: 'MP4',
+            quality: '1080p',
+            hasPtBrAudio: false,
+            audioTracks: [],
+            subtitleTracks: [
+              {
+                code: 'pt-BR',
+                label: 'Português (BR)',
+                url: 'https://subs.example.com/matrix.srt',
+                format: 'srt',
+                isDefault: true,
+              },
+            ],
+          },
+        ]}
+        preferences={{ ...DEFAULT_TV_PREFERENCES, subtitleLanguage: 'pt-BR' }}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://subs.example.com/matrix.srt',
+        expect.any(Object),
+      );
+    });
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'currentTime', { value: 2.5, writable: true, configurable: true });
+    Object.defineProperty(video, 'duration', { value: 120, writable: true, configurable: true });
+
+    await act(async () => {
+      fireEvent.timeUpdate(video);
+    });
+
+    await waitFor(() => {
+      const overlay = container.querySelector('[data-tv-subtitle-overlay="true"]');
+      expect(overlay).not.toBeNull();
+      expect(overlay).toHaveTextContent('Olá Android TV');
+    });
+
+    fetchSpy.mockRestore();
+  });
+
+  it('v1.8.24: mergeRemotePlaybackProgress não ressuscita itens removidos do servidor', () => {
+    window.localStorage.clear();
+    savePlaybackProgress({
+      userId: 'user-1',
+      contentId: 999,
+      type: 'MOVIE',
+      title: 'Filme Removido',
+      posterPath: null,
+      backdropPath: null,
+      positionSeconds: 120,
+      durationSeconds: 3600,
+      completed: false,
+      updatedAt: '2026-12-22T03:00:00.000Z',
+    });
+
+    removePlaybackProgress(999, 'user-1');
+
+    const merged = mergeRemotePlaybackProgress('user-1', [
+      {
+        userId: 'user-1',
+        contentId: 999,
+        type: 'MOVIE',
+        title: 'Filme Removido',
+        posterPath: null,
+        backdropPath: null,
+        positionSeconds: 120,
+        durationSeconds: 3600,
+        completed: false,
+        updatedAt: '2026-12-22T03:00:00.000Z',
+      },
+    ]);
+    expect(merged.continueWatching).toEqual([]);
+    expect(merged.pendingSync).toEqual([]);
   });
 });

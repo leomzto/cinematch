@@ -77,7 +77,7 @@ export class CinestreamController {
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) res: Response,
   ) {
-    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
     return this.cinestreamService.listPlaybackProgress(user.id);
   }
 

@@ -26,11 +26,20 @@ import {
   RotateCw,
   SkipForward,
 } from 'lucide-react';
+import { getApiBaseUrl } from '@/lib/api';
 import {
   isSourcePtBrAudio,
   type CinestreamSeasonInfo,
   type CinestreamSource,
 } from '@/lib/cinestream-api';
+import { convertSrtToVtt } from '@/lib/cinestream-player-utils';
+import {
+  buildSubtitleProxyFallbackUrl,
+  getActiveSubtitleCues,
+  parseVttCues,
+  resolveSubtitleFetchUrl,
+  type SubtitleCue,
+} from '@/lib/cinestream-subtitle-settings';
 import {
   tmdbImageUrl,
   type TVCatalogRailItem,
@@ -350,6 +359,10 @@ export function TVPlayerOverlay({
   const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>('medium');
   const [subtitleColor, setSubtitleColor] = useState<SubtitleColor>('white');
   const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState(0);
+  const [parsedSubtitleCues, setParsedSubtitleCues] = useState<Record<number, SubtitleCue[]>>({});
+  const [convertedTrackUrls, setConvertedTrackUrls] = useState<Record<number, string>>({});
+  const [activeSubtitleLines, setActiveSubtitleLines] = useState<string[]>([]);
+  const lastSubtitleTextRef = useRef<string>('');
   const [nextEpCountdown, setNextEpCountdown] = useState<number | null>(null);
   const nextEpCountdownRef = useRef<number | null>(null);
   nextEpCountdownRef.current = nextEpCountdown;
@@ -415,15 +428,128 @@ export function TVPlayerOverlay({
     setSelectedSubtitleIndex(defaultIdx >= 0 ? defaultIdx : 0);
   }, [activeSource, preferences.subtitleLanguage]);
 
+  useEffect(() => {
+    const createdBlobUrls: string[] = [];
+    const tracks = activeSource?.subtitleTracks ?? [];
+    if (tracks.length === 0) {
+      setParsedSubtitleCues({});
+      setConvertedTrackUrls({});
+      lastSubtitleTextRef.current = '';
+      setActiveSubtitleLines([]);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    const apiBaseUrl = getApiBaseUrl();
+
+    void (async () => {
+      const nextCues: Record<number, SubtitleCue[]> = {};
+      const nextUrls: Record<number, string> = {};
+
+      await Promise.all(
+        tracks.map(async (sub, idx) => {
+          if (!sub.url) return;
+          const primaryUrl = resolveSubtitleFetchUrl(sub.url, apiBaseUrl);
+          if (!primaryUrl) return;
+
+          const fetchSubtitleText = async (targetUrl: string): Promise<string> => {
+            const res = await fetch(targetUrl, { signal: controller.signal });
+            if (!res.ok) {
+              throw new Error(`HTTP ${res.status}`);
+            }
+            return res.text();
+          };
+
+          try {
+            let rawText: string;
+            try {
+              rawText = await fetchSubtitleText(primaryUrl);
+            } catch (primaryErr) {
+              if (primaryErr instanceof DOMException && primaryErr.name === 'AbortError') {
+                throw primaryErr;
+              }
+              const proxyUrl = buildSubtitleProxyFallbackUrl(primaryUrl, apiBaseUrl);
+              if (!proxyUrl) throw primaryErr;
+              rawText = await fetchSubtitleText(proxyUrl);
+            }
+            if (cancelled) return;
+            const clean = rawText.replace(/^\uFEFF/, '').trim();
+            const vttText = /^WEBVTT\b/i.test(clean) ? `${clean}\n` : convertSrtToVtt(rawText);
+            const cues = parseVttCues(vttText);
+            if (cues.length > 0) {
+              nextCues[idx] = cues;
+            }
+            if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+              const blob = new Blob([vttText], { type: 'text/vtt;charset=utf-8' });
+              const blobUrl = URL.createObjectURL(blob);
+              createdBlobUrls.push(blobUrl);
+              nextUrls[idx] = blobUrl;
+            }
+          } catch {
+            // Mantém fallback via <track src={sub.url}> caso o fetch falhe
+          }
+        }),
+      );
+
+      if (!cancelled) {
+        setParsedSubtitleCues(nextCues);
+        setConvertedTrackUrls(nextUrls);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      for (const blobUrl of createdBlobUrls) {
+        URL.revokeObjectURL(blobUrl);
+      }
+    };
+  }, [activeSource]);
+
+  const refreshActiveSubtitleOverlay = useCallback(
+    (timeSeconds: number) => {
+      if (!subtitlesEnabled) {
+        if (lastSubtitleTextRef.current !== '') {
+          lastSubtitleTextRef.current = '';
+          setActiveSubtitleLines([]);
+        }
+        return;
+      }
+      const cues = parsedSubtitleCues[selectedSubtitleIndex] ?? [];
+      if (cues.length === 0) {
+        if (lastSubtitleTextRef.current !== '') {
+          lastSubtitleTextRef.current = '';
+          setActiveSubtitleLines([]);
+        }
+        return;
+      }
+      const lines = getActiveSubtitleCues(cues, timeSeconds, subtitleDelaySeconds);
+      const joined = lines.join('\n');
+      if (joined !== lastSubtitleTextRef.current) {
+        lastSubtitleTextRef.current = joined;
+        setActiveSubtitleLines(lines);
+      }
+    },
+    [subtitlesEnabled, parsedSubtitleCues, selectedSubtitleIndex, subtitleDelaySeconds],
+  );
+
+  useEffect(() => {
+    refreshActiveSubtitleOverlay(videoRef.current?.currentTime ?? 0);
+  }, [refreshActiveSubtitleOverlay]);
+
   const syncVideoSubtitles = useCallback(() => {
     const video = videoRef.current;
     if (!video || !video.textTracks) return;
+    const hasCustomCues =
+      subtitlesEnabled && (parsedSubtitleCues[selectedSubtitleIndex]?.length ?? 0) > 0;
     const tracks = video.textTracks;
     for (let i = 0; i < tracks.length; i += 1) {
       const track = tracks[i];
       if (!track) continue;
       const shouldShow = subtitlesEnabled && i === selectedSubtitleIndex;
-      track.mode = shouldShow ? 'showing' : 'disabled';
+      // Quando o overlay customizado está ativo (funciona em Android TV/Tizen/webOS sem bloqueio de <track> cross-origin), ocultamos o cue nativo para evitar legenda duplicada
+      track.mode = shouldShow ? (hasCustomCues ? 'hidden' : 'showing') : 'disabled';
       if (track.cues) {
         for (let c = 0; c < track.cues.length; c += 1) {
           const cue = track.cues[c];
@@ -442,7 +568,7 @@ export function TVPlayerOverlay({
         }
       }
     }
-  }, [subtitlesEnabled, selectedSubtitleIndex, subtitleDelaySeconds]);
+  }, [subtitlesEnabled, selectedSubtitleIndex, subtitleDelaySeconds, parsedSubtitleCues]);
 
   useEffect(() => {
     syncVideoSubtitles();
@@ -1065,6 +1191,7 @@ export function TVPlayerOverlay({
           const d = e.currentTarget.duration || 0;
           seekBarRef.current?.syncTime(e.currentTarget.currentTime, d);
           syncVideoSubtitles();
+          refreshActiveSubtitleOverlay(e.currentTarget.currentTime);
           if (lastSavedProgressAtRef.current === 0) {
             flushCurrentProgress();
           }
@@ -1073,6 +1200,7 @@ export function TVPlayerOverlay({
           const t = e.currentTarget.currentTime;
           const d = e.currentTarget.duration || 0;
           seekBarRef.current?.syncTime(t, d);
+          refreshActiveSubtitleOverlay(t);
           const now = Date.now();
           if (onProgress && d > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
             lastSavedProgressAtRef.current = now;
@@ -1104,7 +1232,7 @@ export function TVPlayerOverlay({
             <track
               key={`${sub.code}-${i}`}
               kind="subtitles"
-              src={sub.url}
+              src={convertedTrackUrls[i] ?? sub.url}
               srcLang={sub.code}
               label={sub.label}
               default={i === selectedSubtitleIndex}
@@ -1112,6 +1240,31 @@ export function TVPlayerOverlay({
             />
           ))}
       </video>
+
+      {subtitlesEnabled && activeSubtitleLines.length > 0 && !screensaverActive && (
+        <div
+          data-tv-subtitle-overlay="true"
+          className={`pointer-events-none fixed inset-x-0 z-25 flex justify-center px-8 transition-none ${
+            hudVisible ? 'bottom-32' : 'bottom-12'
+          }`}
+        >
+          <div
+            className="max-w-[82%] rounded-xl bg-black/75 px-5 py-2 text-center font-semibold leading-snug"
+            style={{
+              fontSize:
+                subtitleSize === 'small' ? '1.15rem' : subtitleSize === 'large' ? '2rem' : '1.5rem',
+              color: subtitleColor === 'yellow' ? '#facc15' : '#ffffff',
+              textShadow: '0 2px 8px rgba(0,0,0,0.95)',
+            }}
+          >
+            {activeSubtitleLines.map((line, idx) => (
+              <div key={idx} className="whitespace-pre-line">
+                {line}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Buffering / Erro */}
       {buffering && !errorMsg && !screensaverActive && (

@@ -99,3 +99,12 @@ select:focus,
 [data-webos-cursor="visible"] [data-tv-nav] {
   cursor: pointer;
 }
+
+/* Legendas customizadas do player TV (garante visibilidade em Android TV / Tizen / webOS acima do <video> e abaixo do HUD) */
+[data-tv-subtitle-overlay="true"] {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  pointer-events: none;
+}
