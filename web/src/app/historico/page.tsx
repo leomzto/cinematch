@@ -528,6 +528,12 @@ export default function HistoricoPage() {
         subtitle="Revisite as sessões e anotações que construíram o seu repertório."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/estatisticas"
+              className="inline-flex h-[40px] items-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]"
+            >
+              Ver Estatísticas
+            </Link>
             <Button
               variant="secondary"
               onClick={() => setImportModalOpen(true)}

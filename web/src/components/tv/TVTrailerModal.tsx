@@ -23,8 +23,7 @@ export function TVTrailerModal({
   onClose,
 }: TVTrailerModalProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [focusedIdx, setFocusedIdx] = useState(0);
+  const controlsBarRef = useRef<HTMLDivElement | null>(null);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [trailerIdx, setTrailerIdx] = useState(0);
@@ -59,7 +58,8 @@ export function TVTrailerModal({
   }, [onClose, returnFocusEl]);
 
   useEffect(() => {
-    btnRefs.current[0]?.focus();
+    const firstBtn = controlsBarRef.current?.querySelector<HTMLButtonElement>('button');
+    firstBtn?.focus();
   }, []);
 
   const togglePlay = useCallback(() => {
@@ -120,8 +120,18 @@ export function TVTrailerModal({
         toggleMute();
         return;
       }
+      if ((k === 'MediaTrackNext' || kc === 417 || kc === 176) && allKeys.length > 1) {
+        e.preventDefault();
+        e.stopPropagation();
+        setTrailerIdx((prev) => (prev + 1) % allKeys.length);
+        return;
+      }
       if (kc === 23) {
-        const activeBtn = btnRefs.current[focusedIdx];
+        const activeBtn =
+          document.activeElement instanceof HTMLButtonElement &&
+          controlsBarRef.current?.contains(document.activeElement)
+            ? document.activeElement
+            : controlsBarRef.current?.querySelector<HTMLButtonElement>('button');
         if (activeBtn) {
           e.preventDefault();
           e.stopPropagation();
@@ -129,23 +139,23 @@ export function TVTrailerModal({
         }
         return;
       }
-      if (k === 'ArrowLeft' || k === 'ArrowUp') {
+      if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'ArrowRight' || k === 'ArrowDown') {
+        const buttons = Array.from(
+          controlsBarRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+        );
+        if (buttons.length === 0) return;
         e.preventDefault();
         e.stopPropagation();
-        const next = (focusedIdx - 1 + 3) % 3;
-        setFocusedIdx(next);
-        btnRefs.current[next]?.focus();
-      } else if (k === 'ArrowRight' || k === 'ArrowDown') {
-        e.preventDefault();
-        e.stopPropagation();
-        const next = (focusedIdx + 1) % 3;
-        setFocusedIdx(next);
-        btnRefs.current[next]?.focus();
+        const curIdx = buttons.findIndex((b) => b === document.activeElement);
+        const baseIdx = curIdx >= 0 ? curIdx : 0;
+        const delta = k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 1;
+        const nextIdx = (baseIdx + delta + buttons.length) % buttons.length;
+        buttons[nextIdx]?.focus();
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [focusedIdx, handleClose, postYtCommand, toggleMute, togglePlay]);
+  }, [allKeys.length, handleClose, postYtCommand, toggleMute, togglePlay]);
 
   return (
     <div
@@ -209,14 +219,13 @@ export function TVTrailerModal({
       </div>
 
       {/* Bottom 10-Foot Controls */}
-      <div className="relative z-10 flex flex-wrap items-center justify-center bg-gradient-to-t from-black/95 to-transparent px-6 py-5">
+      <div
+        ref={controlsBarRef}
+        className="relative z-10 flex flex-wrap items-center justify-center bg-gradient-to-t from-black/95 to-transparent px-6 py-5"
+      >
         <button
-          ref={(el) => {
-            btnRefs.current[0] = el;
-          }}
           type="button"
           aria-pressed={!paused}
-          onFocus={() => setFocusedIdx(0)}
           onClick={togglePlay}
           className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
         >
@@ -225,12 +234,8 @@ export function TVTrailerModal({
         </button>
 
         <button
-          ref={(el) => {
-            btnRefs.current[1] = el;
-          }}
           type="button"
           aria-pressed={muted}
-          onFocus={() => setFocusedIdx(1)}
           onClick={toggleMute}
           className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white last:mr-0 focus:outline-none focus:ring-2 focus:ring-white"
         >
@@ -263,11 +268,7 @@ export function TVTrailerModal({
         )}
 
         <button
-          ref={(el) => {
-            btnRefs.current[2] = el;
-          }}
           type="button"
-          onFocus={() => setFocusedIdx(2)}
           onClick={handleClose}
           className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-bold text-white last:mr-0 focus:outline-none focus:ring-2 focus:ring-white"
         >

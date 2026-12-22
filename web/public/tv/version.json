@@ -1,22 +1,22 @@
 {
-  "version": "1.10.12",
-  "versionCode": 153,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.12/Claquet-TV-v1.10.12-AndroidTV.apk",
-  "sha256": "9eaac0027173cdd27f105da7f693483873d14899675b8844e8d6cb588cb9d4c3",
+  "version": "1.10.13",
+  "versionCode": 154,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.13/Claquet-TV-v1.10.13-AndroidTV.apk",
+  "sha256": "3a39dfddf86463ca85a9122bdfb28b4799eaafba967089ddcdf36669bf5abefa",
   "mandatory": false,
-  "changelog": "v1.10.12: botão rápido Exportar JSON em /configuracoes, CTA inteligente Continuar no TVHeroBanner quando há progresso salvo e registro explícito de PageUp/PageDown no Tizen.",
+  "changelog": "v1.10.13: atalho Ver Estatísticas em /historico, navegação D-Pad completa em todos os botões do TVTrailerModal + MediaTrackNext para alternar trailers e suporte às teclas Menu/ContextMenu/Settings/BrowserHome em Smart TVs.",
   "tv": {
-    "version": "1.10.12",
-    "versionCode": 153,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.12/Claquet-TV-v1.10.12-AndroidTV.apk",
-    "sha256": "9eaac0027173cdd27f105da7f693483873d14899675b8844e8d6cb588cb9d4c3",
+    "version": "1.10.13",
+    "versionCode": 154,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.13/Claquet-TV-v1.10.13-AndroidTV.apk",
+    "sha256": "3a39dfddf86463ca85a9122bdfb28b4799eaafba967089ddcdf36669bf5abefa",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.12",
-    "versionCode": 153,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.12/Claquet-v1.10.12-Android-Mobile.apk",
-    "sha256": "50ac24b29ee97f241152225fefaa1a28e84a63d23660aeec736e19baba838f3a",
+    "version": "1.10.13",
+    "versionCode": 154,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.13/Claquet-v1.10.13-Android-Mobile.apk",
+    "sha256": "016021c476a06131d3136f16dd823a129b1be0cef1bb5e195a9a016134b5a0ca",
     "mandatory": false
   }
 }

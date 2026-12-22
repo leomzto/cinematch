@@ -349,9 +349,25 @@ export function initNativeTvAdapters(): void {
           }
         }
       }
-      if (ev.key === 'Info' || ev.key === 'Guide' || kc === 457 || kc === 10132) {
+      if (
+        ev.key === 'Info' ||
+        ev.key === 'Guide' ||
+        ev.key === 'Menu' ||
+        ev.key === 'ContextMenu' ||
+        ev.key === 'Settings' ||
+        kc === 457 ||
+        kc === 10132 ||
+        kc === 10133
+      ) {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'blue' } }));
+        } catch {
+          // ignore
+        }
+      }
+      if (ev.key === 'BrowserHome' || ev.key === 'HomePage' || kc === 10071) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'red' } }));
         } catch {
           // ignore
         }
