@@ -373,6 +373,8 @@ export function TVPlayerOverlay({
   const lastSavedProgressAtRef = useRef(0);
   const initialPositionRef = useRef(initialPositionSeconds);
   initialPositionRef.current = initialPositionSeconds;
+  const resumeOverridePositionRef = useRef<number | null>(null);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(initialSourceIndex);
   const [sourceAvailability, setSourceAvailability] = useState<
@@ -760,6 +762,9 @@ export function TVPlayerOverlay({
     const handleSourceFailure = () => {
       if (cancelled) return;
       setBuffering(false);
+      if (video.currentTime > 3) {
+        resumeOverridePositionRef.current = video.currentTime;
+      }
       let nextIdx = activeSourceIndex + 1;
       while (
         nextIdx < sources.length &&
@@ -775,10 +780,15 @@ export function TVPlayerOverlay({
     };
 
     const seekAndPlay = () => {
-      const startPos = initialPositionRef.current;
+      const startPos =
+        resumeOverridePositionRef.current !== null
+          ? resumeOverridePositionRef.current
+          : initialPositionRef.current;
+      resumeOverridePositionRef.current = null;
       if (startPos > 3) {
         video.currentTime = startPos;
       }
+      video.playbackRate = playbackRate;
       void video.play().catch(() => {});
     };
 
@@ -1733,6 +1743,33 @@ export function TVPlayerOverlay({
                   </button>
                 )}
 
+                {seasons.length > 0 &&
+                  (videoRef.current?.currentTime ?? 0) >= 5 &&
+                  (videoRef.current?.currentTime ?? 0) <= 180 && (
+                  <button
+                    type="button"
+                    onClick={() => seekBarRef.current?.seekBy(85)}
+                    className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/60 bg-[#0064FF]/25 px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                  >
+                    <SkipForward className="mr-1.5 h-4 w-4" />
+                    Pular Abertura (+85s)
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const speeds = [0.75, 1, 1.25, 1.5];
+                    const next = speeds[(speeds.indexOf(playbackRate) + 1) % speeds.length];
+                    setPlaybackRate(next);
+                    if (videoRef.current) videoRef.current.playbackRate = next;
+                  }}
+                  aria-label="Alternar velocidade de reprodução"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                >
+                  {playbackRate}x
+                </button>
+
                 {showNextEpisodeButton && nextEpisode && onSelectEpisode && (
                   <button
                     ref={(el) => {
@@ -2034,6 +2071,9 @@ export function TVPlayerOverlay({
                     aria-pressed={selected}
                     data-drawer-initial={selected ? 'true' : undefined}
                     onClick={() => {
+                      if (videoRef.current && videoRef.current.currentTime > 3) {
+                        resumeOverridePositionRef.current = videoRef.current.currentTime;
+                      }
                       setActiveSourceIndex(idx);
                       setActiveDrawer('none');
                       setFocusZone('buttons');

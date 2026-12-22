@@ -53,7 +53,7 @@ import type {
 } from '@/lib/types';
 
 type SeriesSectionTab = 'progress' | 'upcoming';
-type SeriesSortBy = 'recent' | 'title' | 'progress' | 'releaseDate';
+type SeriesSortBy = 'recent' | 'title' | 'progress' | 'releaseDate' | 'remaining';
 
 const STATUS_TABS: Array<{ id: SeriesStatusFilter; label: string }> = [
   { id: 'ALL', label: 'Todas' },
@@ -261,6 +261,11 @@ export default function SeriesPage() {
       }
       if (sortBy === 'progress') {
         return (a.completionPercent - b.completionPercent) * dir;
+      }
+      if (sortBy === 'remaining') {
+        const aRem = Math.max(0, a.totalAiredEpisodes - a.watchedEpisodesCount);
+        const bRem = Math.max(0, b.totalAiredEpisodes - b.watchedEpisodesCount);
+        return (aRem - bRem) * dir;
       }
       if (sortBy === 'releaseDate') {
         const aYear = a.content.releaseDate
@@ -534,6 +539,7 @@ export default function SeriesPage() {
                   <option value="recent">Assistidos recentemente</option>
                   <option value="title">Título</option>
                   <option value="progress">Progresso %</option>
+                  <option value="remaining">Menos episódios restantes</option>
                   <option value="releaseDate">Mais recentes</option>
                 </select>
               </label>
@@ -712,6 +718,10 @@ export default function SeriesPage() {
                           <div className="flex items-center justify-between text-xs">
                             <span className="text-[var(--text-muted)]">
                               {item.watchedEpisodesCount} / {item.totalAiredEpisodes} episódios exibidos
+                              {item.content.runtimeMinutes &&
+                              item.totalAiredEpisodes > item.watchedEpisodesCount
+                                ? ` · ~${Math.max(1, Math.round(((item.totalAiredEpisodes - item.watchedEpisodesCount) * item.content.runtimeMinutes) / 60))}h restantes`
+                                : ''}
                             </span>
                             <span className="font-semibold text-[var(--primary)]">{pct}%</span>
                           </div>

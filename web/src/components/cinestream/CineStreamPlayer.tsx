@@ -12,6 +12,7 @@ import {
   Info,
   Languages,
   Loader2,
+  Lock,
   Maximize,
   Minimize,
   Pause,
@@ -20,6 +21,7 @@ import {
   RotateCw,
   SlidersHorizontal,
   Smartphone,
+  Unlock,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -182,6 +184,9 @@ export function CineStreamPlayer({
   }, []);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [screenLocked, setScreenLocked] = useState(false);
+  const [tapSeekBadge, setTapSeekBadge] = useState<string | null>(null);
+  const tapSeekTimerRef = useRef<number | null>(null);
   const [isLandscapeLocked, setIsLandscapeLocked] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -1282,8 +1287,28 @@ export function CineStreamPlayer({
             ref={videoRef}
             playsInline
             preload="metadata"
-            onClick={toggleControlsVisibility}
-            onDoubleClick={() => void toggleFullscreen()}
+            onClick={() => {
+              if (screenLocked) return;
+              toggleControlsVisibility();
+            }}
+            onDoubleClick={(e) => {
+              if (screenLocked) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+              if (relX < 0.35) {
+                seekBy(-10);
+                setTapSeekBadge('-10s');
+                if (tapSeekTimerRef.current) window.clearTimeout(tapSeekTimerRef.current);
+                tapSeekTimerRef.current = window.setTimeout(() => setTapSeekBadge(null), 750);
+              } else if (relX > 0.65) {
+                seekBy(10);
+                setTapSeekBadge('+10s');
+                if (tapSeekTimerRef.current) window.clearTimeout(tapSeekTimerRef.current);
+                tapSeekTimerRef.current = window.setTimeout(() => setTapSeekBadge(null), 750);
+              } else {
+                void toggleFullscreen();
+              }
+            }}
             className="h-full w-full bg-black object-contain"
             onLoadedMetadata={(e) => {
               const video = e.currentTarget as VideoWithAudioTracks;
@@ -1375,6 +1400,26 @@ export function CineStreamPlayer({
           </video>
 
           {/* Custom styled subtitle overlay (always confined inside the video frame) */}
+          {tapSeekBadge && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+              <span className="rounded-full bg-black/75 px-4 py-2 text-sm font-bold text-white shadow-lg">
+                {tapSeekBadge}
+              </span>
+            </div>
+          )}
+          {screenLocked && (
+            <div className="absolute right-3 top-3 z-30">
+              <button
+                type="button"
+                onClick={() => setScreenLocked(false)}
+                aria-label="Desbloquear tela"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/70 px-3 text-xs font-bold text-white shadow-lg backdrop-blur-sm"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Desbloquear</span>
+              </button>
+            </div>
+          )}
           {hasCustomSubtitleOverlay && visibleSubtitleLines.length > 0 ? (
             <div
               aria-live="off"
@@ -1615,6 +1660,17 @@ export function CineStreamPlayer({
                     className={`h-3.5 w-3.5 transition-transform ${isLandscapeLocked ? 'rotate-0' : 'rotate-90'}`}
                     aria-hidden="true"
                   />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScreenLocked(true);
+                  }}
+                  aria-label="Bloquear tela contra toques acidentais"
+                  title="Bloquear tela"
+                  className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:w-9"
+                >
+                  <Unlock className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"

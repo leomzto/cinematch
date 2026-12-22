@@ -276,7 +276,36 @@ export function initNativeTvAdapters(): void {
       }
     });
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
-      if (isWebOsEnv && ev.keyCode === 461 && ev.key !== 'GoBack') {
+      const kc = ev.keyCode || ev.which;
+      const colorMap: Record<number, 'red' | 'green' | 'yellow' | 'blue'> = {
+        403: 'red',
+        183: 'red',
+        404: 'green',
+        184: 'green',
+        405: 'yellow',
+        185: 'yellow',
+        406: 'blue',
+        186: 'blue',
+      };
+      const color =
+        colorMap[kc] ??
+        (ev.key === 'ColorF0Red'
+          ? 'red'
+          : ev.key === 'ColorF1Green'
+            ? 'green'
+            : ev.key === 'ColorF2Yellow'
+              ? 'yellow'
+              : ev.key === 'ColorF3Blue'
+                ? 'blue'
+                : undefined);
+      if (color) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color } }));
+        } catch {
+          // ignore
+        }
+      }
+      if (isWebOsEnv && kc === 461 && ev.key !== 'GoBack') {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));
         } catch {

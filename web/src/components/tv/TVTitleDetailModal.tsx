@@ -205,10 +205,19 @@ export function TVTitleDetailModal({
         if (!active) return;
         setDetail(res.content);
         setSeasons(res.seasons ?? []);
-        const firstSeason = res.seasons?.[0]?.seasonNumber ?? 1;
-        setSelectedSeason(firstSeason);
-        const firstEp = res.seasons?.[0]?.episodes?.[0]?.episodeNumber ?? 1;
-        setSelectedEpisode(firstEp);
+        const prefSeason =
+          savedProgress?.seasonNumber &&
+          (res.seasons ?? []).some((s) => s.seasonNumber === savedProgress.seasonNumber)
+            ? savedProgress.seasonNumber
+            : (res.seasons?.[0]?.seasonNumber ?? 1);
+        setSelectedSeason(prefSeason);
+        const seasonObj = (res.seasons ?? []).find((s) => s.seasonNumber === prefSeason);
+        const prefEp =
+          savedProgress?.episodeNumber &&
+          seasonObj?.episodes.some((ep) => ep.episodeNumber === savedProgress.episodeNumber)
+            ? savedProgress.episodeNumber
+            : (seasonObj?.episodes?.[0]?.episodeNumber ?? 1);
+        setSelectedEpisode(prefEp);
         setRating(res.content.userState?.rating ?? null);
         setLiked(res.content.userState?.liked ?? null);
         if (res.content.userState?.inWishlist === true) {

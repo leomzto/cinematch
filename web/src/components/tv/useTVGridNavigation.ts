@@ -367,7 +367,7 @@ export function useTVGridNavigation({
       upHoldTimerRef.current = setInterval(() => {
         if (upHoldStartRef.current === null) return;
         const elapsed = Date.now() - upHoldStartRef.current;
-        if (elapsed >= 5000) {
+        if (elapsed >= 1800) {
           clearUpHold();
           const root = getRoot();
           const split = getSplitPanes(root);
@@ -387,8 +387,8 @@ export function useTVGridNavigation({
           }
           const matrix = getCachedMatrix(root, null, true);
           if (matrix.length > 0) focusCoord(matrix, 0, 0);
-        } else if (elapsed >= 1500) {
-          onBackToTopProgress?.(Math.min(1, (elapsed - 1500) / 3500));
+        } else if (elapsed >= 500) {
+          onBackToTopProgress?.(Math.min(1, (elapsed - 500) / 1300));
         }
       }, 100);
     };
@@ -401,6 +401,31 @@ export function useTVGridNavigation({
       if ((e.key === 'DPadCenter' || (e.key === 'Unidentified' && code === 23)) && active) {
         e.preventDefault();
         active.click();
+        return;
+      }
+
+      // PageUp/ChannelUp (427/33) & PageDown/ChannelDown (428/34) para zapping rápido
+      if (e.key === 'PageUp' || e.key === 'ChannelUp' || code === 427 || code === 33) {
+        const root = getRoot();
+        const matrix = getCachedMatrix(root, null, true);
+        const curRow = active ? matrix.findIndex((row) => row.includes(active)) : -1;
+        if (matrix.length > 0) {
+          e.preventDefault();
+          const nextRow = curRow >= 0 ? Math.max(0, curRow - 3) : 0;
+          if (nextRow === 0) window.scrollTo({ top: 0, behavior: tvScrollBehavior() });
+          focusCoord(matrix, nextRow, 0);
+        }
+        return;
+      }
+      if (e.key === 'PageDown' || e.key === 'ChannelDown' || code === 428 || code === 34) {
+        const root = getRoot();
+        const matrix = getCachedMatrix(root, null, true);
+        const curRow = active ? matrix.findIndex((row) => row.includes(active)) : -1;
+        if (matrix.length > 0) {
+          e.preventDefault();
+          const nextRow = curRow >= 0 ? Math.min(matrix.length - 1, curRow + 3) : 0;
+          focusCoord(matrix, nextRow, 0);
+        }
         return;
       }
 
