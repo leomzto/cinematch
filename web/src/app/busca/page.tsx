@@ -772,21 +772,29 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
     [filters, isAuthenticated, queryText],
   );
 
-  // Initial load & URL ?q= auto-execution
+  const effectiveQueryString = effectiveSearchParams?.toString() ?? '';
+  const lastExecutedQueryStringRef = useRef<string | null>(null);
+
+  // Initial load & URL query/filters auto-execution
   useEffect(() => {
     if (authLoading) return;
-    if (lastExecutedUrlQueryRef.current === urlQuery) return;
-    lastExecutedUrlQueryRef.current = urlQuery;
+    if (lastExecutedQueryStringRef.current === effectiveQueryString) return;
+    const isInitial = lastExecutedQueryStringRef.current === null;
+    lastExecutedQueryStringRef.current = effectiveQueryString;
+    const parsedFromUrl = isInitial ? filters : parseFiltersFromUrlSearch(effectiveSearchParams);
+    if (!isInitial) {
+      setFilters(parsedFromUrl);
+    }
     setQueryText(urlQuery);
     const initialPage = Math.max(1, Number(effectiveSearchParams?.get('page')) || 1);
     void executeSearch({
       q: urlQuery,
-      nextFilters: filters,
+      nextFilters: parsedFromUrl,
       nextPage: initialPage,
       saveHistory: Boolean(urlQuery),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, urlQuery]);
+  }, [authLoading, effectiveQueryString]);
 
   // Debounced autocomplete suggestions
   useEffect(() => {

@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PopcornRating } from '@/components/ui/PopcornRating';
 import { RatingSegments } from '@/components/ui/RatingSegments';
@@ -393,12 +394,16 @@ export default function HistoricoPage() {
     }
   }
 
-  async function handleDeleteDiary(id: string) {
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (!window.confirm('Deseja excluir esta entrada do seu diário permanentemente?')) {
-        return;
-      }
-    }
+  const [pendingDeleteDiaryId, setPendingDeleteDiaryId] = useState<string | null>(null);
+
+  function handleDeleteDiary(id: string) {
+    setPendingDeleteDiaryId(id);
+  }
+
+  async function executeDeleteDiary() {
+    if (!pendingDeleteDiaryId) return;
+    const id = pendingDeleteDiaryId;
+    setPendingDeleteDiaryId(null);
     setSavingDiary(true);
     setError(null);
     setFeedback(null);
@@ -1454,6 +1459,31 @@ export default function HistoricoPage() {
           reloadAll();
         }}
       />
+
+      <Modal
+        open={pendingDeleteDiaryId !== null}
+        onClose={() => setPendingDeleteDiaryId(null)}
+        title="Excluir entrada do diário"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-muted)]">
+            Deseja excluir esta entrada do seu diário permanentemente?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPendingDeleteDiaryId(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={savingDiary}
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => void executeDeleteDiary()}
+            >
+              Excluir
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

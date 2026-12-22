@@ -40,6 +40,7 @@ import {
 import { type InternalAudioTrackOption } from '@/lib/cinestream-player-utils';
 import {
   getActiveSubtitleCues,
+  probeStreamSource,
   type SubtitleCue,
 } from '@/lib/cinestream-subtitle-settings';
 import { loadSubtitleTrack } from '@/lib/subtitle-loader';
@@ -367,6 +368,9 @@ export function TVPlayerOverlay({
   initialPositionRef.current = initialPositionSeconds;
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(initialSourceIndex);
+  const [sourceAvailability, setSourceAvailability] = useState<
+    Record<number, 'checking' | 'ok' | 'unavailable'>
+  >({});
   const [internalAudioTracks, setInternalAudioTracks] = useState<InternalAudioTrackOption[]>([]);
   const [selectedInternalAudioIndex, setSelectedInternalAudioIndex] = useState<number | null>(null);
   const [playing, setPlaying] = useState(true);
@@ -416,6 +420,44 @@ export function TVPlayerOverlay({
     setActiveSourceIndex(initialSourceIndex);
     setErrorMsg(null);
   }, [sources, initialSourceIndex, currentSeasonNumber, currentEpisodeNumber]);
+
+  useEffect(() => {
+    if (sources.length <= 1) {
+      setSourceAvailability({});
+      return;
+    }
+    let cancelled = false;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (!controller) return;
+    const initial: Record<number, 'checking' | 'ok' | 'unavailable'> = {};
+    sources.forEach((_, idx) => {
+      initial[idx] = idx === activeSourceIndex ? 'ok' : 'checking';
+    });
+    setSourceAvailability(initial);
+
+    void Promise.all(
+      sources.map(async (src, idx) => {
+        if (idx === activeSourceIndex || src.format === 'IFRAME') {
+          if (!cancelled) {
+            setSourceAvailability((prev) => ({ ...prev, [idx]: 'ok' }));
+          }
+          return;
+        }
+        const status = await probeStreamSource(src, controller.signal).catch(() => 'unknown');
+        if (!cancelled) {
+          setSourceAvailability((prev) => ({
+            ...prev,
+            [idx]: status === 'broken' ? 'unavailable' : 'ok',
+          }));
+        }
+      }),
+    );
+
+    return () => {
+      cancelled = true;
+      controller?.abort();
+    };
+  }, [sources, activeSourceIndex]);
   const [parsedSubtitleCues, setParsedSubtitleCues] = useState<Record<number, SubtitleCue[]>>({});
   const [convertedTrackUrls, setConvertedTrackUrls] = useState<Record<number, string>>({});
   const [activeSubtitleLines, setActiveSubtitleLines] = useState<string[]>([]);
@@ -497,6 +539,7 @@ export function TVPlayerOverlay({
     }
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (!controller) return;
     let cancelled = false;
     const apiBaseUrl = getApiBaseUrl();
 
@@ -1929,7 +1972,7 @@ export function TVPlayerOverlay({
               {internalAudioTracks.length > 1 && (
                 <div className="space-y-2">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Faixas de Áudio (HLS)
+                    Faixas de Áudio
                   </p>
                   <div className="space-y-1.5">
                     {internalAudioTracks.map((track) => {
@@ -1998,6 +2041,9 @@ export function TVPlayerOverlay({
                         <span className={isPt ? 'text-emerald-400 font-bold' : 'text-amber-300'}>
                           {isPt ? 'PT-BR' : 'EN / Original'}
                         </span>
+                        {sourceAvailability[idx] === 'unavailable' ? (
+                          <span className="ml-1.5 text-rose-400 font-semibold">• Indisponível</span>
+                        ) : null}
                       </p>
                     </div>
                     {selected && <Check className="h-4 w-4 shrink-0 text-[#0064FF]" />}

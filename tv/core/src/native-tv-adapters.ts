@@ -64,6 +64,7 @@ export function initNativeTvAdapters(): void {
         'Info',
         'Caption',
         'Menu',
+        'Exit',
         'Tools',
         'ChannelUp',
         'ChannelDown',

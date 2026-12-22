@@ -254,7 +254,7 @@ export default function CalendarioPage() {
       ) : null}
 
       {data ? (
-        <div className="space-y-10">
+        <div className={`space-y-10 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           <section className="space-y-3">
             <h2 className="flex items-center gap-2 font-display text-2xl font-medium text-[var(--text)]">
               <CalendarDays className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />

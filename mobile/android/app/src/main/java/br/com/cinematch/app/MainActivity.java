@@ -250,6 +250,19 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onStop() {
+        if ("tv".equals(BuildConfig.FLAVOR) && getBridge() != null && getBridge().getWebView() != null) {
+            WebView webView = getBridge().getWebView();
+            webView.post(() -> {
+                try {
+                    if (!isFinishing() && !isDestroyed() && webView.isAttachedToWindow()) {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
+                            null
+                        );
+                    }
+                } catch (Throwable ignored) {}
+            });
+        }
         super.onStop();
         try {
             CookieManager.getInstance().flush();
