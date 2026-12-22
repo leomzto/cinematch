@@ -7,6 +7,7 @@ import path from 'node:path';
 import { TVHeroBanner } from '../TVHeroBanner';
 import { TVNavigationSidebar } from '../TVNavigationSidebar';
 import { MobileBottomNav, MobileTopBar } from '../MobileBottomNav';
+import { initNativeTvAdapters } from '../../../../../tv/core/src/native-tv-adapters';
 import { MediaCard } from '../MediaCard';
 import { MediaRail } from '../MediaRail';
 import { RatingPopcornSelector } from '../RatingPopcornSelector';
@@ -388,21 +389,40 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     const raw = fs.readFileSync(versionPath, 'utf-8');
     const versionJson = JSON.parse(raw) as {
       version: string;
+      versionCode: number;
       apkUrl: string;
-      tv: { version: string; apkUrl: string };
-      mobile: { version: string; apkUrl: string };
+      tv: { version: string; versionCode: number; apkUrl: string };
+      mobile: { version: string; versionCode: number; apkUrl: string };
     };
 
     const expectedVersion = CLAQUET_APP_VERSION.replace(/^v/, '');
     expect(versionJson.version).toBe(expectedVersion);
     expect(versionJson.tv.version).toBe(expectedVersion);
     expect(versionJson.mobile.version).toBe(expectedVersion);
+    expect(versionJson.tv.versionCode).toBe(versionJson.versionCode);
+    expect(versionJson.mobile.versionCode).toBe(versionJson.versionCode);
 
     const prefix = 'https://github.com/leomzto/cinematch/releases/latest/download/';
     for (const url of [versionJson.apkUrl, versionJson.tv.apkUrl, versionJson.mobile.apkUrl]) {
       expect(url.startsWith(prefix)).toBe(true);
       expect(url).toContain(`v${expectedVersion}`);
     }
+
+    const repoRoot = path.resolve(process.cwd(), '..');
+    const gradleRaw = fs.readFileSync(
+      path.join(repoRoot, 'mobile/android/app/build.gradle'),
+      'utf-8',
+    );
+    expect(gradleRaw).toContain(`versionCode ${versionJson.versionCode}`);
+    expect(gradleRaw).toContain(`versionName "${expectedVersion}"`);
+
+    const tizenXml = fs.readFileSync(path.join(repoRoot, 'tv/tizen/config.xml'), 'utf-8');
+    expect(tizenXml).toContain(`version="${expectedVersion}"`);
+
+    const webosAppInfo = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, 'tv/webos/appinfo.json'), 'utf-8'),
+    ) as { version: string };
+    expect(webosAppInfo.version).toBe(expectedVersion);
   });
 
   it('Ciclo 2/5 (v1.8.8): RatingPopcornSelector expõe aria-pressed e aciona onRate e onToggleLike', () => {
@@ -505,5 +525,25 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
     expect(onSelectSection).toHaveBeenNthCalledWith(1, 'series');
     expect(onSelectSection).toHaveBeenNthCalledWith(2, 'search');
+  });
+
+  it('Sprint 5/5 (v1.8.13): initNativeTvAdapters registra teclas Tizen e trata cursorStateChange do webOS', () => {
+    const registerKey = vi.fn();
+    (window as unknown as { tizen?: { tvinputdevice?: { registerKey: (k: string) => void } } }).tizen = {
+      tvinputdevice: { registerKey },
+    };
+
+    initNativeTvAdapters();
+
+    expect(registerKey).toHaveBeenCalledWith('MediaPlayPause');
+    expect(registerKey).toHaveBeenCalledWith('MediaStop');
+    expect(registerKey).toHaveBeenCalledWith('Search');
+    expect(registerKey).toHaveBeenCalledWith('Info');
+
+    document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: true } }));
+    expect(document.documentElement.dataset.webosCursor).toBe('visible');
+
+    document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: false } }));
+    expect(document.documentElement.dataset.webosCursor).toBe('hidden');
   });
 });

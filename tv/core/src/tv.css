@@ -16,6 +16,7 @@ body {
   background-color: #09090b;
   color: #ffffff;
   scroll-behavior: auto !important;
+  scroll-padding-top: 96px;
 }
 
 *,

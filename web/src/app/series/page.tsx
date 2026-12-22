@@ -598,6 +598,8 @@ export default function SeriesPage() {
                       <img
                         src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
                         alt={`Pôster de ${item.content.title}`}
+                        loading="lazy"
+                        decoding="async"
                         className={
                           viewMode === 'LIST'
                             ? 'h-24 w-16 rounded-[6px] border border-[var(--border)] object-cover'
@@ -796,6 +798,8 @@ export default function SeriesPage() {
                               <img
                                 src={getTmdbPosterUrl(ep.posterPath, 'w342')}
                                 alt={`Pôster de ${ep.seriesTitle}`}
+                                loading="lazy"
+                                decoding="async"
                                 className="h-20 w-14 rounded-[6px] border border-[var(--border)] object-cover"
                               />
                             </Link>

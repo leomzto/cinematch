@@ -29,6 +29,8 @@ export function initNativeTvAdapters(): void {
         'MediaFastForward',
         'MediaRewind',
         'MediaStop',
+        'Search',
+        'Info',
       ];
       for (const k of mediaKeys) {
         try {
@@ -42,8 +44,8 @@ export function initNativeTvAdapters(): void {
     // ignore non-Tizen
   }
 
-  // Garante foco na janela e no body para recebimento de D-Pad/BACK no webOS
-  const ensureWebOSFocusReady = () => {
+  // Garante foco na janela e no body para recebimento de D-Pad/BACK no webOS e Tizen
+  const ensureTvFocusReady = () => {
     try {
       window.focus();
     } catch {
@@ -64,14 +66,30 @@ export function initNativeTvAdapters(): void {
     }
   };
 
-  ensureWebOSFocusReady();
+  ensureTvFocusReady();
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', ensureWebOSFocusReady, { once: true });
+    document.addEventListener('DOMContentLoaded', ensureTvFocusReady, { once: true });
   }
 
-  // LG webOS: suporte nativo ao evento webOSRelaunch
+  // LG webOS: suporte nativo ao evento webOSRelaunch e cursorStateChange (Magic Remote)
   document.addEventListener('webOSRelaunch', () => {
-    ensureWebOSFocusReady();
+    ensureTvFocusReady();
+  });
+
+  document.addEventListener('cursorStateChange', (ev: Event) => {
+    const detail = (ev as CustomEvent<{ visibility?: boolean }>).detail;
+    const visible = Boolean(detail?.visibility);
+    document.documentElement.dataset.webosCursor = visible ? 'visible' : 'hidden';
+    if (!visible) {
+      ensureTvFocusReady();
+    }
+  });
+
+  // Samsung Tizen / webOS: recupera foco espacial ao retornar do Smart Hub / Launcher
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      ensureTvFocusReady();
+    }
   });
 
   // Polyfill unificado de saída do app para Tizen / webOS quando não houver ClaquetNativeApp (Android TV)
