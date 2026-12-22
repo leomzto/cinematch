@@ -95,6 +95,7 @@ public class MainActivity extends BridgeActivity {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
             settings.setAllowFileAccessFromFileURLs(true);
             settings.setAllowUniversalAccessFromFileURLs(true);
+            settings.setAllowContentAccess(true);
             webView.setFocusable(true);
             webView.setFocusableInTouchMode(true);
             webView.requestFocus();

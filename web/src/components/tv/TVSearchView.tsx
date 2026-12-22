@@ -417,7 +417,7 @@ export function TVSearchView({
   };
 
   const filterChipCls = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+    `inline-flex touch-manipulation items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
       active
         ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#60a5fa]'
         : isLightTheme
@@ -425,7 +425,7 @@ export function TVSearchView({
           : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
     }`;
 
-  const kbdKeyCls = `flex h-8 md:h-9 lg:h-10 items-center justify-center rounded-lg border text-xs md:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+  const kbdKeyCls = `flex h-8 md:h-9 lg:h-10 touch-manipulation items-center justify-center rounded-lg border text-xs md:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
     isLightTheme
       ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200 focus:bg-[#0064FF] focus:text-white'
       : 'border-white/15 bg-white/[0.08] text-white hover:bg-white/20 focus:bg-[#0064FF] focus:border-white'
@@ -476,7 +476,7 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery((q) => q.slice(0, -1))}
-            className={`mr-2 inline-flex flex-1 items-center justify-center rounded-xl border py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-200'
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
@@ -488,7 +488,7 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery('')}
-            className="inline-flex flex-1 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+            className="inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
           >
             <X className="mr-1.5 h-3.5 w-3.5" />
             Limpar

@@ -354,13 +354,13 @@ export default function ColecoesPage() {
         <div className="flex justify-center gap-3">
           <Link
             href="/login"
-            className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
+            className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)]"
           >
             Entrar
           </Link>
           <Link
             href="/cadastro"
-            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
+            className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)]"
           >
             Criar conta
           </Link>
@@ -388,7 +388,7 @@ export default function ColecoesPage() {
               aria-label="Visualização em grade"
               aria-pressed={viewMode === 'GRID'}
               onClick={() => void handleToggleViewMode('GRID')}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+              className={`inline-flex touch-manipulation items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
                 viewMode === 'GRID'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]'
