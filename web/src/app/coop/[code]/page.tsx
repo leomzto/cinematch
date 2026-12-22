@@ -1060,7 +1060,7 @@ export default function CoopRoomPage() {
                       </div>
                       <Link
                         href={`/conteudo/${chosenMatch.content.id}`}
-                        className="rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+                        className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-4 py-2 text-[12px] font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
                       >
                         Abrir detalhes
                       </Link>
@@ -1084,7 +1084,7 @@ export default function CoopRoomPage() {
                     <Button
                       disabled={busyAction !== null}
                       onClick={() => void handleChoose('RANDOM')}
-                      className="px-3 py-1.5 text-xs"
+                      className="px-3 py-1.5 text-xs touch-manipulation"
                     >
                       <Dices className="h-3.5 w-3.5" aria-hidden="true" />
                       Sortear entre os matches

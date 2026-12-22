@@ -169,6 +169,7 @@ export function initNativeTvAdapters(): void {
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       }
     });
+    window.addEventListener('hashchange', ensureTvFocusReady);
     window.addEventListener('online', () => {
       ensureTvFocusReady();
       window.dispatchEvent(new CustomEvent('claquet:network-restored'));

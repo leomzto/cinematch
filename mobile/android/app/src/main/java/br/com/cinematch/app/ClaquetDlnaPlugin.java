@@ -922,6 +922,7 @@ public class ClaquetDlnaPlugin extends Plugin {
         try {
             socket = new DatagramSocket();
             socket.setReuseAddress(true);
+            socket.setBroadcast(true);
             socket.setSoTimeout(400);
             InetAddress group = InetAddress.getByName(SSDP_ADDRESS);
 

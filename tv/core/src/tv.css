@@ -42,6 +42,7 @@ body {
 
 [data-tv-rail] {
   contain: layout style;
+  overscroll-behavior-x: contain;
 }
 
 [data-tv-main="true"] {

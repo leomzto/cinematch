@@ -99,7 +99,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
           )}
           {typeof current.tmdbRating === 'number' && current.tmdbRating > 0 && (
             <span className="mr-2 mb-1 inline-flex items-center text-amber-400">
-              <Star className="mr-1 h-3.5 w-3.5 fill-amber-400" />
+              <Star className="mr-1 h-3.5 w-3.5 fill-amber-400" aria-hidden="true" />
               {current.tmdbRating.toFixed(1)}
             </span>
           )}
@@ -145,7 +145,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             onClick={() => onPlay(current)}
             className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
           >
-            <Play className="mr-2.5 h-4 w-4 sm:h-5 sm:w-5 fill-white" />
+            <Play className="mr-2.5 h-4 w-4 sm:h-5 sm:w-5 fill-white" aria-hidden="true" />
             Assistir
           </button>
 
@@ -156,7 +156,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               onClick={(e) => onWatchTrailer(current, e.currentTarget)}
               className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
             >
-              <Play className="mr-2 h-4 w-4" />
+              <Play className="mr-2 h-4 w-4" aria-hidden="true" />
               Ver Trailer
             </button>
           )}
@@ -167,7 +167,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             onClick={() => onDetails(current)}
             className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
           >
-            <Info className="mr-2 h-4 w-4 sm:h-5 sm:w-5" />
+            <Info className="mr-2 h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             Detalhes
           </button>
 
