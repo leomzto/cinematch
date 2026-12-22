@@ -5,7 +5,7 @@
 ## 1. Identidade e Versão Atual
 - **Projeto:** **Claquet** (app principal) e **Claquet TV+** (experiência de streaming 10-foot UI).
 - **Monorepo:** `claquet-monorepo` (`npm workspaces`: `backend`, `web`, `packages/*`, Node `>=22`).
-- **Versão Atual:** **`v1.8.1`** (`versionCode 26` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
+- **Versão Atual:** **`v1.8.2`** (`versionCode 27` em `mobile/android/app/build.gradle`, `web/public/tv/version.json`, `web/src/components/tv/tv-types.ts`, `tv/tizen/config.xml` e `tv/webos/appinfo.json`).
 - **Plataformas Suportadas:**
   - **Web / PWA:** Next.js `16.4.6` na Vercel (`web/`, `outputDirectory: "web/.next"`).
   - **API Backend:** NestJS `11.2.12` + Neon PostgreSQL (`backend/`, entrypoint serverless `api/index.js` → `backend/dist/serverless`).
@@ -31,6 +31,7 @@
 - **Economia e Atualização Contínua:** ler `docs/contexto.md` no início (Passo 0), passar briefing curto a subagentes e atualizar `docs/contexto.md` ao final de toda conversa/entrega (Passo Final).
 
 ## 4. Histórico Recente de Alterações
+- **`2026-12-21` (`v1.8.2`):** Fase 2 — reuso de `TMDB_BR_STREAMING_PROVIDERS` entre app padrão e `TVSearchView`, estabilização de callbacks em `MediaRail`/`tv/page.tsx` para preservar `React.memo`, reset de `loadedMoreRef` para paginação contínua nos trilhos, substituição de `flex gap` por margens explícitas em `MediaRail` (LG webOS), cleanup de timer long-press e `decoding="async"` em `MediaCard`, remoção de props mortas (`onRemoveContinue`/`onMoveLeftToSidebar`/`onRemoveContinueItem`) e correção de URL em `version.json`.
 - **`2026-12-21` (`v1.8.1`):** Correção P0.1 (`ClaquetWebView.java` + `bridge_layout_main.xml` + `MainActivity.java` + `TVSearchView.tsx` suprimindo IME/Extract UI na busca do Android TV e corrigindo `Backspace` físico), correção P0.2 (`TVHeroBanner.tsx` + `useTVGridNavigation.ts` garantindo `scrollTop = 0` ao retornar o foco ao Hero Banner/topo em todas as Smart TVs), testes automatizados Vitest para navegação/busca TV e atualização de `addons.spec.ts` para os 4 add-ons padrão.
 - **`2026-12-16` (`v1.8.0` / `.agents`):** Consolidação de `.agents/skills/` de 12 para 6 skills (`claquet-context`, `feature-workflow`, `bug-investigation`, `ui-design-system`, `code-audit`, `qa-and-release`), atualização de `AGENTS.md` e criação de `docs/contexto.md` (não commitado).
 - **`2026-12-16` (`d61407d`):** Remoção do workflow iOS `.github/workflows/build-ios-ipa.yml` e limpeza de tags antigas (mantidas `v1.7.5` e `v1.8.0`); criada branch `backup-1.8.0-stable`.

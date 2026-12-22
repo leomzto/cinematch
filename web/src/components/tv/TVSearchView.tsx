@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
+import { TMDB_BR_STREAMING_PROVIDERS } from '@/lib/streaming-providers';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
 import { resolveUserBadge, type TVPreferences, type TVUserBadgesMap } from './tv-types';
@@ -81,14 +82,7 @@ const YEAR_RANGES = [
 
 const STREAMING_PROVIDERS = [
   { id: 0, name: 'Todos' },
-  { id: 8, name: 'Netflix' },
-  { id: 119, name: 'Prime Video' },
-  { id: 337, name: 'Disney+' },
-  { id: 1899, name: 'HBO Max' },
-  { id: 350, name: 'Apple TV+' },
-  { id: 531, name: 'Paramount+' },
-  { id: 307, name: 'Globoplay' },
-  { id: 283, name: 'Crunchyroll' },
+  ...TMDB_BR_STREAMING_PROVIDERS,
 ];
 
 const RATING_OPTIONS = [

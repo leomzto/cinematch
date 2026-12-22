@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import {
   BookmarkCheck,
   CalendarClock,
@@ -32,7 +32,6 @@ interface MediaCardProps {
   isLightTheme?: boolean;
   onFocusCard?: (el: HTMLButtonElement, item: TVCatalogRailItem) => void;
   onKeyDownCard?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
-  onRemoveContinue?: (item: TVCatalogRailItem) => void;
   onOpenActions?: (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => void;
 }
 
@@ -62,6 +61,8 @@ function MediaCardImpl({
       longPressTimerRef.current = null;
     }
   };
+
+  useEffect(() => () => clearLongPress(), []);
 
   const triggerLongPressActions = (targetEl: HTMLElement | null) => {
     clearLongPress();
@@ -205,6 +206,7 @@ function MediaCardImpl({
               src={imageUrl}
               alt={item.title}
               loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover"
             />
           ) : (

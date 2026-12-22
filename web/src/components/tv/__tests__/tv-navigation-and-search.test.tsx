@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { TVHeroBanner } from '../TVHeroBanner';
+import { MediaCard } from '../MediaCard';
+import { MediaRail } from '../MediaRail';
 import { TVSearchView } from '../TVSearchView';
 import { useTVGridNavigation } from '../useTVGridNavigation';
 import type { TVCatalogRailItem } from '../tv-types';
@@ -228,5 +230,73 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     unmount();
     expect(setSoftInputSuppressed).toHaveBeenCalledWith(false);
     delete (window as Window & { ClaquetNativeApp?: unknown }).ClaquetNativeApp;
+  });
+
+  it('Fase 2: MediaRail dispara onLoadMore perto do fim e reseta quando items cresce', () => {
+    const onLoadMore = vi.fn();
+    const makeItems = (count: number): TVCatalogRailItem[] =>
+      Array.from({ length: count }, (_, idx) => ({
+        ...sampleItem,
+        id: 1000 + idx,
+        tmdbId: 1000 + idx,
+        title: `Filme ${idx + 1}`,
+      }));
+
+    const { rerender } = render(
+      <MediaRail
+        id="popular"
+        title="Populares"
+        items={makeItems(5)}
+        watchlistIds={new Set()}
+        onSelectItem={vi.fn()}
+        onLoadMore={onLoadMore}
+      />,
+    );
+
+    fireEvent.focus(screen.getByRole('button', { name: /Filme 3/i }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    // Segundo foco antes de crescer não duplica chamada
+    fireEvent.focus(screen.getByRole('button', { name: /Filme 4/i }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    // Quando novos itens chegam, loadedMoreRef reseta e permite nova página
+    rerender(
+      <MediaRail
+        id="popular"
+        title="Populares"
+        items={makeItems(8)}
+        watchlistIds={new Set()}
+        onSelectItem={vi.fn()}
+        onLoadMore={onLoadMore}
+      />,
+    );
+
+    fireEvent.focus(screen.getByRole('button', { name: /Filme 7/i }));
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
+  });
+
+  it('Fase 2: MediaCard limpa timer de long-press ao desmontar sem disparar onOpenActions', () => {
+    vi.useFakeTimers();
+    const onOpenActions = vi.fn();
+
+    const { container, unmount } = render(
+      <MediaCard
+        item={sampleItem}
+        onSelect={vi.fn()}
+        onOpenActions={onOpenActions}
+      />,
+    );
+
+    const btn = container.querySelector('[data-tv-focusable="true"]') as HTMLButtonElement;
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    unmount();
+
+    act(() => {
+      vi.advanceTimersByTime(700);
+    });
+
+    expect(onOpenActions).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

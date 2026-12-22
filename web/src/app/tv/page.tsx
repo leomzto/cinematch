@@ -144,6 +144,10 @@ export default function ClaquetTvPage() {
   }, []);
   const lastFocusedCardRef = useRef<HTMLButtonElement | null>(null);
   const handleSelectDetailItem = useCallback((it: TVCatalogRailItem) => setDetailItem(it), []);
+  const handleFocusCard = useCallback((el: HTMLButtonElement) => {
+    lastFocusedCardRef.current = el;
+  }, []);
+  const handleOpenSidebar = useCallback(() => setSidebarExpanded(true), []);
 
   const [preferences, setPreferences] = useState<TVPreferences>(() => loadTVPreferences());
   const [introActive, setIntroActive] = useState(true);
@@ -1593,9 +1597,9 @@ export default function ClaquetTvPage() {
                         // ignore
                       }
                     }}
-                    onDetails={(item) => setDetailItem(item)}
+                    onDetails={handleSelectDetailItem}
                     onToggleWatchlist={(item) => void handleToggleWatchlist(item)}
-                    onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                    onMoveLeftToSidebar={handleOpenSidebar}
                   />
 
                   {/* Continuar Assistindo */}
@@ -1611,12 +1615,8 @@ export default function ClaquetTvPage() {
                       compact={preferences.cardDensity === 'compact'}
                       isLightTheme={isLight}
                       onSelectItem={handleSelectContinueItem}
-                      onFocusCard={(el) => {
-                        lastFocusedCardRef.current = el;
-                      }}
-                      onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
+                      onFocusCard={handleFocusCard}
                       onOpenActions={handleOpenCardActions}
-                      onMoveLeftToSidebar={() => setSidebarExpanded(true)}
                     />
                   )}
 
@@ -1638,12 +1638,9 @@ export default function ClaquetTvPage() {
                         userBadges={userBadges}
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
-                        onSelectItem={(item) => setDetailItem(item)}
+                        onSelectItem={handleSelectDetailItem}
                         onOpenActions={handleOpenCardActions}
-                        onFocusCard={(el) => {
-                          lastFocusedCardRef.current = el;
-                        }}
-                        onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                        onFocusCard={handleFocusCard}
                       />
                     )}
 
@@ -1660,14 +1657,10 @@ export default function ClaquetTvPage() {
                       userBadges={userBadges}
                       compact={preferences.cardDensity === 'compact'}
                       isLightTheme={isLight}
-                      onSelectItem={(item) => setDetailItem(item)}
+                      onSelectItem={handleSelectDetailItem}
                       onLoadMore={handleLoadMoreCatalog}
-                      onFocusCard={(el) => {
-                        lastFocusedCardRef.current = el;
-                      }}
-                      onRemoveContinueItem={(item) => void handleRemoveContinueWatching(item)}
+                      onFocusCard={handleFocusCard}
                       onOpenActions={handleOpenCardActions}
-                      onMoveLeftToSidebar={() => setSidebarExpanded(true)}
                     />
                   ))}
 
@@ -1719,12 +1712,9 @@ export default function ClaquetTvPage() {
                         userBadges={userBadges}
                         compact={preferences.cardDensity === 'compact'}
                         isLightTheme={isLight}
-                        onSelectItem={(item) => setDetailItem(item)}
+                        onSelectItem={handleSelectDetailItem}
                         onOpenActions={handleOpenCardActions}
-                        onFocusCard={(el) => {
-                          lastFocusedCardRef.current = el;
-                        }}
-                        onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+                        onFocusCard={handleFocusCard}
                       />
                     )}
                   </section>
@@ -1820,9 +1810,9 @@ export default function ClaquetTvPage() {
               preferences={preferences}
               onUpdatePreferences={handleUpdatePreferences}
               isLightTheme={isLight}
-              onSelectItem={(item) => setDetailItem(item)}
+              onSelectItem={handleSelectDetailItem}
               onOpenActions={handleOpenCardActions}
-              onMoveLeftToSidebar={() => setSidebarExpanded(true)}
+              onMoveLeftToSidebar={handleOpenSidebar}
               registerLoadMore={(fn) => {
                 searchLoadMoreRef.current = fn;
               }}

@@ -1,19 +1,19 @@
 {
-  "version": "1.8.1",
-  "versionCode": 26,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.1-AndroidTV.apk",
+  "version": "1.8.2",
+  "versionCode": 27,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.2-AndroidTV.apk",
   "mandatory": false,
-  "changelog": "v1.8.1: corrige teclado virtual fullscreen (Extract UI) na busca do Android TV, corrige scroll até o topo do Hero Banner nas Smart TVs ao retornar o foco e fortalece a estabilidade do Claquet TV+.",
+  "changelog": "v1.8.2: refatoração modular de provedores compartilhados, otimização de React.memo em trilhos e cards da Smart TV, paginação contínua corrigida, compatibilidade LG webOS sem flex-gap e decodificação assíncrona de imagens.",
   "tv": {
-    "version": "1.8.1",
-    "versionCode": 26,
-    "apkUrl": "https://github.com/leopm/cinematch/releases/latest/download/Claquet-TV-v1.8.1-AndroidTV.apk",
+    "version": "1.8.2",
+    "versionCode": 27,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-TV-v1.8.2-AndroidTV.apk",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.8.1",
-    "versionCode": 26,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.1-Android-Mobile.apk",
+    "version": "1.8.2",
+    "versionCode": 27,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/latest/download/Claquet-v1.8.2-Android-Mobile.apk",
     "mandatory": false
   }
 }

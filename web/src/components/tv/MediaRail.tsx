@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaCard } from './MediaCard';
 import { resolveUserBadge, type TVCatalogRailItem, type TVUserBadgesMap } from './tv-types';
@@ -18,8 +18,6 @@ interface MediaRailProps {
   onSelectItem: (item: TVCatalogRailItem) => void;
   onLoadMore?: () => void;
   onFocusCard?: (el: HTMLButtonElement, item: TVCatalogRailItem) => void;
-  onMoveLeftToSidebar?: () => void;
-  onRemoveContinueItem?: (item: TVCatalogRailItem) => void;
   onOpenActions?: (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => void;
 }
 
@@ -36,12 +34,34 @@ export const MediaRail = memo(function MediaRail({
   onSelectItem,
   onLoadMore,
   onFocusCard,
-  onMoveLeftToSidebar,
-  onRemoveContinueItem,
   onOpenActions,
 }: MediaRailProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const loadedMoreRef = useRef(false);
+  const itemsRef = useRef(items);
+  const onLoadMoreRef = useRef(onLoadMore);
+  const onFocusCardRef = useRef(onFocusCard);
+
+  itemsRef.current = items;
+  onLoadMoreRef.current = onLoadMore;
+  onFocusCardRef.current = onFocusCard;
+
+  useEffect(() => {
+    loadedMoreRef.current = false;
+  }, [id, items.length]);
+
+  const handleFocusCard = useCallback((el: HTMLButtonElement, focusedItem: TVCatalogRailItem) => {
+    const list = itemsRef.current;
+    const loadMore = onLoadMoreRef.current;
+    if (loadMore && !loadedMoreRef.current && list.length > 0) {
+      const idx = list.findIndex((it) => it.id === focusedItem.id);
+      if (idx !== -1 && idx >= list.length - 3) {
+        loadedMoreRef.current = true;
+        loadMore();
+      }
+    }
+    onFocusCardRef.current?.(el, focusedItem);
+  }, []);
 
   if (items.length === 0) return null;
 
@@ -120,31 +140,25 @@ export const MediaRail = memo(function MediaRail({
             onLoadMore();
           }
         }}
-        className="flex gap-4 sm:gap-5 overflow-x-auto py-3 px-2 snap-x snap-mandatory scrollbar-none"
+        className="flex overflow-x-auto py-3 px-2 snap-x snap-mandatory scrollbar-none"
       >
         {items.map((item, idx) => {
           const badge = resolveUserBadge(userBadges, item);
           return (
-            <MediaCard
-              key={`${id}-${item.id}-${idx}`}
-              item={item}
-              variant={variant}
-              rank={variant === 'top10' ? idx + 1 : undefined}
-              inWatchlist={watchlistIds.has(item.id) || Boolean(item.inWatchlist) || Boolean(badge?.inWishlist)}
-              userBadge={badge}
-              compact={compact}
-              isLightTheme={isLightTheme}
-              onSelect={onSelectItem}
-              onRemoveContinue={onRemoveContinueItem}
-              onOpenActions={onOpenActions}
-              onFocusCard={(el, focusedItem) => {
-                if (onLoadMore && !loadedMoreRef.current && idx >= items.length - 3) {
-                  loadedMoreRef.current = true;
-                  onLoadMore();
-                }
-                onFocusCard?.(el, focusedItem);
-              }}
-            />
+            <div key={`${id}-${item.id}-${idx}`} className="mr-4 sm:mr-5 last:mr-0 shrink-0">
+              <MediaCard
+                item={item}
+                variant={variant}
+                rank={variant === 'top10' ? idx + 1 : undefined}
+                inWatchlist={watchlistIds.has(item.id) || Boolean(item.inWatchlist) || Boolean(badge?.inWishlist)}
+                userBadge={badge}
+                compact={compact}
+                isLightTheme={isLightTheme}
+                onSelect={onSelectItem}
+                onOpenActions={onOpenActions}
+                onFocusCard={handleFocusCard}
+              />
+            </div>
           );
         })}
       </div>

@@ -248,7 +248,6 @@ export function TVProfileView({
                   userBadge={resolveUserBadge(userBadges, item)}
                   isLightTheme={isLightTheme}
                   onSelect={onSelectItem}
-                  onRemoveContinue={onRemoveContinueItem}
                   onOpenActions={onOpenActions}
                 />
               ))}
