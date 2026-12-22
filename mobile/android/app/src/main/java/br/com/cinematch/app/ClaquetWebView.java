@@ -17,7 +17,7 @@ public class ClaquetWebView extends CapacitorWebView {
 
     public void setSoftInputSuppressed(boolean suppressed) {
         this.softInputSuppressed = suppressed;
-        if (suppressed) {
+        if (suppressed && getContext() != null) {
             InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null && getWindowToken() != null) {
                 imm.hideSoftInputFromWindow(getWindowToken(), 0);

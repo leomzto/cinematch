@@ -624,28 +624,28 @@ export default function BibliotecaPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/busca"
-              className="inline-flex h-[40px] items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-hover)]"
+              className="inline-flex h-[40px] touch-manipulation items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-hover)]"
             >
               <Search className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
               <span>Busca</span>
             </Link>
             <Link
               href="/estatisticas"
-              className="inline-flex h-[40px] items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-hover)]"
+              className="inline-flex h-[40px] touch-manipulation items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-hover)]"
             >
               <BarChart3 className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
               <span>Estatísticas</span>
             </Link>
             <Link
               href="/configuracoes"
-              className="inline-flex h-[40px] items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-hover)]"
+              className="inline-flex h-[40px] touch-manipulation items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--bg-hover)]"
             >
               <Settings className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
               <span>Configurações</span>
             </Link>
             <Link
               href="/colecoes"
-              className="inline-flex h-[40px] items-center gap-1.5 rounded-[8px] bg-[var(--primary)] px-3.5 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+              className="inline-flex h-[40px] touch-manipulation items-center gap-1.5 rounded-[8px] bg-[var(--primary)] px-3.5 text-[12px] font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Criar lista</span>
@@ -669,7 +669,7 @@ export default function BibliotecaPage() {
               <button
                 type="button"
                 onClick={() => jumpToTab('watched')}
-                className="flex w-full items-center justify-between rounded-[8px] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                className="flex w-full touch-manipulation items-center justify-between rounded-[8px] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <span className="flex items-center gap-2.5 text-[13px] font-medium text-[var(--text)]">
                   <CheckCircle2 className="h-4 w-4 text-[var(--success-text)]" aria-hidden="true" />
@@ -684,7 +684,7 @@ export default function BibliotecaPage() {
               <button
                 type="button"
                 onClick={() => jumpToTab('wishlist')}
-                className="flex w-full items-center justify-between rounded-[8px] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                className="flex w-full touch-manipulation items-center justify-between rounded-[8px] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <span className="flex items-center gap-2.5 text-[13px] font-medium text-[var(--text)]">
                   <Bookmark className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />

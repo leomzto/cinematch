@@ -190,7 +190,7 @@ function MediaCardImpl({
           }
           onSelect(item);
         }}
-        className={`group relative flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
+        className={`group relative flex touch-manipulation flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900 shadow-sm hover:shadow-xl'
             : 'border-white/10 bg-[#0d1424] text-white hover:border-white/30'
@@ -320,7 +320,7 @@ function MediaCardImpl({
               e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-tv-focusable="true"]'),
             );
           }}
-          className="hidden sm:flex md:opacity-0 md:group-hover:opacity-100 hover:opacity-100 absolute right-2 top-2 z-20 h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md transition hover:bg-[#0064FF]"
+          className="hidden sm:flex md:opacity-0 md:group-hover:opacity-100 hover:opacity-100 absolute right-2 top-2 z-20 h-7 w-7 touch-manipulation items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md transition hover:bg-[#0064FF]"
         >
           <MoreVertical className="h-3.5 w-3.5" />
         </button>
