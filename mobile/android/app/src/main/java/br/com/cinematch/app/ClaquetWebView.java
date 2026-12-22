@@ -44,4 +44,20 @@ public class ClaquetWebView extends CapacitorWebView {
         }
         return ic;
     }
+
+    @Override
+    public boolean performLongClick() {
+        if ("tv".equals(BuildConfig.FLAVOR)) {
+            return true;
+        }
+        return super.performLongClick();
+    }
+
+    @Override
+    public boolean performLongClick(float x, float y) {
+        if ("tv".equals(BuildConfig.FLAVOR)) {
+            return true;
+        }
+        return super.performLongClick(x, y);
+    }
 }

@@ -19,6 +19,9 @@ body {
   scroll-padding-top: 96px;
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 *,

@@ -899,6 +899,23 @@ export function TVPlayerOverlay({
         seekBarRef.current?.seekBy(15);
         return;
       }
+      if (key === 'MediaStepForward') {
+        e.preventDefault();
+        showHudTemporarily();
+        seekBarRef.current?.seekBy(10);
+        return;
+      }
+      if (key === 'MediaStepBackward') {
+        e.preventDefault();
+        showHudTemporarily();
+        seekBarRef.current?.seekBy(-10);
+        return;
+      }
+      if (key === 'Menu' || key === 'Tools' || keyCode === 10135) {
+        e.preventDefault();
+        setHudVisible((v) => !v);
+        return;
+      }
       if (key === 'MediaRewind' || keyCode === 412) {
         e.preventDefault();
         showHudTemporarily();
@@ -1770,19 +1787,20 @@ export function TVPlayerOverlay({
                   <button
                     key={`${src.url}-${idx}`}
                     type="button"
+                    aria-pressed={selected}
                     data-drawer-initial={selected ? 'true' : undefined}
                     onClick={() => {
                       setActiveSourceIndex(idx);
                       setActiveDrawer('none');
                       setFocusZone('buttons');
                     }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`flex w-full items-center justify-between rounded-xl border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       selected
                         ? 'border-[#0064FF] bg-[#0064FF]/20'
                         : 'border-white/10 bg-white/5 hover:bg-white/10'
                     }`}
                   >
-                    <div className="min-w-0">
+                    <div className="mr-3 min-w-0">
                       <p className="truncate text-sm font-bold">{src.label ?? src.providerName}</p>
                       <p className="text-xs text-slate-300">
                         {src.quality ?? 'HD'} • {src.format} •{' '}
@@ -1812,19 +1830,20 @@ export function TVPlayerOverlay({
                         <button
                           key={`${season.seasonNumber}-${ep.episodeNumber}`}
                           type="button"
+                          aria-current={isCurrent ? 'true' : undefined}
                           data-drawer-initial={isCurrent ? 'true' : undefined}
                           onClick={() => {
                             setActiveDrawer('none');
                             setFocusZone('buttons');
                             onSelectEpisode?.(season.seasonNumber, ep.episodeNumber);
                           }}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-xs transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`flex w-full items-center justify-between rounded-xl border p-2.5 text-left text-xs transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             isCurrent
                               ? 'border-[#0064FF] bg-[#0064FF]/20 font-bold'
                               : 'border-white/10 bg-white/5 hover:bg-white/10'
                           }`}
                         >
-                          <span className="truncate">
+                          <span className="mr-2 truncate">
                             E{ep.episodeNumber} · {ep.name}
                           </span>
                           {ep.runtimeMinutes && (
@@ -1843,6 +1862,9 @@ export function TVPlayerOverlay({
 
       {exitConfirmOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar saída do player"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-6"
           onClick={(e) => e.stopPropagation()}
         >
@@ -1851,7 +1873,7 @@ export function TVPlayerOverlay({
             <p className="mt-2 text-sm text-slate-300">
               Seu progresso será salvo automaticamente.
             </p>
-            <div className="mt-6 flex items-center justify-center gap-3">
+            <div className="mt-6 flex items-center justify-center">
               <button
                 ref={exitConfirmCancelRef}
                 type="button"
@@ -1859,7 +1881,7 @@ export function TVPlayerOverlay({
                   setExitConfirmOpen(false);
                   showHudTemporarily();
                 }}
-                className={`rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
+                className={`mr-3 rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
                   exitConfirmIndex === 0
                     ? 'bg-[#0064FF] text-white ring-2 ring-white'
                     : 'bg-white/10 text-slate-200 hover:bg-white/15'

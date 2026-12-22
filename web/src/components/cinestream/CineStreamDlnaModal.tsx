@@ -246,7 +246,7 @@ export function CineStreamDlnaModal({
               <Button
                 type="button"
                 variant="secondary"
-                className="px-2.5 py-1.5 text-xs"
+                className="touch-manipulation px-2.5 py-1.5 text-xs"
                 onClick={() => void scanDlnaDevices()}
                 disabled={dlnaScan.scanning}
               >
@@ -286,7 +286,7 @@ export function CineStreamDlnaModal({
                       <Button
                         type="button"
                         variant="primary"
-                        className="px-3 py-1.5 text-xs"
+                        className="touch-manipulation px-3 py-1.5 text-xs"
                         onClick={() => void handleDlnaCastClick(device)}
                         disabled={session.status === 'connecting'}
                       >
@@ -314,7 +314,7 @@ export function CineStreamDlnaModal({
             <Button
               type="button"
               variant="primary"
-              className="px-3 py-1.5 text-xs"
+              className="touch-manipulation px-3 py-1.5 text-xs"
               onClick={() => void handleGoogleCastClick()}
               disabled={session.status === 'connecting'}
             >
