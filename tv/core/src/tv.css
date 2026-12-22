@@ -173,6 +173,10 @@ textarea::placeholder {
   pointer-events: none;
 }
 
+[data-tv-hero="true"] {
+  contain: layout style;
+}
+
 [data-tv-hero="true"] img {
   pointer-events: none;
 }

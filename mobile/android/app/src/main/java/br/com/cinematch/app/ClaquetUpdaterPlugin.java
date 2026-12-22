@@ -258,6 +258,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
+            conn.setRequestProperty("User-Agent", "Claquet-Updater/" + BuildConfig.VERSION_NAME);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setRequestProperty("Cache-Control", "no-cache");

@@ -615,7 +615,7 @@ export function SeriesTrackerSection({
                   )} marcado como assistido!`,
                 );
               }}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center self-end rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-50 sm:self-center"
+              className="inline-flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center self-end rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-50 sm:self-center"
             >
               <Plus className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -629,7 +629,7 @@ export function SeriesTrackerSection({
           className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-3.5 py-2.5 text-xs text-[var(--text)]"
         >
           <span>{guestPrompt}</span>
-          <Link href="/login" className="font-semibold text-[var(--primary)] hover:underline">
+          <Link href="/login" className="touch-manipulation font-semibold text-[var(--primary)] hover:underline">
             Entrar agora
           </Link>
         </div>
@@ -653,7 +653,7 @@ export function SeriesTrackerSection({
               onClick={() =>
                 setSeasonSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))
               }
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50"
+              className="inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--primary)]/50"
             >
               <ArrowDownUp className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
               {seasonSortOrder === 'asc' ? 'Mais antigos ↑' : 'Mais recentes ↓'}

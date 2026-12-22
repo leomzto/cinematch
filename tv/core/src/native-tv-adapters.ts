@@ -77,6 +77,7 @@ export function initNativeTvAdapters(): void {
 
   // Garante foco na janela e no body para recebimento de D-Pad/BACK no webOS e Tizen
   const ensureTvFocusReady = () => {
+    if (document.visibilityState === 'hidden') return;
     document.documentElement.dataset.tvWindowFocused = 'true';
     try {
       window.focus();

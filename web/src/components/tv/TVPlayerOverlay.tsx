@@ -1639,7 +1639,7 @@ export function TVPlayerOverlay({
                             setSelectedSubtitleIndex(idx);
                             if (!subtitlesEnabled) setSubtitlesEnabled(true);
                           }}
-                          className={`flex w-full items-center justify-between rounded-xl border p-3 text-left text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-3 text-left text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             selected
                               ? 'border-[#0064FF] bg-[#0064FF]/20 text-white'
                               : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
@@ -1680,7 +1680,7 @@ export function TVPlayerOverlay({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => setSubtitleSize(opt.value)}
-                        className={`flex-1 mx-1 rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`flex-1 mx-1 touch-manipulation rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           selected
                             ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
                             : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
