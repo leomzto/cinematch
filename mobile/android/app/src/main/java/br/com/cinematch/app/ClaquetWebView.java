@@ -43,6 +43,9 @@ public class ClaquetWebView extends CapacitorWebView {
             outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_FLAG_NO_FULLSCREEN
                 | EditorInfo.IME_FLAG_NO_ACCESSORY_ACTION;
+            if ("tv".equals(BuildConfig.FLAVOR) && outAttrs.privateImeOptions == null) {
+                outAttrs.privateImeOptions = "nm";
+            }
         }
         return ic;
     }

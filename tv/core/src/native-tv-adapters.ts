@@ -174,6 +174,11 @@ export function initNativeTvAdapters(): void {
       hideSplash: () => {},
       exitApp: () => {
         try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-exit-requested'));
+        } catch {
+          // ignore
+        }
+        try {
           if (w.tizen?.application?.getCurrentApplication) {
             w.tizen.application.getCurrentApplication().exit?.();
             return;

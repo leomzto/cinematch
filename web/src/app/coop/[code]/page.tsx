@@ -669,7 +669,7 @@ export default function CoopRoomPage() {
               <Button
                 variant="secondary"
                 onClick={() => void handleCopyInvite('code')}
-                className="px-3 py-1.5 text-xs"
+                className="px-3 py-1.5 text-xs touch-manipulation"
               >
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 Copiar código
@@ -677,7 +677,7 @@ export default function CoopRoomPage() {
               <Button
                 variant="secondary"
                 onClick={() => void handleCopyInvite('url')}
-                className="px-3 py-1.5 text-xs"
+                className="px-3 py-1.5 text-xs touch-manipulation"
               >
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 Copiar convite
@@ -695,7 +695,7 @@ export default function CoopRoomPage() {
             <Button
               variant="secondary"
               onClick={() => void loadRoom(true)}
-              className="px-3 py-1.5 text-xs"
+              className="px-3 py-1.5 text-xs touch-manipulation"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               Atualizar
@@ -706,7 +706,7 @@ export default function CoopRoomPage() {
                 variant="secondary"
                 disabled={busyAction !== null}
                 onClick={() => void handleLeaveRoom()}
-                className="px-3 py-1.5 text-xs"
+                className="px-3 py-1.5 text-xs touch-manipulation"
               >
                 <DoorOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 Sair da sala
@@ -718,7 +718,7 @@ export default function CoopRoomPage() {
                 variant="ghost"
                 disabled={busyAction !== null}
                 onClick={() => void handleCloseRoom()}
-                className="border border-[var(--danger-text)]/35 bg-[var(--danger-bg)] px-3 py-1.5 text-xs text-[var(--danger-text)]"
+                className="border border-[var(--danger-text)]/35 bg-[var(--danger-bg)] px-3 py-1.5 text-xs text-[var(--danger-text)] touch-manipulation"
               >
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 Encerrar sala

@@ -703,7 +703,7 @@ export function TVSettingsView({
               setCacheClearedMsg(true);
               setTimeout(() => setCacheClearedMsg(false), 3000);
             }}
-            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-400"
+            className="mr-3 mb-2 last:mr-0 inline-flex touch-manipulation items-center rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-400"
           >
             <RefreshCw className="mr-2 h-4 w-4" />
             Limpar cache local
@@ -733,6 +733,7 @@ export function TVSettingsView({
           </div>
           <button
             type="button"
+            aria-label="Atualizar diagnóstico técnico"
             onClick={() => void loadDiagnostics()}
             className="touch-manipulation rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold"
           >
