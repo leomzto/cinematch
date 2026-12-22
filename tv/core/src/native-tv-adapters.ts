@@ -252,6 +252,9 @@ export function initNativeTvAdapters(): void {
         'ChannelUp',
         'ChannelDown',
         'Exit',
+        'Caption',
+        'MediaSkipForward',
+        'MediaSkipBackward',
       ];
       for (const k of mediaKeys) {
         try {
@@ -349,6 +352,13 @@ export function initNativeTvAdapters(): void {
       if (ev.key === 'Favorites' || ev.key === 'Bookmarks' || kc === 174) {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'green' } }));
+        } catch {
+          // ignore
+        }
+      }
+      if (ev.key === 'Captions' || ev.key === 'Subtitle' || kc === 10221 || kc === 460) {
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-toggle-captions'));
         } catch {
           // ignore
         }

@@ -318,13 +318,26 @@ export default function CoopLobbyPage() {
                     </div>
                   </div>
 
-                  <Link
-                    href={`/coop/${encodeURIComponent(room.code)}`}
-                    className="inline-flex h-[40px] items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/50"
-                  >
-                    Abrir sala
-                    <ArrowRight className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                          void navigator.clipboard.writeText(room.code);
+                        }
+                      }}
+                      className="inline-flex h-[40px] items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-[12px] font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--text)]"
+                    >
+                      Copiar código
+                    </button>
+                    <Link
+                      href={`/coop/${encodeURIComponent(room.code)}`}
+                      className="inline-flex h-[40px] items-center justify-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-[12px] font-bold text-[var(--text)] transition-colors hover:border-[var(--gold)]/50"
+                    >
+                      Abrir sala
+                      <ArrowRight className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
+                    </Link>
+                  </div>
                 </Card>
               );
             })}

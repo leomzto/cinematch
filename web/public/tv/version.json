@@ -1,22 +1,22 @@
 {
-  "version": "1.10.8",
-  "versionCode": 149,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.8/Claquet-TV-v1.10.8-AndroidTV.apk",
-  "sha256": "cc2184c2397bd471f08562ebe3102f1f9885b86636806dc7b7ad4289726b996d",
+  "version": "1.10.9",
+  "versionCode": 150,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.9/Claquet-TV-v1.10.9-AndroidTV.apk",
+  "sha256": "d612e0103de06452a8a1a51b226974c6668fff617b25993cbc0128348d95fc2d",
   "mandatory": false,
-  "changelog": "v1.10.8: botão Ficha & Avaliações no player /stream/[id], nota TMDB no cartão Co-op do TVProfileView e mapeamento de teclas Favorites/Bookmarks (keyCode 174) para Minha Lista em Smart TVs.",
+  "changelog": "v1.10.9: botão Copiar código na lista de salas Co-op (/coop), evento claquet:tv-toggle-captions no TVPlayerOverlay e registro/suporte à tecla física Caption/Subtitle (keyCode 10221/460) em Smart TVs.",
   "tv": {
-    "version": "1.10.8",
-    "versionCode": 149,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.8/Claquet-TV-v1.10.8-AndroidTV.apk",
-    "sha256": "cc2184c2397bd471f08562ebe3102f1f9885b86636806dc7b7ad4289726b996d",
+    "version": "1.10.9",
+    "versionCode": 150,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.9/Claquet-TV-v1.10.9-AndroidTV.apk",
+    "sha256": "d612e0103de06452a8a1a51b226974c6668fff617b25993cbc0128348d95fc2d",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.8",
-    "versionCode": 149,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.8/Claquet-v1.10.8-Android-Mobile.apk",
-    "sha256": "7df619bc6735eea36c432d2372ea55290606c0e960860040c68d91a2c7b676e4",
+    "version": "1.10.9",
+    "versionCode": 150,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.9/Claquet-v1.10.9-Android-Mobile.apk",
+    "sha256": "4012bbc6b712780cf30edddd60142706980beaf554f20d39687c92671d7e7ba1",
     "mandatory": false
   }
 }

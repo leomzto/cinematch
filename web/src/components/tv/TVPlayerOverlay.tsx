@@ -960,13 +960,19 @@ export function TVPlayerOverlay({
       }
       flushCurrentProgress();
     };
+    const onToggleCaptions = () => {
+      showHudTemporarily();
+      setActiveDrawer((d) => (d === 'subtitles' ? 'none' : 'subtitles'));
+    };
     window.addEventListener('claquet:tv-pause-if-playing', onPauseIfPlaying);
     window.addEventListener('claquet:tv-flush-progress', flushCurrentProgress);
+    window.addEventListener('claquet:tv-toggle-captions', onToggleCaptions);
     return () => {
       window.removeEventListener('claquet:tv-pause-if-playing', onPauseIfPlaying);
       window.removeEventListener('claquet:tv-flush-progress', flushCurrentProgress);
+      window.removeEventListener('claquet:tv-toggle-captions', onToggleCaptions);
     };
-  }, [flushCurrentProgress]);
+  }, [flushCurrentProgress, showHudTemporarily]);
 
   useEffect(() => {
     if (!nextEpisode || !preferences.autoplayNextEpisode) {
