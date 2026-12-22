@@ -49,6 +49,7 @@ export function initNativeTvAdapters(): void {
         'PreviousChannel',
         'Guide',
         'Subtitle',
+        'Audio',
         'ColorF0Red',
         'ColorF1Green',
         'ColorF2Yellow',

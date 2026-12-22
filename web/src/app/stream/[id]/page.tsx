@@ -580,7 +580,7 @@ export default function CineStreamTitlePage() {
               <Button
                 variant="primary"
                 onClick={() => setShowPlayer(true)}
-                className="gap-2 rounded-[4px] border-0 bg-[#0064FF] px-7 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_12px_28px_-8px_rgba(0,100,255,0.7)] hover:bg-[#0052d4]"
+                className="touch-manipulation gap-2 rounded-[4px] border-0 bg-[#0064FF] px-7 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_12px_28px_-8px_rgba(0,100,255,0.7)] hover:bg-[#0052d4]"
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                 Assistir
@@ -593,7 +593,7 @@ export default function CineStreamTitlePage() {
                 <Button
                   variant="secondary"
                   onClick={() => setTrailerOpen(true)}
-                  className="gap-2 rounded-[4px] border-white/25 bg-white/10 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md hover:bg-white/20"
+                  className="touch-manipulation gap-2 rounded-[4px] border-white/25 bg-white/10 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md hover:bg-white/20"
                 >
                   <Film className="h-4 w-4" aria-hidden="true" />
                   Assistir trailer
@@ -730,7 +730,7 @@ export default function CineStreamTitlePage() {
               {nextEpisodeTarget ? (
                 <Button
                   variant="secondary"
-                  className="rounded-full px-3.5 py-1.5 text-xs"
+                  className="touch-manipulation rounded-full px-3.5 py-1.5 text-xs"
                   onClick={() =>
                     navigateToEpisode(
                       nextEpisodeTarget.seasonNumber,

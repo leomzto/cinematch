@@ -350,7 +350,7 @@ export function CineStreamDlnaModal({
             </a>
             <a
               href={platform === 'ios' ? vlcUrl : vlcAndroidIntent}
-              className="inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-white/10"
+              className="inline-flex touch-manipulation items-center justify-center gap-1.5 rounded-[8px] border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-white/10"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               VLC Mobile
@@ -359,7 +359,7 @@ export function CineStreamDlnaModal({
         </div>
 
         <div className="flex justify-end border-t border-white/10 pt-3">
-          <Button type="button" variant="secondary" className="px-3 py-1.5 text-xs" onClick={onClose}>
+          <Button type="button" variant="secondary" className="touch-manipulation px-3 py-1.5 text-xs" onClick={onClose}>
             Fechar
           </Button>
         </div>

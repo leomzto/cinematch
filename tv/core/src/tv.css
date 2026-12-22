@@ -163,6 +163,10 @@ textarea::placeholder {
   touch-action: manipulation;
 }
 
+[data-tv-focusable="true"] {
+  touch-action: manipulation;
+}
+
 [data-tv-row] {
   scroll-margin-top: 24px;
 }

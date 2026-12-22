@@ -77,11 +77,10 @@ public class MainActivity extends BridgeActivity {
                 webView.setKeepScreenOn(true);
                 webView.setVerticalScrollBarEnabled(false);
                 webView.setHorizontalScrollBarEnabled(false);
+                webView.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
                 webView.setHapticFeedbackEnabled(false);
                 webView.setLongClickable(false);
                 webView.setSaveEnabled(false);
-                webView.setVerticalScrollBarEnabled(false);
-                webView.setHorizontalScrollBarEnabled(false);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     webView.setDefaultFocusHighlightEnabled(false);
                 }
