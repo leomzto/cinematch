@@ -23,10 +23,13 @@ import {
   ArrowLeft,
   Captions,
   Check,
+  Copy,
+  ExternalLink,
   Layers,
   ListVideo,
   Loader2,
   Maximize2,
+  MonitorPlay,
   Pause,
   Play,
   RotateCcw,
@@ -54,6 +57,20 @@ import {
   type SubtitleCue,
 } from '@/lib/cinestream-subtitle-settings';
 import { loadSubtitleTrack } from '@/lib/subtitle-loader';
+import {
+  buildExternalWebPlayerUrl,
+  detectPlayerPlatform,
+  getAvailableEnginesForPlatform,
+  getEngineDisplayLabel,
+  getFallbackEngine,
+  hasAndroidNativePlayerBridge,
+  hasTizenAvPlay,
+  launchAndroidExternalPlayer,
+  launchAndroidNativePlayer,
+  resolveEffectiveEngine,
+  TizenAvPlayAdapter,
+  type PlayerEngineId,
+} from '@/lib/player-engine';
 import {
   tmdbImageUrl,
   type TVCatalogRailItem,
@@ -95,7 +112,7 @@ interface TVPlayerOverlayProps {
 }
 
 type FocusZone = 'seekbar' | 'buttons' | 'drawer';
-type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes' | 'cast';
+type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes' | 'cast' | 'player';
 type SubtitleSize = 'small' | 'medium' | 'large';
 type SubtitleColor = 'white' | 'yellow';
 type SleepTimerOption = 'off' | 15 | 30 | 60 | 'episode';
@@ -495,6 +512,27 @@ export function TVPlayerOverlay({
   }, []);
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(initialSourceIndex);
+  const playerPlatform = useMemo(() => detectPlayerPlatform(), []);
+  const availableEngines = useMemo(
+    () => getAvailableEnginesForPlatform(playerPlatform),
+    [playerPlatform],
+  );
+  const [activeEngine, setActiveEngine] = useState<PlayerEngineId>(() => {
+    if (
+      (playerPlatform === 'android-tv' || playerPlatform === 'android-mobile') &&
+      preferences.externalPlayerMode === 'always' &&
+      hasAndroidNativePlayerBridge()
+    ) {
+      return 'external';
+    }
+    return resolveEffectiveEngine(preferences.preferredPlayerEngine, playerPlatform);
+  });
+  const avplayRef = useRef<TizenAvPlayAdapter | null>(null);
+  const nativeLaunchInFlightRef = useRef(false);
+  const isAndroidNativeActive =
+    (activeEngine === 'exoplayer' || activeEngine === 'libvlc' || activeEngine === 'external') &&
+    hasAndroidNativePlayerBridge();
+  const isTizenAvPlayActive = activeEngine === 'avplay' && hasTizenAvPlay();
   const [sourceAvailability, setSourceAvailability] = useState<
     Record<number, 'checking' | 'ok' | 'unavailable'>
   >({});
@@ -650,13 +688,14 @@ export function TVPlayerOverlay({
   const showEpisodesButton = seasons.length > 0;
   const showCastButton = cast.length > 0;
   const showNextEpisodeButton = Boolean(nextEpisode && onSelectEpisode);
-  const episodesBtnIndex = showEpisodesButton ? 5 : -1;
-  const castBtnIndex = showCastButton ? 5 + (showEpisodesButton ? 1 : 0) : -1;
+  const playerBtnIndex = 5;
+  const episodesBtnIndex = showEpisodesButton ? 6 : -1;
+  const castBtnIndex = showCastButton ? 6 + (showEpisodesButton ? 1 : 0) : -1;
   const skipIntroBtnIndex = showSkipIntro
-    ? 5 + (showEpisodesButton ? 1 : 0) + (showCastButton ? 1 : 0)
+    ? 6 + (showEpisodesButton ? 1 : 0) + (showCastButton ? 1 : 0)
     : -1;
   const playbackRateBtnIndex =
-    5 + (showEpisodesButton ? 1 : 0) + (showCastButton ? 1 : 0) + (showSkipIntro ? 1 : 0);
+    6 + (showEpisodesButton ? 1 : 0) + (showCastButton ? 1 : 0) + (showSkipIntro ? 1 : 0);
   const zoomBtnIndex = playbackRateBtnIndex + 1;
   const nightModeBtnIndex = zoomBtnIndex + 1;
   const sleepTimerBtnIndex = nightModeBtnIndex + 1;
@@ -1014,10 +1053,357 @@ export function TVPlayerOverlay({
   const handleSourceFailureRef = useRef(handleSourceFailure);
   handleSourceFailureRef.current = handleSourceFailure;
 
+  const copyStreamUrl = useCallback(
+    async (url: string) => {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else if (typeof document !== 'undefined') {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        showPlayerToast('URL do stream copiada!');
+      } catch {
+        showPlayerToast('Não foi possível copiar a URL do stream.');
+      }
+    },
+    [showPlayerToast],
+  );
+
+  const handleSwitchEngine = useCallback(
+    (nextEngine: PlayerEngineId) => {
+      const video = videoRef.current;
+      const savedPos =
+        video && Number.isFinite(video.currentTime) && video.currentTime > 3
+          ? video.currentTime
+          : lastKnownPositionRef.current;
+      if (savedPos > 3) {
+        resumeOverridePositionRef.current = savedPos;
+        pendingSeekTargetRef.current = savedPos;
+      }
+      if (onProgress && savedPos > 0) {
+        const dur =
+          video && Number.isFinite(video.duration) && video.duration > 0
+            ? video.duration
+            : seekBarRef.current?.getPosition().duration ?? 0;
+        lastSavedProgressAtRef.current = Date.now();
+        onProgress(savedPos, dur);
+      }
+      if (avplayRef.current) {
+        try {
+          avplayRef.current.destroy();
+        } catch {
+          // ignore
+        }
+        avplayRef.current = null;
+      }
+      setErrorMsg(null);
+      setActiveEngine(nextEngine);
+      setActiveDrawer('none');
+      setFocusZone('buttons');
+      showPlayerToast(`Player: ${getEngineDisplayLabel(nextEngine)}`);
+    },
+    [onProgress, showPlayerToast],
+  );
+
+  // Android Native / External Player launch
+  useEffect(() => {
+    if (!isAndroidNativeActive || !activeSource || activeSource.format === 'IFRAME') {
+      return undefined;
+    }
+    if (nativeLaunchInFlightRef.current) return undefined;
+    nativeLaunchInFlightRef.current = true;
+    let cancelled = false;
+
+    const video = videoRef.current;
+    if (video) {
+      try {
+        video.pause();
+      } catch {
+        // ignore
+      }
+    }
+
+    const startPos =
+      resumeOverridePositionRef.current !== null
+        ? resumeOverridePositionRef.current
+        : lastKnownPositionRef.current > 3
+          ? lastKnownPositionRef.current
+          : initialPositionRef.current;
+    const startPositionMs = Math.max(0, Math.floor(startPos * 1000));
+    const autoFallback = preferences.autoFallbackPlayer !== false;
+    const subtitles = activeSource.subtitleTracks
+      .filter((s) => Boolean(s.url))
+      .map((s) => ({ url: s.url!, label: s.label, language: s.code }));
+
+    setBuffering(true);
+    setErrorMsg(null);
+
+    const run = async () => {
+      try {
+        const res =
+          activeEngine === 'external'
+            ? await launchAndroidExternalPlayer({
+                url: activeSource.url,
+                title,
+                subtitle,
+                startPositionMs,
+                subtitles,
+              })
+            : await launchAndroidNativePlayer({
+                engine: activeEngine === 'libvlc' ? 'libvlc' : 'exoplayer',
+                url: activeSource.url,
+                title,
+                subtitle,
+                format: activeSource.format,
+                startPositionMs,
+                subtitles,
+              });
+
+        if (cancelled) return;
+        setBuffering(false);
+
+        const posSec = Math.max(0, (res.positionMs ?? 0) / 1000);
+        const durSec = Math.max(0, (res.durationMs ?? 0) / 1000);
+
+        if (res.returnedProgress || posSec > 0 || durSec > 0) {
+          lastKnownPositionRef.current = posSec;
+          resumeOverridePositionRef.current = posSec;
+          pendingSeekTargetRef.current = posSec;
+          seekBarRef.current?.syncTime(posSec, durSec);
+          if (onProgress && (durSec > 0 || posSec > 0)) {
+            lastSavedProgressAtRef.current = Date.now();
+            onProgress(res.completed && durSec > 0 ? durSec : posSec, durSec);
+          }
+        }
+
+        if (activeEngine === 'external') {
+          if (!res.returnedProgress) {
+            showPlayerToast('Player externo não retornou o progresso para sincronização.');
+          }
+          if (!res.launched && autoFallback) {
+            setActiveEngine('html5');
+            return;
+          }
+          setActiveEngine('html5');
+          setPlaying(false);
+          showHudTemporarily();
+          return;
+        }
+
+        if (!res.launched || res.error) {
+          if (autoFallback) {
+            const fallback = getFallbackEngine(activeEngine, playerPlatform) ?? 'html5';
+            if (startPos > 3) {
+              resumeOverridePositionRef.current = startPos;
+              pendingSeekTargetRef.current = startPos;
+            }
+            showPlayerToast(
+              `${getEngineDisplayLabel(activeEngine)} indisponível. Alternando para ${getEngineDisplayLabel(fallback)}...`,
+            );
+            setActiveEngine(fallback);
+          } else {
+            setErrorMsg(res.error || 'Falha ao abrir o player nativo.');
+          }
+          return;
+        }
+
+        if (res.completed && nextEpisode && preferences.autoplayNextEpisode && onSelectEpisode) {
+          onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
+          return;
+        }
+        onClose();
+      } catch (err) {
+        if (cancelled) return;
+        setBuffering(false);
+        if (autoFallback) {
+          const fallback = getFallbackEngine(activeEngine, playerPlatform) ?? 'html5';
+          if (startPos > 3) {
+            resumeOverridePositionRef.current = startPos;
+            pendingSeekTargetRef.current = startPos;
+          }
+          showPlayerToast(`Alternando automaticamente para ${getEngineDisplayLabel(fallback)}...`);
+          setActiveEngine(fallback);
+        } else {
+          setErrorMsg(err instanceof Error ? err.message : 'Falha ao iniciar player nativo.');
+        }
+      } finally {
+        nativeLaunchInFlightRef.current = false;
+      }
+    };
+
+    void run();
+
+    return () => {
+      cancelled = true;
+      nativeLaunchInFlightRef.current = false;
+    };
+  }, [
+    isAndroidNativeActive,
+    activeEngine,
+    activeSource,
+    title,
+    subtitle,
+    preferences.autoFallbackPlayer,
+    preferences.autoplayNextEpisode,
+    playerPlatform,
+    onProgress,
+    onSelectEpisode,
+    nextEpisode,
+    onClose,
+    showPlayerToast,
+    showHudTemporarily,
+  ]);
+
+  // Samsung Tizen AVPlay
+  useEffect(() => {
+    if (!isTizenAvPlayActive || !activeSource || activeSource.format === 'IFRAME') {
+      if (avplayRef.current) {
+        try {
+          avplayRef.current.destroy();
+        } catch {
+          // ignore
+        }
+        avplayRef.current = null;
+      }
+      return undefined;
+    }
+
+    let cancelled = false;
+    const autoFallback = preferences.autoFallbackPlayer !== false;
+    const startPos =
+      resumeOverridePositionRef.current !== null
+        ? resumeOverridePositionRef.current
+        : lastKnownPositionRef.current > 3
+          ? lastKnownPositionRef.current
+          : initialPositionRef.current;
+
+    setBuffering(true);
+    setErrorMsg(null);
+
+    const adapter = new TizenAvPlayAdapter({
+      onBufferingStart: () => {
+        if (!cancelled) setBuffering(true);
+      },
+      onBufferingComplete: () => {
+        if (!cancelled) {
+          setBuffering(false);
+          setPlaying(true);
+        }
+      },
+      onProgress: (currentMs: number, durationMs: number) => {
+        if (cancelled) return;
+        const posSec = Math.max(0, currentMs / 1000);
+        const durSec = Math.max(0, durationMs / 1000);
+        lastKnownPositionRef.current = posSec;
+        seekBarRef.current?.syncTime(posSec, durSec);
+        refreshActiveSubtitleOverlay(posSec);
+        const now = Date.now();
+        if (onProgress && durSec > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
+          lastSavedProgressAtRef.current = now;
+          onProgress(posSec, durSec);
+        }
+      },
+      onEnded: () => {
+        if (cancelled) return;
+        const dur = seekBarRef.current?.getPosition().duration ?? 0;
+        if (onProgress && dur > 0) {
+          lastSavedProgressAtRef.current = Date.now();
+          onProgress(dur, dur);
+        }
+        if (nextEpisode && preferences.autoplayNextEpisode && onSelectEpisode) {
+          onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
+        } else {
+          setPlaying(false);
+          setHudVisible(false);
+          setPostPlayOpen(true);
+        }
+      },
+      onError: (_code: string, errMsg: string) => {
+        if (cancelled) return;
+        setBuffering(false);
+        const savedPos = lastKnownPositionRef.current;
+        try {
+          adapter.destroy();
+        } catch {
+          // ignore
+        }
+        avplayRef.current = null;
+        if (autoFallback) {
+          if (savedPos > 3) {
+            resumeOverridePositionRef.current = savedPos;
+            pendingSeekTargetRef.current = savedPos;
+          }
+          showPlayerToast('AVPlay falhou. Alternando para HTML5...');
+          setActiveEngine('html5');
+        } else {
+          setErrorMsg(errMsg || 'Erro na reprodução AVPlay.');
+        }
+      },
+    });
+    avplayRef.current = adapter;
+
+    void adapter
+      .openAndPlay(
+        {
+          url: activeSource.url,
+          format: activeSource.format,
+          title,
+          subtitle,
+        },
+        Math.max(0, Math.floor(startPos * 1000)),
+      )
+      .catch(() => {
+      if (cancelled) return;
+      if (autoFallback) {
+        if (startPos > 3) {
+          resumeOverridePositionRef.current = startPos;
+          pendingSeekTargetRef.current = startPos;
+        }
+        showPlayerToast('AVPlay indisponível. Alternando para HTML5...');
+        setActiveEngine('html5');
+      } else {
+        setErrorMsg('Falha ao iniciar reprodução via AVPlay.');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      try {
+        adapter.destroy();
+      } catch {
+        // ignore
+      }
+      if (avplayRef.current === adapter) {
+        avplayRef.current = null;
+      }
+    };
+  }, [
+    isTizenAvPlayActive,
+    activeSource,
+    preferences.autoFallbackPlayer,
+    preferences.autoplayNextEpisode,
+    onProgress,
+    onSelectEpisode,
+    nextEpisode,
+    refreshActiveSubtitleOverlay,
+    showPlayerToast,
+  ]);
+
   // Carrega stream (HLS.js ou nativo)
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !activeSource) return;
+    if (isAndroidNativeActive || isTizenAvPlayActive) {
+      cleanupMediaEngines(video, hlsRef, dashRef, undefined, false);
+      return;
+    }
 
     let cancelled = false;
     let mp4OnMeta: (() => void) | null = null;
@@ -1180,17 +1566,20 @@ export function TVPlayerOverlay({
         dashRef.current = null;
       }
     };
-  }, [activeSource, reloadNonce]);
+  }, [activeSource, reloadNonce, isAndroidNativeActive, isTizenAvPlayActive]);
 
   const handleSeekCommitted = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
       clearPendingSeek();
+      if (isTizenAvPlayActive && avplayRef.current) {
+        avplayRef.current.seekTo(Math.max(0, Math.round(positionSeconds * 1000)));
+      }
       if (onProgress && durationSeconds > 0) {
         lastSavedProgressAtRef.current = Date.now();
         onProgress(positionSeconds, durationSeconds);
       }
     },
-    [onProgress, clearPendingSeek],
+    [onProgress, clearPendingSeek, isTizenAvPlayActive],
   );
 
   const handleFocusSeekZone = useCallback(() => {
@@ -1241,6 +1630,17 @@ export function TVPlayerOverlay({
   );
 
   const togglePlayPause = useCallback(() => {
+    if (isTizenAvPlayActive && avplayRef.current) {
+      if (playing) {
+        avplayRef.current.pause();
+        setPlaying(false);
+      } else {
+        avplayRef.current.play();
+        setPlaying(true);
+      }
+      showHudTemporarily();
+      return;
+    }
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
@@ -1249,7 +1649,7 @@ export function TVPlayerOverlay({
       video.pause();
     }
     showHudTemporarily();
-  }, [resumePlaybackWithLongPauseGuard, showHudTemporarily]);
+  }, [isTizenAvPlayActive, playing, resumePlaybackWithLongPauseGuard, showHudTemporarily]);
 
   const flushCurrentProgress = useCallback(() => {
     if (!onProgress) return;
@@ -2497,6 +2897,30 @@ export function TVPlayerOverlay({
                   Fontes ({sources.length})
                 </button>
 
+                <button
+                  ref={(el) => {
+                    buttonRefs.current[playerBtnIndex] = el;
+                  }}
+                  type="button"
+                  data-testid="tv-player-engine-btn"
+                  onFocus={() => {
+                    setFocusZone('buttons');
+                    setFocusedBtnIndex(playerBtnIndex);
+                  }}
+                  onClick={() => {
+                    setActiveDrawer((d) => (d === 'player' ? 'none' : 'player'));
+                    setFocusZone('drawer');
+                  }}
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
+                    activeDrawer === 'player'
+                      ? 'border-white bg-[#0064FF] text-white font-extrabold'
+                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
+                  }`}
+                >
+                  <MonitorPlay className="mr-1.5 h-5 w-5" />
+                  Player: {getEngineDisplayLabel(activeEngine)}
+                </button>
+
                 {showEpisodesButton && (
                   <button
                     ref={(el) => {
@@ -2730,9 +3154,11 @@ export function TVPlayerOverlay({
                 ? 'Configurar Legenda'
                 : activeDrawer === 'sources'
                   ? 'Trocar Fonte / Add-on'
-                  : activeDrawer === 'cast'
-                    ? 'Elenco (X-Ray)'
-                    : 'Temporadas e Episódios'}
+                  : activeDrawer === 'player'
+                    ? 'Selecionar Player'
+                    : activeDrawer === 'cast'
+                      ? 'Elenco (X-Ray)'
+                      : 'Temporadas e Episódios'}
             </h3>
             <button
               type="button"
@@ -3067,6 +3493,104 @@ export function TVPlayerOverlay({
                 );
               })}
               </div>
+            </div>
+          ) : activeDrawer === 'player' ? (
+            <div data-testid="tv-player-engine-drawer" className="space-y-5">
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Motor de Reprodução
+                </p>
+                <div className="space-y-2">
+                  {availableEngines.map((engine) => {
+                    const selected = engine.id === activeEngine;
+                    return (
+                      <button
+                        key={`engine-${engine.id}`}
+                        type="button"
+                        aria-pressed={selected}
+                        data-drawer-initial={selected ? 'true' : undefined}
+                        onClick={() => handleSwitchEngine(engine.id)}
+                        className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          selected
+                            ? 'border-white bg-[#0064FF] text-white'
+                            : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                        }`}
+                      >
+                        <div className="mr-3 min-w-0">
+                          <p className="truncate">{engine.label}</p>
+                          <p
+                            className={`truncate text-xs font-normal ${
+                              selected ? 'text-white/85' : 'text-slate-300'
+                            }`}
+                          >
+                            {engine.description}
+                          </p>
+                        </div>
+                        {selected && <Check className="h-5 w-5 shrink-0 text-white" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {activeSource && activeSource.format !== 'IFRAME' && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Player Externo
+                  </p>
+                  {playerPlatform === 'web' && (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const vlcUrl = buildExternalWebPlayerUrl('vlc', activeSource.url);
+                          if (typeof window !== 'undefined') {
+                            window.location.href = vlcUrl;
+                          }
+                          showPlayerToast('Abrindo stream no VLC...');
+                        }}
+                        className="flex w-full touch-manipulation items-center justify-between rounded-xl border border-white/30 bg-[#111827] px-4 py-3 text-left text-sm sm:text-base font-bold text-white transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                      >
+                        <span>Abrir no VLC</span>
+                        <ExternalLink className="h-4 w-4 shrink-0 text-slate-300" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const mpvUrl = buildExternalWebPlayerUrl('mpv', activeSource.url);
+                          if (typeof window !== 'undefined') {
+                            window.location.href = mpvUrl;
+                          }
+                          showPlayerToast('Abrindo stream no MPV...');
+                        }}
+                        className="flex w-full touch-manipulation items-center justify-between rounded-xl border border-white/30 bg-[#111827] px-4 py-3 text-left text-sm sm:text-base font-bold text-white transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                      >
+                        <span>Abrir no MPV</span>
+                        <ExternalLink className="h-4 w-4 shrink-0 text-slate-300" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void copyStreamUrl(activeSource.url)}
+                        className="flex w-full touch-manipulation items-center justify-between rounded-xl border border-white/30 bg-[#111827] px-4 py-3 text-left text-sm sm:text-base font-bold text-white transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                      >
+                        <span>Copiar URL do Stream</span>
+                        <Copy className="h-4 w-4 shrink-0 text-slate-300" />
+                      </button>
+                    </div>
+                  )}
+
+                  {(playerPlatform === 'android-tv' || playerPlatform === 'android-mobile') && (
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchEngine('external')}
+                      className="flex w-full touch-manipulation items-center justify-between rounded-xl border border-white/30 bg-[#111827] px-4 py-3 text-left text-sm sm:text-base font-bold text-white transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                    >
+                      <span>Abrir em Player Externo</span>
+                      <ExternalLink className="h-4 w-4 shrink-0 text-slate-300" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ) : activeDrawer === 'cast' ? (
             <div data-testid="tv-xray-cast-drawer" className="space-y-2.5">

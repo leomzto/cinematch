@@ -8,6 +8,8 @@ import {
   Captions,
   Cast,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   Gauge,
   Info,
   Languages,
@@ -15,6 +17,7 @@ import {
   Lock,
   Maximize,
   Minimize,
+  MonitorPlay,
   Moon,
   Pause,
   Play,
@@ -65,6 +68,15 @@ import {
   type SubtitleSettings,
 } from '@/lib/cinestream-subtitle-settings';
 import { loadSubtitleTrack } from '@/lib/subtitle-loader';
+import {
+  buildExternalWebPlayerUrl,
+  detectPlayerPlatform,
+  getEngineDisplayLabel,
+  hasAndroidNativePlayerBridge,
+  launchAndroidExternalPlayer,
+  launchAndroidNativePlayer,
+  type PlayerEngineId,
+} from '@/lib/player-engine';
 
 export interface CineStreamPlayerProps {
   title: string;
@@ -331,7 +343,29 @@ export function CineStreamPlayer({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [dlnaModalOpen, setDlnaModalOpen] = useState(false);
+  const playerPlatform = useMemo(() => detectPlayerPlatform(), []);
+  const isAndroidPlatform =
+    playerPlatform === 'android-mobile' || playerPlatform === 'android-tv';
+  const [activeEngine, setActiveEngine] = useState<PlayerEngineId>('html5');
+  const [playerMenuOpen, setPlayerMenuOpen] = useState(false);
+  const [playerToast, setPlayerToast] = useState<string | null>(null);
+  const playerToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { session: castSession } = useClaquetCast();
+
+  const showPlayerToast = useCallback((message: string) => {
+    setPlayerToast(message);
+    if (playerToastTimerRef.current) clearTimeout(playerToastTimerRef.current);
+    playerToastTimerRef.current = setTimeout(() => {
+      playerToastTimerRef.current = null;
+      setPlayerToast(null);
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (playerToastTimerRef.current) clearTimeout(playerToastTimerRef.current);
+    };
+  }, []);
 
   const activeSource = sources[activeSourceIndex] ?? null;
 
@@ -1472,6 +1506,118 @@ export function CineStreamPlayer({
     setSleepRemainingSeconds(null);
   }, [isSleepExpired, emitProgressNow]);
 
+  const handleCopyStreamUrl = useCallback(async () => {
+    if (!activeSource?.url) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(activeSource.url);
+      } else if (typeof document !== 'undefined') {
+        const ta = document.createElement('textarea');
+        ta.value = activeSource.url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      showPlayerToast('URL do stream copiada!');
+      setPlayerMenuOpen(false);
+    } catch {
+      showPlayerToast('Não foi possível copiar a URL do stream.');
+    }
+  }, [activeSource?.url, showPlayerToast]);
+
+  const handleLaunchAndroidEngine = useCallback(
+    async (target: 'exoplayer' | 'libvlc' | 'external') => {
+      if (!activeSource || activeSource.format === 'IFRAME') return;
+      setPlayerMenuOpen(false);
+      if (!hasAndroidNativePlayerBridge()) {
+        showPlayerToast('Bridge nativa Android indisponível neste dispositivo.');
+        return;
+      }
+
+      const video = videoRef.current;
+      const cur =
+        video && Number.isFinite(video.currentTime) && video.currentTime > 3
+          ? video.currentTime
+          : currentTime;
+      if (video && !video.paused) {
+        video.pause();
+      }
+      setPlaying(false);
+      setActiveEngine(target);
+
+      const startPositionMs = Math.max(0, Math.floor(cur * 1000));
+      const subtitles = activeSource.subtitleTracks
+        .filter((s) => Boolean(s.url))
+        .map((s) => ({ url: s.url!, label: s.label, language: s.code }));
+
+      try {
+        const res =
+          target === 'external'
+            ? await launchAndroidExternalPlayer({
+                url: activeSource.url,
+                title,
+                subtitle,
+                startPositionMs,
+                subtitles,
+              })
+            : await launchAndroidNativePlayer({
+                engine: target,
+                url: activeSource.url,
+                title,
+                subtitle,
+                format: activeSource.format,
+                startPositionMs,
+                subtitles,
+              });
+
+        const posSec = Math.max(0, (res.positionMs ?? 0) / 1000);
+        const durSec = Math.max(0, (res.durationMs ?? 0) / 1000);
+
+        if (res.returnedProgress || posSec > 0 || durSec > 0) {
+          setCurrentTime(posSec);
+          if (durSec > 0) setDuration(durSec);
+          if (video && Number.isFinite(posSec) && posSec > 0) {
+            try {
+              video.currentTime = posSec;
+            } catch {
+              pendingResumeTimeRef.current = posSec;
+              pendingSeekTargetRef.current = posSec;
+            }
+          }
+          onProgress?.(res.completed && durSec > 0 ? durSec : posSec, durSec, {
+            platform: detectPlaybackPlatform(),
+            watchedAt: new Date().toISOString(),
+          });
+          if (res.completed && !completedEmittedRef.current) {
+            completedEmittedRef.current = true;
+            onPlaybackComplete?.(durSec || posSec, {
+              platform: detectPlaybackPlatform(),
+              watchedAt: new Date().toISOString(),
+            });
+          }
+        }
+
+        if (target === 'external' && !res.returnedProgress) {
+          showPlayerToast('Player externo não retornou o progresso para sincronização.');
+        } else if (!res.launched || res.error) {
+          showPlayerToast(res.error || 'Player nativo indisponível. Continuando em HTML5.');
+        }
+      } catch (err) {
+        showPlayerToast(
+          err instanceof Error
+            ? err.message
+            : 'Falha ao abrir player nativo. Continuando em HTML5.',
+        );
+      } finally {
+        setActiveEngine('html5');
+      }
+    },
+    [activeSource, currentTime, title, subtitle, onProgress, onPlaybackComplete, showPlayerToast],
+  );
+
   if (!activeSource) {
     return (
       <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-center space-y-3">
@@ -1637,8 +1783,36 @@ export function CineStreamPlayer({
             </select>
           </label>
           ) : null}
+          {/* Seletor rápido de Player / Engine */}
+          {activeSource.format !== 'IFRAME' ? (
+            <button
+              type="button"
+              data-testid="cinestream-player-engine-btn"
+              onClick={() => setPlayerMenuOpen((prev) => !prev)}
+              aria-label="Selecionar motor de reprodução ou player externo"
+              aria-expanded={playerMenuOpen}
+              className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                playerMenuOpen
+                  ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
+                  : 'border-white/15 bg-[#121928]/95 text-slate-100 hover:border-white/30'
+              }`}
+            >
+              <MonitorPlay className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+              <span>Player: {getEngineDisplayLabel(activeEngine)}</span>
+            </button>
+          ) : null}
         </div>
       </div>
+      ) : null}
+
+      {playerToast ? (
+        <div
+          role="status"
+          data-testid="cinestream-player-toast"
+          className="border-b border-amber-500/35 bg-amber-950/70 px-4 py-1.5 text-xs font-semibold text-amber-200"
+        >
+          {playerToast}
+        </div>
       ) : null}
 
       {/* Audio confirmation notice (PT-BR) */}
@@ -2031,11 +2205,19 @@ export function CineStreamPlayer({
                 setPostPlayVisible(true);
               }
             }}
-            onError={() =>
+            onError={(e) => {
+              const code = e.currentTarget.error?.code;
+              if (code === 3 || code === 4) {
+                const codecHint = isAndroidPlatform
+                  ? 'Codec de áudio/vídeo não suportado no WebView. Use o menu Player para abrir no ExoPlayer ou libVLC.'
+                  : 'Codec de áudio/vídeo não suportado pelo navegador. Use o menu Player para abrir no VLC/MPV ou copie a URL do stream.';
+                handleMediaErrorOrReconnect(codecHint);
+                return;
+              }
               handleMediaErrorOrReconnect(
                 `Não foi possível reproduzir ${activeSource.format} nesta fonte.`,
-              )
-            }
+              );
+            }}
           >
             {resolvedTracks.map((sub, idx) => (
               <track
@@ -2729,6 +2911,126 @@ export function CineStreamPlayer({
           onChange={handleSubtitleSettingsChange}
           onClose={() => setSubtitlePanelOpen(false)}
         />
+      </div>
+    ) : null}
+    {playerMenuOpen && activeSource.format !== 'IFRAME' ? (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+        onClick={() => setPlayerMenuOpen(false)}
+      >
+        <div
+          role="dialog"
+          aria-label="Selecionar player"
+          data-testid="cinestream-player-engine-menu"
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0a101e] p-4 text-white shadow-2xl space-y-3"
+        >
+          <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div className="flex items-center gap-2">
+              <MonitorPlay className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+              <h3 className="text-sm font-bold">Selecionar Player</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPlayerMenuOpen(false)}
+              aria-label="Fechar menu de player"
+              className="rounded-lg border border-white/15 bg-white/5 p-1 text-slate-300 hover:bg-white/15"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <p className="text-[11px] text-slate-400">
+            Ativo: <strong className="text-white">{getEngineDisplayLabel(activeEngine)}</strong>
+          </p>
+
+          {isAndroidPlatform ? (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveEngine('html5');
+                  setPlayerMenuOpen(false);
+                }}
+                className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold ${
+                  activeEngine === 'html5'
+                    ? 'border-[var(--primary)] bg-[var(--primary)]/20 text-white'
+                    : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                }`}
+              >
+                <span>HTML5 (Integrado)</span>
+                {activeEngine === 'html5' && (
+                  <CheckCircle2 className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLaunchAndroidEngine('exoplayer')}
+                className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <span>ExoPlayer (Nativo)</span>
+                <ExternalLink className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLaunchAndroidEngine('libvlc')}
+                className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <span>libVLC (Nativo)</span>
+                <ExternalLink className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLaunchAndroidEngine('external')}
+                className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <span>Player Externo (VLC / MX / MPV)</span>
+                <ExternalLink className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const vlcUrl = buildExternalWebPlayerUrl('vlc', activeSource.url);
+                  if (typeof window !== 'undefined') {
+                    window.location.href = vlcUrl;
+                  }
+                  showPlayerToast('Abrindo stream no VLC...');
+                  setPlayerMenuOpen(false);
+                }}
+                className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <span>Abrir no VLC</span>
+                <ExternalLink className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mpvUrl = buildExternalWebPlayerUrl('mpv', activeSource.url);
+                  if (typeof window !== 'undefined') {
+                    window.location.href = mpvUrl;
+                  }
+                  showPlayerToast('Abrindo stream no MPV...');
+                  setPlayerMenuOpen(false);
+                }}
+                className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <span>Abrir no MPV</span>
+                <ExternalLink className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyStreamUrl()}
+                className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <span>Copiar URL do Stream</span>
+                <Copy className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     ) : null}
     </>

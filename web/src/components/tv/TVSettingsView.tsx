@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Loader2,
@@ -23,6 +23,12 @@ import {
   type CinestreamAddonView,
   type DirectoryAddonSummary,
 } from '@/lib/cinestream-addons-api';
+import {
+  detectPlayerPlatform,
+  getAvailableEnginesForPlatform,
+  getEngineDisplayLabel,
+  type PlayerPreferenceEngine,
+} from '@/lib/player-engine';
 import { checkAndroidAppUpdate } from './TVUpdateModal';
 import {
   CLAQUET_APP_VERSION,
@@ -129,6 +135,19 @@ export function TVSettingsView({
   }, []);
 
   const isLight = preferences.theme === 'light';
+  const playerPlatform = useMemo(() => detectPlayerPlatform(), []);
+  const isAndroidPlatform =
+    playerPlatform === 'android-tv' || playerPlatform === 'android-mobile';
+  const playerEngineCycle = useMemo<PlayerPreferenceEngine[]>(() => {
+    const available = getAvailableEnginesForPlatform(playerPlatform).map((opt) => opt.id);
+    return ['auto', ...available];
+  }, [playerPlatform]);
+  const currentPreferredEngine: PlayerPreferenceEngine =
+    preferences.preferredPlayerEngine && playerEngineCycle.includes(preferences.preferredPlayerEngine)
+      ? preferences.preferredPlayerEngine
+      : 'auto';
+  const autoFallbackEnabled = preferences.autoFallbackPlayer !== false;
+  const externalPlayerMode = preferences.externalPlayerMode ?? 'off';
 
   const loadDiagnostics = useCallback(async (loadedAddons?: CinestreamAddonView[]) => {
     setRecentErrors(getTVDiagnosticErrors());
@@ -651,6 +670,56 @@ export function TVSettingsView({
           </div>
 
           <div className="space-y-1.5 text-xs font-semibold">
+            <span className="opacity-70 block">Player Padrão</span>
+            <button
+              type="button"
+              data-testid="tv-settings-player-engine"
+              onClick={() => {
+                const idx = playerEngineCycle.indexOf(currentPreferredEngine);
+                const next = playerEngineCycle[(idx + 1) % playerEngineCycle.length] ?? 'auto';
+                onUpdatePreferences({ ...preferences, preferredPlayerEngine: next });
+              }}
+              className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
+              }`}
+            >
+              <span>
+                {currentPreferredEngine === 'auto'
+                  ? 'Automático'
+                  : getEngineDisplayLabel(currentPreferredEngine)}
+              </span>
+              <span className="text-[11px] opacity-60">OK alternar</span>
+            </button>
+          </div>
+
+          {isAndroidPlatform && (
+            <div className="space-y-1.5 text-xs font-semibold">
+              <span className="opacity-70 block">Player Externo (VLC/MX/MPV)</span>
+              <button
+                type="button"
+                data-testid="tv-settings-external-player"
+                onClick={() => {
+                  const order: Array<'off' | 'ask' | 'always'> = ['off', 'ask', 'always'];
+                  const next = order[(order.indexOf(externalPlayerMode) + 1) % order.length];
+                  onUpdatePreferences({ ...preferences, externalPlayerMode: next });
+                }}
+                className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
+                }`}
+              >
+                <span>
+                  {externalPlayerMode === 'always'
+                    ? 'Usar player externo'
+                    : externalPlayerMode === 'ask'
+                      ? 'Sempre perguntar'
+                      : 'Desligado'}
+                </span>
+                <span className="text-[11px] opacity-60">OK alternar</span>
+              </button>
+            </div>
+          )}
+
+          <div className="space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Sincronia de Legenda</span>
             <div className="flex items-center gap-2">
               <button
@@ -716,6 +785,28 @@ export function TVSettingsView({
           >
             {preferences.autoplayNextEpisode && <Check className="mr-2 h-3.5 w-3.5" />}
             Autoplay Próximo Episódio
+          </button>
+
+          <button
+            type="button"
+            data-testid="tv-settings-auto-fallback"
+            aria-pressed={autoFallbackEnabled}
+            onClick={() =>
+              onUpdatePreferences({
+                ...preferences,
+                autoFallbackPlayer: !autoFallbackEnabled,
+              })
+            }
+            className={`inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold ${
+              autoFallbackEnabled
+                ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
+                : isLight
+                  ? 'border-slate-300 bg-slate-100 text-slate-700'
+                  : 'border-white/30 bg-[#111827] text-white'
+            }`}
+          >
+            {autoFallbackEnabled && <Check className="mr-2 h-3.5 w-3.5" />}
+            Fallback Automático em Erro
           </button>
         </div>
       </section>

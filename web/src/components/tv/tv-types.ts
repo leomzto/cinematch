@@ -1,7 +1,7 @@
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { CLAQUET_STREAMING_CATALOG_SERVICES } from '@/lib/streaming-providers';
 
-export const CLAQUET_APP_VERSION = 'v1.10.36';
+export const CLAQUET_APP_VERSION = 'v1.10.37';
 
 export type TVSection = 'home' | 'movies' | 'series' | 'watchlist' | 'search' | 'profile' | 'settings';
 
@@ -18,6 +18,9 @@ export interface TVPreferences {
   cardDensity: 'comfortable' | 'compact';
   animations: boolean;
   introSplashEnabled: boolean;
+  preferredPlayerEngine?: 'auto' | 'exoplayer' | 'libvlc' | 'avplay' | 'html5' | 'external';
+  autoFallbackPlayer?: boolean;
+  externalPlayerMode?: 'off' | 'ask' | 'always';
 }
 
 export const DEFAULT_TV_PREFERENCES: TVPreferences = {
@@ -33,6 +36,9 @@ export const DEFAULT_TV_PREFERENCES: TVPreferences = {
   cardDensity: 'comfortable',
   animations: true,
   introSplashEnabled: true,
+  preferredPlayerEngine: 'auto',
+  autoFallbackPlayer: true,
+  externalPlayerMode: 'off',
 };
 
 const TV_PREFS_KEY = 'claquet:tv-preferences-v1';
