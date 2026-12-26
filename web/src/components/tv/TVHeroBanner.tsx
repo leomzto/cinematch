@@ -61,7 +61,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       style={{ contain: 'layout style paint' }}
-      className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-white/10 min-h-[320px] sm:min-h-[380px] md:min-h-[58vh] flex items-end"
+      className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-white/10 bg-[#050811] min-h-[320px] sm:min-h-[380px] md:min-h-[58vh] flex items-end"
     >
       {backdrop && (
         <img
@@ -138,7 +138,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
           </p>
         )}
 
-        <div data-tv-nav-row="hero" className="mt-5 flex flex-wrap items-center">
+        <div data-tv-nav-row="hero" data-tv-nav-wrap="true" className="mt-5 flex flex-wrap items-center">
           <button
             type="button"
             data-tv-focusable="true"
@@ -149,9 +149,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               }
             }}
             onClick={() => onPlay(current)}
-            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
+            className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
           >
-            <Play className="mr-2.5 h-4 w-4 sm:h-5 sm:w-5 fill-white" aria-hidden="true" />
+            <Play className="mr-2 h-4 w-4 fill-white" aria-hidden="true" />
             {(current.progressSeconds ?? 0) > 30
               ? current.seasonNumber && current.episodeNumber
                 ? `Continuar T${current.seasonNumber}:E${current.episodeNumber}`
@@ -164,9 +164,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               type="button"
               data-tv-focusable="true"
               onClick={(e) => onWatchTrailer(current, e.currentTarget)}
-              className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/90 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#070B14] focus:outline-none focus:ring-2 focus:ring-white"
             >
-              <Play className="mr-2 h-4 w-4" aria-hidden="true" />
+              <Play className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Ver Trailer
             </button>
           )}
@@ -175,9 +175,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onClick={() => onDetails(current)}
-            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-4 py-3 text-sm sm:text-base font-semibold text-white hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+            className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/90 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#070B14] focus:outline-none focus:ring-2 focus:ring-white"
           >
-            <Info className="mr-2 h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+            <Info className="mr-1.5 h-4 w-4" aria-hidden="true" />
             Detalhes
           </button>
 
@@ -186,10 +186,10 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             data-tv-focusable="true"
             aria-pressed={inWatchlist}
             onClick={() => onToggleWatchlist(current)}
-            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+            className={`mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
               inWatchlist
-                ? 'border-emerald-400/60 bg-emerald-950/85 text-emerald-200'
-                : 'border-white/25 bg-[#070B14]/80 text-white hover:bg-[#070B14]/92'
+                ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-200'
+                : 'border-white/25 bg-[#070B14]/90 text-white hover:bg-[#070B14]'
             }`}
           >
             {inWatchlist ? (

@@ -111,25 +111,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
             return;
         }
         final Context appContext = context.getApplicationContext();
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !appContext.getPackageManager().canRequestPackageInstalls()
-        ) {
-            String permissionMsg =
-                "Autorize a instalação de apps desconhecidos para o Claquet nas Configurações e toque em Atualizar Agora novamente.";
-            Intent settingsIntent = new Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:" + appContext.getPackageName())
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            MAIN_HANDLER.post(() -> {
-                try {
-                    appContext.startActivity(settingsIntent);
-                } catch (Exception ignored) {}
-                emitProgress(webView, listener, 0, "error", permissionMsg);
-                if (call != null) {
-                    call.reject(permissionMsg);
-                }
-            });
+        if (!ensureInstallPermission(appContext, webView, listener, call)) {
             return;
         }
         if (!IS_DOWNLOADING.compareAndSet(false, true)) {
@@ -231,33 +213,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
                     }
                 }
 
-                if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                    !appContext.getPackageManager().canRequestPackageInstalls()
-                ) {
-                    String permissionMsg = "tv".equals(BuildConfig.FLAVOR)
-                        ? "Autorize a instalação de fontes desconhecidas para o Claquet TV+ em Configurações > Segurança da Android TV e tente novamente."
-                        : "Autorize a instalação de apps desconhecidos para o Claquet nas Configurações e toque em Atualizar Agora novamente.";
-                    Intent settingsIntent = new Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + appContext.getPackageName())
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    MAIN_HANDLER.post(() -> {
-                        boolean openedSettings = false;
-                        try {
-                            appContext.startActivity(settingsIntent);
-                            openedSettings = true;
-                        } catch (Exception ignored) {
-                            // Alguns aparelhos TV podem não abrir a tela diretamente; exibe a instrução mesmo assim.
-                        }
-                        String emitStatus = (!openedSettings && "tv".equals(BuildConfig.FLAVOR))
-                            ? "permission_required_tv"
-                            : "error";
-                        emitProgress(webView, listener, 0, emitStatus, permissionMsg);
-                        if (call != null) {
-                            call.reject(permissionMsg);
-                        }
-                    });
+                if (!ensureInstallPermission(appContext, webView, listener, call)) {
                     return;
                 }
 
@@ -310,6 +266,44 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 IS_DOWNLOADING.set(false);
             }
         });
+    }
+
+    private static boolean ensureInstallPermission(
+        Context appContext,
+        WebView webView,
+        ProgressListener listener,
+        PluginCall call
+    ) {
+        if (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            appContext.getPackageManager().canRequestPackageInstalls()
+        ) {
+            return true;
+        }
+        String permissionMsg = "tv".equals(BuildConfig.FLAVOR)
+            ? "Autorize a instalação de fontes desconhecidas para o Claquet TV+ em Configurações > Segurança da Android TV e tente novamente."
+            : "Autorize a instalação de apps desconhecidos para o Claquet nas Configurações e toque em Atualizar Agora novamente.";
+        Intent settingsIntent = new Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:" + appContext.getPackageName())
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        MAIN_HANDLER.post(() -> {
+            boolean openedSettings = false;
+            try {
+                appContext.startActivity(settingsIntent);
+                openedSettings = true;
+            } catch (Exception ignored) {
+                // Alguns aparelhos TV podem não abrir a tela diretamente; exibe a instrução mesmo assim.
+            }
+            String emitStatus = (!openedSettings && "tv".equals(BuildConfig.FLAVOR))
+                ? "permission_required_tv"
+                : "error";
+            emitProgress(webView, listener, 0, emitStatus, permissionMsg);
+            if (call != null) {
+                call.reject(permissionMsg);
+            }
+        });
+        return false;
     }
 
     private static HttpURLConnection openWithRedirects(String startUrl, int maxRedirects) throws Exception {

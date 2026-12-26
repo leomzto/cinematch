@@ -1,62 +1,73 @@
-# AGENTS.md — Regras Permanentes de Operação
+# AGENTS.md — Regras Permanentes de Operação (Claquet & Claquet TV+)
 
-Estas regras têm prioridade absoluta sobre qualquer tarefa, refatoração ou ciclo autônomo neste repositório.
+Estas regras têm prioridade absoluta sobre qualquer tarefa, automação ou ciclo autônomo neste repositório.
 
-## 1. Travas de Segurança (Inegociáveis)
-- **Banco de Dados (Neon):** PROIBIDO apagar banco, tabelas ou dados de produção. Nunca execute `DROP`, `TRUNCATE`, resets ou migrações destrutivas. Alterações de schema devem ser estritamente aditivas e retrocompatíveis.
-- **Produção (Vercel & `main`):** Nenhum commit na `main` pode quebrar build, tipagem, lint, variáveis de ambiente ou rotas em produção. Se qualquer validação falhar, corrija ou reverta antes de commitar.
-- **Backup + Release Obrigatória no GitHub:** Toda sprint fechada na `main` exige obrigatoriamente:
-  1. `git push origin backup-vX.X.X`
-  2. Versão `vX.X.X` sincronizada em todas as plataformas.
-  3. `git push origin main --tags`
-  4. Publicação via `gh release create` (ou `& "C:\Program Files\GitHub CLI\gh.exe"` no Windows se `gh` não estiver no PATH da sessão) anexando os 4 binários íntegros: **Android Mobile (`.apk`)**, **Android TV (`.apk`)**, **webOS (`.ipk`)** e **Tizen (`.wgt`)**, com **Update Notes** separadas por plataforma.
-  5. Validação obrigatória com `gh release view vX.X.X` confirmando os 4 assets no GitHub.
-- **Higiene do Repositório:** Nunca commite segredos, `.env`, logs ou arquivos temporários. Mantenha `releases/` e binários (`.apk`, `.ipk`, `.wgt`) no `.gitignore`.
+## 1. Fonte Oficial de Backlog (Execução Prioritária)
+- **Backlog Ativo:** `analises_correcoes.md` na raiz do repositório é o plano mestre oficial a partir da `v1.10.28` (`versionCode 169`).
+- **Ordem Obrigatória:** Execute o roadmap em sequência estrita (**Sprint 1 P0/Segurança** → **Sprint 2 P1/Performance/Serverless** → **Sprint 3 P2/P3/Polimento**). Só crie novas features ou ciclos livres após zerar os itens P0 e P1 pendentes.
+- **Anti-Repetição:** Antes de iniciar qualquer sprint, rode `git status --porcelain` e `git log -n 5 --oneline`. Se houver arquivos não commitados ou `.git/index.lock` ativo, aborte imediatamente.
 
-## 2. Regra de Cobertura Total por Sprint (Proibido Deixar Plataformas Para Trás)
-É **PROIBIDO** concentrar uma sprint apenas em Web/App Padrão ou apenas em TVs. Toda sprint DEVE entregar melhorias reais, visíveis e testáveis nos **3 pilares obrigatórios**:
+## 2. Travas de Segurança e Infraestrutura (Inegociáveis)
+- **Banco de Dados (Neon / Prisma):** PROIBIDO apagar banco, tabelas ou dados (`DROP`, `TRUNCATE`, resets ou migrações destrutivas). Alterações de schema devem ser estritamente aditivas e retrocompatíveis. Priorize queries agregadas (`groupBy`/`$queryRaw` parametrizado via `Prisma.sql`) e lotes (`createMany({ skipDuplicates: true })`).
+- **Produção (Vercel Serverless & `main`):**
+  - Nenhum commit na `main` pode quebrar build, tipagem, lint, testes ou rotas.
+  - PROIBIDO gravar arquivos permanentes em `process.cwd()/uploads` (filesystem serverless é read-only); use Object Storage ou `/tmp` com streaming.
+- **Segurança Obrigatória:**
+  - Pareamento TV (`/auth/tv-pair/status`): exigir `deviceSecret` (RFC 8628).
+  - Tokens de TV: usar `TV_SESSION_SECRET` + `jti` revogável, sem acesso a rotas destrutivas.
+  - Proxy/Addons/DLNA: proteção anti-DNS-Rebinding, leitura em stream com teto de `2 MB` (evitar OOM), chaves de criptografia obrigatórias no boot e token de sessão no proxy DLNA LAN.
+- **Higiene do Repositório:** Nunca commite segredos, `.env`, logs ou binários. Mantenha `releases/`, `.apk`, `.ipk` e `.wgt` no `.gitignore`.
+
+## 3. Regra de Cobertura Total — 3 Pilares por Sprint
+É **PROIBIDO** concentrar uma sprint em apenas uma plataforma. Toda sprint DEVE entregar alterações reais de código nos **3 pilares** (validadas via `git diff --stat` antes do build):
 
 1. **Pilar A — App Padrão & Streaming Mobile (Web Desktop, Web Mobile e Android Mobile `.apk`):**
-   - Fluidez, UI/UX, responsividade, descoberta, busca, listas, player mobile, gestos/toque, estabilidade na Vercel e ajustes nativos do `.apk` Mobile.
-2. **Pilar B — Streaming Web (`/tv`) & Módulos Compartilhados:**
-   - Evolução da rota `/tv` no navegador (mouse, teclado e controle, padrão Netflix/Prime Video/Paramount+) e refatoração modular para que o streaming reutilize código do app padrão sem duplicação.
-3. **Pilar C — Apps Nativos de Smart TV (Samsung Tizen `.wgt`, LG webOS `.ipk` e Android TV `.apk`):**
-   - Evolução real na camada específica de cada TV: navegação D-Pad/foco espacial, teclas nativas do controle Samsung (Tizen), Magic Remote e botão Back (webOS), teclado/IME, DPI, performance e player nativo (Android TV).
-   - **Regra Anti-Maquiagem:** Apenas mudar o número da versão e reempacotar `.wgt`, `.ipk` e `.apk` NÃO conta como atualização de TV. Toda sprint deve trazer melhoria concreta, correção ou paridade real no código das TVs.
+   - Correções de UX/responsividade, busca/filtros server-side (`/biblioteca`, `/watchlist`, `/descoberta`, `/busca`), `CineStreamPlayer` (touch/double-tap/`pan-y`/iOS fullscreen/lock), `ClaquetCastMiniController` e sincronização de estados.
+2. **Pilar B — Streaming Web (`/tv`) & Módulos Compartilhados (`@claquet/shared`):**
+   - Reuso modular obrigatório (streaming consumindo módulos do app padrão sem duplicação), `TVPlayerOverlay` (Modo Noturno seguro contra falta de CORS, *Pular Abertura*, *Next Episode*, legendas), `TVTitleDetailModal`, `TVNavigationSidebar`, `TVSearchView`, `TVSettingsView` e restauração de foco no `tv/page.tsx`.
+3. **Pilar C — Camadas Nativas de Smart TV (Android TV `.apk`, LG webOS `.ipk`, Samsung Tizen `.wgt`) & Backend NestJS:**
+   - Correções reais em `MainActivity.java` (`"\"handled\"".equals(result)`, `onStop` no flavor `tv`, remap D-Pad restrito ao flavor `tv`), `ClaquetUpdaterPlugin.java`, `ClaquetDlnaPlugin.java`, `native-tv-adapters.ts`, manifestos nativos e otimizações/segurança no `backend/`.
+   - **Regra Anti-Maquiagem:** Apenas incrementar versão e reempacotar `.apk`/`.ipk`/`.wgt` NÃO conta como entrega do Pilar C.
 
-### Trava de Verificação de Diff (Antes do Commit)
-Antes de gerar builds, rode `git diff --stat` e valide:
-- Houve melhoria real no **Pilar A**?
-- Houve melhoria real no **Pilar B**?
-- Houve melhoria real no **Pilar C** (cobrindo Android TV, Tizen e webOS)?
-Se algum pilar estiver zerado, complete-o antes de fechar a sprint.
+## 4. Padrões Críticos de UX Nativa (Não Regredir)
+- **Android TV (Busca):** Nunca permitir teclado virtual fullscreen (`extract UI`); manter busca 6×6 e resultados visíveis via D-Pad.
+- **Smart TVs (Hero & Foco):** Ao subir dos cards para o Hero Banner, rolar até `scrollTop = 0` sem cortar a arte; restaurar foco ao fechar `heroTrailer`, modais e player.
+- **Streaming Mobile:** `touchAction: 'pan-y'` fora do fullscreen, zero click sintético após double-tap e `screenLocked` bloqueando todos os controles.
+- **Consistência de Temas & SSR:** Suportar tema claro (`isLightTheme`) em todos os modais/painéis e evitar leitura de `localStorage`/`window.location` no render inicial (prevenir Hydration Mismatch).
 
-## 3. Arquitetura, Modularidade e Padrões Nativos
-- **Reuso Obrigatório:** O módulo de streaming (Mobile, Web `/tv` e Smart TVs) DEVE consumir módulos compartilhados do app padrão (estado, APIs, autenticação, tokens, utilitários e componentes base). Remova sempre código morto e duplicatas ao tocar em um arquivo.
-- **Regras Críticas de UX Nativa:**
-  - **Android TV (Busca):** Nunca permitir teclado virtual em fullscreen (`extract UI`) cobrindo busca/resultados; manter entrada e resultados visíveis e navegáveis por D-Pad.
-  - **Smart TVs (Hero Banner):** Ao subir o foco dos cards para o Hero Banner/topo, garantir scroll completo até `scrollTop = 0` sem cortar a arte.
-  - **Paridade Tizen / webOS / Android TV:** Garantir que correções de foco, botão Back, modais, player e performance sejam aplicadas de forma consistente nas 3 plataformas de TV.
+## 5. Autonomia, Avaliação e Economia de Créditos
+- **Autonomia Total:** Nunca pause para fazer perguntas ou pedir aprovação. Escolha a solução mais segura, modular e testável e siga em frente.
+- **Painel de Agentes Usuários (6 Superfícies):** Avaliar (0–10) ao fim de cada sprint: App Padrão, Android Mobile, Web `/tv`, Android TV, LG webOS e Samsung Tizen.
+- **Economia de Créditos:**
+  - Leitura cirúrgica (`grep`/símbolos e trechos exatos — use as linhas já mapeadas em `analises_correcoes.md`).
+  - Handoffs telegráficos (`Arquivo | Linha | Problema | Ação`).
+  - Sem micro-commits na `main`: consolide um bloco coeso dos 3 pilares por sprint.
 
-## 4. Autonomia e Painel de Agentes Usuários (Equilíbrio Total)
-- **Execução Autônoma:** Não pause para perguntas ou confirmações. Escolha a solução mais segura, modular e testável e prossiga.
-- **Avaliação Obrigatória das 6 Superfícies:** Em toda sprint, o Painel de Agentes Usuários avalia (notas 0–10) separadamente:
-  1. App Padrão (Web Desktop/Mobile)
-  2. Android Mobile (`.apk`)
-  3. Web `/tv`
-  4. Android TV (`.apk`)
-  5. LG webOS (`.ipk`)
-  6. Samsung Tizen (`.wgt`)
-  O Agente Observador DEVE selecionar pelo menos **1 melhoria de alto impacto por pilar (A, B e C)** para que o ecossistema inteiro evolua junto.
+## 6. Portão Obrigatório de QA, Empacotamento e Release (Antes de Fechar a Sprint)
 
-## 5. Economia Estrita de Créditos
-- **Leitura Cirúrgica:** Use `grep`/busca por símbolo e leia apenas os trechos necessários.
-- **Handoffs Compactos:** Comunicação interna telegráfica (`Arquivo | Linha | Problema | Ação`).
-- **Consolidação por Sprint:** Nunca faça micro-commits na `main`; agrupe as entregas dos 3 pilares em uma única sprint validada.
+### 6.1 Validação do Monorepo (100% Verde Obrigatório)
+```powershell
+npm run build:packages
+npm --prefix backend run build
+npx tsc --noEmit -p web/tsconfig.json
+npm run test:shared
+npm run test:frontend
+npm --prefix backend test
+npm run build
+npm run build:tv
+```
 
-## 6. Portão Obrigatório Antes de Fechar a Sprint
-1. Zero alterações destrutivas no Neon.
-2. `git diff --stat` confirmando entregas reais nos **Pilares A, B e C** (incluindo código real de Tizen, webOS e Android TV).
-3. Typecheck, lint, testes automatizados e build Web/Vercel 100% verdes.
-4. Pacotes `.apk` (Mobile e TV), `.ipk` e `.wgt` gerados e íntegros para `vX.X.X`.
-5. `git push origin backup-vX.X.X` -> `git push origin main --tags` -> `gh release create vX.X.X` -> confirmação via `gh release view vX.X.X`.
+### 6.2 Sincronização de Versão e Empacotamento (`releases/vX.X.X/`)
+1. Sincronizar versão semântica (`vX.X.X`) e `versionCode` em todos os manifestos (`tv-types.ts`, `build.gradle`, `config.xml`, `appinfo.json`, `version.json`).
+2. Gerar e verificar integridade dos 4 binários:
+   - Android Mobile (`.apk` assinado via `apksigner`)
+   - Android TV (`.apk` assinado via `apksigner`)
+   - LG webOS (`.ipk` via `ares-package`)
+   - Samsung Tizen (`.wgt` via `tizen package`)
+3. Atualizar hashes **SHA-256** e URLs em `web/public/tv/version.json`.
+
+### 6.3 Publicação Obrigatória no GitHub
+1. `git push origin backup-vX.X.X` (criar e enviar branch de backup antes da `main`).
+2. Commit limpo na `main` (sem `releases/` nem binários no Git) e `git push origin main --tags`.
+3. Publicar Release `vX.X.X` com os 4 binários e **Update Notes** separadas por pilar/plataforma via `gh release create` (no Windows, usar `& "C:\Program Files\GitHub CLI\gh.exe"` se `gh` não estiver no PATH da sessão).
+4. Validar obrigatoriamente com `gh release view vX.X.X` confirmando os 4 assets publicados para download.

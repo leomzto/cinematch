@@ -433,7 +433,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
           handleDismiss();
         }
       }}
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md sm:p-8"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/90 p-4 sm:p-8"
     >
       <div className="relative w-full max-w-xl rounded-2xl border border-white/15 bg-[#09090B] p-6 text-white shadow-2xl sm:p-8">
         {!updateInfo.mandatory && !isBusy && (
@@ -502,7 +502,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center">
+        <div data-tv-nav-row="update-actions" data-tv-nav-wrap="true" className="mt-6 flex flex-wrap items-center">
           <button
             ref={updateBtnRef}
             type="button"

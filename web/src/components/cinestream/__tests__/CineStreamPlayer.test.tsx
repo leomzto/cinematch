@@ -536,7 +536,14 @@ describe('CineStreamPlayer', () => {
         },
       }),
     );
-    expect(onProgress).toHaveBeenCalledWith(2600, 2800);
+    expect(onProgress).toHaveBeenCalledWith(
+      2600,
+      2800,
+      expect.objectContaining({
+        platform: expect.any(String),
+        watchedAt: expect.any(String),
+      }),
+    );
     expect(onComplete).not.toHaveBeenCalled();
 
     // 5. `ended` com allowIframeAutoComplete=false (padrão) mantém conclusão automática desabilitada

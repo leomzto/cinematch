@@ -39,7 +39,10 @@ import {
 import { Button } from '@/components/ui/Button';
 import { useClaquetCast } from '@/context/ClaquetCastContext';
 import { getApiBaseUrl } from '@/lib/api';
-import type { CinestreamSource } from '@/lib/cinestream-api';
+import {
+  detectPlaybackPlatform,
+  type CinestreamSource,
+} from '@/lib/cinestream-api';
 import type { CastSeasonItem } from '@/lib/claquet-cast/types';
 import {
   findNextAvailableSourceIndex,
@@ -80,8 +83,15 @@ export interface CineStreamPlayerProps {
     seasons?: CastSeasonItem[];
   };
   allowIframeAutoComplete?: boolean;
-  onProgress?: (positionSeconds: number, durationSeconds: number) => void;
-  onPlaybackComplete?: (durationSeconds: number) => void;
+  onProgress?: (
+    positionSeconds: number,
+    durationSeconds: number,
+    meta?: { platform: string; watchedAt: string },
+  ) => void;
+  onPlaybackComplete?: (
+    durationSeconds: number,
+    meta?: { platform: string; watchedAt: string },
+  ) => void;
   onNextEpisode?: () => void;
   hasNextEpisode?: boolean;
 }
@@ -150,6 +160,13 @@ export function CineStreamPlayer({
   const failedSourcesRef = useRef<Set<number>>(new Set());
   const completedEmittedRef = useRef(false);
   const resumedOnceRef = useRef(false);
+  const pendingResumeTimeRef = useRef<number | null>(null);
+  const isChangingEpisodeRef = useRef(false);
+  const [isChangingEpisode, setIsChangingEpisode] = useState(false);
+  const suppressClickUntilRef = useRef<number>(0);
+  const reconnectAttemptsRef = useRef<Record<number, number>>({});
+  const [sourceReloadNonce, setSourceReloadNonce] = useState(0);
+  const [isIosNativeFullscreen, setIsIosNativeFullscreen] = useState(false);
 
   const [activeSourceIndex, setActiveSourceIndex] = useState(0);
   const [failedSourceCount, setFailedSourceCount] = useState(0);
@@ -185,18 +202,31 @@ export function CineStreamPlayer({
 
   const [nextEpCountdown, setNextEpCountdown] = useState<number | null>(null);
 
+  const triggerNextEpisode = useCallback(() => {
+    if (!hasNextEpisode || !onNextEpisode || isChangingEpisodeRef.current) return;
+    isChangingEpisodeRef.current = true;
+    setIsChangingEpisode(true);
+    setNextEpCountdown(null);
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    completedEmittedRef.current = false;
+    pendingResumeTimeRef.current = null;
+    resumedOnceRef.current = false;
+    onNextEpisode();
+  }, [hasNextEpisode, onNextEpisode]);
+
   useEffect(() => {
     if (nextEpCountdown === null || !hasNextEpisode || !onNextEpisode) return;
     if (nextEpCountdown <= 0) {
-      setNextEpCountdown(null);
-      onNextEpisode();
+      triggerNextEpisode();
       return;
     }
     const timer = window.setTimeout(() => {
       setNextEpCountdown((prev) => (prev !== null ? prev - 1 : null));
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [nextEpCountdown, hasNextEpisode, onNextEpisode]);
+  }, [nextEpCountdown, hasNextEpisode, onNextEpisode, triggerNextEpisode]);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [screenLocked, setScreenLocked] = useState(false);
@@ -266,6 +296,7 @@ export function CineStreamPlayer({
   // Reset source & failure registry when source list changes (e.g. episode change)
   useEffect(() => {
     failedSourcesRef.current = new Set();
+    reconnectAttemptsRef.current = {};
     setFailedSourceCount(0);
     setBrokenSourceIndices(new Set());
     setActiveSourceIndex(0);
@@ -273,8 +304,16 @@ export function CineStreamPlayer({
     setSubtitleWarning(null);
     setInternalAudioTracks([]);
     setSelectedInternalAudioIndex(0);
+    setNextEpCountdown(null);
+    setCurrentTime(0);
+    setDuration(0);
     completedEmittedRef.current = false;
     resumedOnceRef.current = false;
+    pendingResumeTimeRef.current = null;
+    if (sources.length === 0 || sources[0]?.format === 'IFRAME') {
+      isChangingEpisodeRef.current = false;
+      setIsChangingEpisode(false);
+    }
   }, [sources]);
 
   // Background probe: starts playback immediately on source 0 and tests remaining sources in background,
@@ -387,8 +426,51 @@ export function CineStreamPlayer({
     [internalAudioTracks, selectedInternalAudioIndex],
   );
 
+  const emitProgressNow = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const pos = video.currentTime;
+    const dur = Number.isFinite(video.duration) ? video.duration : 0;
+    if (!Number.isFinite(pos) || pos <= 0) return;
+    lastTimeUpdateProgressRef.current = Date.now();
+    onProgress?.(pos, dur, {
+      platform: detectPlaybackPlatform(),
+      watchedAt: new Date().toISOString(),
+    });
+  }, [onProgress]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        emitProgressNow();
+      }
+    };
+    const handlePageExit = () => {
+      emitProgressNow();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageExit);
+    window.addEventListener('beforeunload', handlePageExit);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageExit);
+      window.removeEventListener('beforeunload', handlePageExit);
+    };
+  }, [emitProgressNow]);
+
   const tryFallbackSource = useCallback(
     (reason: string) => {
+      if (failedSourcesRef.current.has(activeSourceIndex)) {
+        return;
+      }
+      const video = videoRef.current;
+      const cur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
+      if (cur > 0) {
+        pendingResumeTimeRef.current = cur;
+        emitProgressNow();
+      }
+      resumedOnceRef.current = false;
+
       failedSourcesRef.current.add(activeSourceIndex);
       setFailedSourceCount(failedSourcesRef.current.size);
       setBrokenSourceIndices((prev) => {
@@ -413,15 +495,48 @@ export function CineStreamPlayer({
         setPlayerError(`${reason} Nenhuma outra fonte direta compatível disponível.`);
       }
     },
-    [activeSourceIndex, sources],
+    [activeSourceIndex, sources, currentTime, emitProgressNow],
   );
 
-  const handleSelectSourceIndex = useCallback((nextIdx: number) => {
-    failedSourcesRef.current.delete(nextIdx);
-    setFailedSourceCount(failedSourcesRef.current.size);
-    setPlayerError(null);
-    setActiveSourceIndex(nextIdx);
-  }, []);
+  const handleMediaErrorOrReconnect = useCallback(
+    (reason: string) => {
+      if (failedSourcesRef.current.has(activeSourceIndex)) {
+        return;
+      }
+      const video = videoRef.current;
+      const cur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
+      const attempts = reconnectAttemptsRef.current[activeSourceIndex] ?? 0;
+      if (attempts < 1 && cur > 5) {
+        reconnectAttemptsRef.current[activeSourceIndex] = attempts + 1;
+        pendingResumeTimeRef.current = cur;
+        resumedOnceRef.current = false;
+        emitProgressNow();
+        setPlayerError('Conexão interrompida após pausa. Reconectando fonte...');
+        setSourceReloadNonce((n) => n + 1);
+        return;
+      }
+      tryFallbackSource(reason);
+    },
+    [activeSourceIndex, currentTime, emitProgressNow, tryFallbackSource],
+  );
+
+  const handleSelectSourceIndex = useCallback(
+    (nextIdx: number) => {
+      const video = videoRef.current;
+      const cur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
+      if (cur > 0) {
+        pendingResumeTimeRef.current = cur;
+        emitProgressNow();
+      }
+      resumedOnceRef.current = false;
+      reconnectAttemptsRef.current[nextIdx] = 0;
+      failedSourcesRef.current.delete(nextIdx);
+      setFailedSourceCount(failedSourcesRef.current.size);
+      setPlayerError(null);
+      setActiveSourceIndex(nextIdx);
+    },
+    [currentTime, emitProgressNow],
+  );
 
   // Configure playback engine per active source format (MP4, HLS via hls.js + native fallback, DASH via dash.js)
   useEffect(() => {
@@ -458,7 +573,7 @@ export function CineStreamPlayer({
         },
         onFatalError: (msg) => {
           cleanupEngines();
-          tryFallbackSource(msg);
+          handleMediaErrorOrReconnect(msg);
         },
       });
 
@@ -481,7 +596,7 @@ export function CineStreamPlayer({
         },
         onFatalError: (msg) => {
           cleanupEngines();
-          tryFallbackSource(msg);
+          handleMediaErrorOrReconnect(msg);
         },
       });
 
@@ -492,7 +607,7 @@ export function CineStreamPlayer({
     }
 
     return undefined;
-  }, [activeSource, tryFallbackSource]);
+  }, [activeSource, sourceReloadNonce, handleMediaErrorOrReconnect]);
 
   const subtitleTrackKeys = useMemo(
     () => (activeSource ? buildSubtitleTrackKeys(activeSource.subtitleTracks) : []),
@@ -612,12 +727,13 @@ export function CineStreamPlayer({
       const track = video.textTracks[i];
       if (selectedSubtitleKey !== 'off' && selectedIdx >= 0 && i === selectedIdx) {
         // Quando o overlay customizado está ativo (suporta atraso, cor, tamanho, fonte), ocultamos o cue nativo para evitar legenda duplicada
-        track.mode = hasCustomSubtitleOverlay ? 'hidden' : 'showing';
+        // Em fullscreen nativo do iOS (webkitbeginfullscreen), o overlay HTML não aparece, então forçamos track.mode = 'showing'.
+        track.mode = hasCustomSubtitleOverlay && !isIosNativeFullscreen ? 'hidden' : 'showing';
       } else {
         track.mode = 'disabled';
       }
     }
-  }, [selectedSubtitleKey, resolvedTracks, hasCustomSubtitleOverlay]);
+  }, [selectedSubtitleKey, resolvedTracks, hasCustomSubtitleOverlay, isIosNativeFullscreen]);
 
   const activeSubtitleHttpUrl = useMemo(() => {
     if (!activeSource) return undefined;
@@ -645,6 +761,42 @@ export function CineStreamPlayer({
   useEffect(() => {
     syncTextTracks();
   }, [syncTextTracks, activeSource]);
+
+  // iOS native fullscreen subtitle visibility (webkitbeginfullscreen / webkitendfullscreen)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+    const handleBeginFs = () => setIsIosNativeFullscreen(true);
+    const handleEndFs = () => setIsIosNativeFullscreen(false);
+    video.addEventListener('webkitbeginfullscreen', handleBeginFs);
+    video.addEventListener('webkitendfullscreen', handleEndFs);
+    return () => {
+      video.removeEventListener('webkitbeginfullscreen', handleBeginFs);
+      video.removeEventListener('webkitendfullscreen', handleEndFs);
+    };
+  }, [activeSource]);
+
+  const restorePlaybackPosition = useCallback(
+    (video: HTMLVideoElement) => {
+      if (resumedOnceRef.current) return;
+      const dur = Number.isFinite(video.duration) ? video.duration : 0;
+      const targetTime =
+        pendingResumeTimeRef.current !== null && pendingResumeTimeRef.current > 0
+          ? pendingResumeTimeRef.current
+          : initialPositionSeconds;
+      if (targetTime > 0 && (dur === 0 || targetTime < dur - 5)) {
+        resumedOnceRef.current = true;
+        pendingResumeTimeRef.current = null;
+        try {
+          video.currentTime = targetTime;
+          setCurrentTime(targetTime);
+        } catch {
+          resumedOnceRef.current = false;
+        }
+      }
+    },
+    [initialPositionSeconds],
+  );
 
   const handleAudioSelectionChange = useCallback(
     (rawValue: string) => {
@@ -945,7 +1097,10 @@ export function CineStreamPlayer({
   const handleMarkComplete = useCallback(() => {
     if (completedEmittedRef.current) return;
     completedEmittedRef.current = true;
-    onPlaybackComplete?.(duration || currentTime);
+    onPlaybackComplete?.(duration || currentTime, {
+      platform: detectPlaybackPlatform(),
+      watchedAt: new Date().toISOString(),
+    });
   }, [onPlaybackComplete, duration, currentTime]);
 
   const iframeSrc = useMemo(() => {
@@ -1041,13 +1196,19 @@ export function CineStreamPlayer({
         evName === 'pause' ||
         evName === 'seeked'
       ) {
-        onProgress?.(clampedPos, dur);
+        onProgress?.(clampedPos, dur, {
+          platform: detectPlaybackPlatform(),
+          watchedAt: new Date().toISOString(),
+        });
       }
 
       // Nunca conclui por progresso isolado (>=90%) nem sem confirmação real de suporte a `ended`.
       if (evName === 'ended' && allowIframeAutoComplete && !completedEmittedRef.current) {
         completedEmittedRef.current = true;
-        onPlaybackComplete?.(dur);
+        onPlaybackComplete?.(dur, {
+          platform: detectPlaybackPlatform(),
+          watchedAt: new Date().toISOString(),
+        });
       }
     };
 
@@ -1080,6 +1241,7 @@ export function CineStreamPlayer({
     internalAudioTracks.length > 1 || alternativeAudioSources.length > 0;
 
   return (
+    <>
     <div
       ref={containerRef}
       className="overflow-hidden rounded-[18px] border border-white/10 bg-[#050810] text-[#f4f6fc] shadow-[0_24px_64px_-20px_rgba(0,0,0,0.8)]"
@@ -1303,7 +1465,12 @@ export function CineStreamPlayer({
                 Marcar como concluído
               </Button>
               {hasNextEpisode && onNextEpisode ? (
-                <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={onNextEpisode}>
+                <Button
+                  variant="secondary"
+                  className="px-3 py-1.5 text-xs"
+                  disabled={isChangingEpisode}
+                  onClick={triggerNextEpisode}
+                >
                   Próximo episódio
                 </Button>
               ) : null}
@@ -1337,7 +1504,7 @@ export function CineStreamPlayer({
             preload="metadata"
             style={{
               filter: brightnessLevel < 0.99 ? `brightness(${brightnessLevel.toFixed(2)})` : undefined,
-              touchAction: isFullscreen || gestureHud ? 'none' : 'pan-x',
+              touchAction: isFullscreen || gestureHud ? 'none' : 'pan-y',
             }}
             onTouchStart={(e) => {
               if (screenLocked || e.touches.length !== 1) return;
@@ -1384,6 +1551,7 @@ export function CineStreamPlayer({
             onTouchEnd={(e) => {
               const wasActive = touchGestureRef.current?.active;
               if (wasActive) {
+                suppressClickUntilRef.current = Date.now() + 300;
                 window.setTimeout(() => setGestureHud(null), 650);
               } else if (!screenLocked && e.changedTouches.length === 1) {
                 const t = e.changedTouches[0];
@@ -1398,6 +1566,7 @@ export function CineStreamPlayer({
                     now - lastTouchTapRef.current.time < 320
                   ) {
                     lastTouchTapRef.current = null;
+                    suppressClickUntilRef.current = now + 350;
                     seekBy(side === 'left' ? -10 : 10);
                     setTapSeekBadge(side === 'left' ? '-10s' : '+10s');
                     if (tapSeekTimerRef.current) window.clearTimeout(tapSeekTimerRef.current);
@@ -1411,10 +1580,12 @@ export function CineStreamPlayer({
             }}
             onClick={() => {
               if (screenLocked) return;
+              if (Date.now() < suppressClickUntilRef.current) return;
               toggleControlsVisibility();
             }}
             onDoubleClick={(e) => {
               if (screenLocked) return;
+              if (Date.now() < suppressClickUntilRef.current) return;
               const rect = e.currentTarget.getBoundingClientRect();
               const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
               if (relX < 0.35) {
@@ -1467,15 +1638,12 @@ export function CineStreamPlayer({
                 setSelectedInternalAudioIndex(enabledIdx >= 0 ? enabledIdx : 0);
               }
 
-              if (
-                !resumedOnceRef.current &&
-                initialPositionSeconds > 0 &&
-                (dur === 0 || initialPositionSeconds < dur - 5)
-              ) {
-                resumedOnceRef.current = true;
-                video.currentTime = initialPositionSeconds;
-                setCurrentTime(initialPositionSeconds);
-              }
+              isChangingEpisodeRef.current = false;
+              setIsChangingEpisode(false);
+              restorePlaybackPosition(video);
+            }}
+            onCanPlay={(e) => {
+              restorePlaybackPosition(e.currentTarget);
             }}
             onPlay={() => {
               setPlaying(true);
@@ -1485,7 +1653,10 @@ export function CineStreamPlayer({
               setPlaying(true);
               setPlayerError(null);
             }}
-            onPause={() => setPlaying(false)}
+            onPause={() => {
+              setPlaying(false);
+              emitProgressNow();
+            }}
             onTimeUpdate={(e) => {
               const video = e.currentTarget;
               const pos = video.currentTime;
@@ -1495,10 +1666,14 @@ export function CineStreamPlayer({
               const now = Date.now();
               if (now - lastTimeUpdateProgressRef.current >= 4000) {
                 lastTimeUpdateProgressRef.current = now;
-                onProgress?.(pos, dur);
+                onProgress?.(pos, dur, {
+                  platform: detectPlaybackPlatform(),
+                  watchedAt: new Date().toISOString(),
+                });
               }
             }}
             onEnded={() => {
+              if (isChangingEpisodeRef.current) return;
               setPlaying(false);
               handleMarkComplete();
               if (hasNextEpisode && onNextEpisode) {
@@ -1506,7 +1681,9 @@ export function CineStreamPlayer({
               }
             }}
             onError={() =>
-              tryFallbackSource(`Não foi possível reproduzir ${activeSource.format} nesta fonte.`)
+              handleMediaErrorOrReconnect(
+                `Não foi possível reproduzir ${activeSource.format} nesta fonte.`,
+              )
             }
           >
             {resolvedTracks.map((sub, idx) => (
@@ -1535,11 +1712,9 @@ export function CineStreamPlayer({
               <span className="font-semibold">Próximo episódio em {nextEpCountdown}s</span>
               <button
                 type="button"
-                onClick={() => {
-                  setNextEpCountdown(null);
-                  onNextEpisode();
-                }}
-                className="rounded-lg bg-[var(--primary)] px-3 py-1.5 font-bold text-white"
+                disabled={isChangingEpisode}
+                onClick={triggerNextEpisode}
+                className="rounded-lg bg-[var(--primary)] px-3 py-1.5 font-bold text-white disabled:opacity-50"
               >
                 Assistir Agora
               </button>
@@ -1595,11 +1770,13 @@ export function CineStreamPlayer({
           ) : null}
 
           {/* Center play/pause button overlay (only when paused, or in fullscreen when controls are visible) */}
-          {!playing || (isFullscreen && controlsVisible) ? (
+          {!screenLocked && (!playing || (isFullscreen && controlsVisible)) ? (
             <button
               type="button"
+              disabled={screenLocked}
               onClick={(e) => {
                 e.stopPropagation();
+                if (screenLocked) return;
                 togglePlay();
               }}
               aria-label={playing ? 'Pausar vídeo' : 'Reproduzir vídeo'}
@@ -1614,8 +1791,8 @@ export function CineStreamPlayer({
           ) : null}
           </div>
 
-          {/* Subtitle customization popover */}
-          {subtitlePanelOpen ? (
+          {/* Subtitle customization popover (inside viewportRef only in fullscreen so it isn't clipped outside fullscreen) */}
+          {isFullscreen && subtitlePanelOpen ? (
             <SubtitleSettingsPanel
               settings={subtitleSettings}
               onChange={handleSubtitleSettingsChange}
@@ -1767,7 +1944,8 @@ export function CineStreamPlayer({
                   <Button
                     variant="primary"
                     className="h-8 px-2 py-1 text-[11px] sm:h-9 sm:px-3 sm:py-1.5 sm:text-xs"
-                    onClick={onNextEpisode}
+                    disabled={isChangingEpisode}
+                    onClick={triggerNextEpisode}
                   >
                     <span className="sm:hidden">Próx. ep</span>
                     <span className="hidden sm:inline">Próximo episódio</span>
@@ -1888,5 +2066,18 @@ export function CineStreamPlayer({
         </div>
       )}
     </div>
+    {!isFullscreen && subtitlePanelOpen ? (
+      <div
+        className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px]"
+        onClick={() => setSubtitlePanelOpen(false)}
+      >
+        <SubtitleSettingsPanel
+          settings={subtitleSettings}
+          onChange={handleSubtitleSettingsChange}
+          onClose={() => setSubtitlePanelOpen(false)}
+        />
+      </div>
+    ) : null}
+    </>
   );
 }

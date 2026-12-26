@@ -480,7 +480,7 @@ export function TVSearchView({
         </div>
 
         {/* Limpar + Voz (Android TV) + Autocompletar instantâneo (Smart Typeahead TV) */}
-        <div data-tv-nav-row="search-actions" className="flex flex-wrap items-center gap-2">
+        <div data-tv-nav-row="search-actions" data-tv-nav-wrap="true" className="flex flex-wrap items-center gap-1.5">
           <button
             id="tv-search-clear-btn"
             type="button"
@@ -661,10 +661,10 @@ export function TVSearchView({
         {/* Barra de Filtros (Todos/Filmes/Séries + 8 filtros SVG) */}
         <div
           className={`space-y-3 rounded-2xl border p-4 ${
-            isLightTheme ? 'border-slate-200 bg-white' : 'border-white/10 bg-white/[0.03]'
+            isLightTheme ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0d1424]'
           }`}
         >
-          <div data-tv-nav-row="search-types" className="flex flex-wrap items-center justify-between">
+          <div data-tv-nav-row="search-types" data-tv-nav-wrap="true" className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center">
               {(
                 [
@@ -772,7 +772,7 @@ export function TVSearchView({
             <div
               data-tv-nav-row="search-genre-grid"
               data-tv-nav-wrap="true"
-              className="flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-white/5 p-3"
+              className="flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-[#0a1020] p-3"
             >
               <button
                 type="button"

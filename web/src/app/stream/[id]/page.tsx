@@ -40,12 +40,14 @@ import {
   type CinestreamAddonStreamsResponse,
 } from '@/lib/cinestream-addons-api';
 import {
+  detectPlaybackPlatform,
   fetchRemotePlaybackProgress,
   getCinestreamTitleDetail,
   getSavedPlaybackProgress,
   mergeRemotePlaybackProgress,
   savePlaybackProgress,
   syncPlaybackProgressToServer,
+  type CinestreamContinueWatchingEntry,
   type CinestreamTitleDetailResponse,
 } from '@/lib/cinestream-api';
 
@@ -86,6 +88,7 @@ export default function CineStreamTitlePage() {
   const playerSectionRef = useRef<HTMLDivElement | null>(null);
   const lastSavedTickRef = useRef(0);
   const lastRemoteSyncRef = useRef(0);
+  const latestProgressEntryRef = useRef<CinestreamContinueWatchingEntry | null>(null);
   const [remoteProgressVersion, setRemoteProgressVersion] = useState(0);
 
   useEffect(() => {
@@ -180,6 +183,7 @@ export default function CineStreamTitlePage() {
     }
 
     let cancelled = false;
+    setAddonStreams(null);
     setAddonStreamsLoading(true);
     void getCinestreamAddonStreams(contentId, {
       season: effectiveSeriesSeason,
@@ -296,13 +300,37 @@ export default function CineStreamTitlePage() {
     remoteProgressVersion,
   ]);
 
+  useEffect(() => {
+    const flushProgress = () => {
+      const entry = latestProgressEntryRef.current;
+      if (!entry || entry.completed) return;
+      savePlaybackProgress(entry);
+      if (isAuthenticated && user?.id) {
+        void syncPlaybackProgressToServer(entry);
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushProgress();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', flushProgress);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', flushProgress);
+    };
+  }, [isAuthenticated, user?.id]);
+
   const handleProgress = useCallback(
-    (positionSeconds: number, durationSeconds: number) => {
+    (
+      positionSeconds: number,
+      durationSeconds: number,
+      meta?: { platform?: string; watchedAt?: string },
+    ) => {
       if (!content) return;
-      const now = Date.now();
-      if (now - lastSavedTickRef.current < 3000) return;
-      lastSavedTickRef.current = now;
-      const entry = {
+      const nowIso = new Date().toISOString();
+      const entry: CinestreamContinueWatchingEntry = {
         userId: user?.id ?? null,
         contentId: content.id,
         type: content.type,
@@ -315,8 +343,15 @@ export default function CineStreamTitlePage() {
         durationSeconds,
         // Nunca conclui automaticamente apenas por progresso isolado.
         completed: false,
-        updatedAt: new Date().toISOString(),
+        platform: meta?.platform ?? detectPlaybackPlatform(),
+        watchedAt: meta?.watchedAt ?? nowIso,
+        updatedAt: nowIso,
       };
+      latestProgressEntryRef.current = entry;
+
+      const now = Date.now();
+      if (now - lastSavedTickRef.current < 3000) return;
+      lastSavedTickRef.current = now;
       savePlaybackProgress(entry);
 
       if (isAuthenticated && user?.id && now - lastRemoteSyncRef.current >= 10000) {
@@ -328,10 +363,14 @@ export default function CineStreamTitlePage() {
   );
 
   const handlePlaybackComplete = useCallback(
-    async (durationSeconds: number) => {
+    async (
+      durationSeconds: number,
+      meta?: { platform?: string; watchedAt?: string },
+    ) => {
       if (!content) return;
       const key = `${user?.id ?? 'anon'}:${content.id}:${currentSeasonObj?.seasonNumber ?? 0}:${currentEpisodeObj?.episodeNumber ?? 0}`;
-      const completedEntry = {
+      const nowIso = new Date().toISOString();
+      const completedEntry: CinestreamContinueWatchingEntry = {
         userId: user?.id ?? null,
         contentId: content.id,
         type: content.type,
@@ -343,8 +382,11 @@ export default function CineStreamTitlePage() {
         positionSeconds: durationSeconds,
         durationSeconds,
         completed: true,
-        updatedAt: new Date().toISOString(),
+        platform: meta?.platform ?? detectPlaybackPlatform(),
+        watchedAt: meta?.watchedAt ?? nowIso,
+        updatedAt: nowIso,
       };
+      latestProgressEntryRef.current = completedEntry;
       savePlaybackProgress(completedEntry);
       if (isAuthenticated && user?.id) {
         void syncPlaybackProgressToServer(completedEntry);
@@ -676,7 +718,7 @@ export default function CineStreamTitlePage() {
               })),
             }}
             onProgress={handleProgress}
-            onPlaybackComplete={(dur) => void handlePlaybackComplete(dur)}
+            onPlaybackComplete={(dur, meta) => void handlePlaybackComplete(dur, meta)}
             hasNextEpisode={Boolean(nextEpisodeTarget)}
             onNextEpisode={
               nextEpisodeTarget

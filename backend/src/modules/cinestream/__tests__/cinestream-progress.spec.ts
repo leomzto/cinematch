@@ -562,4 +562,86 @@ describe('CinestreamService Playback Progress Sync', () => {
       completed: false,
     });
   });
+
+  it('Sprint 1: conclusão de episódio (isFinished=true) faz upsert em userEpisodeProgress e cria watchSession+activity de forma idempotente (30m)', async () => {
+    const upsertEpisodeProgress = jest.fn().mockResolvedValue({});
+    const watchSessionCreate = jest.fn().mockResolvedValue({ id: 'ws-1' });
+    const activityFindFirst = jest
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'act-1' });
+    const activityCreate = jest.fn().mockResolvedValue({ id: 'act-1' });
+    const upsertProgress = jest.fn().mockResolvedValue({
+      id: 'p-ep1',
+      userId: 'user-1',
+      contentId: 2522,
+      mediaType: 'SERIES',
+      title: 'The Pitt',
+      posterPath: '/p.jpg',
+      backdropPath: '/b.jpg',
+      seasonNumber: 1,
+      episodeNumber: 1,
+      positionSeconds: 2600,
+      durationSeconds: 2700,
+      completed: true,
+      updatedAt: new Date('2026-12-26T12:00:00.000Z'),
+    });
+
+    const prismaMock = {
+      content: { findUnique: jest.fn().mockResolvedValue({ id: 2522 }) },
+      episode: { findFirst: jest.fn().mockResolvedValue({ id: 101 }) },
+      season: { findMany: jest.fn().mockResolvedValue([]) },
+      cineStreamPlaybackProgress: { upsert: upsertProgress },
+      userEpisodeProgress: { upsert: upsertEpisodeProgress },
+      watchSession: { create: watchSessionCreate },
+      activity: { findFirst: activityFindFirst, create: activityCreate },
+      userSeries: { upsert: jest.fn().mockResolvedValue({}) },
+    } as unknown as PrismaService;
+
+    const service = new CinestreamService(prismaMock, new ProviderManagerService());
+    const payload = {
+      contentId: 2522,
+      type: 'SERIES' as const,
+      title: 'The Pitt',
+      seasonNumber: 1,
+      episodeNumber: 1,
+      positionSeconds: 2600,
+      durationSeconds: 2700,
+      completed: true,
+      watchedAt: '2026-12-26T12:00:00.000Z',
+      platform: 'Claquet Android TV',
+    };
+
+    await service.upsertPlaybackProgress('user-1', payload);
+    await service.upsertPlaybackProgress('user-1', payload);
+
+    expect(upsertEpisodeProgress).toHaveBeenCalledTimes(2);
+    expect(watchSessionCreate).toHaveBeenCalledTimes(1);
+    expect(watchSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          contentId: 2522,
+          status: 'FINISHED',
+          note: 'Claquet Android TV',
+        }),
+      }),
+    );
+    expect(activityCreate).toHaveBeenCalledTimes(1);
+    expect(activityCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          type: 'EPISODE_WATCHED',
+          episodeId: 101,
+          sessionId: 'ws-1',
+          metadata: expect.objectContaining({
+            platform: 'Claquet Android TV',
+            seasonNumber: 1,
+            episodeNumber: 1,
+          }),
+        }),
+      }),
+    );
+  });
 });

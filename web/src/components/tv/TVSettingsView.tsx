@@ -684,7 +684,7 @@ export function TVSettingsView({
           </div>
         </div>
 
-        <div data-tv-nav-row="settings-autoplay" className="flex flex-wrap items-center gap-4 pt-2">
+        <div data-tv-nav-row="settings-autoplay" data-tv-nav-wrap="true" className="flex flex-wrap items-center gap-3 pt-2">
           <button
             type="button"
             aria-pressed={preferences.autoplayNextEpisode}
@@ -709,7 +709,7 @@ export function TVSettingsView({
       {/* 3. Aparência & Conta */}
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${cardSurface}`}>
         <h2 className="text-lg font-extrabold">Aparência e Conta</h2>
-        <div data-tv-nav-row="settings-theme" className="flex flex-wrap items-center">
+        <div data-tv-nav-row="settings-theme" data-tv-nav-wrap="true" className="flex flex-wrap items-center">
           <button
             type="button"
             aria-pressed={isLight}

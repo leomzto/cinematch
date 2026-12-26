@@ -49,39 +49,71 @@ function buildMatrixForScope(scope: HTMLElement): HTMLElement[][] {
 
     if (items.length === 0) continue;
 
+    const inRail = Boolean(container.closest('[data-tv-rail]'));
     const isWrap = container.dataset.tvNavWrap === 'true';
-    if (!isWrap) {
+
+    if (inRail && !isWrap) {
       matrix.push(items);
-    } else {
-      const subRows: HTMLElement[][] = [];
-      let currentTop: number | null = null;
-      let bucket: HTMLElement[] = [];
-      const rects = new Map<HTMLElement, { top: number; left: number }>();
-      for (const el of items) {
-        const r = el.getBoundingClientRect();
-        rects.set(el, { top: r.top, left: r.left });
-      }
-      const sorted = [...items].sort((a, b) => {
-        const posA = rects.get(a)!;
-        const posB = rects.get(b)!;
-        return Math.abs(posA.top - posB.top) > 12
-          ? posA.top - posB.top
-          : posA.left - posB.left;
-      });
-      for (const el of sorted) {
-        const pos = rects.get(el)!;
-        if (currentTop === null || Math.abs(pos.top - currentTop) <= 12) {
-          if (currentTop === null) currentTop = pos.top;
-          bucket.push(el);
-        } else {
-          subRows.push(bucket);
-          bucket = [el];
-          currentTop = pos.top;
-        }
-      }
-      if (bucket.length > 0) subRows.push(bucket);
-      for (const r of subRows) matrix.push(r);
+      continue;
     }
+
+    const rects = new Map<
+      HTMLElement,
+      { top: number; left: number; height: number; width: number; centerY: number }
+    >();
+    let hasLayout = false;
+    for (const el of items) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) hasLayout = true;
+      rects.set(el, {
+        top: r.top,
+        left: r.left,
+        height: r.height,
+        width: r.width,
+        centerY: r.top + r.height / 2,
+      });
+    }
+
+    if (!hasLayout) {
+      matrix.push(items);
+      continue;
+    }
+
+    const subRows: HTMLElement[][] = [];
+    const sortedByY = [...items].sort((a, b) => {
+      const posA = rects.get(a)!;
+      const posB = rects.get(b)!;
+      return posA.centerY - posB.centerY || posA.left - posB.left;
+    });
+
+    let bucket: HTMLElement[] = [];
+    let rowRefCenterY: number | null = null;
+    let rowRefHeight = 0;
+
+    for (const el of sortedByY) {
+      const pos = rects.get(el)!;
+      const tol = Math.max(18, Math.round(rowRefHeight * 0.45));
+      if (rowRefCenterY === null || Math.abs(pos.centerY - rowRefCenterY) <= tol) {
+        if (rowRefCenterY === null) {
+          rowRefCenterY = pos.centerY;
+          rowRefHeight = pos.height;
+        } else {
+          rowRefHeight = Math.max(rowRefHeight, pos.height);
+        }
+        bucket.push(el);
+      } else {
+        bucket.sort((a, b) => rects.get(a)!.left - rects.get(b)!.left);
+        subRows.push(bucket);
+        bucket = [el];
+        rowRefCenterY = pos.centerY;
+        rowRefHeight = pos.height;
+      }
+    }
+    if (bucket.length > 0) {
+      bucket.sort((a, b) => rects.get(a)!.left - rects.get(b)!.left);
+      subRows.push(bucket);
+    }
+    for (const r of subRows) matrix.push(r);
   }
   return matrix;
 }
@@ -405,7 +437,7 @@ export function useTVGridNavigation({
       // Suporte explícito a DPAD_CENTER / Select (keyCode 23) na Android TV
       if ((e.key === 'DPadCenter' || e.key === 'Select' || code === 23) && active) {
         e.preventDefault();
-        active.click();
+        if (!e.repeat) active.click();
         return;
       }
 
@@ -563,6 +595,16 @@ export function useTVGridNavigation({
               : undefined
           : undefined;
 
+        const syncHorizontalRow = () => {
+          const targetScope = split
+            ? pane === 'right'
+              ? split.right
+              : split.left
+            : root;
+          const mat = getCachedMatrix(targetScope, activeEl, false, true);
+          return findInMatrix(mat, activeEl)?.row ?? lastCoordRef.current.row;
+        };
+
         if (direction === 'ArrowRight') {
           if (colIdx + 1 < items.length) {
             const nextEl = items[colIdx + 1];
@@ -570,7 +612,7 @@ export function useTVGridNavigation({
               rowCache.delete(rowContainer);
               return false;
             }
-            lastCoordRef.current = { row: lastCoordRef.current.row, col: colIdx + 1, pane };
+            lastCoordRef.current = { row: syncHorizontalRow(), col: colIdx + 1, pane };
             nextEl.focus({ preventScroll: true });
             ensureElementVisibleInContainer(nextEl, false);
             return true;
@@ -584,7 +626,7 @@ export function useTVGridNavigation({
             rowCache.delete(rowContainer);
             return false;
           }
-          lastCoordRef.current = { row: lastCoordRef.current.row, col: colIdx - 1, pane };
+          lastCoordRef.current = { row: syncHorizontalRow(), col: colIdx - 1, pane };
           prevEl.focus({ preventScroll: true });
           ensureElementVisibleInContainer(prevEl, false);
           return true;

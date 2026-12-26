@@ -13,7 +13,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { randomInt } from 'crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -38,6 +38,7 @@ const TV_PAIR_TTL_MS = 5 * 60_000;
 export class TvPairingController {
   private readonly logger = new Logger(TvPairingController.name);
   private readonly approveFailures = new Map<string, { count: number; lockedUntil: number }>();
+  private readonly deviceSecrets = new Map<string, { secretHash: string; expiresAt: number }>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -90,12 +91,23 @@ export class TvPairingController {
       }
     }
 
+    const deviceSecret = randomBytes(24).toString('hex');
+    const secretHash = createHash('sha256').update(deviceSecret).digest('hex');
+    const secretEntry = { secretHash, expiresAt: expiresAt.getTime() };
+    this.deviceSecrets.set(code, secretEntry);
+    await this.redis?.setJson(
+      `tvpair:secret:${code}`,
+      secretEntry,
+      Math.ceil(TV_PAIR_TTL_MS / 1000),
+    );
+
     const frontendBase =
       process.env.FRONTEND_URL?.trim().replace(/\/+$/, '') ||
       'https://cinematch-azure.vercel.app';
 
     return {
       code,
+      deviceSecret,
       expiresInSeconds: Math.floor(TV_PAIR_TTL_MS / 1000),
       pairUrl: `${frontendBase}/tv/pair?code=${code}`,
     };
@@ -103,11 +115,19 @@ export class TvPairingController {
 
   @Get('status')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  async getStatus(@Query('code') rawCode?: string) {
+  async getStatus(
+    @Query('code') rawCode?: string,
+    @Query('deviceSecret') rawDeviceSecret?: string,
+  ) {
     await this.pruneExpired(false);
     const code = (rawCode ?? '').replace(/\D/g, '').slice(0, 6);
     if (code.length !== 6) {
       return { status: 'expired' as const };
+    }
+
+    const providedSecret = (rawDeviceSecret ?? '').trim();
+    if (!providedSecret) {
+      throw new UnauthorizedException('deviceSecret ausente.');
     }
 
     const session = await this.prisma.tvPairSession.findFirst({
@@ -117,8 +137,29 @@ export class TvPairingController {
       return { status: 'expired' as const };
     }
 
+    const secretKey = `tvpair:secret:${code}`;
+    const storedSecret =
+      (await this.redis?.getJson<{ secretHash: string; expiresAt: number }>(secretKey)) ??
+      this.deviceSecrets.get(code);
+    if (!storedSecret || storedSecret.expiresAt <= Date.now()) {
+      this.deviceSecrets.delete(code);
+      return { status: 'expired' as const };
+    }
+
+    const providedHash = createHash('sha256').update(providedSecret).digest('hex');
+    const expectedBuf = Buffer.from(storedSecret.secretHash, 'hex');
+    const providedBuf = Buffer.from(providedHash, 'hex');
+    if (
+      expectedBuf.length !== providedBuf.length ||
+      !timingSafeEqual(expectedBuf, providedBuf)
+    ) {
+      throw new UnauthorizedException('deviceSecret inválido.');
+    }
+
     if (session.status === 'approved' && session.signInToken) {
       await this.prisma.tvPairSession.deleteMany({ where: { code } });
+      this.deviceSecrets.delete(code);
+      await this.redis?.del(secretKey);
       return {
         status: 'approved' as const,
         signInToken: session.signInToken,

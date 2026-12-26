@@ -2,6 +2,16 @@
 @source "../../../web/src/components/tv";
 @source "../../../web/src/app/tv";
 
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    background-color: transparent;
+    color: inherit;
+  }
+}
+
 html,
 body,
 #root {

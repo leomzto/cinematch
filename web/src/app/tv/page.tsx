@@ -232,6 +232,7 @@ export default function ClaquetTvPage() {
   const [pairModalOpen, setPairModalOpen] = useState(false);
   const [pairMode, setPairMode] = useState<'qr' | 'password'>('qr');
   const [pairCode, setPairCode] = useState('');
+  const [pairDeviceSecret, setPairDeviceSecret] = useState('');
   const [pairUrl, setPairUrl] = useState('');
   const [pairStatus, setPairStatus] = useState<'idle' | 'loading' | 'waiting' | 'signing_in' | 'error'>('idle');
   const [pairError, setPairError] = useState<string | null>(null);
@@ -1012,7 +1013,17 @@ export default function ClaquetTvPage() {
       return 'handled';
     }
     if (heroTrailer) {
+      const ret = heroTrailer.returnFocusEl;
       setHeroTrailer(null);
+      setTimeout(() => {
+        if (ret && document.body.contains(ret)) {
+          ret.focus({ preventScroll: true });
+        } else if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+          lastFocusedCardRef.current.focus({ preventScroll: true });
+        } else {
+          focusFirstInTVMain('[data-tv-main="true"]');
+        }
+      }, 30);
       return 'handled';
     }
     if (playerState || detailItem) {
@@ -1183,9 +1194,9 @@ export default function ClaquetTvPage() {
     setPairError(null);
     const requestPayload = { method: 'POST' as const, body: {}, skipAuth: true, skipRefresh: true };
     try {
-      let res: { code: string; pairUrl?: string; expiresInSeconds: number };
+      let res: { code: string; deviceSecret?: string; pairUrl?: string; expiresInSeconds: number };
       try {
-        res = await apiRequest<{ code: string; pairUrl?: string; expiresInSeconds: number }>(
+        res = await apiRequest<{ code: string; deviceSecret?: string; pairUrl?: string; expiresInSeconds: number }>(
           '/auth/tv-pair/start',
           requestPayload,
         );
@@ -1198,9 +1209,10 @@ export default function ClaquetTvPage() {
         if (!directRes.ok) {
           throw new Error(`HTTP ${directRes.status}`);
         }
-        res = (await directRes.json()) as { code: string; pairUrl?: string; expiresInSeconds: number };
+        res = (await directRes.json()) as { code: string; deviceSecret?: string; pairUrl?: string; expiresInSeconds: number };
       }
       setPairCode(res.code);
+      setPairDeviceSecret(res.deviceSecret ?? '');
       setPairUrl(res.pairUrl || `https://cinematch-azure.vercel.app/tv/pair?code=${encodeURIComponent(res.code)}`);
       setPairStatus('waiting');
     } catch {
@@ -1262,7 +1274,8 @@ export default function ClaquetTvPage() {
     let cancelled = false;
     const interval = setInterval(async () => {
       try {
-        const statusPath = `/auth/tv-pair/status?code=${encodeURIComponent(pairCode)}&_t=${Date.now()}`;
+        const secretQuery = pairDeviceSecret ? `&deviceSecret=${encodeURIComponent(pairDeviceSecret)}` : '';
+        const statusPath = `/auth/tv-pair/status?code=${encodeURIComponent(pairCode)}${secretQuery}&_t=${Date.now()}`;
         let res: {
           status: 'pending' | 'approved' | 'expired';
           signInToken?: string;
@@ -1363,7 +1376,7 @@ export default function ClaquetTvPage() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [pairModalOpen, pairStatus, pairCode, clerk]);
+  }, [pairModalOpen, pairStatus, pairCode, pairDeviceSecret, clerk]);
 
   const watchlistIds = useMemo(
     () => new Set(watchlistItems.map((i) => i.id)),
@@ -1944,7 +1957,8 @@ export default function ClaquetTvPage() {
                   {/* Chips rápidos de gênero/humor abaixo do Hero Banner */}
                   <div
                     data-tv-nav-row="home-genre-chips"
-                    className="flex flex-wrap items-center gap-2 px-10 pb-2 pt-3"
+                    data-tv-nav-wrap="true"
+                    className="flex flex-wrap items-center gap-1.5 px-6 md:px-10 pb-2 pt-3"
                   >
                     {['Todos', 'Ação', 'Comédia', 'Drama', 'Terror', 'Ficção', 'Animação'].map((chip) => {
                       const active = homeGenreFilter === chip;
@@ -1953,7 +1967,7 @@ export default function ClaquetTvPage() {
                           key={chip}
                           type="button"
                           onClick={() => setHomeGenreFilter(chip)}
-                          className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             active
                               ? 'bg-[#0064FF] text-white shadow-[0_0_16px_rgba(0,100,255,0.45)]'
                               : isLight
@@ -2253,6 +2267,7 @@ export default function ClaquetTvPage() {
                                 isLightTheme={isLight}
                                 onSelect={handleSelectDetailItem}
                                 onOpenActions={handleOpenCardActions}
+                                onFocusCard={handleFocusCard}
                               />
                             </div>
                           );
@@ -2326,6 +2341,7 @@ export default function ClaquetTvPage() {
                           isLightTheme={isLight}
                           onSelect={handleSelectDetailItem}
                           onOpenActions={handleOpenCardActions}
+                          onFocusCard={handleFocusCard}
                         />
                       </div>
                     );
@@ -2413,7 +2429,14 @@ export default function ClaquetTvPage() {
           savedProgress={
             continueWatching.find((cw) => cw.contentId === detailItem.id) ?? null
           }
-          onClose={() => setDetailItem(null)}
+          onClose={() => {
+            setDetailItem(null);
+            setTimeout(() => {
+              if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+                lastFocusedCardRef.current.focus({ preventScroll: true });
+              }
+            }, 30);
+          }}
           onUserStateChange={handleUserBadgeUpdate}
           onWatchlistChange={(contentId, inList) => {
             if (inList) {
@@ -2491,6 +2514,23 @@ export default function ClaquetTvPage() {
             const safeDur = Math.max(0, Math.round(dur));
             const safePos = Math.max(0, Math.round(pos));
             const nowIso = new Date().toISOString();
+            const win = typeof window !== 'undefined'
+              ? (window as Window & {
+                  tizen?: unknown;
+                  webOS?: unknown;
+                  webOSSystem?: unknown;
+                  ClaquetNativeApp?: unknown;
+                  Capacitor?: { getPlatform?: () => string };
+                })
+              : null;
+            const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+            const tvPlatform = win?.tizen || /Tizen/i.test(ua)
+              ? 'Claquet TV+ (Tizen)'
+              : win?.webOS || win?.webOSSystem || /webOS|Web0S/i.test(ua)
+                ? 'Claquet TV+ (webOS)'
+                : win?.ClaquetNativeApp || win?.Capacitor?.getPlatform?.() === 'android' || /Android/i.test(ua)
+                  ? 'Claquet TV+ (Android TV)'
+                  : 'Claquet TV+ (Web)';
             const baseEntry: Omit<CinestreamContinueWatchingEntry, 'completed'> = {
               userId: user.id,
               contentId: playerState.contentId,
@@ -2503,6 +2543,8 @@ export default function ClaquetTvPage() {
               positionSeconds: safePos,
               durationSeconds: safeDur,
               updatedAt: nowIso,
+              watchedAt: nowIso,
+              platform: tvPlatform,
             };
 
             if (playerState.type === 'SERIES') {
@@ -2580,6 +2622,11 @@ export default function ClaquetTvPage() {
           }}
           onClose={() => {
             setPlayerState(null);
+            setTimeout(() => {
+              if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+                lastFocusedCardRef.current.focus({ preventScroll: true });
+              }
+            }, 30);
             const pending = pendingProgressSyncRef.current;
             if (pending) {
               void pending.finally(() => {
@@ -2594,7 +2641,7 @@ export default function ClaquetTvPage() {
 
       {/* Loading overlay ao abrir direto do Hero/Continuar Assistindo */}
       {loadingDirectPlay && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85">
           <div className="flex items-center gap-3 rounded-2xl bg-[#0d1424] px-6 py-4 text-white shadow-2xl">
             <Loader2 className="h-5 w-5 animate-spin text-[#0064FF]" />
             <span className="text-sm font-bold">Buscando fontes nos seus add-ons...</span>

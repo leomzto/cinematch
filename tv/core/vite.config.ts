@@ -94,10 +94,224 @@ function tizenLegacyCssPlugin(): AcceptedPlugin {
         }
       });
 
+const TAILWIND_COLOR_MAP: Record<string, [number, number, number]> = {
+  '--color-white': [255, 255, 255],
+  '--color-black': [0, 0, 0],
+  '--color-slate-50': [248, 250, 252],
+  '--color-slate-100': [241, 245, 249],
+  '--color-slate-200': [226, 232, 240],
+  '--color-slate-300': [203, 213, 225],
+  '--color-slate-400': [148, 163, 184],
+  '--color-slate-500': [100, 116, 139],
+  '--color-slate-600': [71, 85, 105],
+  '--color-slate-700': [51, 65, 85],
+  '--color-slate-800': [30, 41, 59],
+  '--color-slate-900': [15, 23, 42],
+  '--color-slate-950': [2, 6, 23],
+  '--color-gray-50': [249, 250, 251],
+  '--color-gray-100': [243, 244, 246],
+  '--color-gray-200': [229, 231, 235],
+  '--color-gray-300': [209, 213, 219],
+  '--color-gray-400': [156, 163, 175],
+  '--color-gray-500': [107, 114, 128],
+  '--color-gray-600': [75, 85, 99],
+  '--color-gray-700': [55, 65, 81],
+  '--color-gray-800': [31, 41, 55],
+  '--color-gray-900': [17, 24, 39],
+  '--color-gray-950': [3, 7, 18],
+  '--color-zinc-50': [250, 250, 250],
+  '--color-zinc-100': [244, 244, 245],
+  '--color-zinc-200': [228, 228, 231],
+  '--color-zinc-300': [212, 212, 216],
+  '--color-zinc-400': [161, 161, 170],
+  '--color-zinc-500': [113, 113, 122],
+  '--color-zinc-600': [82, 82, 91],
+  '--color-zinc-700': [63, 63, 70],
+  '--color-zinc-800': [39, 39, 42],
+  '--color-zinc-900': [24, 24, 27],
+  '--color-zinc-950': [9, 9, 11],
+  '--color-neutral-50': [250, 250, 250],
+  '--color-neutral-100': [245, 245, 245],
+  '--color-neutral-200': [229, 229, 229],
+  '--color-neutral-300': [212, 212, 212],
+  '--color-neutral-400': [163, 163, 163],
+  '--color-neutral-500': [115, 115, 115],
+  '--color-neutral-600': [82, 82, 82],
+  '--color-neutral-700': [64, 64, 64],
+  '--color-neutral-800': [38, 38, 38],
+  '--color-neutral-900': [23, 23, 23],
+  '--color-neutral-950': [10, 10, 10],
+  '--color-red-50': [254, 242, 242],
+  '--color-red-100': [254, 226, 226],
+  '--color-red-200': [254, 202, 202],
+  '--color-red-300': [252, 165, 165],
+  '--color-red-400': [248, 113, 113],
+  '--color-red-500': [239, 68, 68],
+  '--color-red-600': [220, 38, 38],
+  '--color-red-700': [185, 28, 28],
+  '--color-red-800': [153, 27, 27],
+  '--color-red-900': [127, 29, 29],
+  '--color-red-950': [69, 10, 10],
+  '--color-rose-50': [255, 241, 242],
+  '--color-rose-100': [255, 228, 230],
+  '--color-rose-200': [254, 205, 211],
+  '--color-rose-300': [253, 164, 175],
+  '--color-rose-400': [251, 113, 133],
+  '--color-rose-500': [244, 63, 94],
+  '--color-rose-600': [225, 29, 72],
+  '--color-rose-700': [190, 18, 60],
+  '--color-rose-800': [159, 18, 57],
+  '--color-rose-900': [136, 19, 55],
+  '--color-rose-950': [76, 5, 25],
+  '--color-amber-50': [255, 251, 235],
+  '--color-amber-100': [254, 243, 199],
+  '--color-amber-200': [253, 230, 138],
+  '--color-amber-300': [252, 211, 77],
+  '--color-amber-400': [251, 191, 36],
+  '--color-amber-500': [245, 158, 11],
+  '--color-amber-600': [217, 119, 6],
+  '--color-amber-700': [180, 83, 9],
+  '--color-amber-800': [146, 64, 14],
+  '--color-amber-900': [120, 53, 15],
+  '--color-amber-950': [69, 26, 3],
+  '--color-emerald-50': [236, 253, 245],
+  '--color-emerald-100': [209, 250, 229],
+  '--color-emerald-200': [167, 243, 208],
+  '--color-emerald-300': [110, 231, 183],
+  '--color-emerald-400': [52, 211, 153],
+  '--color-emerald-500': [16, 185, 129],
+  '--color-emerald-600': [5, 150, 105],
+  '--color-emerald-700': [4, 120, 87],
+  '--color-emerald-800': [6, 95, 70],
+  '--color-emerald-900': [6, 78, 59],
+  '--color-emerald-950': [2, 44, 34],
+  '--color-sky-50': [240, 249, 255],
+  '--color-sky-100': [224, 242, 254],
+  '--color-sky-200': [186, 230, 253],
+  '--color-sky-300': [125, 211, 252],
+  '--color-sky-400': [56, 189, 248],
+  '--color-sky-500': [14, 165, 233],
+  '--color-sky-600': [2, 132, 199],
+  '--color-sky-700': [3, 105, 161],
+  '--color-sky-800': [7, 89, 133],
+  '--color-sky-900': [12, 74, 110],
+  '--color-sky-950': [8, 47, 73],
+  '--color-blue-50': [239, 246, 255],
+  '--color-blue-100': [219, 234, 254],
+  '--color-blue-200': [191, 219, 254],
+  '--color-blue-300': [147, 197, 253],
+  '--color-blue-400': [96, 165, 250],
+  '--color-blue-500': [59, 130, 246],
+  '--color-blue-600': [37, 99, 235],
+  '--color-blue-700': [29, 78, 216],
+  '--color-blue-800': [30, 64, 175],
+  '--color-blue-900': [30, 58, 138],
+  '--color-blue-950': [23, 37, 84],
+  '--color-indigo-50': [238, 242, 255],
+  '--color-indigo-100': [224, 231, 255],
+  '--color-indigo-200': [199, 210, 254],
+  '--color-indigo-300': [165, 180, 252],
+  '--color-indigo-400': [129, 140, 248],
+  '--color-indigo-500': [99, 102, 241],
+  '--color-indigo-600': [79, 70, 229],
+  '--color-indigo-700': [67, 56, 202],
+  '--color-indigo-800': [55, 48, 163],
+  '--color-indigo-900': [49, 46, 129],
+  '--color-indigo-950': [30, 27, 75],
+  '--color-purple-50': [250, 245, 255],
+  '--color-purple-100': [243, 232, 255],
+  '--color-purple-200': [233, 213, 255],
+  '--color-purple-300': [216, 180, 254],
+  '--color-purple-400': [192, 132, 252],
+  '--color-purple-500': [168, 85, 247],
+  '--color-purple-600': [147, 51, 234],
+  '--color-purple-700': [126, 34, 206],
+  '--color-purple-800': [107, 33, 168],
+  '--color-purple-900': [88, 28, 135],
+  '--color-purple-950': [59, 7, 100],
+};
+
+function parseCssColorToRgba(raw: string): [number, number, number, number] | null {
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'transparent') return [0, 0, 0, 0];
+  if (s === 'white') return [255, 255, 255, 1];
+  if (s === 'black') return [0, 0, 0, 1];
+  if (s === 'currentcolor') return [255, 255, 255, 1];
+
+  const varMatch = /^var\(\s*(--color-[a-z0-9-]+)(?:\s*,[^)]+)?\)$/.exec(s);
+  if (varMatch) {
+    const rgb = TAILWIND_COLOR_MAP[varMatch[1]];
+    if (rgb) return [rgb[0], rgb[1], rgb[2], 1];
+  }
+
+  const hex3 = /^#([0-9a-f]{3})$/.exec(s);
+  if (hex3) {
+    const h = hex3[1];
+    return [
+      parseInt(h[0] + h[0], 16),
+      parseInt(h[1] + h[1], 16),
+      parseInt(h[2] + h[2], 16),
+      1,
+    ];
+  }
+  const hex6 = /^#([0-9a-f]{6})$/.exec(s);
+  if (hex6) {
+    const h = hex6[1];
+    return [
+      parseInt(h.slice(0, 2), 16),
+      parseInt(h.slice(2, 4), 16),
+      parseInt(h.slice(4, 6), 16),
+      1,
+    ];
+  }
+  const hex8 = /^#([0-9a-f]{8})$/.exec(s);
+  if (hex8) {
+    const h = hex8[1];
+    return [
+      parseInt(h.slice(0, 2), 16),
+      parseInt(h.slice(2, 4), 16),
+      parseInt(h.slice(4, 6), 16),
+      parseInt(h.slice(6, 8), 16) / 255,
+    ];
+  }
+
+  const rgbMatch = /^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/.exec(s);
+  if (rgbMatch) {
+    const r = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[1]))));
+    const g = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[2]))));
+    const b = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[3]))));
+    let a = 1;
+    if (rgbMatch[4] !== undefined) {
+      a = rgbMatch[4].endsWith('%') ? Number(rgbMatch[4].slice(0, -1)) / 100 : Number(rgbMatch[4]);
+    }
+    return [r, g, b, Math.max(0, Math.min(1, a))];
+  }
+  return null;
+}
+
+function parseColorMixStop(raw: string): { color: string; pct: number | null } {
+  const trimmed = raw.trim();
+  const trailingPct = /^(.+?)\s+([0-9.]+)%$/.exec(trimmed);
+  if (trailingPct) {
+    return { color: trailingPct[1].trim(), pct: Number(trailingPct[2]) };
+  }
+  const leadingPct = /^([0-9.]+)%\s+(.+)$/.exec(trimmed);
+  if (leadingPct) {
+    return { color: leadingPct[2].trim(), pct: Number(leadingPct[1]) };
+  }
+  return { color: trimmed, pct: null };
+}
+
+function formatRgba(r: number, g: number, b: number, a: number): string {
+  const alpha = Math.max(0, Math.min(1, a));
+  return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${Number(alpha.toFixed(4))})`;
+}
+
 function replaceColorMix(value: string): string {
   let out = value;
   let safety = 0;
-  while (safety++ < 20) {
+  while (safety++ < 25) {
     const idx = out.toLowerCase().indexOf('color-mix(');
     if (idx === -1) break;
     let depth = 0;
@@ -126,12 +340,54 @@ function replaceColorMix(value: string): string {
       }
     }
     commaParts.push(inner.slice(start).trim());
-    const baseCandidate = (commaParts[1] ?? '').replace(/\s+\d+%$/, '').trim();
-    const fallbackColor =
-      baseCandidate && !/^(transparent|currentcolor|oklch|oklab)/i.test(baseCandidate)
-        ? baseCandidate
-        : 'rgba(255, 255, 255, 0.14)';
-    out = out.slice(0, idx) + fallbackColor + out.slice(end + 1);
+
+    const stop1 = parseColorMixStop(commaParts[1] ?? '');
+    const stop2 = parseColorMixStop(commaParts[2] ?? '');
+    let pct1 = stop1.pct;
+    let pct2 = stop2.pct;
+    if (pct1 === null && pct2 === null) {
+      pct1 = 50;
+      pct2 = 50;
+    } else if (pct1 !== null && pct2 === null) {
+      pct2 = Math.max(0, 100 - pct1);
+    } else if (pct1 === null && pct2 !== null) {
+      pct1 = Math.max(0, 100 - pct2);
+    }
+
+    const c1 = parseCssColorToRgba(stop1.color);
+    const c2 = parseCssColorToRgba(stop2.color);
+    let replacement = 'rgba(255, 255, 255, 0.14)';
+
+    if (c1 && c2) {
+      const w1 = (pct1 ?? 50) / 100;
+      const w2 = (pct2 ?? 50) / 100;
+      const is1Transparent = stop1.color.toLowerCase() === 'transparent' || c1[3] === 0;
+      const is2Transparent = stop2.color.toLowerCase() === 'transparent' || c2[3] === 0;
+
+      if (is2Transparent && !is1Transparent) {
+        replacement = formatRgba(c1[0], c1[1], c1[2], c1[3] * w1);
+      } else if (is1Transparent && !is2Transparent) {
+        replacement = formatRgba(c2[0], c2[1], c2[2], c2[3] * w2);
+      } else if (is1Transparent && is2Transparent) {
+        replacement = 'rgba(0, 0, 0, 0)';
+      } else {
+        const total = w1 + w2 || 1;
+        const f1 = w1 / total;
+        const f2 = w2 / total;
+        replacement = formatRgba(
+          c1[0] * f1 + c2[0] * f2,
+          c1[1] * f1 + c2[1] * f2,
+          c1[2] * f1 + c2[2] * f2,
+          c1[3] * f1 + c2[3] * f2,
+        );
+      }
+    } else if (c1) {
+      replacement = formatRgba(c1[0], c1[1], c1[2], c1[3] * ((pct1 ?? 100) / 100));
+    } else if (c2) {
+      replacement = formatRgba(c2[0], c2[1], c2[2], c2[3] * ((pct2 ?? 100) / 100));
+    }
+
+    out = out.slice(0, idx) + replacement + out.slice(end + 1);
   }
   return out;
 }

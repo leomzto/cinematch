@@ -19,6 +19,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -41,6 +42,7 @@ public class MainActivity extends BridgeActivity {
 
         // Android TV fica sempre em paisagem; Mobile permite rotação automática/paisagem no player
         if ("tv".equals(BuildConfig.FLAVOR)) {
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
             getWindow().setSoftInputMode(
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
@@ -83,6 +85,9 @@ public class MainActivity extends BridgeActivity {
                 webView.setSaveEnabled(false);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     webView.setDefaultFocusHighlightEnabled(false);
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    settings.setForceDark(WebSettings.FORCE_DARK_OFF);
                 }
                 settings.setJavaScriptCanOpenWindowsAutomatically(false);
                 settings.setSupportMultipleWindows(false);
@@ -129,7 +134,7 @@ public class MainActivity extends BridgeActivity {
                     webView.evaluateJavascript(
                         "(function(){ if (document.fullscreenElement) { document.exitFullscreen(); return 'handled'; } if (typeof window.__claquetHandleBack === 'function') { return String(window.__claquetHandleBack()); } return 'unhandled'; })()",
                         result -> {
-                            if (result != null && result.contains("handled")) {
+                            if ("\"handled\"".equals(result)) {
                                 return;
                             }
                             if (webView.canGoBack()) {
@@ -327,9 +332,11 @@ public class MainActivity extends BridgeActivity {
                             webView.onPause();
                         } else {
                             webView.evaluateJavascript(
-                                "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
+                                "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));"
+                                    + "window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));",
                                 null
                             );
+                            webView.onPause();
                         }
                     }
                 } catch (Throwable ignored) {}
@@ -407,7 +414,7 @@ public class MainActivity extends BridgeActivity {
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
             int keyCode = event.getKeyCode();
-            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+            if ("tv".equals(BuildConfig.FLAVOR) && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A)) {
                 KeyEvent enterEvent = new KeyEvent(
                     event.getDownTime(),
                     event.getEventTime(),

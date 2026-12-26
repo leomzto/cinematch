@@ -693,4 +693,241 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     expect(merged.continueWatching).toEqual([]);
     expect(merged.pendingSync).toEqual([]);
   });
+
+  it('Sprint 1: grupo de botões com wrap (data-tv-nav-wrap) navega direto entre linhas visuais com ArrowDown/ArrowUp', () => {
+    function WrappedButtonsHarness() {
+      useTVGridNavigation({
+        enabled: true,
+        sidebarExpanded: false,
+        onOpenSidebar: vi.fn(),
+        onCloseSidebar: vi.fn(),
+      });
+      return (
+        <main data-tv-main="true">
+          <div data-tv-nav-row="wrapped-actions" data-tv-nav-wrap="true">
+            <button type="button">Ação 1</button>
+            <button type="button">Ação 2</button>
+            <button type="button">Ação 3</button>
+            <button type="button">Ação 4</button>
+          </div>
+        </main>
+      );
+    }
+
+    render(<WrappedButtonsHarness />);
+    const b1 = screen.getByRole('button', { name: 'Ação 1' });
+    const b2 = screen.getByRole('button', { name: 'Ação 2' });
+    const b3 = screen.getByRole('button', { name: 'Ação 3' });
+    const b4 = screen.getByRole('button', { name: 'Ação 4' });
+
+    const mockRect = (el: HTMLElement, top: number, left: number) => {
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        top,
+        bottom: top + 40,
+        left,
+        right: left + 120,
+        width: 120,
+        height: 40,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      });
+    };
+
+    mockRect(b1, 100, 40);
+    mockRect(b2, 100, 180);
+    mockRect(b3, 160, 40);
+    mockRect(b4, 160, 180);
+
+    act(() => {
+      b1.focus();
+    });
+
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(b3);
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(b4);
+
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(b2);
+  });
+
+  it('Sprint 1: grade de resultados de busca com leve variação de rect.top move 1 linha visual para baixo no ArrowDown', () => {
+    function SearchGridHarness() {
+      useTVGridNavigation({
+        enabled: true,
+        sidebarExpanded: false,
+        onOpenSidebar: vi.fn(),
+        onCloseSidebar: vi.fn(),
+      });
+      return (
+        <main data-tv-main="true">
+          <div data-tv-nav-row="search-results">
+            <button type="button">Card 1</button>
+            <button type="button">Card 2</button>
+            <button type="button">Card 3</button>
+            <button type="button">Card 4</button>
+            <button type="button">Card 5</button>
+            <button type="button">Card 6</button>
+          </div>
+        </main>
+      );
+    }
+
+    render(<SearchGridHarness />);
+    const cards = [1, 2, 3, 4, 5, 6].map((n) => screen.getByRole('button', { name: `Card ${n}` }));
+    const mockCardRect = (el: HTMLElement, top: number, left: number, height = 200) => {
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        top,
+        bottom: top + height,
+        left,
+        right: left + 140,
+        width: 140,
+        height,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      });
+    };
+
+    // Linha 1: Card 1 está com scale (top ligeiramente menor, height maior)
+    mockCardRect(cards[0], 94, 40, 212);
+    mockCardRect(cards[1], 100, 200, 200);
+    mockCardRect(cards[2], 100, 360, 200);
+    // Linha 2
+    mockCardRect(cards[3], 340, 40, 200);
+    mockCardRect(cards[4], 340, 200, 200);
+    mockCardRect(cards[5], 340, 360, 200);
+
+    act(() => {
+      cards[0].focus();
+    });
+
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(cards[3]);
+  });
+
+  it('Sprint 1: Next Episode no TVPlayerOverlay avança exatamente 1 episódio (ep 3 -> ep 4) sem cascata', async () => {
+    const onSelectEpisode = vi.fn();
+    const seasons = [
+      {
+        seasonNumber: 1,
+        name: 'Temporada 1',
+        airDate: null,
+        episodeCount: 3,
+        posterPath: null,
+        episodes: [
+          { id: 3, episodeNumber: 3, name: 'Ep 3', overview: null, airDate: null, runtimeMinutes: 45, stillPath: null, tmdbRating: null },
+          { id: 4, episodeNumber: 4, name: 'Ep 4', overview: null, airDate: null, runtimeMinutes: 45, stillPath: null, tmdbRating: null },
+          { id: 5, episodeNumber: 5, name: 'Ep 5', overview: null, airDate: null, runtimeMinutes: 45, stillPath: null, tmdbRating: null },
+        ],
+      },
+    ];
+
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Série Teste"
+        sources={[
+          {
+            providerId: 'p1',
+            providerName: 'Fonte 1',
+            kind: 'DIRECT_PLAYBACK',
+            url: 'https://cdn.example.com/ep3.mp4',
+            format: 'MP4',
+            quality: '1080p',
+            hasPtBrAudio: true,
+            audioTracks: [],
+            subtitleTracks: [],
+          },
+        ]}
+        seasons={seasons}
+        currentSeasonNumber={1}
+        currentEpisodeNumber={3}
+        onSelectEpisode={onSelectEpisode}
+        preferences={{ ...DEFAULT_TV_PREFERENCES, autoplayNextEpisode: true }}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const nextBtn = screen.getByRole('button', { name: /Próximo episódio/i });
+    fireEvent.click(nextBtn);
+
+    expect(onSelectEpisode).toHaveBeenCalledTimes(1);
+    expect(onSelectEpisode).toHaveBeenCalledWith(1, 4);
+
+    // Disparos extras de timeUpdate após clicar não devem gerar cascata para ep 5
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'duration', { value: 1200, writable: true, configurable: true });
+    Object.defineProperty(video, 'currentTime', { value: 1190, writable: true, configurable: true });
+    await act(async () => {
+      fireEvent.timeUpdate(video);
+    });
+    expect(onSelectEpisode).toHaveBeenCalledTimes(1);
+  });
+
+  it('Sprint 1: troca de fonte no TVPlayerOverlay preserva currentTime e restaura em loadedmetadata', async () => {
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Troca Fonte"
+        sources={[
+          {
+            providerId: 'p1',
+            providerName: 'Fonte A',
+            kind: 'DIRECT_PLAYBACK',
+            url: 'https://cdn.example.com/a.mp4',
+            format: 'MP4',
+            quality: '1080p',
+            hasPtBrAudio: true,
+            audioTracks: [],
+            subtitleTracks: [],
+          },
+          {
+            providerId: 'p2',
+            providerName: 'Fonte B',
+            kind: 'DIRECT_PLAYBACK',
+            url: 'https://cdn.example.com/b.mp4',
+            format: 'MP4',
+            quality: '720p',
+            hasPtBrAudio: true,
+            audioTracks: [],
+            subtitleTracks: [],
+          },
+        ]}
+        preferences={DEFAULT_TV_PREFERENCES}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    let timeVal = 325;
+    Object.defineProperty(video, 'duration', { value: 3600, writable: true, configurable: true });
+    Object.defineProperty(video, 'currentTime', {
+      get: () => timeVal,
+      set: (v: number) => {
+        timeVal = v;
+      },
+      configurable: true,
+    });
+
+    await act(async () => {
+      fireEvent.timeUpdate(video);
+    });
+
+    // Abrir seletor de fontes e trocar para Fonte B
+    const sourceBtn = screen.getByRole('button', { name: /Fonte/i });
+    fireEvent.click(sourceBtn);
+    const fonteB = await screen.findByRole('button', { name: /Fonte B/i });
+    fireEvent.click(fonteB);
+
+    // Simula reset de currentTime para 0 pelo novo stream e disparo de loadedmetadata
+    timeVal = 0;
+    await act(async () => {
+      fireEvent.loadedMetadata(video);
+    });
+
+    expect(timeVal).toBe(325);
+  });
 });

@@ -454,7 +454,7 @@ export function TVProfileView({
           </div>
 
           {activeSubPage === 'watchlist' && (
-            <div data-tv-nav-row="profile-wl-tabs" role="tablist" aria-label="Filtrar watchlist" className="flex items-center">
+            <div data-tv-nav-row="profile-wl-tabs" data-tv-nav-wrap="true" role="tablist" aria-label="Filtrar watchlist" className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: 'ALL', label: 'Todos' },
@@ -914,7 +914,7 @@ export function TVProfileView({
                             )}
                           </div>
                         </div>
-                        <div data-tv-nav-row="coop-vote-actions" className="flex flex-wrap gap-3">
+                        <div data-tv-nav-row="coop-vote-actions" data-tv-nav-wrap="true" className="flex flex-wrap gap-3">
                           <button
                             type="button"
                             disabled={coopLoading}
@@ -1324,7 +1324,7 @@ export function TVProfileView({
                 ))}
               </div>
             </div>
-            <div data-tv-nav-row="draw-actions" className="flex justify-end gap-2 pt-2">
+            <div data-tv-nav-row="draw-actions" data-tv-nav-wrap="true" className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setDrawModalOpen(false)}

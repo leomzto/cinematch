@@ -212,6 +212,8 @@ export interface CinestreamContinueWatchingEntry {
   durationSeconds: number;
   completed?: boolean;
   updatedAt: string;
+  platform?: string;
+  watchedAt?: string;
   seriesCompletionPercent?: number;
   watchedEpisodesCount?: number;
   totalAiredEpisodes?: number;
@@ -366,22 +368,43 @@ export function getSavedPlaybackProgress(
   );
 }
 
+export function detectPlaybackPlatform(): string {
+  if (typeof window === 'undefined') return 'Claquet Web';
+  const win = window as Window & {
+    Capacitor?: { getPlatform?: () => string };
+    ClaquetNativeApp?: unknown;
+  };
+  const capPlatform = win.Capacitor?.getPlatform?.();
+  if (capPlatform === 'android' || Boolean(win.ClaquetNativeApp)) {
+    return 'Android Mobile';
+  }
+  if (capPlatform === 'ios') {
+    return 'iOS Mobile';
+  }
+  return 'Claquet Web';
+}
+
 export function savePlaybackProgress(entry: CinestreamContinueWatchingEntry): void {
   if (typeof window === 'undefined') return;
   clearRemovedProgress(entry.contentId, entry.userId ?? null);
   try {
+    const normalizedEntry: CinestreamContinueWatchingEntry = {
+      ...entry,
+      platform: entry.platform ?? detectPlaybackPlatform(),
+      watchedAt: entry.watchedAt ?? entry.updatedAt,
+    };
     const current = loadRawPlaybackProgressList();
-    const entryUserKey = entry.userId ?? null;
+    const entryUserKey = normalizedEntry.userId ?? null;
     const filtered = current.filter(
       (item) =>
         !(
           (item.userId ?? null) === entryUserKey &&
-          item.contentId === entry.contentId &&
-          item.seasonNumber === entry.seasonNumber &&
-          item.episodeNumber === entry.episodeNumber
+          item.contentId === normalizedEntry.contentId &&
+          item.seasonNumber === normalizedEntry.seasonNumber &&
+          item.episodeNumber === normalizedEntry.episodeNumber
         ),
     );
-    const next = [entry, ...filtered].slice(0, 50);
+    const next = [normalizedEntry, ...filtered].slice(0, 50);
     window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage quota errors
@@ -415,6 +438,8 @@ export async function syncPlaybackProgressToServer(
         positionSeconds: Math.max(0, Math.round(entry.positionSeconds)),
         durationSeconds: Math.max(0, Math.round(entry.durationSeconds)),
         completed: Boolean(entry.completed),
+        platform: entry.platform ?? detectPlaybackPlatform(),
+        watchedAt: entry.watchedAt ?? entry.updatedAt,
       },
     });
   } catch {

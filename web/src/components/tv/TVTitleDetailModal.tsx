@@ -604,7 +604,7 @@ export function TVTitleDetailModal({
           </div>
 
           {/* Ações Principais */}
-          <div data-tv-nav-row="detail-actions" className="flex flex-wrap items-center">
+          <div data-tv-nav-row="detail-actions" data-tv-nav-wrap="true" className="flex flex-wrap items-center">
             {resumeSeconds > 10 ? (
               <>
                 <button
@@ -902,7 +902,7 @@ export function TVTitleDetailModal({
             item.type === 'SERIES' &&
             seasons.length > 0 && (
               <div className="space-y-3">
-                <div data-tv-nav-row="detail-seasons" className="flex flex-wrap">
+                <div data-tv-nav-row="detail-seasons" data-tv-nav-wrap="true" className="flex flex-wrap">
                   {seasons.map((s) => (
                     <button
                       key={s.seasonNumber}
@@ -986,7 +986,7 @@ export function TVTitleDetailModal({
               Não foi encontrado áudio em Português (PT-BR) para este título/episódio nos seus
               add-ons ativos no momento. Deseja exibir/reproduzir fontes com áudio em inglês?
             </p>
-            <div data-tv-nav-row="english-confirm-actions" className="mt-5 flex flex-wrap justify-end">
+            <div data-tv-nav-row="english-confirm-actions" data-tv-nav-wrap="true" className="mt-5 flex flex-wrap justify-end">
               <button
                 type="button"
                 onKeyDown={(e) => {

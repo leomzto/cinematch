@@ -52,6 +52,8 @@ export const upsertCinestreamProgressSchema = z.object({
     .max(86400)
     .transform((v) => Math.round(v)),
   completed: z.boolean().optional().default(false),
+  platform: z.string().trim().min(1).max(64).optional(),
+  watchedAt: z.string().trim().max(64).optional(),
 });
 
 export type UpsertCinestreamProgressDto = z.infer<typeof upsertCinestreamProgressSchema>;
