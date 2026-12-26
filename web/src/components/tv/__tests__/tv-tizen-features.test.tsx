@@ -87,6 +87,7 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     Object.defineProperty(video, 'currentTime', { configurable: true, value: 120 });
     Object.defineProperty(video, 'duration', { configurable: true, value: 600 });
 
+    fireEvent.click(screen.getByTestId('tv-more-options-btn'));
     const sleepBtn = screen.getByTestId('tv-sleep-timer-btn');
     expect(sleepBtn).toHaveTextContent('Sleep');
 
@@ -120,6 +121,9 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
       />,
     );
 
+    // Open Mais drawer to inspect secondary controls (rate & night mode)
+    fireEvent.click(screen.getByTestId('tv-more-options-btn'));
+
     // Yellow -> cycles playbackRate 1x -> 1.25x
     const rateBtn = screen.getByLabelText('Alternar velocidade de reprodução');
     expect(rateBtn).toHaveTextContent('1x');
@@ -129,18 +133,12 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     expect(rateBtn).toHaveTextContent('1.25x');
 
     // Green -> toggles subtitles enabled state
-    const subBtn = screen.getByText('Configurar Legenda').closest('button')!;
+    const subBtn = screen.getByText('Legendas').closest('button')!;
     const initialSubPressed = subBtn.getAttribute('aria-pressed');
     act(() => {
       window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'green' } }));
     });
     expect(subBtn.getAttribute('aria-pressed')).toBe(initialSubPressed === 'true' ? 'false' : 'true');
-
-    // Blue -> opens Sources drawer
-    act(() => {
-      window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'blue' } }));
-    });
-    expect(screen.getByText('Trocar Fonte / Add-on')).toBeInTheDocument();
 
     // Red -> toggles Night Mode on same-origin source
     const nightBtn = screen.getByText('Modo Noturno').closest('button')!;
@@ -149,6 +147,12 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
       window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'red' } }));
     });
     expect(nightBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Blue -> opens Sources drawer
+    act(() => {
+      window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'blue' } }));
+    });
+    expect(screen.getByText('Trocar Fonte / Add-on')).toBeInTheDocument();
   });
 
   it('stops Back key propagation (10009) inside TVPlayerOverlay', () => {
@@ -286,7 +290,8 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     Object.defineProperty(video, 'duration', { configurable: true, value: 1200 });
     Object.defineProperty(video, 'currentTime', { configurable: true, value: 1185 });
 
-    // Cycle Sleep Timer: off -> 15 -> 30 -> 60 -> episode
+    // Cycle Sleep Timer: off -> 15 -> 30 -> 60 -> episode (via Mais drawer)
+    fireEvent.click(screen.getByTestId('tv-more-options-btn'));
     const sleepBtn = screen.getByTestId('tv-sleep-timer-btn');
     fireEvent.click(sleepBtn);
     fireEvent.click(sleepBtn);
@@ -325,6 +330,7 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     const video = container.querySelector('video') as HTMLVideoElement;
     video.volume = 0.9;
 
+    fireEvent.click(screen.getByTestId('tv-more-options-btn'));
     const nightBtn = screen.getByText('Modo Noturno').closest('button')!;
     expect(nightBtn).toHaveAttribute('aria-pressed', 'false');
 
@@ -359,7 +365,8 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     const video = container.querySelector('video') as HTMLVideoElement;
     Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 345 });
 
-    const castBtn = screen.getByTestId('tv-xray-cast-btn');
+    fireEvent.click(screen.getByTestId('tv-more-options-btn'));
+    const castBtn = screen.getByTestId('tv-xray-btn');
     fireEvent.click(castBtn);
 
     expect(screen.getByTestId('tv-xray-cast-drawer')).toBeInTheDocument();
@@ -382,6 +389,7 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     );
 
     const video = container.querySelector('video') as HTMLVideoElement;
+    fireEvent.click(screen.getByTestId('tv-more-options-btn'));
     const zoomBtn = screen.getByTestId('tv-zoom-btn');
 
     expect(zoomBtn).toHaveTextContent('Original');

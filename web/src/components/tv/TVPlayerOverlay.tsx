@@ -30,6 +30,7 @@ import {
   Loader2,
   Maximize2,
   MonitorPlay,
+  MoreHorizontal,
   Pause,
   Play,
   RotateCcw,
@@ -112,7 +113,7 @@ interface TVPlayerOverlayProps {
 }
 
 type FocusZone = 'seekbar' | 'buttons' | 'drawer';
-type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes' | 'cast' | 'player';
+type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes' | 'cast' | 'player' | 'more';
 type SubtitleSize = 'small' | 'medium' | 'large';
 type SubtitleColor = 'white' | 'yellow';
 type SleepTimerOption = 'off' | 15 | 30 | 60 | 'episode';
@@ -688,19 +689,10 @@ export function TVPlayerOverlay({
   const showEpisodesButton = seasons.length > 0;
   const showCastButton = cast.length > 0;
   const showNextEpisodeButton = Boolean(nextEpisode && onSelectEpisode);
-  const playerBtnIndex = 5;
-  const episodesBtnIndex = showEpisodesButton ? 6 : -1;
-  const castBtnIndex = showCastButton ? 6 + (showEpisodesButton ? 1 : 0) : -1;
-  const skipIntroBtnIndex = showSkipIntro
-    ? 6 + (showEpisodesButton ? 1 : 0) + (showCastButton ? 1 : 0)
-    : -1;
-  const playbackRateBtnIndex =
-    6 + (showEpisodesButton ? 1 : 0) + (showCastButton ? 1 : 0) + (showSkipIntro ? 1 : 0);
-  const zoomBtnIndex = playbackRateBtnIndex + 1;
-  const nightModeBtnIndex = zoomBtnIndex + 1;
-  const sleepTimerBtnIndex = nightModeBtnIndex + 1;
-  const nextEpisodeBtnIndex = showNextEpisodeButton ? sleepTimerBtnIndex + 1 : -1;
-  const totalButtons = sleepTimerBtnIndex + 1 + (showNextEpisodeButton ? 1 : 0);
+  const episodesBtnIndex = showEpisodesButton ? 5 : -1;
+  const moreBtnIndex = 5 + (showEpisodesButton ? 1 : 0);
+  const nextEpisodeBtnIndex = showNextEpisodeButton ? moreBtnIndex + 1 : -1;
+  const totalButtons = moreBtnIndex + 1 + (showNextEpisodeButton ? 1 : 0);
 
   useEffect(() => {
     buttonRefs.current.length = totalButtons;
@@ -2411,6 +2403,12 @@ export function TVPlayerOverlay({
   const activeBadge = activeSource
     ? `${activeSource.quality ?? 'HD'} • ${isSourcePtBrAudio(activeSource) ? 'PT-BR' : 'EN/Original'}`
     : '';
+  const zoomLabel =
+    videoZoomMode === 'cover'
+      ? 'Sem Tarjas'
+      : videoZoomMode === 'zoom110'
+        ? 'Zoom 110%'
+        : 'Original';
 
   return (
     <div
@@ -2756,12 +2754,29 @@ export function TVPlayerOverlay({
                 <ArrowLeft className="h-5 w-5" />
               </button>
               <div>
-                <h2 className="text-lg sm:text-2xl font-extrabold">{title}</h2>
-                {subtitle && <p className="text-xs sm:text-sm text-slate-300">{subtitle}</p>}
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow">{title}</h2>
+                {subtitle && <p className="mt-0.5 text-base sm:text-lg font-semibold text-slate-100">{subtitle}</p>}
               </div>
             </div>
 
-            <div className="flex items-center">
+            <div className="flex flex-wrap items-center justify-end">
+              {showSkipIntro && (() => {
+                const skipSecs = Math.max(10, preferences.skipIntroSeconds || 85);
+                return (
+                  <button
+                    type="button"
+                    data-testid="tv-skip-intro-btn"
+                    onClick={() => {
+                      clearPendingSeek();
+                      seekBarRef.current?.seekBy(skipSecs);
+                    }}
+                    className="mr-2.5 inline-flex touch-manipulation items-center rounded-full border-2 border-white bg-[#0064FF] px-4 py-1.5 text-xs sm:text-sm font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                  >
+                    <SkipForward className="mr-1.5 h-4 w-4" />
+                    Pular Abertura (+{skipSecs}s)
+                  </button>
+                );
+              })()}
               {sleepTimerOption !== 'off' && (
                 <span
                   data-testid="tv-sleep-timer-badge"
@@ -2771,6 +2786,19 @@ export function TVPlayerOverlay({
                   {sleepTimerOption === 'episode'
                     ? 'Sleep: Fim do ep.'
                     : `Sleep ${formatTime(sleepRemainingSeconds ?? 0)}`}
+                </span>
+              )}
+              {(videoZoomMode !== 'original' || nightModeAudio) && (
+                <span
+                  data-testid="tv-active-modes-badge"
+                  className="mr-2.5 inline-flex items-center rounded-full border border-white/40 bg-[#0f172a]/95 px-3.5 py-1.5 text-xs sm:text-sm font-bold text-amber-300 shadow-lg"
+                >
+                  {[
+                    videoZoomMode !== 'original' ? zoomLabel : null,
+                    nightModeAudio ? 'Noturno' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
                 </span>
               )}
               {activeBadge && (
@@ -2793,9 +2821,9 @@ export function TVPlayerOverlay({
               onSeekCommitted={handleSeekCommitted}
             />
 
-            {/* Linha de botões (índices contínuos em buttonRefs) */}
-            <div ref={hudButtonsBarRef} className="flex flex-wrap items-center justify-between">
-              <div className="flex flex-wrap items-center">
+            {/* Linha única compacta de botões (índices contínuos em buttonRefs, zero wrap em 720p/1080p) */}
+            <div ref={hudButtonsBarRef} className="flex flex-nowrap items-center justify-between">
+              <div className="flex flex-nowrap items-center shrink-0">
                 <button
                   ref={(el) => {
                     buttonRefs.current[0] = el;
@@ -2806,9 +2834,9 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(0);
                   }}
                   onClick={togglePlayPause}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-4 py-3 text-sm sm:text-base font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-3.5 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  {playing ? <Pause className="mr-2 h-5 w-5" /> : <Play className="mr-2 h-5 w-5 fill-white" />}
+                  {playing ? <Pause className="mr-1.5 h-5 w-5" /> : <Play className="mr-1.5 h-5 w-5 fill-white" />}
                   {playing ? 'Pausar' : 'Reproduzir'}
                 </button>
 
@@ -2826,7 +2854,7 @@ export function TVPlayerOverlay({
                     clearPendingSeek();
                     seekBarRef.current?.seekBy(-15);
                   }}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-3.5 py-2.5 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCcw className="mr-1.5 h-5 w-5" />
                   -15s
@@ -2846,14 +2874,14 @@ export function TVPlayerOverlay({
                     clearPendingSeek();
                     seekBarRef.current?.seekBy(15);
                   }}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-3.5 py-2.5 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCw className="mr-1.5 h-5 w-5" />
                   +15s
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center">
+              <div className="flex flex-nowrap items-center shrink-0">
                 <button
                   ref={(el) => {
                     buttonRefs.current[3] = el;
@@ -2868,14 +2896,14 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'subtitles' ? 'none' : 'subtitles'));
                     setFocusZone('drawer');
                   }}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
+                  className={`mr-2 inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border px-3.5 py-2.5 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
                     subtitlesEnabled
                       ? 'border-white bg-[#0064FF] text-white font-extrabold'
                       : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
                   }`}
                 >
                   <Captions className="mr-1.5 h-5 w-5" />
-                  Configurar Legenda
+                  Legendas
                 </button>
 
                 <button
@@ -2891,34 +2919,10 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
                     setFocusZone('drawer');
                   }}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-3.5 py-2.5 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <Layers className="mr-1.5 h-5 w-5" />
                   Fontes ({sources.length})
-                </button>
-
-                <button
-                  ref={(el) => {
-                    buttonRefs.current[playerBtnIndex] = el;
-                  }}
-                  type="button"
-                  data-testid="tv-player-engine-btn"
-                  onFocus={() => {
-                    setFocusZone('buttons');
-                    setFocusedBtnIndex(playerBtnIndex);
-                  }}
-                  onClick={() => {
-                    setActiveDrawer((d) => (d === 'player' ? 'none' : 'player'));
-                    setFocusZone('drawer');
-                  }}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
-                    activeDrawer === 'player'
-                      ? 'border-white bg-[#0064FF] text-white font-extrabold'
-                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
-                  }`}
-                >
-                  <MonitorPlay className="mr-1.5 h-5 w-5" />
-                  Player: {getEngineDisplayLabel(activeEngine)}
                 </button>
 
                 {showEpisodesButton && (
@@ -2935,182 +2939,38 @@ export function TVPlayerOverlay({
                       setActiveDrawer((d) => (d === 'episodes' ? 'none' : 'episodes'));
                       setFocusZone('drawer');
                     }}
-                    className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mr-2 inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-3.5 py-2.5 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <ListVideo className="mr-1.5 h-5 w-5" />
                     Episódios
                   </button>
                 )}
 
-                {showCastButton && (
-                  <button
-                    ref={(el) => {
-                      if (castBtnIndex >= 0) buttonRefs.current[castBtnIndex] = el;
-                    }}
-                    type="button"
-                    data-testid="tv-xray-cast-btn"
-                    onFocus={(e) => {
-                      const btns = hudButtonsBarRef.current
-                        ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
-                        : [];
-                      const idx = btns.indexOf(e.currentTarget);
-                      setFocusZone('buttons');
-                      if (idx >= 0) setFocusedBtnIndex(idx);
-                    }}
-                    onClick={() => {
-                      setActiveDrawer((d) => (d === 'cast' ? 'none' : 'cast'));
-                      setFocusZone('drawer');
-                    }}
-                    className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
-                      activeDrawer === 'cast'
-                        ? 'border-white bg-[#0064FF] text-white font-extrabold'
-                        : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
-                    }`}
-                  >
-                    <Users className="mr-1.5 h-5 w-5" />
-                    Elenco
-                  </button>
-                )}
-
-                {showSkipIntro && (() => {
-                  const skipSecs = Math.max(10, preferences.skipIntroSeconds || 85);
-                  return (
-                    <button
-                      ref={(el) => {
-                        if (skipIntroBtnIndex >= 0) buttonRefs.current[skipIntroBtnIndex] = el;
-                      }}
-                      type="button"
-                      onFocus={(e) => {
-                        const btns = hudButtonsBarRef.current
-                          ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
-                          : [];
-                        const idx = btns.indexOf(e.currentTarget);
-                        setFocusZone('buttons');
-                        if (idx >= 0) setFocusedBtnIndex(idx);
-                      }}
-                      onClick={() => {
-                        clearPendingSeek();
-                        seekBarRef.current?.seekBy(skipSecs);
-                      }}
-                      className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white bg-[#0064FF] px-4 py-3 text-sm sm:text-base font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
-                    >
-                      <SkipForward className="mr-1.5 h-5 w-5" />
-                      Pular Abertura (+{skipSecs}s)
-                    </button>
-                  );
-                })()}
-
                 <button
                   ref={(el) => {
-                    buttonRefs.current[playbackRateBtnIndex] = el;
+                    buttonRefs.current[moreBtnIndex] = el;
                   }}
                   type="button"
-                  onFocus={(e) => {
-                    const btns = hudButtonsBarRef.current
-                      ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
-                      : [];
-                    const idx = btns.indexOf(e.currentTarget);
+                  data-testid="tv-more-options-btn"
+                  aria-label="Mais opções"
+                  onFocus={() => {
                     setFocusZone('buttons');
-                    if (idx >= 0) setFocusedBtnIndex(idx);
+                    setFocusedBtnIndex(moreBtnIndex);
                   }}
                   onClick={() => {
-                    const speeds = [0.75, 1, 1.25, 1.5];
-                    const next = speeds[(speeds.indexOf(playbackRate) + 1) % speeds.length];
-                    setPlaybackRate(next);
-                    if (videoRef.current) videoRef.current.playbackRate = next;
+                    setActiveDrawer((d) => (d === 'more' ? 'none' : 'more'));
+                    setFocusZone('drawer');
                   }}
-                  aria-label="Alternar velocidade de reprodução"
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
-                    playbackRate !== 1
+                  className={`${showNextEpisodeButton ? 'mr-2 ' : ''}inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border px-3.5 py-2.5 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
+                    activeDrawer === 'more' ||
+                    activeDrawer === 'cast' ||
+                    activeDrawer === 'player'
                       ? 'border-white bg-[#0064FF] text-white font-extrabold'
                       : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
                   }`}
                 >
-                  {playbackRate}x
-                </button>
-
-                <button
-                  ref={(el) => {
-                    buttonRefs.current[zoomBtnIndex] = el;
-                  }}
-                  type="button"
-                  data-testid="tv-zoom-btn"
-                  aria-label="Alternar zoom cinematográfico"
-                  onFocus={(e) => {
-                    const btns = hudButtonsBarRef.current
-                      ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
-                      : [];
-                    const idx = btns.indexOf(e.currentTarget);
-                    setFocusZone('buttons');
-                    if (idx >= 0) setFocusedBtnIndex(idx);
-                  }}
-                  onClick={cycleVideoZoom}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
-                    videoZoomMode !== 'original'
-                      ? 'border-white bg-[#0064FF] text-white font-extrabold'
-                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
-                  }`}
-                >
-                  <Maximize2 className="mr-1.5 h-5 w-5" />
-                  {videoZoomMode === 'cover'
-                    ? 'Sem Tarjas'
-                    : videoZoomMode === 'zoom110'
-                      ? 'Zoom 110%'
-                      : 'Original'}
-                </button>
-
-                <button
-                  ref={(el) => {
-                    buttonRefs.current[nightModeBtnIndex] = el;
-                  }}
-                  type="button"
-                  aria-pressed={nightModeAudio}
-                  onFocus={(e) => {
-                    const btns = hudButtonsBarRef.current
-                      ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
-                      : [];
-                    const idx = btns.indexOf(e.currentTarget);
-                    setFocusZone('buttons');
-                    if (idx >= 0) setFocusedBtnIndex(idx);
-                  }}
-                  onClick={toggleNightMode}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
-                    nightModeAudio
-                      ? 'border-amber-300 bg-amber-500 text-slate-950 font-extrabold'
-                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
-                  }`}
-                >
-                  Modo Noturno
-                </button>
-
-                <button
-                  ref={(el) => {
-                    buttonRefs.current[sleepTimerBtnIndex] = el;
-                  }}
-                  type="button"
-                  data-testid="tv-sleep-timer-btn"
-                  onFocus={(e) => {
-                    const btns = hudButtonsBarRef.current
-                      ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
-                      : [];
-                    const idx = btns.indexOf(e.currentTarget);
-                    setFocusZone('buttons');
-                    if (idx >= 0) setFocusedBtnIndex(idx);
-                  }}
-                  onClick={cycleSleepTimer}
-                  aria-label="Alternar Sleep Timer"
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
-                    sleepTimerOption !== 'off'
-                      ? 'border-amber-300 bg-amber-500 text-slate-950 font-extrabold'
-                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
-                  }`}
-                >
-                  <Timer className="mr-1.5 h-5 w-5" />
-                  {sleepTimerOption === 'off'
-                    ? 'Sleep'
-                    : sleepTimerOption === 'episode'
-                      ? 'Sleep: Fim ep.'
-                      : `Sleep ${formatTime(sleepRemainingSeconds ?? 0)}`}
+                  <MoreHorizontal className="mr-1.5 h-5 w-5" />
+                  Mais
                 </button>
 
                 {showNextEpisodeButton && nextEpisode && onSelectEpisode && (
@@ -3119,6 +2979,7 @@ export function TVPlayerOverlay({
                       if (nextEpisodeBtnIndex >= 0) buttonRefs.current[nextEpisodeBtnIndex] = el;
                     }}
                     type="button"
+                    aria-label="Próximo Episódio"
                     onFocus={() => {
                       setFocusZone('buttons');
                       setFocusedBtnIndex(nextEpisodeBtnIndex);
@@ -3130,10 +2991,10 @@ export function TVPlayerOverlay({
                       flushCurrentProgress();
                       onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
                     }}
-                    className="mb-2 inline-flex touch-manipulation items-center rounded-xl border border-emerald-300 bg-emerald-600 px-4 py-3 text-sm sm:text-base font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                    className="inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border border-emerald-300 bg-emerald-600 px-3.5 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <SkipForward className="mr-1.5 h-5 w-5" />
-                    Próximo Episódio
+                    Próx. Ep
                   </button>
                 )}
               </div>
@@ -3158,7 +3019,9 @@ export function TVPlayerOverlay({
                     ? 'Selecionar Player'
                     : activeDrawer === 'cast'
                       ? 'Elenco (X-Ray)'
-                      : 'Temporadas e Episódios'}
+                      : activeDrawer === 'more'
+                        ? 'Mais Opções'
+                        : 'Temporadas e Episódios'}
             </h3>
             <button
               type="button"
@@ -3630,6 +3493,117 @@ export function TVPlayerOverlay({
                   );
                 })
               )}
+            </div>
+          ) : activeDrawer === 'more' ? (
+            <div data-testid="tv-more-options-drawer" className="space-y-2.5">
+              {showCastButton && (
+                <button
+                  type="button"
+                  data-testid="tv-xray-btn"
+                  data-drawer-initial="true"
+                  onClick={() => {
+                    setActiveDrawer('cast');
+                    setFocusZone('drawer');
+                  }}
+                  className="flex w-full touch-manipulation items-center justify-between rounded-xl border border-white/30 bg-[#111827] px-4 py-3 text-left text-sm sm:text-base font-bold text-white transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                >
+                  <span className="inline-flex items-center">
+                    <Users className="mr-2.5 h-5 w-5 shrink-0" />
+                    Elenco (Claquet X-Ray)
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                data-testid="tv-player-engine-btn"
+                data-drawer-initial={!showCastButton ? 'true' : undefined}
+                onClick={() => {
+                  setActiveDrawer('player');
+                  setFocusZone('drawer');
+                }}
+                className="flex w-full touch-manipulation items-center justify-between rounded-xl border border-white/30 bg-[#111827] px-4 py-3 text-left text-sm sm:text-base font-bold text-white transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+              >
+                <span className="inline-flex items-center">
+                  <MonitorPlay className="mr-2.5 h-5 w-5 shrink-0" />
+                  Player: {getEngineDisplayLabel(activeEngine)}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Alternar velocidade de reprodução"
+                onClick={() => {
+                  const speeds = [0.75, 1, 1.25, 1.5];
+                  const next = speeds[(speeds.indexOf(playbackRate) + 1) % speeds.length];
+                  setPlaybackRate(next);
+                  if (videoRef.current) videoRef.current.playbackRate = next;
+                }}
+                className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  playbackRate !== 1
+                    ? 'border-white bg-[#0064FF] text-white'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                }`}
+              >
+                <span>Velocidade: {playbackRate}x</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="tv-zoom-btn"
+                aria-label="Alternar zoom cinematográfico"
+                onClick={cycleVideoZoom}
+                className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  videoZoomMode !== 'original'
+                    ? 'border-white bg-[#0064FF] text-white'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                }`}
+              >
+                <span className="inline-flex items-center">
+                  <Maximize2 className="mr-2.5 h-5 w-5 shrink-0" />
+                  Zoom: {zoomLabel}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={nightModeAudio}
+                onClick={toggleNightMode}
+                className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  nightModeAudio
+                    ? 'border-amber-300 bg-amber-500 text-slate-950 font-extrabold'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                }`}
+              >
+                <span>Modo Noturno</span>
+                <span className="text-xs font-extrabold uppercase">
+                  {nightModeAudio ? 'Ativo' : 'Off'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="tv-sleep-timer-btn"
+                aria-label="Alternar Sleep Timer"
+                onClick={cycleSleepTimer}
+                className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  sleepTimerOption !== 'off'
+                    ? 'border-amber-300 bg-amber-500 text-slate-950 font-extrabold'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                }`}
+              >
+                <span className="inline-flex items-center">
+                  <Timer className="mr-2.5 h-5 w-5 shrink-0" />
+                  Sleep Timer
+                </span>
+                <span className="text-xs font-extrabold tabular-nums">
+                  {sleepTimerOption === 'off'
+                    ? 'Off'
+                    : sleepTimerOption === 'episode'
+                      ? 'Fim ep.'
+                      : formatTime(sleepRemainingSeconds ?? 0)}
+                </span>
+              </button>
             </div>
           ) : (
             <div className="space-y-4">

@@ -121,7 +121,7 @@ function MediaCardImpl({
         : 'w-36 sm:w-44 md:w-48';
 
   return (
-    <div className={`relative shrink-0 snap-start ${variant === 'top10' ? 'pl-6 sm:pl-8' : ''}`}>
+    <div className={`relative h-full shrink-0 snap-start ${variant === 'top10' ? 'pl-6 sm:pl-8' : ''}`}>
       {variant === 'top10' && typeof rank === 'number' && (
         <span
           aria-hidden="true"
@@ -197,16 +197,15 @@ function MediaCardImpl({
           }
           onSelect(item);
         }}
-        className={`group relative flex touch-manipulation flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-transform duration-150 focus:scale-105 focus:z-20 focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
+        className={`group relative flex h-full touch-manipulation flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-transform duration-150 focus:scale-105 focus:z-20 focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900 shadow-sm hover:shadow-xl'
             : 'border-white/10 bg-[#0d1424] text-white hover:border-white/30'
         }`}
       >
         <div
-          className={`relative w-full overflow-hidden bg-slate-900 ${
-            isContinue ? 'aspect-video' : 'aspect-[2/3]'
-          }`}
+          className="relative w-full shrink-0 overflow-hidden bg-slate-900"
+          style={{ paddingBottom: isContinue ? '56.25%' : '150%' }}
         >
           {imageUrl ? (
             <img
@@ -214,10 +213,10 @@ function MediaCardImpl({
               alt={item.title}
               loading="lazy"
               decoding="async"
-              className="h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-cover object-center"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center p-3 text-center text-xs text-slate-400">
+            <div className="absolute inset-0 flex h-full w-full items-center justify-center p-3 text-center text-sm font-semibold text-slate-300">
               {item.title}
             </div>
           )}
@@ -303,9 +302,9 @@ function MediaCardImpl({
           )}
         </div>
 
-        <div className="p-2.5 sm:p-3">
-          <p className="truncate text-xs sm:text-sm font-bold">{item.title}</p>
-          <p className="mt-0.5 truncate text-[11px] opacity-65">
+        <div className="w-full p-3">
+          <p className="truncate text-sm sm:text-base font-extrabold leading-snug">{item.title}</p>
+          <p className="mt-1 truncate text-xs sm:text-sm font-semibold opacity-90">
             {isContinue && item.type === 'SERIES' && item.seasonNumber && item.episodeNumber
               ? episodePct > 0
                 ? `T${item.seasonNumber} · E${item.episodeNumber}${remainingMinutes ? ` · Faltam ${remainingMinutes}m` : ` · ${episodePct}%`}`

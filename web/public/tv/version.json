@@ -1,32 +1,32 @@
 {
-  "version": "1.10.38",
-  "versionCode": 179,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.38/Claquet-TV-v1.10.38-AndroidTV.apk",
-  "sha256": "84d841d7c5c23155d94d05138aed67779719c5cfb0fc90d4b7dba50df979e2fc",
+  "version": "1.10.39",
+  "versionCode": 180,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/Claquet-TV-v1.10.39-AndroidTV.apk",
+  "sha256": "fd27fe79b5cdfa7c9623c1bdd1efa24b72b0bc3575115da1e8352bd7df026d25",
   "mandatory": false,
-  "changelog": "v1.10.38 (TV Search Streaming Service & Original Language Filter Fixes): (1) Filtro de Serviços de Streaming na busca da TV agora resolve corretamente os IDs reais do banco de dados e faz reposição via TMDB (with_watch_providers + watch_region=BR) em SearchService; (2) Clareza e rotulagem aprimoradas no filtro de Idioma Original em TVSearchView, evitando confusão com idioma de dublagem/legendas.",
+  "changelog": "v1.10.39 (Single-Row Compact Player HUD, Larger Series/Episode Typography & Pixel-Uniform MediaCard Framing): (1) HUD do player TV reorganizado em linha única compacta com menu 'Mais ⋯' concentrando controles avançados (Motor, Qualidade, Zoom, Sleep Timer, Modo Noturno, X-Ray) para webOS, Tizen, Android TV e Web; (2) Tipografia maior e mais legível para títulos de séries e episódios no player; (3) Enquadramento pixel-uniforme em MediaCard para pôsteres e miniaturas sem distorção ou desalinhamento.",
   "tv": {
-    "version": "1.10.38",
-    "versionCode": 179,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.38/Claquet-TV-v1.10.38-AndroidTV.apk",
-    "sha256": "84d841d7c5c23155d94d05138aed67779719c5cfb0fc90d4b7dba50df979e2fc",
+    "version": "1.10.39",
+    "versionCode": 180,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/Claquet-TV-v1.10.39-AndroidTV.apk",
+    "sha256": "fd27fe79b5cdfa7c9623c1bdd1efa24b72b0bc3575115da1e8352bd7df026d25",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.38",
-    "versionCode": 179,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.38/Claquet-v1.10.38-Android-Mobile.apk",
-    "sha256": "dc5f8574eab42f7bab4b2f301afcbfb6aa807f04d2e2cdbd7fb73872b782b87b",
+    "version": "1.10.39",
+    "versionCode": 180,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/Claquet-v1.10.39-Android-Mobile.apk",
+    "sha256": "b58ebbd93311bf9e61cb74c140197f438f88e97836a5ca859e252119bb5e91f5",
     "mandatory": false
   },
   "webos": {
-    "version": "1.10.38",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.38/br.com.claquet.tv_1.10.38_all.ipk",
-    "sha256": "83201524c60c421625953cd4c7f8cfe840f8bdfacf82b68bb5788ba6f9d968a9"
+    "version": "1.10.39",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/br.com.claquet.tv_1.10.39_all.ipk",
+    "sha256": "6a58a3160b473bbd5638c9b5064a4ce5ebce4fc29e836bccc2ac613e5979a4e6"
   },
   "tizen": {
-    "version": "1.10.38",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.38/Claquet-TV-v1.10.38-Tizen.wgt",
-    "sha256": "22140c37aed53b5f6b8184d13f4c5b153732fa6a0f5b5f8dfc97833173fcf1ac"
+    "version": "1.10.39",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/Claquet-TV-v1.10.39-Tizen.wgt",
+    "sha256": "14a25891e3f23e9f22e2bb4b6dec7a448f52ee5db0f796dee42a7f93e4c8ebdf"
   }
 }
