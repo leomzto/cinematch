@@ -1,32 +1,32 @@
 {
-  "version": "1.10.39",
-  "versionCode": 180,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/Claquet-TV-v1.10.39-AndroidTV.apk",
-  "sha256": "fd27fe79b5cdfa7c9623c1bdd1efa24b72b0bc3575115da1e8352bd7df026d25",
+  "version": "1.10.40",
+  "versionCode": 181,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.40/Claquet-TV-v1.10.40-AndroidTV.apk",
+  "sha256": "f107855de8f37ecb96d0152a4bd4f467aa4b072e38bf65134d89f2427ae5e0bd",
   "mandatory": false,
-  "changelog": "v1.10.39 (Single-Row Compact Player HUD, Larger Series/Episode Typography & Pixel-Uniform MediaCard Framing): (1) HUD do player TV reorganizado em linha única compacta com menu 'Mais ⋯' concentrando controles avançados (Motor, Qualidade, Zoom, Sleep Timer, Modo Noturno, X-Ray) para webOS, Tizen, Android TV e Web; (2) Tipografia maior e mais legível para títulos de séries e episódios no player; (3) Enquadramento pixel-uniforme em MediaCard para pôsteres e miniaturas sem distorção ou desalinhamento.",
+  "changelog": "v1.10.40 (Released Movie Rating Fix & Em Breve Separation across Trends, Popular, Catalog & Watchlist): (1) Correção na guarda de lançamento (isContentUnreleased) priorizando releaseDate <= hoje para permitir avaliar filmes já lançados mesmo com status desatualizado no TMDB; (2) Separação dedicada de títulos 'Em Breve' em Tendências (/tendencias), Catálogo/Popular do Claquet TV+ (trilho Em Breve) e Watchlist (/watchlist e TV), evitando mistura com títulos já disponíveis; (3) Badge 'EM BREVE · DD/MM/AAAA' em MediaCard para filmes e séries ainda não lançados.",
   "tv": {
-    "version": "1.10.39",
-    "versionCode": 180,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/Claquet-TV-v1.10.39-AndroidTV.apk",
-    "sha256": "fd27fe79b5cdfa7c9623c1bdd1efa24b72b0bc3575115da1e8352bd7df026d25",
+    "version": "1.10.40",
+    "versionCode": 181,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.40/Claquet-TV-v1.10.40-AndroidTV.apk",
+    "sha256": "f107855de8f37ecb96d0152a4bd4f467aa4b072e38bf65134d89f2427ae5e0bd",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.39",
-    "versionCode": 180,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/Claquet-v1.10.39-Android-Mobile.apk",
-    "sha256": "b58ebbd93311bf9e61cb74c140197f438f88e97836a5ca859e252119bb5e91f5",
+    "version": "1.10.40",
+    "versionCode": 181,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.40/Claquet-v1.10.40-Android-Mobile.apk",
+    "sha256": "68e94f5caabffc6f1bff813e86ee039235d69ac8a1f062e1177034ad1773a5e7",
     "mandatory": false
   },
   "webos": {
-    "version": "1.10.39",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/br.com.claquet.tv_1.10.39_all.ipk",
-    "sha256": "6a58a3160b473bbd5638c9b5064a4ce5ebce4fc29e836bccc2ac613e5979a4e6"
+    "version": "1.10.40",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.40/br.com.claquet.tv_1.10.40_all.ipk",
+    "sha256": "033e47395fabfbbea0767f17293cff5f3ed2e00ed41ed05e6f392c7316f04280"
   },
   "tizen": {
-    "version": "1.10.39",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.39/Claquet-TV-v1.10.39-Tizen.wgt",
-    "sha256": "14a25891e3f23e9f22e2bb4b6dec7a448f52ee5db0f796dee42a7f93e4c8ebdf"
+    "version": "1.10.40",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.40/Claquet-TV-v1.10.40-Tizen.wgt",
+    "sha256": "bb68070ab708517405c4510304cc226be19b16f92e1df5cb9c89def4dee57859"
   }
 }

@@ -11,9 +11,17 @@ describe('content-helpers', () => {
   it('identifica conteúdos futuros como não lançados (RF009)', () => {
     expect(isContentUnreleased('PLANNED', null)).toBe(true);
     expect(isContentUnreleased('IN_PRODUCTION', null)).toBe(true);
+    expect(isContentUnreleased('IN_PRODUCTION', undefined)).toBe(true);
     expect(isContentUnreleased('RELEASED', new Date('2999-01-01T00:00:00.000Z'))).toBe(true);
     expect(isContentUnreleased('RELEASED', new Date('2020-01-01T00:00:00.000Z'))).toBe(false);
     expect(isContentUnreleased('RETURNING', null)).toBe(false);
+  });
+
+  it('prioriza releaseDate sobre status defasado no banco em isContentUnreleased', () => {
+    expect(isContentUnreleased('POST_PRODUCTION', new Date('2025-12-01T00:00:00.000Z'))).toBe(false);
+    expect(isContentUnreleased('IN_PRODUCTION', new Date('2024-06-15T00:00:00.000Z'))).toBe(false);
+    expect(isContentUnreleased('PLANNED', new Date('2023-01-01T00:00:00.000Z'))).toBe(false);
+    expect(isContentUnreleased('RELEASED', new Date('2999-01-01T00:00:00.000Z'))).toBe(true);
   });
 
   it('resolve tradução priorizando pt-BR e fallback para original', () => {

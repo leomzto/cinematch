@@ -473,6 +473,7 @@ export class TrendsCalendarService {
       cardMap,
       metaMap,
       query.limit,
+      (_card, meta) => !isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null),
     );
     const popularItems = this.mergeSources(
       tmdbPopular,

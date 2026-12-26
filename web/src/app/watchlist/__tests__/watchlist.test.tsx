@@ -227,4 +227,51 @@ describe('WatchlistPage', () => {
       );
     });
   });
+
+  it('separa títulos não lançados na subcategoria Em Breve com data de estreia formatada (DD/MM/AAAA)', async () => {
+    const unreleasedWithDate = {
+      ...SAMPLE_WATCHLIST_ITEM,
+      id: 'lib-w2',
+      contentId: 302,
+      content: {
+        ...SAMPLE_WATCHLIST_ITEM.content,
+        id: 302,
+        tmdbId: 3020,
+        title: 'Vingadores: Guerras Secretas',
+        releaseYear: 2099,
+        releaseDate: '2099-05-07',
+        status: 'IN_PRODUCTION',
+      },
+    };
+    const unreleasedWithoutDate = {
+      ...SAMPLE_WATCHLIST_ITEM,
+      id: 'lib-w3',
+      contentId: 303,
+      content: {
+        ...SAMPLE_WATCHLIST_ITEM.content,
+        id: 303,
+        tmdbId: 3030,
+        title: 'Projeto Sem Data',
+        releaseYear: null,
+        releaseDate: null,
+        status: 'PLANNED',
+      },
+    };
+
+    getLibraryMock.mockResolvedValue({
+      items: [SAMPLE_WATCHLIST_ITEM, unreleasedWithDate, unreleasedWithoutDate],
+      total: 3,
+    });
+
+    render(<WatchlistPage />);
+
+    expect(await screen.findByText('Duna: Parte Dois')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /Em Breve — Aguardando lançamento/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Vingadores: Guerras Secretas')).toBeInTheDocument();
+    expect(screen.getByText('Estreia em 07/05/2099')).toBeInTheDocument();
+    expect(screen.getByText('Projeto Sem Data')).toBeInTheDocument();
+    expect(screen.getByText('Data a definir')).toBeInTheDocument();
+  });
 });

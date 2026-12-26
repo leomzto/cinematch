@@ -353,7 +353,7 @@ describe('TrendsCalendarService', () => {
     expect(cal.trackingSummary.hasProfilePreferences).toBe(true);
   });
 
-  it('aplica filtros de lançamento em getTrends (popular, anticipated e nowPlaying)', async () => {
+  it('aplica filtros de lançamento em getTrends (trending, popular, anticipated e nowPlaying)', async () => {
     const now = Date.now();
     const dayMs = 24 * 60 * 60 * 1000;
     const recentDate = new Date(now - 15 * dayMs);
@@ -451,6 +451,16 @@ describe('TrendsCalendarService', () => {
       externalApiCache: {
         findUnique: jest.fn().mockImplementation(({ where }: { where: { key: string } }) => {
           const expiresAt = new Date(Date.now() + 3600_000);
+          if (where.key.includes('trending_week')) {
+            return Promise.resolve({
+              key: where.key,
+              payload: [
+                { contentId: 1, type: 'MOVIE', tmdbPopularity: 200 },
+                { contentId: 3, type: 'MOVIE', tmdbPopularity: 300 },
+              ],
+              expiresAt,
+            });
+          }
           if (where.key.includes('popular_movie')) {
             return Promise.resolve({
               key: where.key,
@@ -511,9 +521,11 @@ describe('TrendsCalendarService', () => {
     const service = new TrendsCalendarService(prisma, redis, tmdb);
     const res = await service.getTrends({ type: 'ALL', category: 'ALL', limit: 10 });
 
+    // Trending exclui não lançados (id 3)
+    expect(res.sections.trending.items.map((i) => i.id)).toEqual([1]);
     // Popular exclui não lançados (id 3)
     expect(res.sections.popular.items.map((i) => i.id)).toEqual([1]);
-    // Anticipated inclui apenas futuros (id 3)
+    // Anticipated ("Em Breve") mantém futuros (id 3)
     expect(res.sections.anticipated.items.map((i) => i.id)).toEqual([3]);
     // NowPlaying inclui filme recente (id 1) e série em exibição (id 4), excluindo filme antigo (2) e futuro (3)
     expect(res.sections.nowPlaying.items.map((i) => i.id).sort()).toEqual([1, 4]);

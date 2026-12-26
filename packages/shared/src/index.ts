@@ -183,7 +183,7 @@ export interface HealthResponse {
   timestamp: string;
 }
 
-export const APP_VERSION = '1.10.39';
+export const APP_VERSION = '1.10.40';
 
 export type RatingProvider =
   | 'imdb'

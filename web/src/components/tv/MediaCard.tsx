@@ -35,6 +35,16 @@ interface MediaCardProps {
   onOpenActions?: (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => void;
 }
 
+function formatUpcomingBadgeDate(releaseDate?: string | null, fallbackYear?: number | null): string {
+  if (releaseDate) {
+    const match = releaseDate.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+      return `EM BREVE · ${match[3]}/${match[2]}/${match[1]}`;
+    }
+  }
+  return fallbackYear ? `EM BREVE · ${fallbackYear}` : 'EM BREVE';
+}
+
 export const MediaCard = memo(MediaCardImpl);
 
 function MediaCardImpl({
@@ -74,7 +84,9 @@ function MediaCardImpl({
     }, 500);
   };
   const isContinue = variant === 'continue';
-  const upcomingYear = item.type === 'MOVIE' ? getUpcomingReleaseYear(item) : null;
+  const upcomingYear = getUpcomingReleaseYear(item);
+  const upcomingBadgeText =
+    upcomingYear !== null ? formatUpcomingBadgeDate(item.releaseDate, upcomingYear) : null;
   const isInProgressSeries =
     item.type === 'SERIES' && (userBadge?.seriesStatus === 'IN_PROGRESS' || isContinue);
   const isCompletedSeries =
@@ -239,10 +251,10 @@ function MediaCardImpl({
                   {item.tmdbRating.toFixed(1)}
                 </span>
               ) : null}
-              {upcomingYear !== null ? (
+              {upcomingBadgeText !== null ? (
                 <span className="mb-1 last:mb-0 inline-flex items-center rounded-md bg-indigo-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
                   <CalendarClock className="mr-1 h-2.5 w-2.5" />
-                  EM BREVE - {upcomingYear}
+                  {upcomingBadgeText}
                 </span>
               ) : isWatchedMovie ? (
                 <span className="mb-1 last:mb-0 inline-flex items-center rounded-md bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">

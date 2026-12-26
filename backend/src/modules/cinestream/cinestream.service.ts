@@ -3,6 +3,7 @@ import type { ContentType } from '@claquet/database';
 import {
   EXCLUDED_REALITY_VARIETY_WHERE,
   hasExcludedRealityGenre,
+  isContentUnreleased,
   toContentCardDto,
 } from '../../common/content-helpers';
 import { RedisService } from '../../common/redis.service';
@@ -388,24 +389,43 @@ export class CinestreamService {
       typeFilter !== 'MOVIE' ? fetchType('SERIES') : Promise.resolve([]),
     ]);
 
-    if (movies.length > 0) {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const isItemUnreleased = (item: CinestreamCatalogItemDto): boolean =>
+      Boolean(item.releaseDate && item.releaseDate.slice(0, 10) > todayUtc);
+
+    const releasedMovies = movies.filter((m) => !isItemUnreleased(m));
+    const releasedSeries = series.filter((s) => !isItemUnreleased(s));
+    const upcomingStreaming = [
+      ...movies.filter(isItemUnreleased),
+      ...series.filter(isItemUnreleased),
+    ];
+
+    if (releasedMovies.length > 0) {
       shelves.push({
         id: `${streamingCatalogId}-movies`,
         title: `${service.name} · Filmes`,
         subtitle: `Catálogo ${service.name} no Brasil`,
-        items: movies,
+        items: releasedMovies,
       });
     }
-    if (series.length > 0) {
+    if (releasedSeries.length > 0) {
       shelves.push({
         id: `${streamingCatalogId}-series`,
         title: `${service.name} · Séries`,
         subtitle: `Catálogo ${service.name} no Brasil`,
-        items: series,
+        items: releasedSeries,
+      });
+    }
+    if (upcomingStreaming.length > 0) {
+      shelves.push({
+        id: 'upcoming',
+        title: 'Em Breve',
+        subtitle: `Próximas estreias ${service.name} no Brasil`,
+        items: upcomingStreaming,
       });
     }
 
-    const hero = movies[0] ?? series[0] ?? null;
+    const hero = releasedMovies[0] ?? releasedSeries[0] ?? null;
     if (this.streamingCatalogCache.size >= CinestreamService.MAX_STREAMING_CATALOG_CACHE) {
       const oldestKey = this.streamingCatalogCache.keys().next().value;
       if (oldestKey !== undefined) this.streamingCatalogCache.delete(oldestKey);
@@ -552,12 +572,15 @@ export class CinestreamService {
 
     const page = Math.max(1, query.page ?? 1);
     const skipOffset = (page - 1) * query.limit;
+    const todayEndUtc = new Date();
+    todayEndUtc.setUTCHours(23, 59, 59, 999);
 
     const [
       trendingRows,
       popularMoviesRows,
       popularSeriesRows,
       recentRows,
+      upcomingRows,
       actionScifiRows,
       searchRows,
       genresRaw,
@@ -606,12 +629,22 @@ export class CinestreamService {
       this.prisma.content.findMany({
         where: {
           ...baseWhere,
-          releaseDate: { not: null },
+          releaseDate: { not: null, lte: todayEndUtc },
         },
         select: catalogSelect,
         skip: skipOffset,
         take: query.limit,
         orderBy: [{ releaseDate: 'desc' }, { tmdbPopularity: 'desc' }],
+      }),
+      this.prisma.content.findMany({
+        where: {
+          ...baseWhere,
+          releaseDate: { gt: todayEndUtc },
+        },
+        select: catalogSelect,
+        skip: skipOffset,
+        take: query.limit,
+        orderBy: [{ releaseDate: 'asc' }, { tmdbPopularity: 'desc' }],
       }),
       forceTmdbCatalog && !query.genreId
         ? this.prisma.content.findMany({
@@ -709,8 +742,25 @@ export class CinestreamService {
       });
     }
 
-    const mapAndFilter = (rows: typeof trendingRows) => {
-      const mapped = rows
+    const unreleasedById = new Map<number, (typeof trendingRows)[number]>();
+    const mapAndFilter = (
+      rows: typeof trendingRows,
+      options?: { allowUnreleased?: boolean; collectUnreleased?: boolean },
+    ) => {
+      const allowUnreleased = options?.allowUnreleased ?? false;
+      const collectUnreleased = options?.collectUnreleased ?? !allowUnreleased;
+      const eligibleRows = allowUnreleased
+        ? rows
+        : rows.filter((r) => {
+            if (isContentUnreleased(r.status, r.releaseDate)) {
+              if (collectUnreleased && !unreleasedById.has(r.id)) {
+                unreleasedById.set(r.id, r);
+              }
+              return false;
+            }
+            return true;
+          });
+      const mapped = eligibleRows
         .map((r) => {
           const item = this.toCatalogItem(r, directMap);
           if (catalogMode === 'TMDB_ON_DEMAND' && !item.hasDirectPlayback) {
@@ -736,8 +786,15 @@ export class CinestreamService {
     const recommendedItems = mapAndFilter(recommendedRows);
     const recentItems = mapAndFilter(recentRows);
     const actionScifiItems = mapAndFilter(actionScifiRows);
-    const searchItems = mapAndFilter(searchRows);
-    const watchlistItems = mapAndFilter(watchlistRows);
+    const searchItems = mapAndFilter(searchRows, { allowUnreleased: true });
+    const watchlistItems = mapAndFilter(watchlistRows, { allowUnreleased: true });
+
+    for (const row of upcomingRows) {
+      if (isContentUnreleased(row.status, row.releaseDate) && !unreleasedById.has(row.id)) {
+        unreleasedById.set(row.id, row);
+      }
+    }
+    const upcomingItems = mapAndFilter([...unreleasedById.values()], { allowUnreleased: true });
 
     const heroPool = [
       ...directPtBrItems,
@@ -823,6 +880,14 @@ export class CinestreamService {
           items: recommendedItems,
         });
       }
+      if (upcomingItems.length > 0) {
+        shelves.push({
+          id: 'upcoming',
+          title: 'Em Breve',
+          subtitle: 'Próximas estreias que chegam em breve ao catálogo',
+          items: upcomingItems,
+        });
+      }
     } else {
       if (directPtBrItems.length > 0) {
         shelves.push({
@@ -866,6 +931,14 @@ export class CinestreamService {
           id: 'recent',
           title: 'Adicionados recentemente',
           items: recentItems,
+        });
+      }
+      if (upcomingItems.length > 0) {
+        shelves.push({
+          id: 'upcoming',
+          title: 'Em Breve',
+          subtitle: 'Próximas estreias que chegam em breve ao catálogo',
+          items: upcomingItems,
         });
       }
     }

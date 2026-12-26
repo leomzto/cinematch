@@ -424,15 +424,15 @@ export default function ConteudoDetailPage() {
 
   const isUnreleased = useMemo(() => {
     if (!detail) return false;
+    if (detail.releaseDate) {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      return detail.releaseDate.slice(0, 10) > todayIso;
+    }
     if (
       detail.status &&
       ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(detail.status)
     ) {
       return true;
-    }
-    if (detail.releaseDate) {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      return detail.releaseDate > todayIso;
     }
     return false;
   }, [detail]);

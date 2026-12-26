@@ -72,6 +72,7 @@ import { focusFirstInTVMain, useTVGridNavigation } from '@/components/tv/useTVGr
 import {
   CLAQUET_APP_VERSION,
   formatTVDurationHms,
+  getUpcomingReleaseYear,
   isItemInWatchlist,
   isSameMediaIdentity,
   loadTVPreferences,
@@ -1681,6 +1682,21 @@ export default function ClaquetTvPage() {
     [watchlistItems],
   );
 
+  const { releasedWatchlistItems, upcomingWatchlistItems } = useMemo(() => {
+    const released: CinestreamCatalogItem[] = [];
+    const upcoming: CinestreamCatalogItem[] = [];
+    const todayIso = new Date().toISOString().slice(0, 10);
+    for (const item of watchlistItems) {
+      const isFutureDate = Boolean(item.releaseDate && item.releaseDate.slice(0, 10) > todayIso);
+      if (isFutureDate || getUpcomingReleaseYear(item) !== null) {
+        upcoming.push(item);
+      } else {
+        released.push(item);
+      }
+    }
+    return { releasedWatchlistItems: released, upcomingWatchlistItems: upcoming };
+  }, [watchlistItems]);
+
   const handleToggleWatchlist = useCallback(
     async (item: CinestreamCatalogItem) => {
       if (!user) {
@@ -2645,7 +2661,7 @@ export default function ClaquetTvPage() {
           )}
 
           {section === 'watchlist' && (
-            <div className="space-y-4">
+            <div className="space-y-6">
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Minha Lista</h1>
               {watchlistItems.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm opacity-70">
@@ -2661,28 +2677,84 @@ export default function ClaquetTvPage() {
                   </div>
                 </div>
               ) : (
-                <div
-                  data-tv-nav-row="watchlist-grid"
-                  data-tv-nav-wrap="true"
-                  className="flex flex-wrap"
-                >
-                  {watchlistItems.map((item, idx) => {
-                    const badge = resolveUserBadge(userBadges, item);
-                    return (
-                      <div key={`wl-${item.id}-${idx}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
-                        <MediaCard
-                          item={item}
-                          inWatchlist
-                          userBadge={badge}
-                          compact={preferences.cardDensity === 'compact'}
-                          isLightTheme={isLight}
-                          onSelect={handleSelectDetailItem}
-                          onOpenActions={handleOpenCardActions}
-                          onFocusCard={handleFocusCard}
-                        />
+                <div className="space-y-8">
+                  {releasedWatchlistItems.length > 0 && (
+                    <section className="space-y-3" aria-label="Já Lançados">
+                      <div className="flex items-center gap-2.5">
+                        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
+                          Já Lançados
+                        </h2>
+                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold">
+                          {releasedWatchlistItems.length}
+                        </span>
                       </div>
-                    );
-                  })}
+                      <div
+                        data-tv-nav-row="watchlist-grid"
+                        data-tv-nav-wrap="true"
+                        className="flex flex-wrap"
+                      >
+                        {releasedWatchlistItems.map((item, idx) => {
+                          const badge = resolveUserBadge(userBadges, item);
+                          return (
+                            <div key={`wl-${item.id}-${idx}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
+                              <MediaCard
+                                item={item}
+                                inWatchlist
+                                userBadge={badge}
+                                compact={preferences.cardDensity === 'compact'}
+                                isLightTheme={isLight}
+                                onSelect={handleSelectDetailItem}
+                                onOpenActions={handleOpenCardActions}
+                                onFocusCard={handleFocusCard}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {upcomingWatchlistItems.length > 0 && (
+                    <section
+                      className="space-y-3 rounded-2xl border border-indigo-500/35 bg-indigo-950/20 p-4 sm:p-5"
+                      aria-label="Em Breve"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-indigo-300">
+                          Em Breve
+                        </h2>
+                        <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                          {upcomingWatchlistItems.length}
+                        </span>
+                      </div>
+                      <div
+                        data-tv-nav-row="watchlist-upcoming-grid"
+                        data-tv-nav-wrap="true"
+                        className="flex flex-wrap"
+                      >
+                        {upcomingWatchlistItems.map((item, idx) => {
+                          const badge = resolveUserBadge(userBadges, item);
+                          return (
+                            <div
+                              key={`wl-upcoming-${item.id}-${idx}`}
+                              className="mr-3 mb-3 sm:mr-4 sm:mb-4"
+                            >
+                              <MediaCard
+                                item={item}
+                                inWatchlist
+                                userBadge={badge}
+                                compact={preferences.cardDensity === 'compact'}
+                                isLightTheme={isLight}
+                                onSelect={handleSelectDetailItem}
+                                onOpenActions={handleOpenCardActions}
+                                onFocusCard={handleFocusCard}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
                 </div>
               )}
             </div>

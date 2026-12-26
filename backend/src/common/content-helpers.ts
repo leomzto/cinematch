@@ -43,15 +43,12 @@ export function isContentUnreleased(
   status: ProductionStatus,
   releaseDate: Date | null | undefined,
 ): boolean {
-  if (UNRELEASED_STATUSES.has(status)) {
-    return true;
+  if (releaseDate instanceof Date && !Number.isNaN(releaseDate.getTime())) {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const releaseUtc = releaseDate.toISOString().slice(0, 10);
+    return releaseUtc > todayUtc;
   }
-  if (!releaseDate) {
-    return false;
-  }
-  const todayUtc = new Date().toISOString().slice(0, 10);
-  const releaseUtc = releaseDate.toISOString().slice(0, 10);
-  return releaseUtc > todayUtc;
+  return UNRELEASED_STATUSES.has(status);
 }
 
 export interface TranslationLike {

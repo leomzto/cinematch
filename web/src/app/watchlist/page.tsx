@@ -63,6 +63,36 @@ import type {
 
 type WatchlistTypeTab = 'ALL' | ContentType | 'ALERTS';
 
+const UNRELEASED_STATUSES = new Set([
+  'RUMORED',
+  'PLANNED',
+  'IN_PRODUCTION',
+  'POST_PRODUCTION',
+]);
+
+function isWatchlistItemUnreleased(item: LibraryItemDto): boolean {
+  const { releaseDate, status } = item.content;
+  if (releaseDate) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    return releaseDate.slice(0, 10) > todayIso;
+  }
+  return Boolean(status && UNRELEASED_STATUSES.has(status));
+}
+
+function formatWatchlistReleaseDate(releaseDate?: string | null): string {
+  if (!releaseDate) return 'Data a definir';
+  const match = releaseDate.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    return `Estreia em ${match[3]}/${match[2]}/${match[1]}`;
+  }
+  const parsed = new Date(releaseDate);
+  if (Number.isNaN(parsed.getTime())) return 'Data a definir';
+  const day = String(parsed.getUTCDate()).padStart(2, '0');
+  const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+  const year = parsed.getUTCFullYear();
+  return `Estreia em ${day}/${month}/${year}`;
+}
+
 export default function WatchlistPage() {
   const { isAuthenticated, isLoading: authLoading, settings } = useAuth();
 
@@ -446,8 +476,16 @@ export default function WatchlistPage() {
     }
   }
 
-  const featuredCards = useMemo(() => filteredItems.slice(0, 3), [filteredItems]);
-  const savedForLater = useMemo(() => filteredItems.slice(3), [filteredItems]);
+  const releasedItems = useMemo(
+    () => filteredItems.filter((item) => !isWatchlistItemUnreleased(item)),
+    [filteredItems],
+  );
+  const unreleasedItems = useMemo(
+    () => filteredItems.filter((item) => isWatchlistItemUnreleased(item)),
+    [filteredItems],
+  );
+  const featuredCards = useMemo(() => releasedItems.slice(0, 3), [releasedItems]);
+  const savedForLater = useMemo(() => releasedItems.slice(3), [releasedItems]);
 
   async function handleConfirmWatched(rating: number | null) {
     if (!pendingMarkWatched) return;
@@ -1194,203 +1232,78 @@ export default function WatchlistPage() {
           </div>
         </div>
       ) : viewMode === 'LIST' ? (
-        <section className="space-y-4">
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
-              Lista de interesse
-            </h2>
-            <Badge>{displayedCount} na fila</Badge>
-          </div>
+        <div className="space-y-8">
+          {releasedItems.length > 0 ? (
+            <section className="space-y-4">
+              <div className="flex items-baseline justify-between gap-4">
+                <h2 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
+                  Lista de interesse
+                </h2>
+                <Badge>{releasedItems.length} na fila</Badge>
+              </div>
 
-          <div className="space-y-3">
-            {filteredItems.map((item) => {
-              const isBusy = busyId === item.content.id;
-              const runtimeLabel = item.content.runtimeMinutes
-                ? formatRuntimeHoursMinutes(item.content.runtimeMinutes)
-                : '';
-              const showAlertBtn =
-                activeAlertIds.has(item.content.id) ||
-                ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(
-                  item.content.status,
-                );
-              return (
-                <article
-                  key={item.content.id}
-                  onPointerDown={() => startLongPress(item)}
-                  onPointerUp={cancelLongPress}
-                  onPointerLeave={cancelLongPress}
-                  onPointerCancel={cancelLongPress}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setQuickActionItem(libraryItemToContentCard(item));
-                  }}
-                  className="flex flex-col justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5 sm:flex-row sm:items-center"
-                >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <Link href={`/conteudo/${item.content.id}`} className="shrink-0">
-                      <img
-                        src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
-                        alt={`Pôster de ${item.content.title}`}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-20 w-14 rounded-[5px] border border-[var(--border)] object-cover"
-                      />
-                    </Link>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge>{item.content.type === 'SERIES' ? 'Série' : 'Filme'}</Badge>
-                        {item.content.releaseYear ? (
-                          <span className="text-[11px] text-[var(--text-muted)]">
-                            {item.content.releaseYear}
-                          </span>
-                        ) : null}
-                        {runtimeLabel ? (
-                          <span className="text-[11px] text-[var(--text-muted)]">
-                            · {runtimeLabel}
-                          </span>
-                        ) : null}
-                      </div>
-                      <Link
-                        href={`/conteudo/${item.content.id}`}
-                        className="block truncate text-[15px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
-                      >
-                        {item.content.title}
-                      </Link>
-                      <p className="truncate text-[11px] text-[var(--text-muted)]">
-                        {item.content.genres[0]?.name || 'Catálogo Claquet'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                    {showAlertBtn ? (
-                      <button
-                        type="button"
-                        disabled={busyAlertId === item.content.id}
-                        aria-label={
-                          activeAlertIds.has(item.content.id)
-                            ? `Desativar alerta de ${item.content.title}`
-                            : `Ativar alerta de ${item.content.title}`
-                        }
-                        aria-pressed={activeAlertIds.has(item.content.id)}
-                        onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
-                        className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
-                          activeAlertIds.has(item.content.id)
-                            ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
-                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        {activeAlertIds.has(item.content.id) ? (
-                          <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <Bell className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                      </button>
-                    ) : null}
-                    <Button
-                      variant="primary"
-                      disabled={isBusy}
-                      onClick={() => {
-                        setSelectedBucketRating(null);
-                        setPendingMarkWatched(item);
+              <div className="space-y-3">
+                {releasedItems.map((item) => {
+                  const isBusy = busyId === item.content.id;
+                  const runtimeLabel = item.content.runtimeMinutes
+                    ? formatRuntimeHoursMinutes(item.content.runtimeMinutes)
+                    : '';
+                  const showAlertBtn =
+                    activeAlertIds.has(item.content.id) ||
+                    ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(
+                      item.content.status,
+                    );
+                  return (
+                    <article
+                      key={item.content.id}
+                      onPointerDown={() => startLongPress(item)}
+                      onPointerUp={cancelLongPress}
+                      onPointerLeave={cancelLongPress}
+                      onPointerCancel={cancelLongPress}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setQuickActionItem(libraryItemToContentCard(item));
                       }}
-                      className="px-3 py-1.5 text-[11px]"
+                      className="flex flex-col justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5 sm:flex-row sm:items-center"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Já assisti
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={isBusy}
-                      onClick={() => void handleRemoveFromWatchlist(item)}
-                      className="px-3 py-1.5 text-[11px]"
-                    >
-                      Remover
-                    </Button>
-                    <button
-                      type="button"
-                      aria-label={`Ações rápidas para ${item.content.title}`}
-                      onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]/50"
-                    >
-                      <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      ) : (
-        <>
-          {/* Seção principal: Para a sua próxima sessão */}
-          <section className="space-y-5">
-            <div className="flex items-baseline justify-between gap-4">
-              <h2 className="font-display text-[31px] font-medium leading-tight text-[var(--text)]">
-                Para a sua próxima sessão
-              </h2>
-              <Badge>{total} na fila</Badge>
-            </div>
-
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {featuredCards.map((item) => {
-                const isBusy = busyId === item.content.id;
-                const heroImg =
-                  getTmdbBackdropUrl(item.content.backdropPath, 'w780') ||
-                  getTmdbPosterUrl(item.content.posterPath, 'w500');
-                return (
-                  <article
-                    key={item.content.id}
-                    onPointerDown={() => startLongPress(item)}
-                    onPointerUp={cancelLongPress}
-                    onPointerLeave={cancelLongPress}
-                    onPointerCancel={cancelLongPress}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setQuickActionItem(libraryItemToContentCard(item));
-                    }}
-                    className="relative flex flex-col overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)]"
-                  >
-                    <div className="relative">
-                      <Link href={`/conteudo/${item.content.id}`} className="block overflow-hidden">
-                        <img
-                          src={heroImg}
-                          alt={`Imagem de ${item.content.title}`}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-[225px] w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
-                        />
-                      </Link>
-                      <button
-                        type="button"
-                        aria-label={`Ações rápidas para ${item.content.title}`}
-                        onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
-                        className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)]/90 text-[var(--text)] shadow-sm backdrop-blur-sm transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]"
-                      >
-                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <Link href={`/conteudo/${item.content.id}`} className="shrink-0">
+                          <img
+                            src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
+                            alt={`Pôster de ${item.content.title}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-20 w-14 rounded-[5px] border border-[var(--border)] object-cover"
+                          />
+                        </Link>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge>{item.content.type === 'SERIES' ? 'Série' : 'Filme'}</Badge>
+                            {item.content.releaseYear ? (
+                              <span className="text-[11px] text-[var(--text-muted)]">
+                                {item.content.releaseYear}
+                              </span>
+                            ) : null}
+                            {runtimeLabel ? (
+                              <span className="text-[11px] text-[var(--text-muted)]">
+                                · {runtimeLabel}
+                              </span>
+                            ) : null}
+                          </div>
                           <Link
                             href={`/conteudo/${item.content.id}`}
-                            className="font-display line-clamp-1 text-[25px] font-medium leading-snug text-[var(--text)] hover:text-[var(--primary)]"
+                            className="block truncate text-[15px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
                           >
                             {item.content.title}
                           </Link>
-                          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                            {[
-                              item.content.releaseYear ?? '—',
-                              item.content.genres[0]?.name ||
-                                (item.content.type === 'SERIES' ? 'Série' : 'Filme'),
-                            ].join(' · ')}
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            {item.content.genres[0]?.name || 'Catálogo Claquet'}
                           </p>
                         </div>
-                        {(activeAlertIds.has(item.content.id) ||
-                          ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(
-                            item.content.status,
-                          )) ? (
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        {showAlertBtn ? (
                           <button
                             type="button"
                             disabled={busyAlertId === item.content.id}
@@ -1401,50 +1314,292 @@ export default function WatchlistPage() {
                             }
                             aria-pressed={activeAlertIds.has(item.content.id)}
                             onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
-                            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
                               activeAlertIds.has(item.content.id)
                                 ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
                                 : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
                             }`}
                           >
                             {activeAlertIds.has(item.content.id) ? (
-                              <BellRing className="h-4 w-4" aria-hidden="true" />
+                              <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
                             ) : (
-                              <Bell className="h-4 w-4" aria-hidden="true" />
+                              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
                             )}
                           </button>
                         ) : null}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
                         <Button
                           variant="primary"
                           disabled={isBusy}
                           onClick={() => {
-                        setSelectedBucketRating(null);
-                        setPendingMarkWatched(item);
-                      }}
-                          className="h-[42px] text-[12px]"
+                            setSelectedBucketRating(null);
+                            setPendingMarkWatched(item);
+                          }}
+                          className="px-3 py-1.5 text-[11px]"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Já assisti
                         </Button>
                         <Button
-                          variant="secondary"
+                          variant="ghost"
                           disabled={isBusy}
                           onClick={() => void handleRemoveFromWatchlist(item)}
-                          className="h-[42px] text-[12px]"
+                          className="px-3 py-1.5 text-[11px]"
                         >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Remover
                         </Button>
+                        <button
+                          type="button"
+                          aria-label={`Ações rápidas para ${item.content.title}`}
+                          onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]/50"
+                        >
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        </button>
                       </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {unreleasedItems.length > 0 ? (
+            <section
+              aria-label="Em Breve — Aguardando lançamento"
+              className="space-y-4 rounded-[12px] border border-indigo-500/35 bg-[var(--bg-elevated)] p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="h-5 w-5 text-indigo-400" aria-hidden="true" />
+                  <h2 className="font-display text-[26px] font-medium leading-tight text-[var(--text)]">
+                    Em Breve — Aguardando lançamento
+                  </h2>
+                </div>
+                <Badge variant="primary">
+                  {unreleasedItems.length} {unreleasedItems.length === 1 ? 'título' : 'títulos'}
+                </Badge>
+              </div>
+
+              <div className="space-y-3">
+                {unreleasedItems.map((item) => {
+                  const isBusy = busyId === item.content.id;
+                  const releaseLabel = formatWatchlistReleaseDate(item.content.releaseDate);
+                  return (
+                    <article
+                      key={item.content.id}
+                      onPointerDown={() => startLongPress(item)}
+                      onPointerUp={cancelLongPress}
+                      onPointerLeave={cancelLongPress}
+                      onPointerCancel={cancelLongPress}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setQuickActionItem(libraryItemToContentCard(item));
+                      }}
+                      className="flex flex-col justify-between gap-3 rounded-[10px] border border-indigo-500/25 bg-[var(--bg)] p-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <Link href={`/conteudo/${item.content.id}`} className="shrink-0">
+                          <img
+                            src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
+                            alt={`Pôster de ${item.content.title}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-20 w-14 rounded-[5px] border border-[var(--border)] object-cover"
+                          />
+                        </Link>
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge>{item.content.type === 'SERIES' ? 'Série' : 'Filme'}</Badge>
+                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                              <Calendar className="h-3 w-3" aria-hidden="true" />
+                              {releaseLabel}
+                            </span>
+                          </div>
+                          <Link
+                            href={`/conteudo/${item.content.id}`}
+                            className="block truncate text-[15px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
+                          >
+                            {item.content.title}
+                          </Link>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            {item.content.genres[0]?.name || 'Catálogo Claquet'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={busyAlertId === item.content.id}
+                          aria-label={
+                            activeAlertIds.has(item.content.id)
+                              ? `Desativar alerta de ${item.content.title}`
+                              : `Ativar alerta de ${item.content.title}`
+                          }
+                          aria-pressed={activeAlertIds.has(item.content.id)}
+                          onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+                            activeAlertIds.has(item.content.id)
+                              ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                              : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          {activeAlertIds.has(item.content.id) ? (
+                            <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+                        <Button
+                          variant="ghost"
+                          disabled={isBusy}
+                          onClick={() => void handleRemoveFromWatchlist(item)}
+                          className="px-3 py-1.5 text-[11px]"
+                        >
+                          Remover
+                        </Button>
+                        <button
+                          type="button"
+                          aria-label={`Ações rápidas para ${item.content.title}`}
+                          onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]/50"
+                        >
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          {/* Seção principal: Para a sua próxima sessão */}
+          {featuredCards.length > 0 ? (
+            <section className="space-y-5">
+              <div className="flex items-baseline justify-between gap-4">
+                <h2 className="font-display text-[31px] font-medium leading-tight text-[var(--text)]">
+                  Para a sua próxima sessão
+                </h2>
+                <Badge>{releasedItems.length} na fila</Badge>
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {featuredCards.map((item) => {
+                  const isBusy = busyId === item.content.id;
+                  const heroImg =
+                    getTmdbBackdropUrl(item.content.backdropPath, 'w780') ||
+                    getTmdbPosterUrl(item.content.posterPath, 'w500');
+                  return (
+                    <article
+                      key={item.content.id}
+                      onPointerDown={() => startLongPress(item)}
+                      onPointerUp={cancelLongPress}
+                      onPointerLeave={cancelLongPress}
+                      onPointerCancel={cancelLongPress}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setQuickActionItem(libraryItemToContentCard(item));
+                      }}
+                      className="relative flex flex-col overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)]"
+                    >
+                      <div className="relative">
+                        <Link href={`/conteudo/${item.content.id}`} className="block overflow-hidden">
+                          <img
+                            src={heroImg}
+                            alt={`Imagem de ${item.content.title}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-[225px] w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                          />
+                        </Link>
+                        <button
+                          type="button"
+                          aria-label={`Ações rápidas para ${item.content.title}`}
+                          onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
+                          className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)]/90 text-[var(--text)] shadow-sm backdrop-blur-sm transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]"
+                        >
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <div className="flex flex-1 flex-col justify-between space-y-4 p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <Link
+                              href={`/conteudo/${item.content.id}`}
+                              className="font-display line-clamp-1 text-[25px] font-medium leading-snug text-[var(--text)] hover:text-[var(--primary)]"
+                            >
+                              {item.content.title}
+                            </Link>
+                            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                              {[
+                                item.content.releaseYear ?? '—',
+                                item.content.genres[0]?.name ||
+                                  (item.content.type === 'SERIES' ? 'Série' : 'Filme'),
+                              ].join(' · ')}
+                            </p>
+                          </div>
+                          {(activeAlertIds.has(item.content.id) ||
+                            ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'].includes(
+                              item.content.status,
+                            )) ? (
+                            <button
+                              type="button"
+                              disabled={busyAlertId === item.content.id}
+                              aria-label={
+                                activeAlertIds.has(item.content.id)
+                                  ? `Desativar alerta de ${item.content.title}`
+                                  : `Ativar alerta de ${item.content.title}`
+                              }
+                              aria-pressed={activeAlertIds.has(item.content.id)}
+                              onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
+                              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                activeAlertIds.has(item.content.id)
+                                  ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                              }`}
+                            >
+                              {activeAlertIds.has(item.content.id) ? (
+                                <BellRing className="h-4 w-4" aria-hidden="true" />
+                              ) : (
+                                <Bell className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          ) : null}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <Button
+                            variant="primary"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setSelectedBucketRating(null);
+                              setPendingMarkWatched(item);
+                            }}
+                            className="h-[42px] text-[12px]"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Já assisti
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            disabled={isBusy}
+                            onClick={() => void handleRemoveFromWatchlist(item)}
+                            className="h-[42px] text-[12px]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Remover
+                          </Button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
 
           {/* Seção secundária: Guardados para depois */}
           {savedForLater.length > 0 ? (
@@ -1530,13 +1685,125 @@ export default function WatchlistPage() {
                           variant="primary"
                           disabled={isBusy}
                           onClick={() => {
-                        setSelectedBucketRating(null);
-                        setPendingMarkWatched(item);
-                      }}
+                            setSelectedBucketRating(null);
+                            setPendingMarkWatched(item);
+                          }}
                           className="px-3 py-1.5 text-[11px]"
                         >
                           Já assisti
                         </Button>
+                        <Button
+                          variant="ghost"
+                          disabled={isBusy}
+                          onClick={() => void handleRemoveFromWatchlist(item)}
+                          className="px-3 py-1.5 text-[11px]"
+                        >
+                          Remover
+                        </Button>
+                        <button
+                          type="button"
+                          aria-label={`Ações rápidas para ${item.content.title}`}
+                          onClick={() => setQuickActionItem(libraryItemToContentCard(item))}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text)] hover:border-[var(--primary)]/50"
+                        >
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Subcategoria dedicada: Em Breve — Aguardando lançamento */}
+          {unreleasedItems.length > 0 ? (
+            <section
+              aria-label="Em Breve — Aguardando lançamento"
+              className="space-y-5 rounded-[12px] border border-indigo-500/35 bg-[var(--bg-elevated)] p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="h-5 w-5 text-indigo-400" aria-hidden="true" />
+                  <h2 className="font-display text-[28px] font-medium leading-tight text-[var(--text)]">
+                    Em Breve — Aguardando lançamento
+                  </h2>
+                </div>
+                <Badge variant="primary">
+                  {unreleasedItems.length} {unreleasedItems.length === 1 ? 'título' : 'títulos'}
+                </Badge>
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                {unreleasedItems.map((item) => {
+                  const isBusy = busyId === item.content.id;
+                  const releaseLabel = formatWatchlistReleaseDate(item.content.releaseDate);
+                  return (
+                    <article
+                      key={item.content.id}
+                      onPointerDown={() => startLongPress(item)}
+                      onPointerUp={cancelLongPress}
+                      onPointerLeave={cancelLongPress}
+                      onPointerCancel={cancelLongPress}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setQuickActionItem(libraryItemToContentCard(item));
+                      }}
+                      className="flex items-center justify-between gap-4 rounded-[8px] border border-indigo-500/25 bg-[var(--bg)] p-4"
+                    >
+                      <div className="flex min-w-0 items-center gap-4">
+                        <Link href={`/conteudo/${item.content.id}`} className="shrink-0">
+                          <img
+                            src={getTmdbPosterUrl(item.content.posterPath, 'w342')}
+                            alt={`Pôster de ${item.content.title}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-[94px] w-[64px] rounded-[4px] border border-[var(--border)] object-cover"
+                          />
+                        </Link>
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge>{item.content.type === 'SERIES' ? 'Série' : 'Filme'}</Badge>
+                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                              <Calendar className="h-3 w-3" aria-hidden="true" />
+                              {releaseLabel}
+                            </span>
+                          </div>
+                          <Link
+                            href={`/conteudo/${item.content.id}`}
+                            className="block truncate text-[16px] font-semibold text-[var(--text)] hover:text-[var(--primary)]"
+                          >
+                            {item.content.title}
+                          </Link>
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            {item.content.genres[0]?.name || 'Catálogo'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={busyAlertId === item.content.id}
+                          aria-label={
+                            activeAlertIds.has(item.content.id)
+                              ? `Desativar alerta de ${item.content.title}`
+                              : `Ativar alerta de ${item.content.title}`
+                          }
+                          aria-pressed={activeAlertIds.has(item.content.id)}
+                          onClick={() => void handleToggleAlert(item.content.id, item.content.title)}
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+                            activeAlertIds.has(item.content.id)
+                              ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                              : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          {activeAlertIds.has(item.content.id) ? (
+                            <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </button>
                         <Button
                           variant="ghost"
                           disabled={isBusy}

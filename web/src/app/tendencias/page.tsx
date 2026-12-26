@@ -35,7 +35,7 @@ const CATEGORY_TABS: Array<{ value: TrendsCategory; label: string }> = [
   { value: 'ALL', label: 'Visão geral' },
   { value: 'TRENDING', label: 'Em alta' },
   { value: 'POPULAR', label: 'Mais populares' },
-  { value: 'ANTICIPATED', label: 'Mais aguardados' },
+  { value: 'ANTICIPATED', label: 'Em Breve (Mais Aguardados)' },
   { value: 'NOW_PLAYING', label: 'Em cartaz / No ar' },
 ];
 
@@ -325,14 +325,17 @@ export default function TendenciasPage() {
 
           {showSection('ANTICIPATED') ? (
             <section className="space-y-4">
-              <div>
-                <h2 className="flex items-center gap-2 font-display text-2xl font-medium text-[var(--text)]">
-                  <Sparkles className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
-                  <span>{data.sections.anticipated.title}</span>
-                </h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {data.sections.anticipated.description}
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 font-display text-2xl font-medium text-[var(--text)]">
+                    <Sparkles className="h-5 w-5 text-[var(--gold)]" aria-hidden="true" />
+                    <span>Em Breve (Mais Aguardados)</span>
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {data.sections.anticipated.description}
+                  </p>
+                </div>
+                <Badge variant="primary">Em Breve</Badge>
               </div>
               <TrendGrid
                 items={filterTrendItems(data.sections.anticipated.items)}
