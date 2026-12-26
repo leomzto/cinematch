@@ -51,6 +51,21 @@ const TMDB_SYNC_CACHE_TTL_MS = 3 * 60 * 1000;
 const TMDB_SYNC_CACHE_MAX_ENTRIES = 500;
 const TMDB_PERSON_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
+const TMDB_BR_PROVIDER_KEYWORDS: Record<number, string[]> = {
+  8: ['netflix'],
+  119: ['amazon prime', 'prime video'],
+  337: ['disney+', 'disney plus'],
+  1899: ['max', 'hbo max'],
+  307: ['globoplay'],
+  350: ['apple tv+', 'apple tv plus'],
+  531: ['paramount+', 'paramount plus'],
+  283: ['crunchyroll'],
+  11: ['mubi'],
+  619: ['star+', 'star plus'],
+  167: ['claro video', 'claro tv'],
+  384: ['hbo max', 'max'],
+};
+
 export interface PersonFilmographyItemDto {
   id: number | null;
   tmdbId: number;
@@ -714,7 +729,10 @@ export class SearchService {
     return `popularity.${dir}`;
   }
 
-  private async tryReplenishBrowseFromTmdb(query: SearchQueryDto): Promise<boolean> {
+  private async tryReplenishBrowseFromTmdb(
+    query: SearchQueryDto,
+    tmdbProviderIds?: number[],
+  ): Promise<boolean> {
     if (!this.tmdb.isConfigured()) {
       return false;
     }
@@ -746,6 +764,9 @@ export class SearchService {
             'with_runtime.gte': query.minRuntime,
             'with_runtime.lte': query.maxRuntime,
             with_companies: query.studioId,
+            ...(tmdbProviderIds && tmdbProviderIds.length > 0
+              ? { with_watch_providers: tmdbProviderIds.join('|'), watch_region: 'BR' }
+              : {}),
           };
           if (type === 'SERIES') {
             if (query.networkId !== undefined) discoverParams.with_networks = query.networkId;
@@ -836,15 +857,77 @@ export class SearchService {
       : Prisma.JsonNull;
   }
 
+  private async resolveEffectiveProviderIds(
+    rawIds?: number[],
+  ): Promise<{ dbIds?: number[]; tmdbIds?: number[] }> {
+    if (!rawIds || rawIds.length === 0) return {};
+    if (typeof this.prisma.streamingProvider?.findMany !== 'function') {
+      return { dbIds: rawIds };
+    }
+    try {
+      const allProviders = await this.prisma.streamingProvider.findMany({
+        select: { id: true, name: true },
+      });
+      if (!Array.isArray(allProviders) || allProviders.length === 0) {
+        return { dbIds: rawIds };
+      }
+      const dbIdSet = new Set(allProviders.map((p) => p.id));
+      const resolvedDb = new Set<number>();
+      const resolvedTmdb = new Set<number>();
+
+      for (const id of rawIds) {
+        if (dbIdSet.has(id)) {
+          resolvedDb.add(id);
+          const match = allProviders.find((p) => p.id === id);
+          if (match) {
+            const lower = match.name.toLowerCase();
+            for (const [tmdbIdStr, keywords] of Object.entries(TMDB_BR_PROVIDER_KEYWORDS)) {
+              if (keywords.some((kw) => lower.includes(kw))) {
+                resolvedTmdb.add(Number(tmdbIdStr));
+              }
+            }
+          }
+        } else if (TMDB_BR_PROVIDER_KEYWORDS[id]) {
+          resolvedTmdb.add(id);
+          const keywords = TMDB_BR_PROVIDER_KEYWORDS[id];
+          for (const p of allProviders) {
+            const lower = p.name.toLowerCase();
+            if (keywords.some((kw) => lower.includes(kw))) {
+              resolvedDb.add(p.id);
+            }
+          }
+          if (resolvedDb.size === 0) resolvedDb.add(id);
+        } else {
+          resolvedDb.add(id);
+        }
+      }
+
+      return {
+        dbIds: resolvedDb.size > 0 ? Array.from(resolvedDb) : rawIds,
+        tmdbIds: resolvedTmdb.size > 0 ? Array.from(resolvedTmdb) : undefined,
+      };
+    } catch {
+      return { dbIds: rawIds };
+    }
+  }
+
   async search(query: SearchQueryDto, userId?: string) {
     const ctx = await this.getUserContext(userId, query.maxBrAge);
-    const hasTmdbScopedFilter = Boolean(query.studioId || query.networkId || query.seriesType);
-    const filterKey = hasTmdbScopedFilter ? this.getBrowseTmdbFilterKey(query) : '';
+    const { dbIds: resolvedProviderIds, tmdbIds: resolvedTmdbProviderIds } =
+      await this.resolveEffectiveProviderIds(query.providerIds);
+    const effectiveQuery: SearchQueryDto =
+      resolvedProviderIds && resolvedProviderIds !== query.providerIds
+        ? { ...query, providerIds: resolvedProviderIds }
+        : query;
+    const hasTmdbScopedFilter = Boolean(
+      effectiveQuery.studioId || effectiveQuery.networkId || effectiveQuery.seriesType,
+    );
+    const filterKey = hasTmdbScopedFilter ? this.getBrowseTmdbFilterKey(effectiveQuery) : '';
 
-    if (hasTmdbScopedFilter && !query.q && this.tmdb.isConfigured()) {
+    if (hasTmdbScopedFilter && !effectiveQuery.q && this.tmdb.isConfigured()) {
       const cached = this.browseTmdbIdsCache.get(filterKey);
       if (!cached || cached.expiresAt <= Date.now()) {
-        await this.tryReplenishBrowseFromTmdb(query);
+        await this.tryReplenishBrowseFromTmdb(effectiveQuery, resolvedTmdbProviderIds);
       }
     }
 
@@ -853,17 +936,17 @@ export class SearchService {
         ? this.browseTmdbIdsCache.get(filterKey)?.tmdbIds
         : undefined;
 
-    let pageResult = await this.queryContentPage(ctx, query, userId, tmdbIdsFilter);
+    let pageResult = await this.queryContentPage(ctx, effectiveQuery, userId, tmdbIdsFilter);
 
-    if (query.page === 1 && this.tmdb.isConfigured()) {
+    if (effectiveQuery.page === 1 && this.tmdb.isConfigured()) {
       let replenished = false;
-      if (query.q && query.q.trim().length >= 2) {
-        replenished = await this.tryReplenishSearchFromTmdb(query);
-      } else if (!query.q && !hasTmdbScopedFilter && pageResult.total < 12) {
-        replenished = await this.tryReplenishBrowseFromTmdb(query);
+      if (effectiveQuery.q && effectiveQuery.q.trim().length >= 2) {
+        replenished = await this.tryReplenishSearchFromTmdb(effectiveQuery);
+      } else if (!effectiveQuery.q && !hasTmdbScopedFilter && pageResult.total < 12) {
+        replenished = await this.tryReplenishBrowseFromTmdb(effectiveQuery, resolvedTmdbProviderIds);
       }
       if (replenished) {
-        pageResult = await this.queryContentPage(ctx, query, userId, tmdbIdsFilter);
+        pageResult = await this.queryContentPage(ctx, effectiveQuery, userId, tmdbIdsFilter);
       }
     }
 

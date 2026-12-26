@@ -8,6 +8,10 @@ import * as apiModule from '@/lib/api';
 
 vi.mock('@/lib/api', () => ({
   getApiBaseUrl: () => 'http://localhost:3001/api/v1',
+  getProviders: vi.fn().mockResolvedValue([
+    { id: 203, name: 'Netflix' },
+    { id: 26, name: 'Amazon Prime Video' },
+  ]),
   apiRequest: vi.fn().mockResolvedValue({
     items: [],
     page: 1,
@@ -189,13 +193,13 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     );
 
     // 1-click presets
-    const dubbedPreset = screen.getByRole('button', { name: 'Dublados PT-BR' });
+    const nationalPreset = screen.getByRole('button', { name: 'Nacionais (PT)' });
     const ratingPreset = screen.getByRole('button', { name: 'Nota 7.5+' });
     const releasesPreset = screen.getByRole('button', { name: 'Lançamentos' });
     const familyPreset = screen.getByRole('button', { name: 'Família' });
 
-    fireEvent.click(dubbedPreset);
-    expect(dubbedPreset).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(nationalPreset);
+    expect(nationalPreset).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(ratingPreset);
     expect(ratingPreset).toHaveAttribute('aria-pressed', 'true');
@@ -206,11 +210,20 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     fireEvent.click(familyPreset);
     expect(familyPreset).toHaveAttribute('aria-pressed', 'true');
 
-    // Verify API request includes preset query params
+    // 1-click streaming provider picker uses real database provider IDs (Watchmode)
+    await waitFor(() => {
+      expect(apiModule.getProviders).toHaveBeenCalled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Streaming:/i }));
+    const netflixBtn = await screen.findByRole('button', { name: 'Netflix' });
+    fireEvent.click(netflixBtn);
+
+    // Verify API request includes preset & real provider query params
     await waitFor(() => {
       const lastCallUrl = apiSpy.mock.calls.at(-1)?.[0] as string | undefined;
       expect(lastCallUrl).toBeDefined();
       expect(lastCallUrl).toContain('language=pt');
+      expect(lastCallUrl).toContain('providerIds=203');
       expect(lastCallUrl).toContain('minTmdbRating=7.5');
       expect(lastCallUrl).toContain('yearFrom=2026');
       expect(lastCallUrl).toContain('maxBrAge=10');

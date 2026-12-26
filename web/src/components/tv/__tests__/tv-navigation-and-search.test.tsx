@@ -28,6 +28,10 @@ import {
 
 vi.mock('@/lib/api', () => ({
   getApiBaseUrl: () => 'http://localhost:3001/api/v1',
+  getProviders: vi.fn().mockResolvedValue([
+    { id: 203, name: 'Netflix' },
+    { id: 26, name: 'Amazon Prime Video' },
+  ]),
   apiRequest: vi.fn().mockResolvedValue({
     items: [],
     page: 1,

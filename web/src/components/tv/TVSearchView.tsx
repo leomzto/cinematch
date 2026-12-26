@@ -20,7 +20,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, getProviders } from '@/lib/api';
 import { TMDB_BR_STREAMING_PROVIDERS } from '@/lib/streaming-providers';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { MediaCard } from './MediaCard';
@@ -55,13 +55,14 @@ const KEYBOARD_6X6 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
 
 const QUICK_SUGGESTIONS = ['Ação', 'Ficção Científica', 'Suspense', 'Animação', 'Comédia', 'Drama'];
 
-const AUDIO_OPTIONS = [
+const ORIGINAL_LANGUAGE_OPTIONS = [
   { id: 'all', label: 'Qualquer' },
-  { id: 'pt-BR', label: 'PT-BR' },
+  { id: 'pt', label: 'Português' },
   { id: 'en', label: 'Inglês' },
   { id: 'es', label: 'Espanhol' },
   { id: 'ja', label: 'Japonês' },
   { id: 'ko', label: 'Coreano' },
+  { id: 'fr', label: 'Francês' },
 ] as const;
 
 const YEAR_RANGES = [
@@ -145,8 +146,10 @@ export function TVSearchView({
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [selectedGenreId, setSelectedGenreId] = useState<number | undefined>(undefined);
-  const [audioFilter, setAudioFilter] = useState<(typeof AUDIO_OPTIONS)[number]['id']>('all');
+  const [languageFilter, setLanguageFilter] = useState<(typeof ORIGINAL_LANGUAGE_OPTIONS)[number]['id']>('all');
   const [genrePickerOpen, setGenrePickerOpen] = useState(false);
+  const [providerPickerOpen, setProviderPickerOpen] = useState(false);
+  const [providersList, setProvidersList] = useState<Array<{ id: number; name: string }>>(STREAMING_PROVIDERS);
   const [yearRangeId, setYearRangeId] = useState<string>('all');
   const [providerId, setProviderId] = useState<number>(0);
   const [minRating, setMinRating] = useState<number>(0);
@@ -172,6 +175,23 @@ export function TVSearchView({
 
   useEffect(() => {
     setRecentSearches(loadRecentSearches());
+    let active = true;
+    getProviders()
+      .then((list) => {
+        if (!active || !Array.isArray(list) || list.length === 0) return;
+        const normalized = list
+          .filter((p) => typeof p?.id === 'number' && p.id > 0 && typeof p?.name === 'string')
+          .map((p) => ({ id: p.id, name: p.name }));
+        if (normalized.length > 0) {
+          setProvidersList([{ id: 0, name: 'Todos' }, ...normalized]);
+        }
+      })
+      .catch(() => {
+        // mantém fallback STREAMING_PROVIDERS (resolvido no backend também por TMDB ID)
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Suprime teclado virtual nativo (IME) enquanto a busca da TV estiver montada
@@ -251,7 +271,7 @@ export function TVSearchView({
       if (selectedGenreId) qs.set('genreIds', String(selectedGenreId));
       if (yr?.from) qs.set('yearFrom', String(yr.from));
       if (yr?.to) qs.set('yearTo', String(yr.to));
-      if (audioFilter !== 'all') qs.set('language', audioFilter === 'pt-BR' ? 'pt' : audioFilter);
+      if (languageFilter !== 'all') qs.set('language', languageFilter);
       if (providerId > 0) qs.set('providerIds', String(providerId));
       if (minRating > 0) qs.set('minTmdbRating', String(minRating));
       if (maxBrAge >= 0) qs.set('maxBrAge', String(maxBrAge));
@@ -296,7 +316,7 @@ export function TVSearchView({
       typeFilter,
       selectedGenreId,
       yearRangeId,
-      audioFilter,
+      languageFilter,
       providerId,
       minRating,
       maxBrAge,
@@ -344,7 +364,7 @@ export function TVSearchView({
   const activeFilterCount =
     (typeFilter !== 'ALL' ? 1 : 0) +
     (selectedGenreId ? 1 : 0) +
-    (audioFilter !== 'all' ? 1 : 0) +
+    (languageFilter !== 'all' ? 1 : 0) +
     (yearRangeId !== 'all' ? 1 : 0) +
     (providerId > 0 ? 1 : 0) +
     (minRating > 0 ? 1 : 0) +
@@ -353,9 +373,10 @@ export function TVSearchView({
   const resetAllFilters = () => {
     setTypeFilter('ALL');
     setSelectedGenreId(undefined);
-    setAudioFilter('all');
+    setLanguageFilter('all');
     setYearRangeId('all');
     setProviderId(0);
+    setProviderPickerOpen(false);
     setMinRating(0);
     setMaxBrAge(-1);
     setSortBy('popularity');
@@ -373,16 +394,16 @@ export function TVSearchView({
     return genres.find((g) => g.id === selectedGenreId)?.name ?? 'Gênero';
   }, [selectedGenreId, genres]);
 
-  const audioLabel = AUDIO_OPTIONS.find((o) => o.id === audioFilter)?.label ?? 'Qualquer';
+  const languageLabel = ORIGINAL_LANGUAGE_OPTIONS.find((o) => o.id === languageFilter)?.label ?? 'Qualquer';
   const yearLabel = YEAR_RANGES.find((y) => y.id === yearRangeId)?.label ?? 'Todos';
-  const providerLabel = STREAMING_PROVIDERS.find((p) => p.id === providerId)?.name ?? 'Todos';
+  const providerLabel = providersList.find((p) => p.id === providerId)?.name ?? 'Todos';
   const ratingLabel = RATING_OPTIONS.find((r) => r.id === minRating)?.label ?? 'Qualquer';
   const ageLabel = AGE_OPTIONS.find((a) => a.id === maxBrAge)?.label ?? 'Todas';
   const sortLabel = SORT_OPTIONS.find((s) => s.id === sortBy)?.label ?? 'Populares';
 
-  const cycleAudio = () => {
-    const idx = AUDIO_OPTIONS.findIndex((o) => o.id === audioFilter);
-    setAudioFilter(AUDIO_OPTIONS[(idx + 1) % AUDIO_OPTIONS.length].id);
+  const cycleLanguage = () => {
+    const idx = ORIGINAL_LANGUAGE_OPTIONS.findIndex((o) => o.id === languageFilter);
+    setLanguageFilter(ORIGINAL_LANGUAGE_OPTIONS[(idx + 1) % ORIGINAL_LANGUAGE_OPTIONS.length].id);
   };
   const cycleYear = () => {
     const idx = YEAR_RANGES.findIndex((o) => o.id === yearRangeId);
@@ -749,11 +770,11 @@ export function TVSearchView({
           >
             <button
               type="button"
-              aria-pressed={audioFilter === 'pt-BR'}
-              onClick={() => setAudioFilter((prev) => (prev === 'pt-BR' ? 'all' : 'pt-BR'))}
-              className={`mr-2 mb-2 ${filterChipCls(audioFilter === 'pt-BR')}`}
+              aria-pressed={languageFilter === 'pt'}
+              onClick={() => setLanguageFilter((prev) => (prev === 'pt' ? 'all' : 'pt'))}
+              className={`mr-2 mb-2 ${filterChipCls(languageFilter === 'pt')}`}
             >
-              Dublados PT-BR
+              Nacionais (PT)
             </button>
             <button
               type="button"
@@ -794,9 +815,9 @@ export function TVSearchView({
             data-tv-nav-wrap="true"
             className="flex flex-wrap"
           >
-            <button type="button" onClick={cycleAudio} className={`mr-2 mb-2 ${filterChipCls(audioFilter !== 'all')}`}>
+            <button type="button" onClick={cycleLanguage} className={`mr-2 mb-2 ${filterChipCls(languageFilter !== 'all')}`}>
               <Volume2 className="h-3.5 w-3.5" />
-              Áudio: {audioLabel}
+              Idioma Original: {languageLabel}
             </button>
 
             <button type="button" onClick={cycleYear} className={`mr-2 mb-2 ${filterChipCls(yearRangeId !== 'all')}`}>
@@ -808,14 +829,26 @@ export function TVSearchView({
               id="tv-search-genre-btn"
               type="button"
               aria-expanded={genrePickerOpen}
-              onClick={() => setGenrePickerOpen((prev) => !prev)}
+              onClick={() => {
+                setProviderPickerOpen(false);
+                setGenrePickerOpen((prev) => !prev);
+              }}
               className={`mr-2 mb-2 ${filterChipCls(Boolean(selectedGenreId) || genrePickerOpen)}`}
             >
               <Film className="h-3.5 w-3.5" />
               Gênero: {genreLabel}
             </button>
 
-            <button type="button" onClick={cycleProvider} className={`mr-2 mb-2 ${filterChipCls(providerId > 0)}`}>
+            <button
+              id="tv-search-provider-btn"
+              type="button"
+              aria-expanded={providerPickerOpen}
+              onClick={() => {
+                setGenrePickerOpen(false);
+                setProviderPickerOpen((prev) => !prev);
+              }}
+              className={`mr-2 mb-2 ${filterChipCls(providerId > 0 || providerPickerOpen)}`}
+            >
               <Tv className="h-3.5 w-3.5" />
               Streaming: {providerLabel}
             </button>
@@ -835,6 +868,28 @@ export function TVSearchView({
               Ordem: {sortLabel}
             </button>
           </div>
+
+          {providerPickerOpen && (
+            <div
+              data-tv-nav-row="search-provider-grid"
+              data-tv-nav-wrap="true"
+              className="flex flex-wrap rounded-2xl border border-white/15 bg-[#0a1020] p-3"
+            >
+              {providersList.slice(0, 18).map((prov) => (
+                <button
+                  key={prov.id}
+                  type="button"
+                  onClick={() => {
+                    setProviderId(prov.id);
+                    setProviderPickerOpen(false);
+                  }}
+                  className={`mr-2 mb-2 ${filterChipCls(providerId === prov.id)}`}
+                >
+                  {prov.name}
+                </button>
+              ))}
+            </div>
+          )}
 
           {genrePickerOpen && (
             <div
