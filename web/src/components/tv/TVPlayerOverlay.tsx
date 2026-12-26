@@ -342,11 +342,11 @@ const TVPlayerSeekBar = memo(
             draggingRef.current = false;
             scheduleSeek(computeTargetFromClientX(e.clientX), true);
           }}
-          className={`group relative flex h-7 cursor-pointer touch-none items-center rounded-full px-1 outline-none transition ${
-            focused ? 'ring-2 ring-[#0064FF] bg-white/10 shadow-[0_0_20px_rgba(0,100,255,0.75)]' : ''
+          className={`group relative flex h-8 cursor-pointer touch-none items-center rounded-full px-1 outline-none transition ${
+            focused ? 'ring-2 ring-[#0064FF] bg-[#0f172a]/90 shadow-[0_0_20px_rgba(0,100,255,0.75)]' : ''
           }`}
         >
-          <div className="relative h-2 w-full rounded-full bg-white/25">
+          <div className={`relative w-full rounded-full bg-white/30 ${focused ? 'h-3.5' : 'h-2.5'}`}>
             <div
               data-testid="tv-seekbar-fill"
               className="h-full w-full rounded-full bg-[#0064FF]"
@@ -359,14 +359,14 @@ const TVPlayerSeekBar = memo(
               className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white transition-transform ${
                 focused
                   ? 'h-6 w-6 border-4 border-[#0064FF] shadow-[0_0_18px_rgba(0,100,255,0.95)]'
-                  : 'h-3.5 w-3.5 shadow-lg group-hover:scale-125'
+                  : 'h-4 w-4 shadow-lg group-hover:scale-125'
               }`}
               style={{ left: `${progressPct}%` }}
             />
           </div>
         </div>
-        <div className="flex items-center justify-start text-sm font-semibold tabular-nums text-white">
-          <span>
+        <div className="flex items-center justify-start text-sm sm:text-base font-bold tabular-nums text-white">
+          <span className="rounded-lg bg-black/75 px-2.5 py-0.5 shadow-lg">
             {formatTime(displayedTime)} / {formatTime(duration)}
           </span>
         </div>
@@ -2256,14 +2256,14 @@ export function TVPlayerOverlay({
                   setActiveDrawer('sources');
                   setFocusZone('drawer');
                 }}
-                className="mr-3 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-3 rounded-xl border-2 border-white bg-[#0064FF] px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Trocar Fonte
               </button>
               <button
                 type="button"
                 onClick={handleClose}
-                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                className="rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Voltar
               </button>
@@ -2321,9 +2321,9 @@ export function TVPlayerOverlay({
                 flushCurrentProgress();
                 onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
               }}
-              className="mr-2.5 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border-2 border-white bg-[#0064FF] px-3 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2.5 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border-2 border-white bg-[#0064FF] px-4 py-3 text-sm sm:text-base font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)] focus:outline-none focus:ring-2 focus:ring-white"
             >
-              <SkipForward className="mr-1.5 h-4 w-4" />
+              <SkipForward className="mr-1.5 h-5 w-5" />
               Assistir Próximo
             </button>
             <button
@@ -2333,7 +2333,7 @@ export function TVPlayerOverlay({
                 dismissedEpisodeKeyRef.current = currentEpisodeKey;
                 setNextEpCountdown(null);
               }}
-              className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+              className="touch-manipulation rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
             >
               Cancelar
             </button>
@@ -2343,7 +2343,7 @@ export function TVPlayerOverlay({
 
       {/* HUD Principal */}
       {hudVisible && !screensaverActive && (
-        <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-black/80 via-transparent to-black/90 p-5 sm:p-8">
+        <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-black/95 via-black/25 to-black/95 p-5 sm:p-8">
           {/* Topo */}
           <div className="flex items-start justify-between">
             <div className="mr-4 flex items-center">
@@ -2351,7 +2351,7 @@ export function TVPlayerOverlay({
                 type="button"
                 aria-label="Voltar do player"
                 onClick={handleClose}
-                className="mr-3 flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-white/20 bg-[#0d1424] text-white transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-3 flex h-12 w-12 touch-manipulation items-center justify-center rounded-full border border-white/40 bg-[#0f172a]/95 text-white shadow-lg transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
@@ -2365,16 +2365,16 @@ export function TVPlayerOverlay({
               {sleepTimerOption !== 'off' && (
                 <span
                   data-testid="tv-sleep-timer-badge"
-                  className="mr-2.5 inline-flex items-center rounded-full border border-amber-400/40 bg-amber-500/20 px-3.5 py-1.5 text-xs font-bold text-amber-200 tabular-nums"
+                  className="mr-2.5 inline-flex items-center rounded-full border border-amber-300 bg-amber-500 px-3.5 py-1.5 text-xs sm:text-sm font-extrabold text-slate-950 tabular-nums shadow-lg"
                 >
-                  <Timer className="mr-1.5 h-3.5 w-3.5" />
+                  <Timer className="mr-1.5 h-4 w-4" />
                   {sleepTimerOption === 'episode'
                     ? 'Sleep: Fim do ep.'
                     : `Sleep ${formatTime(sleepRemainingSeconds ?? 0)}`}
                 </span>
               )}
               {activeBadge && (
-                <span className="rounded-full border border-white/25 bg-[#0d1424] px-4 py-1.5 text-xs font-bold text-emerald-400">
+                <span className="rounded-full border border-white/40 bg-[#0f172a]/95 px-4 py-1.5 text-xs sm:text-sm font-bold text-emerald-300 shadow-lg">
                   {activeBadge}
                 </span>
               )}
@@ -2406,9 +2406,9 @@ export function TVPlayerOverlay({
                     setFocusedBtnIndex(0);
                   }}
                   onClick={togglePlayPause}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-4 py-3 text-sm sm:text-base font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  {playing ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4 fill-white" />}
+                  {playing ? <Pause className="mr-2 h-5 w-5" /> : <Play className="mr-2 h-5 w-5 fill-white" />}
                   {playing ? 'Pausar' : 'Reproduzir'}
                 </button>
 
@@ -2426,9 +2426,9 @@ export function TVPlayerOverlay({
                     clearPendingSeek();
                     seekBarRef.current?.seekBy(-15);
                   }}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  <RotateCcw className="mr-1.5 h-4 w-4" />
+                  <RotateCcw className="mr-1.5 h-5 w-5" />
                   -15s
                 </button>
 
@@ -2446,9 +2446,9 @@ export function TVPlayerOverlay({
                     clearPendingSeek();
                     seekBarRef.current?.seekBy(15);
                   }}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  <RotateCw className="mr-1.5 h-4 w-4" />
+                  <RotateCw className="mr-1.5 h-5 w-5" />
                   +15s
                 </button>
               </div>
@@ -2468,13 +2468,13 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'subtitles' ? 'none' : 'subtitles'));
                     setFocusZone('drawer');
                   }}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
                     subtitlesEnabled
-                      ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                      : 'border-white/20 bg-white/10 text-slate-300'
+                      ? 'border-white bg-[#0064FF] text-white font-extrabold'
+                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
                   }`}
                 >
-                  <Captions className="mr-1.5 h-4 w-4" />
+                  <Captions className="mr-1.5 h-5 w-5" />
                   Configurar Legenda
                 </button>
 
@@ -2491,9 +2491,9 @@ export function TVPlayerOverlay({
                     setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
                     setFocusZone('drawer');
                   }}
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                 >
-                  <Layers className="mr-1.5 h-4 w-4" />
+                  <Layers className="mr-1.5 h-5 w-5" />
                   Fontes ({sources.length})
                 </button>
 
@@ -2511,9 +2511,9 @@ export function TVPlayerOverlay({
                       setActiveDrawer((d) => (d === 'episodes' ? 'none' : 'episodes'));
                       setFocusZone('drawer');
                     }}
-                    className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-4 py-3 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                   >
-                    <ListVideo className="mr-1.5 h-4 w-4" />
+                    <ListVideo className="mr-1.5 h-5 w-5" />
                     Episódios
                   </button>
                 )}
@@ -2537,13 +2537,13 @@ export function TVPlayerOverlay({
                       setActiveDrawer((d) => (d === 'cast' ? 'none' : 'cast'));
                       setFocusZone('drawer');
                     }}
-                    className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+                    className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
                       activeDrawer === 'cast'
-                        ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                        : 'border-white/20 bg-white/10 text-white'
+                        ? 'border-white bg-[#0064FF] text-white font-extrabold'
+                        : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
                     }`}
                   >
-                    <Users className="mr-1.5 h-4 w-4" />
+                    <Users className="mr-1.5 h-5 w-5" />
                     Elenco
                   </button>
                 )}
@@ -2568,9 +2568,9 @@ export function TVPlayerOverlay({
                         clearPendingSeek();
                         seekBarRef.current?.seekBy(skipSecs);
                       }}
-                      className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/60 bg-[#0064FF]/25 px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                      className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white bg-[#0064FF] px-4 py-3 text-sm sm:text-base font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                     >
-                      <SkipForward className="mr-1.5 h-4 w-4" />
+                      <SkipForward className="mr-1.5 h-5 w-5" />
                       Pular Abertura (+{skipSecs}s)
                     </button>
                   );
@@ -2596,7 +2596,11 @@ export function TVPlayerOverlay({
                     if (videoRef.current) videoRef.current.playbackRate = next;
                   }}
                   aria-label="Alternar velocidade de reprodução"
-                  className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
+                    playbackRate !== 1
+                      ? 'border-white bg-[#0064FF] text-white font-extrabold'
+                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
+                  }`}
                 >
                   {playbackRate}x
                 </button>
@@ -2617,13 +2621,13 @@ export function TVPlayerOverlay({
                     if (idx >= 0) setFocusedBtnIndex(idx);
                   }}
                   onClick={cycleVideoZoom}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white ${
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
                     videoZoomMode !== 'original'
-                      ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                      : 'border-white/20 bg-white/10 text-white'
+                      ? 'border-white bg-[#0064FF] text-white font-extrabold'
+                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
                   }`}
                 >
-                  <Maximize2 className="mr-1.5 h-4 w-4" />
+                  <Maximize2 className="mr-1.5 h-5 w-5" />
                   {videoZoomMode === 'cover'
                     ? 'Sem Tarjas'
                     : videoZoomMode === 'zoom110'
@@ -2646,10 +2650,10 @@ export function TVPlayerOverlay({
                     if (idx >= 0) setFocusedBtnIndex(idx);
                   }}
                   onClick={toggleNightMode}
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white ${
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
                     nightModeAudio
-                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                      : 'border-white/20 bg-white/10 text-white'
+                      ? 'border-amber-300 bg-amber-500 text-slate-950 font-extrabold'
+                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
                   }`}
                 >
                   Modo Noturno
@@ -2671,13 +2675,13 @@ export function TVPlayerOverlay({
                   }}
                   onClick={cycleSleepTimer}
                   aria-label="Alternar Sleep Timer"
-                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white ${
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base shadow-lg focus:outline-none focus:ring-2 focus:ring-white ${
                     sleepTimerOption !== 'off'
-                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                      : 'border-white/20 bg-white/10 text-white'
+                      ? 'border-amber-300 bg-amber-500 text-slate-950 font-extrabold'
+                      : 'border-white/40 bg-[#0f172a]/95 text-white font-bold'
                   }`}
                 >
-                  <Timer className="mr-1.5 h-4 w-4" />
+                  <Timer className="mr-1.5 h-5 w-5" />
                   {sleepTimerOption === 'off'
                     ? 'Sleep'
                     : sleepTimerOption === 'episode'
@@ -2702,9 +2706,9 @@ export function TVPlayerOverlay({
                       flushCurrentProgress();
                       onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
                     }}
-                    className="mb-2 inline-flex touch-manipulation items-center rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2.5 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-white"
+                    className="mb-2 inline-flex touch-manipulation items-center rounded-xl border border-emerald-300 bg-emerald-600 px-4 py-3 text-sm sm:text-base font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                   >
-                    <SkipForward className="mr-1.5 h-4 w-4" />
+                    <SkipForward className="mr-1.5 h-5 w-5" />
                     Próximo Episódio
                   </button>
                 )}
@@ -2737,7 +2741,7 @@ export function TVPlayerOverlay({
                 setActiveDrawer('none');
                 setFocusZone('buttons');
               }}
-              className="touch-manipulation rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+              className="touch-manipulation rounded-xl border border-white/30 bg-[#111827] px-4 py-2.5 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
             >
               Fechar
             </button>
@@ -2755,18 +2759,18 @@ export function TVPlayerOverlay({
                   data-drawer-initial="true"
                   aria-pressed={subtitlesEnabled}
                   onClick={() => setSubtitlesEnabled((v) => !v)}
-                  className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-3.5 text-left text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     subtitlesEnabled
-                      ? 'border-[#0064FF] bg-[#0064FF]/20 text-white'
-                      : 'border-white/15 bg-white/5 text-slate-300'
+                      ? 'border-white bg-[#0064FF] text-white'
+                      : 'border-white/30 bg-[#111827] text-white'
                   }`}
                 >
                   <span>Legendas</span>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                    className={`rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-extrabold ${
                       subtitlesEnabled
-                        ? 'bg-[#0064FF] text-white'
-                        : 'bg-white/15 text-slate-300'
+                        ? 'bg-white text-[#0064FF]'
+                        : 'bg-slate-700 text-white'
                     }`}
                   >
                     {subtitlesEnabled ? 'Ativadas' : 'Desativadas'}
@@ -2780,7 +2784,7 @@ export function TVPlayerOverlay({
                   Faixa de Legenda
                 </p>
                 {subtitleTracks.length > 0 ? (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {subtitleTracks.map((track, idx) => {
                       const selected = idx === selectedSubtitleIndex;
                       return (
@@ -2792,22 +2796,22 @@ export function TVPlayerOverlay({
                             setSelectedSubtitleIndex(idx);
                             if (!subtitlesEnabled) setSubtitlesEnabled(true);
                           }}
-                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-3 text-left text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             selected
-                              ? 'border-[#0064FF] bg-[#0064FF]/20 text-white'
-                              : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                              ? 'border-white bg-[#0064FF] text-white'
+                              : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                           }`}
                         >
                           <span className="mr-2 truncate">
                             {track.label || track.code.toUpperCase()}
                           </span>
-                          {selected && <Check className="h-4 w-4 shrink-0 text-[#0064FF]" />}
+                          {selected && <Check className="h-5 w-5 shrink-0 text-white" />}
                         </button>
                       );
                     })}
                   </div>
                 ) : (
-                  <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs text-slate-400">
+                  <p className="rounded-xl border border-white/20 bg-[#111827] px-4 py-3 text-sm text-slate-300">
                     Nenhuma faixa externa disponível nesta fonte.
                   </p>
                 )}
@@ -2822,10 +2826,10 @@ export function TVPlayerOverlay({
                     <button
                       type="button"
                       onClick={() => setSecondarySubtitleIndex(null)}
-                      className={`mr-2 mb-2 rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`mr-2 mb-2 rounded-xl border px-4 py-3 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         secondarySubtitleIndex === null
-                          ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                          : 'border-white/10 bg-white/5 text-slate-300'
+                          ? 'border-white bg-[#0064FF] text-white'
+                          : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                       }`}
                     >
                       Desativada
@@ -2835,10 +2839,10 @@ export function TVPlayerOverlay({
                         key={`sec-sub-${track.code}-${i}`}
                         type="button"
                         onClick={() => setSecondarySubtitleIndex(i)}
-                        className={`mr-2 mb-2 rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`mr-2 mb-2 rounded-xl border px-4 py-3 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           secondarySubtitleIndex === i
-                            ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                            : 'border-white/10 bg-white/5 text-slate-300'
+                            ? 'border-white bg-[#0064FF] text-white'
+                            : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                         }`}
                       >
                         {track.label || track.code.toUpperCase()}
@@ -2868,10 +2872,10 @@ export function TVPlayerOverlay({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => setSubtitleSize(opt.value)}
-                        className={`flex-1 mx-1 touch-manipulation rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`flex-1 mx-1 touch-manipulation rounded-xl border px-4 py-3 text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           selected
-                            ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                            ? 'border-white bg-[#0064FF] text-white'
+                            : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                         }`}
                       >
                         {opt.label}
@@ -2900,13 +2904,13 @@ export function TVPlayerOverlay({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => setSubtitleColor(opt.value)}
-                        className={`flex-1 mx-1 flex touch-manipulation items-center justify-center rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`flex-1 mx-1 flex touch-manipulation items-center justify-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           selected
-                            ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
-                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                            ? 'border-white bg-[#0064FF] text-white'
+                            : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                         }`}
                       >
-                        <span className={`mr-2 h-3 w-3 rounded-full ${opt.swatch}`} />
+                        <span className={`mr-2 h-3.5 w-3.5 rounded-full ${opt.swatch}`} />
                         {opt.label}
                       </button>
                     );
@@ -2920,7 +2924,7 @@ export function TVPlayerOverlay({
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Atraso / Sincronia
                   </p>
-                  <span className="text-xs font-extrabold tabular-nums text-[#3b82f6]">
+                  <span className="text-sm font-extrabold tabular-nums text-[#3b82f6]">
                     {formatSubtitleDelay(subtitleDelaySeconds)}
                   </span>
                 </div>
@@ -2936,10 +2940,10 @@ export function TVPlayerOverlay({
                         ),
                       )
                     }
-                    className={`flex-1 mx-1 touch-manipulation rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`flex-1 mx-1 touch-manipulation rounded-xl border px-4 py-3 text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       subtitleDelaySeconds <= SUBTITLE_DELAY_MIN
-                        ? 'border-white/10 bg-white/5 text-slate-500'
-                        : 'border-white/15 bg-white/10 text-white hover:bg-white/15'
+                        ? 'border-white/15 bg-[#111827]/60 text-slate-400'
+                        : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     -0.5s
@@ -2955,10 +2959,10 @@ export function TVPlayerOverlay({
                         ),
                       )
                     }
-                    className={`flex-1 mx-1 touch-manipulation rounded-xl border px-3 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`flex-1 mx-1 touch-manipulation rounded-xl border px-4 py-3 text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       subtitleDelaySeconds >= SUBTITLE_DELAY_MAX
-                        ? 'border-white/10 bg-white/5 text-slate-500'
-                        : 'border-white/15 bg-white/10 text-white hover:bg-white/15'
+                        ? 'border-white/15 bg-[#111827]/60 text-slate-400'
+                        : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     +0.5s
@@ -2973,7 +2977,7 @@ export function TVPlayerOverlay({
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Faixas de Áudio
                   </p>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {internalAudioTracks.map((track) => {
                       const active = track.index === selectedInternalAudioIndex;
                       return (
@@ -3002,14 +3006,14 @@ export function TVPlayerOverlay({
                             }
                             setSelectedInternalAudioIndex(track.index);
                           }}
-                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             active
-                              ? 'border-[#0064FF] bg-[#0064FF]/20 font-bold'
-                              : 'border-white/10 bg-white/5 hover:bg-white/10'
+                              ? 'border-white bg-[#0064FF] text-white'
+                              : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                           }`}
                         >
                           <span className="truncate">{track.label}</span>
-                          {active && <Check className="h-4 w-4 shrink-0 text-[#0064FF]" />}
+                          {active && <Check className="h-5 w-5 shrink-0 text-white" />}
                         </button>
                       );
                     })}
@@ -3040,25 +3044,25 @@ export function TVPlayerOverlay({
                       setActiveDrawer('none');
                       setFocusZone('buttons');
                     }}
-                    className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-3 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       selected
-                        ? 'border-[#0064FF] bg-[#0064FF]/20'
-                        : 'border-white/10 bg-white/5 hover:bg-white/10'
+                        ? 'border-white bg-[#0064FF] text-white'
+                        : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     <div className="mr-3 min-w-0">
-                      <p className="truncate text-sm font-bold">{src.label ?? src.providerName}</p>
-                      <p className="text-xs text-slate-300">
+                      <p className="truncate text-sm sm:text-base font-bold">{src.label ?? src.providerName}</p>
+                      <p className={`text-xs sm:text-sm ${selected ? 'text-white/90' : 'text-slate-300'}`}>
                         {src.quality ?? 'HD'} • {src.format} •{' '}
-                        <span className={isPt ? 'text-emerald-400 font-bold' : 'text-amber-300'}>
+                        <span className={isPt ? (selected ? 'text-emerald-200 font-bold' : 'text-emerald-400 font-bold') : (selected ? 'text-amber-200 font-bold' : 'text-amber-300')}>
                           {isPt ? 'PT-BR' : 'EN / Original'}
                         </span>
                         {sourceAvailability[idx] === 'unavailable' ? (
-                          <span className="ml-1.5 text-rose-400 font-semibold">• Indisponível</span>
+                          <span className={`ml-1.5 font-semibold ${selected ? 'text-rose-200' : 'text-rose-400'}`}>• Indisponível</span>
                         ) : null}
                       </p>
                     </div>
-                    {selected && <Check className="h-4 w-4 shrink-0 text-[#0064FF]" />}
+                    {selected && <Check className="h-5 w-5 shrink-0 text-white" />}
                   </button>
                 );
               })}
@@ -3067,7 +3071,7 @@ export function TVPlayerOverlay({
           ) : activeDrawer === 'cast' ? (
             <div data-testid="tv-xray-cast-drawer" className="space-y-2.5">
               {cast.length === 0 ? (
-                <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs text-slate-400">
+                <p className="rounded-xl border border-white/20 bg-[#111827] px-4 py-3 text-sm text-slate-300">
                   Informações de elenco indisponíveis para este título.
                 </p>
               ) : (
@@ -3078,24 +3082,24 @@ export function TVPlayerOverlay({
                       key={`${member.id ?? member.name}-${idx}`}
                       type="button"
                       data-drawer-initial={idx === 0 ? 'true' : undefined}
-                      className="flex w-full touch-manipulation items-center rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                      className="flex w-full touch-manipulation items-center rounded-xl border border-white/30 bg-[#111827] px-4 py-3 text-left text-white transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
                     >
                       {avatarUrl ? (
                         <img
                           src={avatarUrl}
                           alt={member.name}
                           decoding="async"
-                          className="mr-3 h-12 w-12 shrink-0 rounded-full object-cover bg-white/10"
+                          className="mr-3 h-12 w-12 shrink-0 rounded-full object-cover bg-slate-800"
                         />
                       ) : (
-                        <div className="mr-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0064FF]/25 text-sm font-black text-white">
+                        <div className="mr-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0064FF] text-sm font-black text-white">
                           {member.name.slice(0, 1).toUpperCase()}
                         </div>
                       )}
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-white">{member.name}</p>
+                        <p className="truncate text-sm sm:text-base font-bold text-white">{member.name}</p>
                         {member.character && (
-                          <p className="truncate text-xs text-slate-300">{member.character}</p>
+                          <p className="truncate text-xs sm:text-sm text-slate-300">{member.character}</p>
                         )}
                       </div>
                     </button>
@@ -3110,7 +3114,7 @@ export function TVPlayerOverlay({
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     {season.name ?? `Temporada ${season.seasonNumber}`}
                   </p>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {season.episodes.map((ep) => {
                       const isCurrent =
                         season.seasonNumber === currentSeasonNumber &&
@@ -3126,17 +3130,17 @@ export function TVPlayerOverlay({
                             setFocusZone('buttons');
                             onSelectEpisode?.(season.seasonNumber, ep.episodeNumber);
                           }}
-                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-left text-xs transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             isCurrent
-                              ? 'border-[#0064FF] bg-[#0064FF]/20 font-bold'
-                              : 'border-white/10 bg-white/5 hover:bg-white/10'
+                              ? 'border-white bg-[#0064FF] text-white font-bold'
+                              : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                           }`}
                         >
                           <span className="mr-2 truncate">
                             E{ep.episodeNumber} · {ep.name}
                           </span>
                           {ep.runtimeMinutes && (
-                            <span className="shrink-0 opacity-60">{ep.runtimeMinutes}m</span>
+                            <span className="shrink-0 opacity-80">{ep.runtimeMinutes}m</span>
                           )}
                         </button>
                       );
@@ -3166,7 +3170,7 @@ export function TVPlayerOverlay({
             <h3 className="mt-1 text-2xl font-black">{title}</h3>
 
             <div className="mt-5">
-              <p className="text-sm font-semibold text-slate-300">
+              <p className="text-sm sm:text-base font-semibold text-slate-300">
                 Quantos baldes de pipoca esse título merece? (1–6)
               </p>
               <div className="mt-3 flex flex-wrap items-center">
@@ -3183,20 +3187,20 @@ export function TVPlayerOverlay({
                         setPostPlayRating(rating);
                         onQuickRate?.(rating);
                       }}
-                      className={`mr-2 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-extrabold transition focus:outline-none focus:ring-2 focus:ring-white ${
+                      className={`mr-2 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-extrabold transition focus:outline-none focus:ring-2 focus:ring-white ${
                         selected
-                          ? 'border-amber-400 bg-amber-500/30 text-amber-200'
-                          : 'border-white/15 bg-white/10 text-slate-200 hover:bg-white/15'
+                          ? 'border-amber-300 bg-amber-500 text-slate-950'
+                          : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                       }`}
                     >
-                      <Star className={`mr-1.5 h-4 w-4 ${selected ? 'fill-amber-300 text-amber-300' : ''}`} />
+                      <Star className={`mr-1.5 h-5 w-5 ${selected ? 'fill-slate-950 text-slate-950' : ''}`} />
                       {rating}
                     </button>
                   );
                 })}
               </div>
               {postPlayRating !== null && (
-                <p data-testid="tv-post-play-rated-msg" className="mt-2 text-xs font-bold text-emerald-400">
+                <p data-testid="tv-post-play-rated-msg" className="mt-2 text-sm font-bold text-emerald-400">
                   Avaliação registrada: {postPlayRating}/6 baldes!
                 </p>
               )}
@@ -3223,7 +3227,7 @@ export function TVPlayerOverlay({
                               handleClose();
                             }
                           }}
-                          className="w-full touch-manipulation overflow-hidden rounded-xl border border-white/15 bg-white/5 text-left transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                          className="w-full touch-manipulation overflow-hidden rounded-xl border border-white/30 bg-[#111827] text-left text-white transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
                         >
                           {poster ? (
                             <img
@@ -3233,11 +3237,11 @@ export function TVPlayerOverlay({
                               className="h-28 w-full object-cover"
                             />
                           ) : (
-                            <div className="flex h-28 w-full items-center justify-center bg-white/10 text-xs font-bold text-slate-400">
+                            <div className="flex h-28 w-full items-center justify-center bg-slate-800 text-xs font-bold text-slate-300">
                               Claquet
                             </div>
                           )}
-                          <p className="truncate px-2.5 py-2 text-xs font-bold text-white">
+                          <p className="truncate px-2.5 py-2 text-sm font-bold text-white">
                             {item.title}
                           </p>
                         </button>
@@ -3260,7 +3264,7 @@ export function TVPlayerOverlay({
                   }
                   showHudTemporarily();
                 }}
-                className="mr-3 touch-manipulation rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-3 touch-manipulation rounded-2xl border border-white/30 bg-[#111827] px-5 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Assistir novamente
               </button>
@@ -3270,7 +3274,7 @@ export function TVPlayerOverlay({
                   setPostPlayOpen(false);
                   handleClose();
                 }}
-                className="touch-manipulation rounded-2xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="touch-manipulation rounded-2xl border-2 border-white bg-[#0064FF] px-5 py-3 text-sm sm:text-base font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Fechar
               </button>
@@ -3300,10 +3304,10 @@ export function TVPlayerOverlay({
                   setExitConfirmOpen(false);
                   showHudTemporarily();
                 }}
-                className={`mr-3 touch-manipulation rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
+                className={`mr-3 touch-manipulation rounded-2xl border px-5 py-3 text-sm sm:text-base font-bold transition focus:outline-none ${
                   exitConfirmIndex === 0
-                    ? 'bg-[#0064FF] text-white ring-2 ring-white'
-                    : 'bg-white/10 text-slate-200 hover:bg-white/15'
+                    ? 'border-white bg-[#0064FF] text-white ring-2 ring-white'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 Continuar assistindo
@@ -3315,10 +3319,10 @@ export function TVPlayerOverlay({
                   setExitConfirmOpen(false);
                   handleClose();
                 }}
-                className={`touch-manipulation rounded-2xl px-5 py-3 text-sm font-bold transition focus:outline-none ${
+                className={`touch-manipulation rounded-2xl border px-5 py-3 text-sm sm:text-base font-bold transition focus:outline-none ${
                   exitConfirmIndex === 1
-                    ? 'bg-rose-600 text-white ring-2 ring-white'
-                    : 'bg-white/10 text-slate-200 hover:bg-white/15'
+                    ? 'border-white bg-rose-600 text-white ring-2 ring-white'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 Sair do player

@@ -416,18 +416,18 @@ export function TVSearchView({
   };
 
   const filterChipCls = (active: boolean) =>
-    `inline-flex touch-manipulation items-center [&>svg]:mr-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+    `inline-flex touch-manipulation items-center [&>svg]:mr-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
       active
-        ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#60a5fa]'
+        ? 'border-[#0064FF] bg-[#0064FF]/25 text-[#93c5fd]'
         : isLightTheme
           ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
-          : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
+          : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
     }`;
 
-  const kbdKeyCls = `flex h-8 md:h-9 lg:h-10 touch-manipulation items-center justify-center rounded-lg border text-xs md:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+  const kbdKeyCls = `flex h-9 md:h-10 lg:h-11 touch-manipulation items-center justify-center rounded-lg border text-sm sm:text-base font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
     isLightTheme
       ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200 focus:bg-[#0064FF] focus:text-white'
-      : 'border-white/15 bg-white/[0.08] text-white hover:bg-white/20 focus:bg-[#0064FF] focus:border-white'
+      : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b] focus:bg-[#0064FF] focus:border-white'
   }`;
 
   return (
@@ -522,10 +522,10 @@ export function TVSearchView({
                   key={`typeahead-${sug}`}
                   type="button"
                   onClick={() => setQuery(sug)}
-                  className={`truncate max-w-[140px] rounded-xl border px-2.5 py-2 text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`truncate max-w-[140px] rounded-xl border px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLightTheme
                       ? 'border-slate-300 bg-white text-slate-800'
-                      : 'border-white/15 bg-white/10 text-slate-100'
+                      : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                   }`}
                 >
                   {sug}
@@ -558,10 +558,10 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery((q) => (q + ' ').slice(0, 64))}
-            className={`mr-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-2 inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border py-2.5 text-sm sm:text-base font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
-                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+                : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
             }`}
           >
             <Space className="mr-1.5 h-4 w-4" />
@@ -570,10 +570,10 @@ export function TVSearchView({
           <button
             type="button"
             onClick={() => setQuery((q) => q.slice(0, -1))}
-            className={`inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border py-2.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`inline-flex flex-1 touch-manipulation items-center justify-center rounded-xl border py-2.5 text-sm sm:text-base font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLightTheme
                 ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
-                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+                : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
             }`}
           >
             <Delete className="mr-1.5 h-4 w-4" />
@@ -628,12 +628,12 @@ export function TVSearchView({
                         document.getElementById('tv-search-clear-btn')?.focus();
                       });
                     }}
-                    className={`touch-manipulation border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`touch-manipulation border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       recentSearches.length > 0 ? 'rounded-l-full' : 'rounded-full'
                     } ${
                       isLightTheme
                         ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-200'
-                        : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
+                        : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     {term}
@@ -651,10 +651,10 @@ export function TVSearchView({
                           // ignore
                         }
                       }}
-                      className={`touch-manipulation rounded-r-full border border-l-0 px-2 py-1 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`touch-manipulation rounded-r-full border border-l-0 px-2.5 py-1.5 text-xs sm:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         isLightTheme
                           ? 'border-slate-300 bg-slate-100 text-slate-500 hover:text-rose-600'
-                          : 'border-white/15 bg-white/[0.04] text-slate-400 hover:text-rose-300'
+                          : 'border-white/30 bg-[#111827] text-white hover:text-rose-300'
                       }`}
                     >
                       ×
@@ -694,12 +694,12 @@ export function TVSearchView({
                   type="button"
                   aria-pressed={typeFilter === tab.id}
                   onClick={() => setTypeFilter(tab.id)}
-                  className={`mr-2 mb-2 touch-manipulation rounded-full px-4 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-2 mb-2 touch-manipulation rounded-full border px-4 py-2 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     typeFilter === tab.id
-                      ? 'bg-[#0064FF] text-white'
+                      ? 'border-[#0064FF] bg-[#0064FF] text-white'
                       : isLightTheme
-                        ? 'bg-slate-200 text-slate-700'
-                        : 'bg-white/10 text-slate-300'
+                        ? 'border-slate-300 bg-slate-200 text-slate-700'
+                        : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                   }`}
                 >
                   {tab.label}
@@ -716,10 +716,10 @@ export function TVSearchView({
                   );
                   kbBtn?.focus();
                 }}
-                className={`mr-2 mb-2 rounded-full border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`mr-2 mb-2 rounded-full border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-700'
-                    : 'border-white/15 bg-white/10 text-slate-200'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 Voltar ao teclado
@@ -728,7 +728,11 @@ export function TVSearchView({
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                  className={`mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    isLightTheme
+                      ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                      : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                  }`}
               >
                 <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                 Limpar filtros ({activeFilterCount})
@@ -847,8 +851,12 @@ export function TVSearchView({
                     document.getElementById('tv-search-genre-btn')?.focus(),
                   );
                 }}
-                className={`mr-2 mb-2 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                  selectedGenreId === undefined ? 'bg-[#0064FF] text-white' : 'bg-white/10 text-slate-200'
+                className={`mr-2 mb-2 rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  selectedGenreId === undefined
+                    ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                    : isLightTheme
+                      ? 'border-slate-300 bg-slate-100 text-slate-800'
+                      : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 Todos os gêneros
@@ -864,8 +872,12 @@ export function TVSearchView({
                       document.getElementById('tv-search-genre-btn')?.focus(),
                     );
                   }}
-                  className={`mr-2 mb-2 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                    selectedGenreId === g.id ? 'bg-[#0064FF] text-white' : 'bg-white/10 text-slate-200'
+                  className={`mr-2 mb-2 rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    selectedGenreId === g.id
+                      ? 'border-[#0064FF] bg-[#0064FF] text-white'
+                      : isLightTheme
+                        ? 'border-slate-300 bg-slate-100 text-slate-800'
+                        : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                   }`}
                 >
                   {g.name}
@@ -971,7 +983,11 @@ export function TVSearchView({
                 <button
                   type="button"
                   onClick={() => void fetchSearchPage(page + 1, true)}
-                  className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-bold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                  className={`touch-manipulation rounded-xl border px-6 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    isLightTheme
+                      ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                      : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                  }`}
                 >
                   Carregar mais títulos (página {page + 1} de {totalPages})
                 </button>

@@ -35,6 +35,11 @@ body {
   -webkit-touch-callout: none;
 }
 
+html[data-tv-platform="webos"],
+html[data-tv-platform="tizen"] {
+  font-size: 19px;
+}
+
 *,
 *::before,
 *::after {

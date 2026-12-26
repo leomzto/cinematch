@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
+import { APP_VERSION } from '@claquet/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StatusIndicator } from '@/components/ui/StatusIndicator';
 import { TimezoneSelect } from '@/components/ui/TimezoneSelect';
@@ -496,8 +497,8 @@ describe('Configurações modernizadas, AuthContext (Clerk) sem loop, Account Li
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
-        version: '1.10.35',
-        mobile: { version: '1.10.35' },
+        version: APP_VERSION,
+        mobile: { version: APP_VERSION },
       }),
     } as Response);
 
@@ -507,7 +508,7 @@ describe('Configurações modernizadas, AuthContext (Clerk) sem loop, Account Li
       </AuthProvider>,
     );
 
-    expect(await screen.findByText('Claquet v1.10.35')).toBeInTheDocument();
+    expect(await screen.findByText(`Claquet v${APP_VERSION}`)).toBeInTheDocument();
 
     const checkBtn = screen.getByRole('button', { name: /Verificar atualizações/i });
     expect(checkBtn).toBeInTheDocument();
@@ -522,7 +523,7 @@ describe('Configurações modernizadas, AuthContext (Clerk) sem loop, Account Li
     });
 
     expect(
-      await screen.findByText('Você já está na versão mais recente (v1.10.35).'),
+      await screen.findByText(`Você já está na versão mais recente (v${APP_VERSION}).`),
     ).toBeInTheDocument();
   });
 });

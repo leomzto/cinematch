@@ -2195,7 +2195,7 @@ export default function ClaquetTvPage() {
                   setPairModalOpen(true);
                   void startTvPairing();
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white transition focus:outline-none focus:ring-2 focus:ring-white"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white transition focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <QrCode className="h-4 w-4" />
                 Entrar com QR Code
@@ -2279,7 +2279,7 @@ export default function ClaquetTvPage() {
                         setThreeTapsStep(0);
                         setThreeTapsOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0064FF] to-indigo-600 px-4 py-1.5 text-sm font-extrabold text-white shadow-[0_0_18px_rgba(0,100,255,0.45)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0064FF] to-indigo-600 px-4 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-[0_0_18px_rgba(0,100,255,0.45)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       3 Toques: O que ver?
@@ -2287,7 +2287,7 @@ export default function ClaquetTvPage() {
                     <button
                       type="button"
                       onClick={(e) => void openSofaModal(e.currentTarget)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-1.5 text-sm font-extrabold text-white shadow-[0_0_18px_rgba(244,63,94,0.4)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-[0_0_18px_rgba(244,63,94,0.4)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
                     >
                       <Users className="h-3.5 w-3.5" />
                       Claquet Sofá (Co-op)
@@ -2299,12 +2299,12 @@ export default function ClaquetTvPage() {
                           key={chip}
                           type="button"
                           onClick={() => setHomeGenreFilter(chip)}
-                          className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`rounded-full px-4 py-2.5 text-sm font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             active
                               ? 'bg-[#0064FF] text-white shadow-[0_0_16px_rgba(0,100,255,0.45)]'
                               : isLight
                                 ? 'border border-slate-300 bg-white/80 text-slate-800 hover:bg-slate-100'
-                                : 'border border-white/15 bg-white/5 text-white/80 hover:bg-white/15'
+                                : 'border border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                           }`}
                         >
                           {chip}
@@ -2521,12 +2521,12 @@ export default function ClaquetTvPage() {
                                 }
                                 setSelectedStreamingId(svc.catalogId);
                               }}
-                              className={`mr-2 last:mr-0 inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                              className={`mr-2 last:mr-0 inline-flex shrink-0 items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                                 active
                                   ? 'border-[#0064FF] bg-[#0064FF] text-white'
                                   : isLight
                                     ? 'border-slate-300 bg-white text-slate-700'
-                                    : 'border-white/15 bg-white/10 text-slate-200'
+                                    : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                               }`}
                             >
                               <img
@@ -3015,7 +3015,7 @@ export default function ClaquetTvPage() {
                     }
                   }, 30);
                 }}
-                className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold"
+                className="rounded-xl border border-white/35 bg-[#111827] px-4 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b]"
               >
                 Cancelar / Voltar
               </button>
@@ -3051,7 +3051,7 @@ export default function ClaquetTvPage() {
                     cast: modal.cast,
                   });
                 }}
-                className="rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white"
+                className="rounded-xl bg-[#0064FF] px-4 py-3 text-sm sm:text-base font-bold text-white"
               >
                 Buscar áudio em inglês
               </button>
@@ -3255,7 +3255,7 @@ export default function ClaquetTvPage() {
                     target.positionSeconds,
                   );
                 }}
-                className={`w-full rounded-xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                className={`w-full rounded-xl bg-[#0064FF] px-5 py-3 text-sm sm:text-base font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
                   resumeFocusIdx === 0 ? 'ring-2 ring-white' : ''
                 }`}
               >
@@ -3275,8 +3275,8 @@ export default function ClaquetTvPage() {
                     0,
                   );
                 }}
-                className={`w-full rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                  resumeFocusIdx === 1 ? 'ring-2 ring-white bg-white/20' : ''
+                className={`w-full rounded-xl border border-white/35 bg-[#111827] px-5 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  resumeFocusIdx === 1 ? 'ring-2 ring-white bg-[#1e293b]' : ''
                 }`}
               >
                 Assistir do Início
@@ -3296,7 +3296,7 @@ export default function ClaquetTvPage() {
                     }, 20);
                   }
                 }}
-                className={`w-full rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-sm font-bold text-rose-300 hover:bg-rose-500/20 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
+                className={`w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-sm sm:text-base font-bold text-rose-300 hover:bg-rose-500/25 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
                   resumeFocusIdx === 2 ? 'ring-2 ring-rose-400 bg-rose-500/25 text-white' : ''
                 }`}
               >
@@ -3315,8 +3315,8 @@ export default function ClaquetTvPage() {
                     }, 20);
                   }
                 }}
-                className={`w-full rounded-xl border border-white/10 px-4 py-2 text-sm font-semibold text-slate-400 hover:text-white transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
-                  resumeFocusIdx === 3 ? 'ring-2 ring-white bg-white/15 text-white' : ''
+                className={`w-full rounded-xl border border-white/35 bg-[#111827] px-4 py-2.5 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                  resumeFocusIdx === 3 ? 'ring-2 ring-white bg-[#1e293b] text-white' : ''
                 }`}
               >
                 Cancelar
@@ -3368,7 +3368,7 @@ export default function ClaquetTvPage() {
                 setCardActionsState(null);
                 setDetailItem(it);
               }}
-              className={`w-full rounded-xl bg-[#0064FF] px-4 py-2.5 text-left text-sm font-bold text-white transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+              className={`w-full rounded-xl bg-[#0064FF] px-4 py-3 text-left text-sm sm:text-base font-bold text-white transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
                 cardActionsFocusIdx === 0 ? 'ring-2 ring-white' : ''
               }`}
             >
@@ -3390,8 +3390,8 @@ export default function ClaquetTvPage() {
                   }, 20);
                 }
               }}
-              className={`w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
-                cardActionsFocusIdx === 1 ? 'ring-2 ring-white bg-white/20' : ''
+              className={`w-full rounded-xl border border-white/35 bg-[#111827] px-4 py-3 text-left text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                cardActionsFocusIdx === 1 ? 'ring-2 ring-white bg-[#1e293b]' : ''
               }`}
             >
               {isItemInWatchlist(cardActionsState.item, watchlistItems, userBadges)
@@ -3408,8 +3408,8 @@ export default function ClaquetTvPage() {
                 setCardActionsState(null);
                 setDetailItem(it);
               }}
-              className={`w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
-                cardActionsFocusIdx === 2 ? 'ring-2 ring-white bg-white/20' : ''
+              className={`w-full rounded-xl border border-white/35 bg-[#111827] px-4 py-3 text-left text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                cardActionsFocusIdx === 2 ? 'ring-2 ring-white bg-[#1e293b]' : ''
               }`}
             >
               Avaliar (Baldes / Gostei / Não Gostei)
@@ -3431,7 +3431,7 @@ export default function ClaquetTvPage() {
                     }, 20);
                   }
                 }}
-                className={`w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-left text-sm font-bold text-rose-300 hover:bg-rose-500/25 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
+                className={`w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-left text-sm sm:text-base font-bold text-rose-300 hover:bg-rose-500/25 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
                   cardActionsFocusIdx === 3 ? 'ring-2 ring-rose-400 bg-rose-500/30' : ''
                 }`}
               >
@@ -3452,9 +3452,9 @@ export default function ClaquetTvPage() {
                   }, 20);
                 }
               }}
-              className={`w-full rounded-xl border border-white/10 bg-transparent px-4 py-2 text-center text-sm font-semibold text-slate-300 hover:bg-white/10 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+              className={`w-full rounded-xl border border-white/35 bg-[#111827] px-4 py-2.5 text-center text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
                 cardActionsFocusIdx === (cardActionsState.isContinue ? 4 : 3)
-                  ? 'ring-2 ring-white bg-white/15'
+                  ? 'ring-2 ring-white bg-[#1e293b]'
                   : ''
               }`}
             >
@@ -3493,10 +3493,10 @@ export default function ClaquetTvPage() {
               <button
                 type="button"
                 onClick={() => handleBackAction()}
-                className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`rounded-xl border px-4 py-2.5 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLight
                     ? 'border-slate-300 bg-slate-100 text-slate-800'
-                    : 'border-white/20 bg-white/10 text-white'
+                    : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 Fechar
@@ -3612,10 +3612,10 @@ export default function ClaquetTvPage() {
                                 setSofaModalOpen(false);
                                 handleSelectDetailItem(targetItem);
                               }}
-                              className={`rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                              className={`rounded-xl border px-4 py-2.5 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                                 isLight
                                   ? 'border-slate-300 bg-white text-slate-800'
-                                  : 'border-white/20 bg-white/10 text-white'
+                                  : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                               }`}
                             >
                               Ver Ficha
@@ -3719,10 +3719,10 @@ export default function ClaquetTvPage() {
               <button
                 type="button"
                 onClick={() => handleBackAction()}
-                className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`rounded-xl border px-4 py-2.5 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLight
                     ? 'border-slate-300 bg-slate-100 text-slate-800'
-                    : 'border-white/20 bg-white/10 text-white'
+                    : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 Fechar
@@ -3748,7 +3748,7 @@ export default function ClaquetTvPage() {
                     className={`flex flex-col items-start rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       isLight
                         ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
-                        : 'border-white/15 bg-white/5 hover:bg-white/15'
+                        : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     <Clock className="mb-2 h-5 w-5 text-[#0064FF]" />
@@ -3779,7 +3779,7 @@ export default function ClaquetTvPage() {
                     className={`flex flex-col items-start rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       isLight
                         ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
-                        : 'border-white/15 bg-white/5 hover:bg-white/15'
+                        : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     <span className="text-base font-extrabold">{opt.label}</span>
@@ -3800,7 +3800,7 @@ export default function ClaquetTvPage() {
                   className={`flex flex-col items-start rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLight
                       ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
-                      : 'border-white/15 bg-white/5 hover:bg-white/15'
+                      : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                   }`}
                 >
                   <span className="text-lg font-extrabold">Minha Watchlist</span>
@@ -3819,7 +3819,7 @@ export default function ClaquetTvPage() {
                   className={`flex flex-col items-start rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLight
                       ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
-                      : 'border-white/15 bg-white/5 hover:bg-white/15'
+                      : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                   }`}
                 >
                   <span className="text-lg font-extrabold">Catálogo Completo</span>
@@ -3868,7 +3868,7 @@ export default function ClaquetTvPage() {
                               setThreeTapsOpen(false);
                               void handleDirectPlay(pick);
                             }}
-                            className="w-full rounded-xl bg-[#0064FF] px-3 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                            className="w-full rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm sm:text-base font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                           >
                             Assistir
                           </button>
@@ -3878,10 +3878,10 @@ export default function ClaquetTvPage() {
                               setThreeTapsOpen(false);
                               handleSelectDetailItem(pick);
                             }}
-                            className={`w-full rounded-xl border px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                            className={`w-full rounded-xl border px-4 py-2.5 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                               isLight
                                 ? 'border-slate-300 bg-white text-slate-800'
-                                : 'border-white/20 bg-white/10 text-white'
+                                : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                             }`}
                           >
                             Detalhes
@@ -3895,10 +3895,10 @@ export default function ClaquetTvPage() {
                   <button
                     type="button"
                     onClick={() => setThreeTapsStep(0)}
-                    className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`rounded-xl border px-4 py-2.5 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       isLight
                         ? 'border-slate-300 bg-slate-100 text-slate-800'
-                        : 'border-white/20 bg-white/10 text-white'
+                        : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     Refazer escolhas
@@ -3941,7 +3941,7 @@ export default function ClaquetTvPage() {
                     }
                   }, 30);
                 }}
-                className="rounded-xl border border-white/25 bg-[#0064FF] px-4 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="rounded-xl border border-white/25 bg-[#0064FF] px-5 py-2.5 text-sm sm:text-base font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Continuar
               </button>
@@ -3961,7 +3961,7 @@ export default function ClaquetTvPage() {
                     window.close();
                   }
                 }}
-                className="rounded-xl border border-rose-500/40 bg-rose-600 px-4 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="rounded-xl border border-rose-500/40 bg-rose-600 px-5 py-2.5 text-sm sm:text-base font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Fechar App
               </button>

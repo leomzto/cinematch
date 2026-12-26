@@ -366,7 +366,7 @@ export function TVSettingsView({
               type="button"
               aria-pressed={storeOpen}
               onClick={() => setStoreOpen((v) => !v)}
-              className="mr-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
             >
               <Store className="mr-2 h-4 w-4" />
               {storeOpen ? 'Fechar Loja' : 'Abrir Loja de Addons'}
@@ -374,10 +374,10 @@ export function TVSettingsView({
             <button
               type="button"
               onClick={() => void loadAddons()}
-              className={`touch-manipulation rounded-xl border p-2 ${
+              className={`touch-manipulation rounded-xl border p-2.5 ${
                 isLight
                   ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                  : 'border-white/15 bg-white/10'
+                  : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
               }`}
               aria-label="Atualizar add-ons"
             >
@@ -412,7 +412,7 @@ export function TVSettingsView({
           <button
             type="submit"
             disabled={importing}
-            className="inline-flex touch-manipulation items-center justify-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60"
+            className="inline-flex touch-manipulation items-center justify-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
           >
             {importing ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}
             Instalar Manifesto
@@ -476,7 +476,7 @@ export function TVSettingsView({
                       type="button"
                       disabled={installingSlug === st.slug}
                       onClick={() => void handleInstallFromStore(st)}
-                      className="touch-manipulation rounded-lg bg-[#0064FF] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                      className="touch-manipulation rounded-lg bg-[#0064FF] px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
                     >
                       {installingSlug === st.slug ? 'Instalando...' : 'Instalar'}
                     </button>
@@ -520,12 +520,12 @@ export function TVSettingsView({
                     type="button"
                     aria-pressed={addon.enabledForUser}
                     onClick={() => void handleToggleAddon(addon)}
-                    className={`touch-manipulation rounded-lg px-3 py-1.5 text-xs font-bold ${
+                    className={`touch-manipulation rounded-lg border px-3 py-1.5 text-sm font-bold ${
                       addon.enabledForUser
-                        ? 'bg-emerald-500/20 text-emerald-400'
+                        ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-400'
                         : isLight
-                          ? 'bg-slate-200 text-slate-600'
-                          : 'bg-white/10 text-slate-400'
+                          ? 'border-slate-300 bg-slate-200 text-slate-700'
+                          : 'border-white/30 bg-[#111827] text-white'
                     }`}
                   >
                     {addon.enabledForUser ? 'Ativo' : 'Desativado'}
@@ -561,7 +561,7 @@ export function TVSettingsView({
                 onUpdatePreferences({ ...preferences, defaultQuality: next });
               }}
               className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
+                isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
               }`}
             >
               <span>
@@ -589,7 +589,7 @@ export function TVSettingsView({
                 });
               }}
               className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
+                isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
               }`}
             >
               <span>
@@ -611,7 +611,7 @@ export function TVSettingsView({
                 onUpdatePreferences({ ...preferences, subtitleLanguage: next });
               }}
               className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
+                isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
               }`}
             >
               <span>
@@ -636,7 +636,7 @@ export function TVSettingsView({
                 onUpdatePreferences({ ...preferences, subtitleSize: next });
               }}
               className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                isLight ? 'border-slate-300 bg-white' : 'border-white/15 bg-[#0d1424]'
+                isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
               }`}
             >
               <span>
@@ -662,10 +662,10 @@ export function TVSettingsView({
                     subtitleOffsetSec: Math.max(-2, Number(((preferences.subtitleOffsetSec ?? 0) - 0.5).toFixed(1))),
                   })
                 }
-                className={`touch-manipulation rounded-xl border px-3 py-2 text-xs font-bold ${
+                className={`touch-manipulation rounded-xl border px-3.5 py-2 text-sm font-bold ${
                   isLight
                     ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                    : 'border-white/15 bg-white/10'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 -0.5s
@@ -684,10 +684,10 @@ export function TVSettingsView({
                     subtitleOffsetSec: Math.min(2, Number(((preferences.subtitleOffsetSec ?? 0) + 0.5).toFixed(1))),
                   })
                 }
-                className={`touch-manipulation rounded-xl border px-3 py-2 text-xs font-bold ${
+                className={`touch-manipulation rounded-xl border px-3.5 py-2 text-sm font-bold ${
                   isLight
                     ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                    : 'border-white/15 bg-white/10'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 +0.5s
@@ -706,12 +706,12 @@ export function TVSettingsView({
                 autoplayNextEpisode: !preferences.autoplayNextEpisode,
               })
             }
-            className={`inline-flex touch-manipulation items-center rounded-xl border px-4 py-2 text-xs font-bold ${
+            className={`inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold ${
               preferences.autoplayNextEpisode
                 ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : isLight
                   ? 'border-slate-300 bg-slate-100 text-slate-700'
-                  : 'border-white/15 bg-white/5 opacity-70'
+                  : 'border-white/30 bg-[#111827] text-white'
             }`}
           >
             {preferences.autoplayNextEpisode && <Check className="mr-2 h-3.5 w-3.5" />}
@@ -733,10 +733,10 @@ export function TVSettingsView({
                 theme: preferences.theme === 'dark' ? 'light' : 'dark',
               })
             }
-            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold ${
               isLight
                 ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                : 'border-white/15 bg-white/10'
+                : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
             }`}
           >
             {isLight ? <Moon className="mr-2 h-4 w-4" /> : <Sun className="mr-2 h-4 w-4" />}
@@ -751,10 +751,10 @@ export function TVSettingsView({
                 cardDensity: preferences.cardDensity === 'comfortable' ? 'compact' : 'comfortable',
               })
             }
-            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold ${
               isLight
                 ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                : 'border-white/15 bg-white/10'
+                : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
             }`}
           >
             Densidade: {preferences.cardDensity === 'comfortable' ? 'Confortável' : 'Compacta'}
@@ -764,14 +764,14 @@ export function TVSettingsView({
             type="button"
             aria-pressed={highContrast}
             onClick={toggleHighContrast}
-            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               highContrast
                 ? isLight
                   ? 'border-[#0064FF] bg-[#0064FF]/15 text-[#0050cc]'
                   : 'border-[#ffd60a] bg-[#ffd60a]/15 text-[#ffd60a]'
                 : isLight
                   ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                  : 'border-white/15 bg-white/10'
+                  : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
             }`}
           >
             Alto Contraste 10-Foot: {highContrast ? 'Ativado' : 'Desativado'}
@@ -786,12 +786,12 @@ export function TVSettingsView({
                 introSplashEnabled: !preferences.introSplashEnabled,
               })
             }
-            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               preferences.introSplashEnabled
                 ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : isLight
                   ? 'border-slate-300 bg-slate-100 text-slate-700'
-                  : 'border-white/15 bg-white/10 opacity-75'
+                  : 'border-white/30 bg-[#111827] text-white'
             }`}
           >
             <Volume2 className="mr-2 h-4 w-4" />
@@ -802,7 +802,7 @@ export function TVSettingsView({
             type="button"
             disabled={checkingUpdate}
             onClick={() => void handleCheckUpdates()}
-            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2.5 text-xs font-bold text-[#3b82f6] disabled:opacity-60"
+            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2.5 text-sm font-bold text-[#3b82f6] disabled:opacity-60"
           >
             {checkingUpdate ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             Verificar Atualizações
@@ -815,7 +815,7 @@ export function TVSettingsView({
               setCacheClearedMsg(true);
               setTimeout(() => setCacheClearedMsg(false), 3000);
             }}
-            className="mr-3 mb-2 last:mr-0 inline-flex touch-manipulation items-center rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-400"
+            className="mr-3 mb-2 last:mr-0 inline-flex touch-manipulation items-center rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-sm font-bold text-amber-400"
           >
             <RefreshCw className="mr-2 h-4 w-4" />
             Limpar cache local
@@ -891,10 +891,10 @@ export function TVSettingsView({
             type="button"
             aria-label="Atualizar diagnóstico técnico"
             onClick={() => void loadDiagnostics()}
-            className={`touch-manipulation rounded-lg border px-3 py-1.5 text-[11px] font-bold ${
+            className={`touch-manipulation rounded-lg border px-3.5 py-2 text-sm font-bold ${
               isLight
                 ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                : 'border-white/15 bg-white/10'
+                : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
             }`}
           >
             Atualizar

@@ -463,7 +463,11 @@ export function TVProfileView({
               type="button"
               autoFocus
               onClick={() => setSubPage('hub')}
-              className={`mr-3 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+              className={`mr-3 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                isLightTheme
+                  ? 'border-slate-300 bg-white text-slate-900'
+                  : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+              }`}
             >
               <ArrowLeft className="mr-2 h-4 w-4" />
               Voltar ao Perfil
@@ -485,12 +489,12 @@ export function TVProfileView({
                   type="button"
                   aria-pressed={watchlistTab === tab.id}
                   onClick={() => setWatchlistTab(tab.id)}
-                  className={`mr-2 last:mr-0 touch-manipulation rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-2 last:mr-0 touch-manipulation rounded-full border px-4 py-2 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     watchlistTab === tab.id
-                      ? 'bg-[#0064FF] text-white'
+                      ? 'border-[#0064FF] bg-[#0064FF] text-white'
                       : isLightTheme
-                        ? 'bg-slate-200 text-slate-700'
-                        : 'bg-white/10 text-slate-300'
+                        ? 'border-slate-300 bg-slate-200 text-slate-700'
+                        : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                   }`}
                 >
                   {tab.label}
@@ -582,7 +586,11 @@ export function TVProfileView({
                   type="button"
                   autoFocus
                   onClick={() => setSelectedCollection(null)}
-                  className={`mr-3 inline-flex touch-manipulation items-center rounded-xl border px-3.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+                  className={`mr-3 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    isLightTheme
+                      ? 'border-slate-300 bg-white text-slate-900'
+                      : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                  }`}
                 >
                   <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
                   Voltar às Coleções
@@ -798,7 +806,7 @@ export function TVProfileView({
                         setCoopLoading(false);
                       }
                     }}
-                    className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-50"
+                    className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-50"
                   >
                     Entrar na Sala
                   </button>
@@ -817,10 +825,10 @@ export function TVProfileView({
                         setCoopLoading(false);
                       }
                     }}
-                    className={`rounded-xl border px-5 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-50 ${
+                    className={`rounded-xl border px-5 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-50 ${
                       isLightTheme
                         ? 'border-slate-300 bg-slate-100 text-slate-800'
-                        : 'border-white/20 bg-white/10 text-white'
+                        : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     Criar Nova Sala
@@ -896,7 +904,7 @@ export function TVProfileView({
                           });
                         }
                       }}
-                      className={`rounded-xl border px-3.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         isLightTheme
                           ? 'border-emerald-600/40 bg-emerald-500/15 text-emerald-800'
                           : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
@@ -914,7 +922,7 @@ export function TVProfileView({
                           })
                           .catch(() => {});
                       }}
-                      className={`rounded-xl border px-3.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         isLightTheme
                           ? 'border-sky-600/40 bg-sky-500/15 text-sky-800'
                           : 'border-sky-400/35 bg-sky-500/15 text-sky-200'
@@ -928,10 +936,10 @@ export function TVProfileView({
                         setActiveCoopRoom(null);
                         setCoopNotice(null);
                       }}
-                      className={`rounded-xl border px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         isLightTheme
                           ? 'border-slate-300 bg-slate-100 text-slate-800'
-                          : 'border-white/15 bg-white/10'
+                          : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                       }`}
                     >
                       Trocar Sala
@@ -991,7 +999,7 @@ export function TVProfileView({
                                 setCoopLoading(false);
                               }
                             }}
-                            className="inline-flex items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-xs font-bold text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-400"
+                            className="inline-flex items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-sm font-bold text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-400"
                           >
                             <ThumbsDown className="mr-2 h-4 w-4" />
                             Pular
@@ -1016,7 +1024,7 @@ export function TVProfileView({
                                 setCoopLoading(false);
                               }
                             }}
-                            className="inline-flex items-center rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                            className="inline-flex items-center rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                           >
                             <ThumbsUp className="mr-2 h-4 w-4" />
                             Quero Assistir
@@ -1053,7 +1061,7 @@ export function TVProfileView({
                               setCoopLoading(false);
                             }
                           }}
-                          className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-50"
+                          className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-50"
                         >
                           Iniciar Rodada
                         </button>
@@ -1372,12 +1380,12 @@ export function TVProfileView({
                     type="button"
                     aria-pressed={drawTypeFilter === t}
                     onClick={() => setDrawTypeFilter(t)}
-                    className={`rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       drawTypeFilter === t
                         ? 'border-[#0064FF] bg-[#0064FF] text-white'
                         : isLightTheme
                           ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                          : 'border-white/15 bg-white/5 text-slate-200'
+                          : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     {t === 'ALL' ? 'Todos' : t === 'MOVIE' ? 'Filmes' : 'Séries'}
@@ -1400,12 +1408,12 @@ export function TVProfileView({
                     type="button"
                     aria-pressed={drawMaxBrAge === age}
                     onClick={() => setDrawMaxBrAge(age)}
-                    className={`rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       drawMaxBrAge === age
                         ? 'border-[#0064FF] bg-[#0064FF] text-white'
                         : isLightTheme
                           ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                          : 'border-white/15 bg-white/5 text-slate-200'
+                          : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     {age === 'ALL' ? 'Qualquer' : `Até ${age}+`}
@@ -1417,10 +1425,10 @@ export function TVProfileView({
               <button
                 type="button"
                 onClick={() => setDrawModalOpen(false)}
-                className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                    : 'border-white/15 bg-white/5 text-white'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 Cancelar
@@ -1493,10 +1501,10 @@ export function TVProfileView({
                 type="button"
                 autoFocus
                 onClick={() => setConfirmLogout(false)}
-                className={`mr-2.5 touch-manipulation rounded-xl border px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 ${
+                className={`mr-2.5 touch-manipulation rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 ${
                   isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200 focus:ring-[#0064FF]'
-                    : 'border-white/20 bg-white/10 text-white focus:ring-white'
+                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b] focus:ring-white'
                 }`}
               >
                 Cancelar

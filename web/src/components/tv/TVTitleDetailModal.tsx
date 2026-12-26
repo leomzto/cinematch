@@ -659,7 +659,7 @@ export function TVTitleDetailModal({
                       resumeSeconds,
                     )
                   }
-                  className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                  className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
                 >
                   {loadingStreams ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -678,10 +678,10 @@ export function TVTitleDetailModal({
                       0,
                     )
                   }
-                  className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-5 py-3 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+                  className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
                     isLightTheme
                       ? 'border-slate-300 bg-slate-100 text-slate-800'
-                      : 'border-white/20 bg-white/10 text-white'
+                      : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                   }`}
                 >
                   Assistir do Início
@@ -699,7 +699,7 @@ export function TVTitleDetailModal({
                     0,
                   )
                 }
-                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-6 py-3 text-sm sm:text-base font-bold text-white shadow-lg shadow-[#0064FF]/40 transition-colors duration-75 hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
               >
               {loadingStreams ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -733,10 +733,10 @@ export function TVTitleDetailModal({
                   // ignore
                 }
               }}
-              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 isLightTheme
                   ? 'border-slate-300 bg-slate-100 text-slate-800'
-                  : 'border-white/20 bg-white/10 text-white'
+                  : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
               }`}
             >
               Áudio: {preferPtBrAudio ? 'PT-BR / Dublado' : 'Original / Leg.'}
@@ -747,12 +747,12 @@ export function TVTitleDetailModal({
               disabled={savingLibrary}
               aria-pressed={localWatchlist}
               onClick={() => void handleToggleWatchlist()}
-              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-5 py-3 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 localWatchlist
                   ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-400'
                   : isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-800'
-                    : 'border-white/20 bg-white/10 text-white'
+                    : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
               }`}
             >
               {localWatchlist ? (
@@ -767,10 +767,10 @@ export function TVTitleDetailModal({
               type="button"
               disabled={loadingTrailer}
               onClick={(e) => void handleOpenTrailer(e.currentTarget)}
-              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
                 isLightTheme
                   ? 'border-slate-300 bg-slate-100 text-slate-800'
-                  : 'border-white/20 bg-white/10 text-white'
+                  : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
               }`}
             >
               {loadingTrailer ? (
@@ -796,10 +796,10 @@ export function TVTitleDetailModal({
                 }
               }}
               aria-expanded={collectionsOpen}
-              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm font-semibold last:mr-0 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold last:mr-0 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 isLightTheme
                   ? 'border-slate-300 bg-slate-100 text-slate-800'
-                  : 'border-white/20 bg-white/10 text-white'
+                  : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
               }`}
             >
               <FolderPlus className="mr-2 h-4 w-4" />
@@ -850,14 +850,14 @@ export function TVTitleDetailModal({
                             })
                             .catch(() => setStreamError(`Erro ao adicionar em "${col.name}".`));
                         }}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           added
                             ? isLightTheme
                               ? 'border-emerald-600/60 bg-emerald-500/15 text-emerald-800'
                               : 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
                             : isLightTheme
                               ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-200'
-                              : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+                              : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                         }`}
                       >
                         {added && <Check className="h-3.5 w-3.5" />}
@@ -942,17 +942,17 @@ export function TVTitleDetailModal({
                             : undefined,
                       });
                     }}
-                    className="mr-2.5 touch-manipulation rounded-xl border-2 border-white bg-[#0064FF] px-4 py-2 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)]"
+                    className="mr-2.5 touch-manipulation rounded-xl border-2 border-white bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)]"
                   >
                     Buscar em inglês
                   </button>
                   <button
                     type="button"
                     onClick={onClose}
-                    className={`touch-manipulation rounded-xl border px-4 py-2 text-xs font-semibold ${
+                    className={`touch-manipulation rounded-xl border px-4 py-2.5 text-sm font-bold ${
                       isLightTheme
                         ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                        : 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                        : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                     }`}
                   >
                     Cancelar
@@ -1009,12 +1009,12 @@ export function TVTitleDetailModal({
                         setSelectedSeason(s.seasonNumber);
                         setSelectedEpisode(s.episodes[0]?.episodeNumber ?? 1);
                       }}
-                      className={`mr-2 mb-2 touch-manipulation rounded-xl px-3.5 py-2 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`mr-2 mb-2 touch-manipulation rounded-xl border px-4 py-2.5 text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         selectedSeason === s.seasonNumber
-                          ? 'bg-[#0064FF] text-white'
+                          ? 'border-[#0064FF] bg-[#0064FF] text-white'
                           : isLightTheme
-                            ? 'bg-slate-200 text-slate-700'
-                            : 'bg-white/10 text-slate-300'
+                            ? 'border-slate-300 bg-slate-200 text-slate-700'
+                            : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                       }`}
                     >
                       {s.name ?? `Temporada ${s.seasonNumber}`}
@@ -1039,14 +1039,14 @@ export function TVTitleDetailModal({
                           }}
                           className={`w-full sm:w-[calc(50%-8px)] mx-1 mb-2 touch-manipulation flex items-center justify-between rounded-xl border p-3 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             active
-                              ? 'border-[#0064FF] bg-[#0064FF]/15'
+                              ? 'border-[#0064FF] bg-[#0064FF]/20'
                               : isLightTheme
                                 ? 'border-slate-200 bg-slate-50 hover:bg-slate-100'
-                                : 'border-white/10 bg-white/5 hover:bg-white/10'
+                                : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                           }`}
                         >
                           <div className="mr-3 min-w-0">
-                            <p className="truncate text-xs font-bold">
+                            <p className="truncate text-sm font-bold">
                               E{ep.episodeNumber} · {ep.name}
                             </p>
                             {ep.overview && (
@@ -1139,10 +1139,10 @@ export function TVTitleDetailModal({
                   }
                 }}
                 onClick={closeEnglishConfirmModal}
-                className={`mr-2.5 touch-manipulation rounded-xl border px-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`mr-2.5 touch-manipulation rounded-xl border px-4 py-3 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                    : 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                    : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                 }`}
               >
                 Cancelar / Voltar
@@ -1232,7 +1232,7 @@ export function TVTitleDetailModal({
                   setTimeout(() => trailerReturnEl.focus(), 30);
                 }
               }}
-              className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white"
+              className="rounded-xl border border-white/35 bg-[#111827] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#1e293b]"
             >
               Fechar Trailer
             </button>

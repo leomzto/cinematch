@@ -143,7 +143,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
           {current.genres?.slice(0, 2).map((g) => (
             <span
               key={g.id}
-              className="mr-2 mb-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-100"
+              className="mr-2 mb-1 rounded-full border border-white/30 bg-[#0d1424]/95 px-2.5 py-0.5 text-xs sm:text-sm font-semibold text-white"
             >
               {g.name}
             </span>
@@ -171,7 +171,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               }
             }}
             onClick={() => onPlay(current)}
-            className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
+            className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-5 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
           >
             <Play className="mr-2 h-4 w-4 fill-white" aria-hidden="true" />
             {(current.progressSeconds ?? 0) > 30
@@ -186,7 +186,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
               type="button"
               data-tv-focusable="true"
               onClick={(e) => onWatchTrailer(current, e.currentTarget)}
-              className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/90 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#070B14] focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-5 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-white"
             >
               <Play className="mr-1.5 h-4 w-4" aria-hidden="true" />
               Ver Trailer
@@ -197,7 +197,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onClick={() => onDetails(current)}
-            className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/90 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#070B14] focus:outline-none focus:ring-2 focus:ring-white"
+            className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-5 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-white"
           >
             <Info className="mr-1.5 h-4 w-4" aria-hidden="true" />
             Detalhes
@@ -208,10 +208,10 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             data-tv-focusable="true"
             aria-pressed={inWatchlist}
             onClick={() => onToggleWatchlist(current)}
-            className={`mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+            className={`mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-5 py-3 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-white ${
               inWatchlist
-                ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-200'
-                : 'border-white/25 bg-[#070B14]/90 text-white hover:bg-[#070B14]'
+                ? 'border-emerald-400/60 bg-emerald-950/95 text-emerald-200'
+                : 'border-white/40 bg-[#0f172a]/95 text-white hover:bg-[#1e293b]'
             }`}
           >
             {inWatchlist ? (
@@ -234,7 +234,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
                 onClick={() =>
                   setActiveIndex((prev) => (prev - 1 + candidates.length) % candidates.length)
                 }
-                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white last:mr-0 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-3.5 py-3 text-sm font-bold text-white last:mr-0 hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                 <span className="sr-only">Destaque anterior</span>
@@ -245,7 +245,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
                 aria-label="Próximo destaque"
                 title="Próximo destaque"
                 onClick={() => setActiveIndex((prev) => (prev + 1) % candidates.length)}
-                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/25 bg-[#070B14]/80 px-3.5 py-3 text-sm font-semibold text-white last:mr-0 hover:bg-[#070B14]/92 focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-3.5 py-3 text-sm font-bold text-white last:mr-0 hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-white"
               >
                 <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                 <span className="sr-only">Próximo destaque</span>

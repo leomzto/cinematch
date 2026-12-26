@@ -1,22 +1,22 @@
 {
-  "version": "1.10.35",
-  "versionCode": 176,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.35/Claquet-TV-v1.10.35-AndroidTV.apk",
-  "sha256": "ed4cd31d20b2a3920e9282bb59b627e2ae15f946f4fa5c5a3a8874b75eb674b1",
+  "version": "1.10.36",
+  "versionCode": 177,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.36/Claquet-TV-v1.10.36-AndroidTV.apk",
+  "sha256": "2f6d7a85225b958c9d59d5964ff2072459dd795cb04ddd5ea5ae1d26e072639a",
   "mandatory": false,
-  "changelog": "v1.10.35 (Atualizador em Configurações, TV X-Ray, Retomada Confiável & Performance webOS): (1) Verificador de atualizações nativo na tela /configuracoes (Web/Mobile) sincronizado com APP_VERSION 1.10.35; (2) Claquet X-Ray (elenco interativo) aprimorado no player de Smart TV; (3) Retomada confiável após pausas longas, background e troca de fonte em playback-engine.ts, CineStreamPlayer.tsx e TVPlayerOverlay.tsx; (4) Otimização de performance da barra de progresso (seekbar) e controles no LG webOS, Samsung Tizen e Android TV.",
+  "changelog": "v1.10.36 (Legibilidade 10-foot UI na TV: botões sólidos, fontes maiores & escala webOS/Tizen): (1) Botões sólidos com alto contraste e foco D-Pad reforçado em TVHeroBanner, TVTitleDetailModal, TVPlayerOverlay, TVProfileView, TVSearchView, TVSettingsView e /tv; (2) Tipografia ampliada e hierarquia visual otimizada para leitura a distância (10-foot UI) em Smart TVs; (3) Ajuste de escala e legibilidade em tv/core/src/tv.css para LG webOS (720p), Samsung Tizen e Android TV.",
   "tv": {
-    "version": "1.10.35",
-    "versionCode": 176,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.35/Claquet-TV-v1.10.35-AndroidTV.apk",
-    "sha256": "ed4cd31d20b2a3920e9282bb59b627e2ae15f946f4fa5c5a3a8874b75eb674b1",
+    "version": "1.10.36",
+    "versionCode": 177,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.36/Claquet-TV-v1.10.36-AndroidTV.apk",
+    "sha256": "2f6d7a85225b958c9d59d5964ff2072459dd795cb04ddd5ea5ae1d26e072639a",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.35",
-    "versionCode": 176,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.35/Claquet-v1.10.35-Android-Mobile.apk",
-    "sha256": "8581c8bb1bf1c8d98831a64b6a42970dc00c128626611cd48837d8fafc71f49f",
+    "version": "1.10.36",
+    "versionCode": 177,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.36/Claquet-v1.10.36-Android-Mobile.apk",
+    "sha256": "1e1e4585b6a098ca885d396236e7dca63f8f588d48870962024fd88cf9052946",
     "mandatory": false
   }
 }
