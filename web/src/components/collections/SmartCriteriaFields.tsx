@@ -108,7 +108,11 @@ export function SmartCriteriaFields({
             value={criteria.inList ?? 'ANY'}
             onChange={(e) => {
               const val = e.target.value as SmartCollectionInList;
-              onChange({ ...criteria, inList: val === 'ANY' ? undefined : val });
+              onChange({
+                ...criteria,
+                inList: val === 'ANY' ? undefined : val,
+                ...(val === 'WATCHED' ? { excludeWatched: undefined } : {}),
+              });
             }}
             className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text)]"
           >
@@ -325,10 +329,17 @@ export function SmartCriteriaFields({
             />
             Somente nos meus streamings
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text)]">
+          <label
+            className={`inline-flex items-center gap-2 text-xs ${
+              criteria.inList === 'WATCHED'
+                ? 'cursor-not-allowed text-[var(--text-muted)] opacity-60'
+                : 'cursor-pointer text-[var(--text)]'
+            }`}
+          >
             <input
               type="checkbox"
-              checked={Boolean(criteria.excludeWatched)}
+              disabled={criteria.inList === 'WATCHED'}
+              checked={criteria.inList !== 'WATCHED' && Boolean(criteria.excludeWatched)}
               onChange={(e) =>
                 onChange({
                   ...criteria,

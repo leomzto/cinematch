@@ -283,6 +283,7 @@ export default function ConfiguracoesPage() {
   const providersTimerRef = useRef<number | null>(null);
   const notificationsTimerRef = useRef<number | null>(null);
   const statusClearTimerRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
   const pendingSettingsFlushRef = useRef<(() => void) | null>(null);
   const pendingProfileFlushRef = useRef<(() => void) | null>(null);
   const pendingGenresFlushRef = useRef<(() => void) | null>(null);
@@ -290,7 +291,9 @@ export default function ConfiguracoesPage() {
   const pendingNotificationsFlushRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (settingsTimerRef.current) {
         window.clearTimeout(settingsTimerRef.current);
         pendingSettingsFlushRef.current?.();
@@ -317,15 +320,17 @@ export default function ConfiguracoesPage() {
 
   function markAutoSaving() {
     if (statusClearTimerRef.current) window.clearTimeout(statusClearTimerRef.current);
+    if (!isMountedRef.current) return;
     setAutoSaveStatus('saving');
     setError(null);
   }
 
   function markAutoSaved() {
+    if (!isMountedRef.current) return;
     setAutoSaveStatus('saved');
     if (statusClearTimerRef.current) window.clearTimeout(statusClearTimerRef.current);
     statusClearTimerRef.current = window.setTimeout(() => {
-      setAutoSaveStatus('idle');
+      if (isMountedRef.current) setAutoSaveStatus('idle');
     }, 2500);
   }
 
@@ -542,6 +547,7 @@ export default function ConfiguracoesPage() {
       });
       markAutoSaved();
     } catch (err) {
+      if (!isMountedRef.current) return;
       setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar perfil.');
     }
@@ -602,11 +608,13 @@ export default function ConfiguracoesPage() {
         notificationPreferences: updated.notificationPreferences ?? nextForm.notificationPreferences,
         blockedEntities: updated.blockedEntities ?? nextForm.blockedEntities,
       };
+      if (!isMountedRef.current) return;
       setForm(merged);
       setSettingsState(merged);
       applyTheme(merged.theme);
       markAutoSaved();
     } catch (err) {
+      if (!isMountedRef.current) return;
       setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar preferências.');
     }
@@ -698,6 +706,7 @@ export default function ConfiguracoesPage() {
       await updateGenrePreferences(preferences);
       markAutoSaved();
     } catch (err) {
+      if (!isMountedRef.current) return;
       setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar gêneros.');
     }
@@ -721,6 +730,7 @@ export default function ConfiguracoesPage() {
       await updateStreamingProviders(nextIds);
       markAutoSaved();
     } catch (err) {
+      if (!isMountedRef.current) return;
       setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar provedores.');
     }
@@ -754,6 +764,7 @@ export default function ConfiguracoesPage() {
       await updateNotificationPreferences(nextList);
       markAutoSaved();
     } catch (err) {
+      if (!isMountedRef.current) return;
       setAutoSaveStatus('error');
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar notificações.');
     }
@@ -3019,6 +3030,8 @@ export default function ConfiguracoesPage() {
         defaultMode={importModalMode}
         onClose={() => setImportModalOpen(false)}
         onImported={() => {
+          clearApiResponseCache();
+          window.dispatchEvent(new Event('claquet:library-updated'));
           setFeedback('Importação concluída e adicionada à sua biblioteca.');
         }}
       />

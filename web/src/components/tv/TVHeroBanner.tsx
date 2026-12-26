@@ -35,6 +35,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
   useEffect(() => {
     if (candidates.length <= 1 || paused) return;
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
       setActiveIndex((prev) => (prev + 1) % candidates.length);
     }, 10_000);
     return () => clearInterval(timer);
@@ -59,7 +62,11 @@ export const TVHeroBanner = memo(function TVHeroBanner({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setPaused(false);
+        }
+      }}
       style={{ contain: 'layout style paint' }}
       className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-white/10 bg-[#050811] min-h-[320px] sm:min-h-[380px] md:min-h-[58vh] flex items-end"
     >

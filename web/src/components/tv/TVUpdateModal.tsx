@@ -229,7 +229,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
   const updateBtnRef = useRef<HTMLButtonElement | null>(null);
   const laterBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const isBusy = status === 'downloading';
+  const isBusy = status === 'downloading' || status === 'installing';
 
   const handleDismiss = useCallback(() => {
     if (updateInfo.mandatory || isBusy) return;
@@ -301,11 +301,15 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
   }, []);
 
   useEffect(() => {
-    if (status !== 'downloading' || progress > 0) return;
+    if (status !== 'downloading') return;
 
     const stallTimer = window.setTimeout(() => {
       setStatus('error');
-      setErrorMessage('O download não iniciou. Verifique a conexão e tente novamente.');
+      setErrorMessage(
+        progress === 0
+          ? 'O download não iniciou. Verifique a conexão e tente novamente.'
+          : 'O download foi interrompido. Verifique a conexão e tente novamente.',
+      );
     }, 20000);
 
     return () => window.clearTimeout(stallTimer);
@@ -471,7 +475,7 @@ export function TVUpdateModal({ updateInfo, returnFocusEl, onClose }: TVUpdateMo
           </div>
         )}
 
-        {(isBusy || status === 'installing') && (
+        {isBusy && (
           <div className="mt-5">
             <div className="mb-2 flex items-center justify-between text-xs font-medium text-zinc-300">
               <span>

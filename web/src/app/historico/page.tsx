@@ -129,6 +129,14 @@ export default function HistoricoPage() {
   const [timelineView, setTimelineView] = useState<TimelineViewMode>('timeline');
   const [timelineOrder, setTimelineOrder] = useState<SortOrder>('desc');
   const [timelineSearch, setTimelineSearch] = useState('');
+  const [debouncedTimelineSearch, setDebouncedTimelineSearch] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedTimelineSearch(timelineSearch);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [timelineSearch]);
 
   const [addLogModalOpen, setAddLogModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -201,10 +209,14 @@ export default function HistoricoPage() {
   >([]);
   const [newBody, setNewBody] = useState('');
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editDiaryTitleQuery, setEditDiaryTitleQuery] = useState('');
+  const [editDiaryTitleSuggestions, setEditDiaryTitleSuggestions] = useState<
+    Array<{ id: number; title: string; type: string; releaseYear: number | null }>
+  >([]);
 
   useEffect(() => {
     const q = diaryTitleQuery.trim();
-    if ((!createOpen && !editingEntryId) || q.length < 2 || typeof getSearchSuggestions !== 'function') {
+    if (!createOpen || q.length < 2 || typeof getSearchSuggestions !== 'function') {
       setDiaryTitleSuggestions([]);
       return;
     }
@@ -222,7 +234,29 @@ export default function HistoricoPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [createOpen, editingEntryId, diaryTitleQuery]);
+  }, [createOpen, diaryTitleQuery]);
+
+  useEffect(() => {
+    const q = editDiaryTitleQuery.trim();
+    if (!editingEntryId || q.length < 2 || typeof getSearchSuggestions !== 'function') {
+      setEditDiaryTitleSuggestions([]);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void getSearchSuggestions(q)
+        .then((res) => {
+          if (active) setEditDiaryTitleSuggestions(res.contents ?? []);
+        })
+        .catch(() => {
+          if (active) setEditDiaryTitleSuggestions([]);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [editingEntryId, editDiaryTitleQuery]);
 
   // Edit diary state
   const [editDate, setEditDate] = useState('');
@@ -246,7 +280,7 @@ export default function HistoricoPage() {
     try {
       const res = await getTimeline(
         {
-          q: timelineSearch.trim() || undefined,
+          q: debouncedTimelineSearch.trim() || undefined,
           order: timelineOrder,
           type: timelineType || undefined,
           dateFrom: timelineDateFrom || undefined,
@@ -277,7 +311,7 @@ export default function HistoricoPage() {
     timelineDateTo,
     timelineOrder,
     timelinePage,
-    timelineSearch,
+    debouncedTimelineSearch,
     timelineType,
   ]);
 
@@ -428,7 +462,8 @@ export default function HistoricoPage() {
     setEditDate(entry.entryDate.slice(0, 10));
     setEditContentId(entry.contentId ? String(entry.contentId) : '');
     setEditContentTitle(entry.content?.title ?? '');
-    setDiaryTitleQuery('');
+    setEditDiaryTitleQuery('');
+    setEditDiaryTitleSuggestions([]);
     setEditBody(entry.body);
   }
 
@@ -575,10 +610,18 @@ export default function HistoricoPage() {
           </span>
           <div className="flex items-center gap-1" aria-label="Mapa de atividade dos últimos 30 dias">
             {Array.from({ length: 30 }).map((_, idx) => {
+              const toLocalDateKey = (date: Date) =>
+                `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
               const d = new Date();
               d.setDate(d.getDate() - (29 - idx));
-              const dayKey = d.toISOString().slice(0, 10);
-              const count = timelineItems.filter((it) => it.occurredAt.slice(0, 10) === dayKey).length;
+              const dayKey = toLocalDateKey(d);
+              const count = timelineItems.filter((it) => {
+                const parsed = new Date(it.occurredAt);
+                const itemKey = Number.isNaN(parsed.getTime())
+                  ? it.occurredAt.slice(0, 10)
+                  : toLocalDateKey(parsed);
+                return itemKey === dayKey;
+              }).length;
               const tone =
                 count >= 3
                   ? 'bg-emerald-400'
@@ -775,7 +818,10 @@ export default function HistoricoPage() {
               <input
                 type="search"
                 value={timelineSearch}
-                onChange={(e) => setTimelineSearch(e.target.value)}
+                onChange={(e) => {
+                  setTimelineSearch(e.target.value);
+                  setTimelinePage(1);
+                }}
                 placeholder="Filtrar histórico por título ou nota..."
                 aria-label="Filtrar histórico por título"
                 className="h-9 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] pl-9 pr-8 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none"
@@ -783,7 +829,10 @@ export default function HistoricoPage() {
               {timelineSearch ? (
                 <button
                   type="button"
-                  onClick={() => setTimelineSearch('')}
+                  onClick={() => {
+                    setTimelineSearch('');
+                    setTimelinePage(1);
+                  }}
                   aria-label="Limpar busca do histórico"
                   className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
                 >
@@ -1483,11 +1532,11 @@ export default function HistoricoPage() {
                           <Input
                             label="Título vinculado (opcional)"
                             name={`edit-content-${entry.id}`}
-                            value={editContentTitle || diaryTitleQuery}
+                            value={editContentTitle || editDiaryTitleQuery}
                             onChange={(event) => {
                               setEditContentId('');
                               setEditContentTitle('');
-                              setDiaryTitleQuery(event.target.value);
+                              setEditDiaryTitleQuery(event.target.value);
                             }}
                             placeholder="Busque pelo nome do filme ou série..."
                           />
@@ -1501,7 +1550,7 @@ export default function HistoricoPage() {
                                 onClick={() => {
                                   setEditContentId('');
                                   setEditContentTitle('');
-                                  setDiaryTitleQuery('');
+                                  setEditDiaryTitleQuery('');
                                 }}
                                 className="ml-2 font-semibold underline"
                               >
@@ -1509,17 +1558,17 @@ export default function HistoricoPage() {
                               </button>
                             </div>
                           ) : null}
-                          {!editContentId && diaryTitleSuggestions.length > 0 ? (
+                          {!editContentId && editDiaryTitleSuggestions.length > 0 ? (
                             <div className="absolute z-20 max-h-44 w-full overflow-y-auto rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] shadow-lg">
-                              {diaryTitleSuggestions.map((sug) => (
+                              {editDiaryTitleSuggestions.map((sug) => (
                                 <button
                                   key={sug.id}
                                   type="button"
                                   onClick={() => {
                                     setEditContentId(String(sug.id));
                                     setEditContentTitle(sug.title);
-                                    setDiaryTitleQuery('');
-                                    setDiaryTitleSuggestions([]);
+                                    setEditDiaryTitleQuery('');
+                                    setEditDiaryTitleSuggestions([]);
                                   }}
                                   className="flex w-full items-center justify-between px-3 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--bg-muted)]"
                                 >

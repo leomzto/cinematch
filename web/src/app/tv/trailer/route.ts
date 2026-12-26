@@ -79,6 +79,21 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hid
       if (p && p.event === 'command' && p.func && typeof player[p.func] === 'function') player[p.func]();
     } catch (x) {}
   });
+  window.addEventListener('keydown', function (e) {
+    var kc = e.keyCode || e.which;
+    var k = e.key;
+    if (kc === 461 || kc === 10009 || kc === 27 || k === 'Escape' || k === 'Backspace') {
+      try { e.preventDefault(); } catch (x) {}
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(
+            JSON.stringify({ event: 'claquet_trailer_back', keyCode: kc, key: k || 'Escape' }),
+            '*'
+          );
+        }
+      } catch (x) {}
+    }
+  });
   if (!keys.length) { fail(); return; }
   var s = document.createElement('script');
   s.src = 'https://www.youtube.com/iframe_api';

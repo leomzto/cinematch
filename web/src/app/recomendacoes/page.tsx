@@ -154,11 +154,12 @@ export default function RecomendacoesPage() {
 
   const recsSeqRef = useRef(0);
 
-  const loadAll = useCallback(async () => {
-    if (!isAuthenticated) return;
-    const seq = ++recsSeqRef.current;
-    setLoading(true);
-    setError(null);
+  const loadAll = useCallback(
+    async (silent = false) => {
+      if (!isAuthenticated) return;
+      const seq = ++recsSeqRef.current;
+      if (!silent) setLoading(true);
+      setError(null);
     try {
       const [recs, tasteData, hist] = await Promise.all([
         getRecommendations(),
@@ -187,7 +188,7 @@ export default function RecomendacoesPage() {
         err instanceof ApiError ? err.message : 'Não foi possível carregar suas recomendações.',
       );
     } finally {
-      if (seq === recsSeqRef.current) {
+      if (seq === recsSeqRef.current && !silent) {
         setLoading(false);
       }
     }
@@ -360,6 +361,7 @@ export default function RecomendacoesPage() {
         removeItemFromRecommendations(item.content.id);
       }, 220);
     } catch (err) {
+      setPendingMarkWatched(null);
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível marcar o título como assistido.',
       );
@@ -413,7 +415,10 @@ export default function RecomendacoesPage() {
       .flatMap((section) => section.items)
       .find(
         (item) =>
-          !shortOnly || !item.content.runtimeMinutes || item.content.runtimeMinutes <= 100,
+          !shortOnly ||
+          (item.content.type === 'MOVIE' &&
+            item.content.runtimeMinutes !== null &&
+            item.content.runtimeMinutes <= 100),
       ) ?? null;
   const featuredBackdrop = firstFeaturedItem
     ? getTmdbBackdropUrl(firstFeaturedItem.content.backdropPath, 'w1280') ||
@@ -800,7 +805,11 @@ export default function RecomendacoesPage() {
         <div className="space-y-10">
           {data.sections.map((section) => {
             const visibleSectionItems = section.items.filter(
-              (item) => !shortOnly || !item.content.runtimeMinutes || item.content.runtimeMinutes <= 100,
+              (item) =>
+                !shortOnly ||
+                (item.content.type === 'MOVIE' &&
+                  item.content.runtimeMinutes !== null &&
+                  item.content.runtimeMinutes <= 100),
             );
             if (visibleSectionItems.length === 0) return null;
             return (
@@ -1065,7 +1074,7 @@ export default function RecomendacoesPage() {
         open={Boolean(quickActionItem)}
         onClose={() => setQuickActionItem(null)}
         item={quickActionItem}
-        onItemUpdated={() => void loadAll()}
+        onItemUpdated={() => void loadAll(true)}
         onHidden={(hiddenId) => removeItemFromRecommendations(hiddenId)}
       />
     </div>

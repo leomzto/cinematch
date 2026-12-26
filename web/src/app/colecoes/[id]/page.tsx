@@ -190,6 +190,13 @@ export default function ColecaoDetailPage() {
     return path;
   }, [collection?.shareToken]);
 
+  async function hydrateSmartIfNeeded(updated: CollectionDetailDto): Promise<CollectionDetailDto> {
+    if (updated.kind === 'SMART') {
+      return getCollectionDetail(updated.id, { includeExcluded: true });
+    }
+    return updated;
+  }
+
   async function handleSaveMeta(event: React.FormEvent) {
     event.preventDefault();
     if (!collection) return;
@@ -205,7 +212,7 @@ export default function ColecaoDetailPage() {
         name: trimmed,
         description: editDescription.trim() || null,
       });
-      setCollection(updated);
+      setCollection(await hydrateSmartIfNeeded(updated));
       setEditingMeta(false);
       setFeedback('Detalhes da coleção atualizados.');
     } catch (err) {
@@ -221,8 +228,9 @@ export default function ColecaoDetailPage() {
     setError(null);
     try {
       const updated = await updateCollection(collection.id, { pinned: !collection.pinned });
-      setCollection(updated);
-      setFeedback(updated.pinned ? 'Coleção fixada.' : 'Coleção desafixada.');
+      const hydrated = await hydrateSmartIfNeeded(updated);
+      setCollection(hydrated);
+      setFeedback(hydrated.pinned ? 'Coleção fixada.' : 'Coleção desafixada.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao fixar coleção.');
     } finally {
@@ -288,7 +296,7 @@ export default function ColecaoDetailPage() {
     setError(null);
     try {
       const updated = await reorderCollectionItems(collection.id, orderedContentIds);
-      setCollection(updated);
+      setCollection(await hydrateSmartIfNeeded(updated));
       setFeedback('Ordem da coleção atualizada.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao reordenar itens.');
@@ -353,9 +361,10 @@ export default function ColecaoDetailPage() {
             ? (nextContentId ?? coverContentIdDraft ?? includedItems[0]?.contentId ?? null)
             : null,
       });
-      setCollection(updated);
-      setCoverModeDraft(updated.coverMode);
-      setCoverContentIdDraft(updated.coverContentId);
+      const hydrated = await hydrateSmartIfNeeded(updated);
+      setCollection(hydrated);
+      setCoverModeDraft(hydrated.coverMode);
+      setCoverContentIdDraft(hydrated.coverContentId);
       setFeedback('Modo de capa atualizado.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao atualizar capa.');
@@ -371,8 +380,9 @@ export default function ColecaoDetailPage() {
     setError(null);
     try {
       const updated = await uploadCollectionCover(collection.id, file);
-      setCollection(updated);
-      setCoverModeDraft(updated.coverMode);
+      const hydrated = await hydrateSmartIfNeeded(updated);
+      setCollection(hydrated);
+      setCoverModeDraft(hydrated.coverMode);
       setFeedback('Capa personalizada enviada com sucesso.');
     } catch (err) {
       setError(

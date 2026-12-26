@@ -80,8 +80,8 @@ type SubtitleColor = 'white' | 'yellow';
 const SEEK_COALESCE_MS = 150;
 const SEEK_HOLD_INITIAL_DELAY_MS = 260;
 const SEEK_HOLD_INTERVAL_MS = 150;
-const SUBTITLE_DELAY_MIN = -2;
-const SUBTITLE_DELAY_MAX = 2;
+const SUBTITLE_DELAY_MIN = -10;
+const SUBTITLE_DELAY_MAX = 10;
 const SUBTITLE_DELAY_STEP = 0.5;
 
 function formatSubtitleDelay(delaySeconds: number): string {
@@ -558,6 +558,9 @@ export function TVPlayerOverlay({
   }, [totalButtons]);
 
   useEffect(() => {
+    setSecondarySubtitleIndex(null);
+    lastSecondarySubtitleTextRef.current = '';
+    setActiveSecondarySubtitleLines([]);
     const tracks = activeSource?.subtitleTracks ?? [];
     if (tracks.length === 0) {
       setSelectedSubtitleIndex(0);
@@ -648,6 +651,10 @@ export function TVPlayerOverlay({
           lastSubtitleTextRef.current = '';
           setActiveSubtitleLines([]);
         }
+        if (lastSecondarySubtitleTextRef.current !== '') {
+          lastSecondarySubtitleTextRef.current = '';
+          setActiveSecondarySubtitleLines([]);
+        }
         return;
       }
       const cues = parsedSubtitleCues[selectedSubtitleIndex] ?? [];
@@ -656,13 +663,13 @@ export function TVPlayerOverlay({
           lastSubtitleTextRef.current = '';
           setActiveSubtitleLines([]);
         }
-        return;
-      }
-      const lines = getActiveSubtitleCues(cues, timeSeconds, subtitleDelaySeconds);
-      const joined = lines.join('\n');
-      if (joined !== lastSubtitleTextRef.current) {
-        lastSubtitleTextRef.current = joined;
-        setActiveSubtitleLines(lines);
+      } else {
+        const lines = getActiveSubtitleCues(cues, timeSeconds, subtitleDelaySeconds);
+        const joined = lines.join('\n');
+        if (joined !== lastSubtitleTextRef.current) {
+          lastSubtitleTextRef.current = joined;
+          setActiveSubtitleLines(lines);
+        }
       }
 
       if (secondarySubtitleIndex !== null && secondarySubtitleIndex !== selectedSubtitleIndex) {
@@ -801,6 +808,38 @@ export function TVPlayerOverlay({
     return () => clearInterval(slideTimer);
   }, [screensaverActive]);
 
+  const handleSourceFailure = useCallback(() => {
+    setBuffering(false);
+    isChangingEpisodeRef.current = false;
+    const video = videoRef.current;
+    const savedPos =
+      video && video.currentTime > 3 ? video.currentTime : lastKnownPositionRef.current;
+    if (savedPos > 3) {
+      resumeOverridePositionRef.current = savedPos;
+      if (!retriedAfterPauseRef.current) {
+        retriedAfterPauseRef.current = true;
+        setReloadNonce((n) => n + 1);
+        return;
+      }
+    }
+    let nextIdx = activeSourceIndex + 1;
+    while (
+      nextIdx < sources.length &&
+      sourceAvailabilityRef.current[nextIdx] === 'unavailable'
+    ) {
+      nextIdx += 1;
+    }
+    if (nextIdx < sources.length) {
+      setActiveSourceIndex(nextIdx);
+      return;
+    }
+    const providerLabel = activeSource?.providerName ?? 'atual';
+    setErrorMsg(`Falha ao carregar fonte (${providerLabel}). Troque de fonte no menu.`);
+  }, [activeSource?.providerName, activeSourceIndex, sources.length]);
+
+  const handleSourceFailureRef = useRef(handleSourceFailure);
+  handleSourceFailureRef.current = handleSourceFailure;
+
   // Carrega stream (HLS.js ou nativo)
   useEffect(() => {
     const video = videoRef.current;
@@ -814,31 +853,9 @@ export function TVPlayerOverlay({
 
     cleanupMediaEngines(video, hlsRef, dashRef, undefined, false);
 
-    const handleSourceFailure = () => {
+    const onEngineFatalError = () => {
       if (cancelled) return;
-      setBuffering(false);
-      isChangingEpisodeRef.current = false;
-      const savedPos = video.currentTime > 3 ? video.currentTime : lastKnownPositionRef.current;
-      if (savedPos > 3) {
-        resumeOverridePositionRef.current = savedPos;
-        if (!retriedAfterPauseRef.current) {
-          retriedAfterPauseRef.current = true;
-          setReloadNonce((n) => n + 1);
-          return;
-        }
-      }
-      let nextIdx = activeSourceIndex + 1;
-      while (
-        nextIdx < sources.length &&
-        sourceAvailabilityRef.current[nextIdx] === 'unavailable'
-      ) {
-        nextIdx += 1;
-      }
-      if (nextIdx < sources.length) {
-        setActiveSourceIndex(nextIdx);
-        return;
-      }
-      setErrorMsg(`Falha ao carregar fonte (${activeSource.providerName}). Troque de fonte no menu.`);
+      handleSourceFailureRef.current();
     };
 
     const seekAndPlay = () => {
@@ -865,7 +882,7 @@ export function TVPlayerOverlay({
           isCancelled: () => cancelled,
           onAudioTracks: setInternalAudioTracks,
           onSelectedAudioIndex: setSelectedInternalAudioIndex,
-          onFatalError: handleSourceFailure,
+          onFatalError: onEngineFatalError,
           onStreamInitialized: seekAndPlay,
           autoSelectPtBr: preferences.preferredAudioMode !== 'legendado',
         });
@@ -881,7 +898,7 @@ export function TVPlayerOverlay({
           isCancelled: () => cancelled,
           onAudioTracks: setInternalAudioTracks,
           onSelectedAudioIndex: setSelectedInternalAudioIndex,
-          onFatalError: handleSourceFailure,
+          onFatalError: onEngineFatalError,
           onManifestParsed: seekAndPlay,
           onNativeFallback: seekAndPlay,
           autoSelectPtBr: preferences.preferredAudioMode !== 'legendado',
@@ -1204,13 +1221,23 @@ export function TVPlayerOverlay({
       if (key === '[') {
         e.preventDefault();
         showHudTemporarily();
-        setSubtitleDelaySeconds((prev) => Number(Math.max(-10, prev - 0.5).toFixed(1)));
+        setSubtitleDelaySeconds((prev) =>
+          Math.max(
+            SUBTITLE_DELAY_MIN,
+            Math.round((prev - SUBTITLE_DELAY_STEP) * 10) / 10,
+          ),
+        );
         return;
       }
       if (key === ']') {
         e.preventDefault();
         showHudTemporarily();
-        setSubtitleDelaySeconds((prev) => Number(Math.min(10, prev + 0.5).toFixed(1)));
+        setSubtitleDelaySeconds((prev) =>
+          Math.min(
+            SUBTITLE_DELAY_MAX,
+            Math.round((prev + SUBTITLE_DELAY_STEP) * 10) / 10,
+          ),
+        );
         return;
       }
       if (key === 'MediaStepForward') {
@@ -1397,8 +1424,6 @@ export function TVPlayerOverlay({
         return;
       }
 
-      showHudTemporarily();
-
       if (nextEpCountdownRef.current !== null && nextEpisode && onSelectEpisode) {
         const cancelBtn = document.getElementById('tv-next-ep-cancel-btn');
         const playBtn = document.getElementById('tv-next-ep-play-btn');
@@ -1420,6 +1445,10 @@ export function TVPlayerOverlay({
           (document.activeElement as HTMLButtonElement).click();
           return;
         }
+      }
+
+      if (nextEpCountdownRef.current === null) {
+        showHudTemporarily();
       }
 
       if (isUp) {
@@ -1628,21 +1657,7 @@ export function TVPlayerOverlay({
             onProgress(d, d);
           }
         }}
-        onError={() => {
-          setBuffering(false);
-          isChangingEpisodeRef.current = false;
-          if (lastKnownPositionRef.current > 3 && !retriedAfterPauseRef.current) {
-            retriedAfterPauseRef.current = true;
-            resumeOverridePositionRef.current = lastKnownPositionRef.current;
-            setReloadNonce((n) => n + 1);
-            return;
-          }
-          if (activeSourceIndex + 1 < sources.length) {
-            setActiveSourceIndex(activeSourceIndex + 1);
-            return;
-          }
-          setErrorMsg('Erro ao reproduzir este stream. Tente outra fonte em "Fontes".');
-        }}
+        onError={handleSourceFailure}
       >
         {subtitlesEnabled &&
           subtitleTracks.map((sub, i) => {
@@ -2317,7 +2332,7 @@ export function TVPlayerOverlay({
                 </div>
               </div>
 
-              {/* Atraso (-2s a +2s em passos de 0.5s) */}
+              {/* Atraso (-10s a +10s em passos de 0.5s) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">

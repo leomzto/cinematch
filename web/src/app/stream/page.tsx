@@ -413,12 +413,15 @@ export default function CineStreamHomePage() {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
 
   const [streamMode, setStreamMode] = useState<StreamModality>('catalog');
-  const [catalogSource, setCatalogSource] = useState<CatalogSourceMode>(() => {
-    if (typeof window === 'undefined') return 'tmdb';
-    return window.localStorage.getItem(CATALOG_SOURCE_STORAGE_KEY) === 'addons'
-      ? 'addons'
-      : 'tmdb';
-  });
+  const [catalogSource, setCatalogSource] = useState<CatalogSourceMode>('tmdb');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = window.localStorage.getItem(CATALOG_SOURCE_STORAGE_KEY);
+    if (saved === 'addons') {
+      setCatalogSource('addons');
+    }
+  }, []);
   const [activeType, setActiveType] = useState<'ALL' | ContentType>('ALL');
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');

@@ -391,6 +391,7 @@ export default function CoopRoomPage() {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (confirmModal !== null) return;
       if (!nextDeckItem || room?.status !== 'OPEN' || activeRound?.status !== 'ACTIVE') return;
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
@@ -409,7 +410,7 @@ export default function CoopRoomPage() {
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [nextDeckItem, room?.status, activeRound?.status, handleVote, handleSkip]);
+  }, [confirmModal, nextDeckItem, room?.status, activeRound?.status, handleVote, handleSkip]);
 
   async function handleJoinCurrentRoom(event: React.FormEvent) {
     event.preventDefault();

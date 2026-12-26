@@ -23,6 +23,7 @@ import {
   type CinestreamAddonView,
   type DirectoryAddonSummary,
 } from '@/lib/cinestream-addons-api';
+import { checkAndroidAppUpdate } from './TVUpdateModal';
 import {
   CLAQUET_APP_VERSION,
   getTVDiagnosticErrors,
@@ -40,6 +41,7 @@ interface TVSettingsViewProps {
     notes?: string;
     apkUrl?: string;
     mandatory?: boolean;
+    sha256?: string;
   }) => void;
   platformLabel?: string;
 }
@@ -168,16 +170,14 @@ export function TVSettingsView({
     setCheckingUpdate(true);
     setUpdateFeedback(null);
     try {
-      const packagedBase =
-        process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '') ||
-        'https://cinematch-azure.vercel.app';
-      const versionUrl =
-        process.env.NEXT_PUBLIC_TV_PACKAGED === '1' ||
-        (typeof window !== 'undefined' &&
-          (window.location.protocol === 'file:' || window.location.hostname === 'localhost'))
-          ? `${packagedBase}/api/app-version?platform=tv`
-          : '/api/app-version?platform=tv';
-      const resp = await fetch(versionUrl, { cache: 'no-store' });
+      const tvPlatform =
+        typeof document !== 'undefined' ? document.documentElement.dataset.tvPlatform : undefined;
+      if (tvPlatform === 'tizen' || tvPlatform === 'webos') {
+        setUpdateFeedback('Smart TVs Tizen/webOS são atualizadas via pacote da loja/instalador.');
+        return;
+      }
+
+      const update = await checkAndroidAppUpdate('tv', true);
       const nowIso = new Date().toISOString();
       if (typeof window !== 'undefined') {
         try {
@@ -187,59 +187,17 @@ export function TVSettingsView({
         }
       }
       setLastUpdateCheck(nowIso);
-      if (!resp.ok) {
-        setUpdateFeedback('Não foi possível verificar atualizações agora.');
-        return;
-      }
-      const data = (await resp.json()) as {
-        version?: string;
-        latestVersion?: string;
-        versionCode?: number;
-        changelog?: string;
-        notes?: string;
-        apkUrl?: string;
-        mandatory?: boolean;
-        tv?: {
-          version?: string;
-          versionCode?: number;
-          apkUrl?: string;
-          mandatory?: boolean;
-        };
-      };
-      const target = data.tv ?? data;
-      const latest = target.version || data.latestVersion || data.version;
-      const resolvedApkUrl = target.apkUrl || data.apkUrl;
-      const resolvedVersionCode = target.versionCode ?? data.versionCode;
-      const resolvedMandatory = target.mandatory ?? data.mandatory;
-      const resolvedNotes = data.changelog || data.notes;
-      const normalizeVer = (v?: string | null) => String(v ?? '').trim().replace(/^v/i, '');
-      const compareSemver = (a: string, b: string) => {
-        const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
-        const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
-        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-          const da = pa[i] ?? 0;
-          const db = pb[i] ?? 0;
-          if (da !== db) return da - db;
-        }
-        return 0;
-      };
-      const tvPlatform =
-        typeof document !== 'undefined' ? document.documentElement.dataset.tvPlatform : undefined;
-      if (tvPlatform === 'tizen' || tvPlatform === 'webos') {
-        setUpdateFeedback('Smart TVs Tizen/webOS são atualizadas via pacote da loja/instalador.');
-        return;
-      }
-      const normLatest = normalizeVer(latest);
-      const normCurrent = normalizeVer(CLAQUET_APP_VERSION);
-      if (latest && normLatest && compareSemver(normLatest, normCurrent) > 0 && resolvedApkUrl && onUpdateAvailable) {
+
+      if (update && onUpdateAvailable) {
         onUpdateAvailable({
-          version: latest,
-          versionCode: resolvedVersionCode,
-          notes: resolvedNotes,
-          apkUrl: resolvedApkUrl,
-          mandatory: resolvedMandatory,
+          version: update.version,
+          versionCode: update.versionCode,
+          notes: update.changelog,
+          apkUrl: update.apkUrl,
+          mandatory: update.mandatory,
+          sha256: update.sha256,
         });
-        setUpdateFeedback(`Nova versão ${latest} disponível.`);
+        setUpdateFeedback(`Nova versão ${update.version} disponível.`);
       } else {
         setUpdateFeedback('App já está na versão mais recente.');
       }
@@ -285,9 +243,12 @@ export function TVSettingsView({
   }, []);
 
   useEffect(() => {
-    if (storeOpen) {
+    if (!storeOpen) return;
+    const delay = storeSearch.trim() ? 300 : 0;
+    const timer = window.setTimeout(() => {
       void loadStore(storeSearch);
-    }
+    }, delay);
+    return () => window.clearTimeout(timer);
   }, [storeOpen, storeSearch, loadStore]);
 
   const handleImportManifest = async (e: React.FormEvent) => {
@@ -382,7 +343,11 @@ export function TVSettingsView({
             <button
               type="button"
               onClick={() => void loadAddons()}
-              className="touch-manipulation rounded-xl border border-white/15 bg-white/10 p-2"
+              className={`touch-manipulation rounded-xl border p-2 ${
+                isLight
+                  ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                  : 'border-white/15 bg-white/10'
+              }`}
               aria-label="Atualizar add-ons"
             >
               <RefreshCw className="h-4 w-4" />
@@ -431,7 +396,11 @@ export function TVSettingsView({
 
         {/* Loja de Addons integrada na TV/Web */}
         {storeOpen && (
-          <div className="space-y-3 rounded-2xl border border-white/15 bg-black/25 p-4">
+          <div
+            className={`space-y-3 rounded-2xl border p-4 ${
+              isLight ? 'border-slate-200 bg-slate-50' : 'border-white/15 bg-black/25'
+            }`}
+          >
             <div data-tv-nav-row="settings-store-search" className="flex items-center gap-2">
               <Search className="h-4 w-4 opacity-60" />
               <input
@@ -462,7 +431,9 @@ export function TVSettingsView({
                 {storeAddons.map((st) => (
                   <div
                     key={st.uuid}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-white/5 p-3"
+                    className={`flex flex-col justify-between gap-3 rounded-xl border p-3 ${
+                      isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-white/5'
+                    }`}
                   >
                     <div>
                       <p className="truncate text-sm font-bold">{st.name}</p>
@@ -521,7 +492,9 @@ export function TVSettingsView({
                     className={`touch-manipulation rounded-lg px-3 py-1.5 text-xs font-bold ${
                       addon.enabledForUser
                         ? 'bg-emerald-500/20 text-emerald-400'
-                        : 'bg-white/10 text-slate-400'
+                        : isLight
+                          ? 'bg-slate-200 text-slate-600'
+                          : 'bg-white/10 text-slate-400'
                     }`}
                   >
                     {addon.enabledForUser ? 'Ativo' : 'Desativado'}
@@ -658,7 +631,11 @@ export function TVSettingsView({
                     subtitleOffsetSec: Math.max(-2, Number(((preferences.subtitleOffsetSec ?? 0) - 0.5).toFixed(1))),
                   })
                 }
-                className="touch-manipulation rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
+                className={`touch-manipulation rounded-xl border px-3 py-2 text-xs font-bold ${
+                  isLight
+                    ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                    : 'border-white/15 bg-white/10'
+                }`}
               >
                 -0.5s
               </button>
@@ -676,7 +653,11 @@ export function TVSettingsView({
                     subtitleOffsetSec: Math.min(2, Number(((preferences.subtitleOffsetSec ?? 0) + 0.5).toFixed(1))),
                   })
                 }
-                className="touch-manipulation rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold"
+                className={`touch-manipulation rounded-xl border px-3 py-2 text-xs font-bold ${
+                  isLight
+                    ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                    : 'border-white/15 bg-white/10'
+                }`}
               >
                 +0.5s
               </button>
@@ -697,7 +678,9 @@ export function TVSettingsView({
             className={`inline-flex touch-manipulation items-center rounded-xl border px-4 py-2 text-xs font-bold ${
               preferences.autoplayNextEpisode
                 ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
-                : 'border-white/15 bg-white/5 opacity-70'
+                : isLight
+                  ? 'border-slate-300 bg-slate-100 text-slate-700'
+                  : 'border-white/15 bg-white/5 opacity-70'
             }`}
           >
             {preferences.autoplayNextEpisode && <Check className="mr-2 h-3.5 w-3.5" />}
@@ -719,7 +702,11 @@ export function TVSettingsView({
                 theme: preferences.theme === 'dark' ? 'light' : 'dark',
               })
             }
-            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold ${
+              isLight
+                ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                : 'border-white/15 bg-white/10'
+            }`}
           >
             {isLight ? <Moon className="mr-2 h-4 w-4" /> : <Sun className="mr-2 h-4 w-4" />}
             Tema: {isLight ? 'Light Mode' : 'Dark Mode'}
@@ -733,7 +720,11 @@ export function TVSettingsView({
                 cardDensity: preferences.cardDensity === 'comfortable' ? 'compact' : 'comfortable',
               })
             }
-            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold"
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold ${
+              isLight
+                ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                : 'border-white/15 bg-white/10'
+            }`}
           >
             Densidade: {preferences.cardDensity === 'comfortable' ? 'Confortável' : 'Compacta'}
           </button>
@@ -750,7 +741,9 @@ export function TVSettingsView({
             className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               preferences.introSplashEnabled
                 ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
-                : 'border-white/15 bg-white/10 opacity-75'
+                : isLight
+                  ? 'border-slate-300 bg-slate-100 text-slate-700'
+                  : 'border-white/15 bg-white/10 opacity-75'
             }`}
           >
             <Volume2 className="mr-2 h-4 w-4" />
@@ -804,11 +797,11 @@ export function TVSettingsView({
             <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">Verde: Minha Lista</span>
             <span className="rounded bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-300">Amarelo: Buscar</span>
             <span className="rounded bg-sky-500/20 px-2 py-0.5 font-semibold text-sky-300">Azul / Info: Perfil</span>
-            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">CH+/CH-: Pular 3 linhas</span>
-            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">[ / ]: Delay legenda</span>
-            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">Captions: Legendas</span>
-            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">Audio: Áudio/Fontes</span>
-            <span className="rounded bg-white/10 px-2 py-0.5 font-semibold">Stop: Sair do Player</span>
+            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>CH+/CH-: Pular 3 linhas</span>
+            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>[ / ]: Delay legenda</span>
+            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Captions: Legendas</span>
+            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Audio: Áudio/Fontes</span>
+            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Stop: Sair do Player</span>
           </div>
         </div>
       </section>
@@ -826,7 +819,11 @@ export function TVSettingsView({
             type="button"
             aria-label="Atualizar diagnóstico técnico"
             onClick={() => void loadDiagnostics()}
-            className="touch-manipulation rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold"
+            className={`touch-manipulation rounded-lg border px-3 py-1.5 text-[11px] font-bold ${
+              isLight
+                ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                : 'border-white/15 bg-white/10'
+            }`}
           >
             Atualizar
           </button>

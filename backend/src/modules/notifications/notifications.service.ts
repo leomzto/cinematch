@@ -246,6 +246,7 @@ export class NotificationsService {
 
   async evaluateNotifications(userId: string) {
     const now = new Date();
+    const endOfTodayUtc = new Date(`${now.toISOString().slice(0, 10)}T23:59:59.999Z`);
     const [settings, prefs, releaseAlerts, wishlistItems, userSeriesList] = await Promise.all([
       this.prisma.userSettings.findUnique({
         where: { userId },
@@ -279,11 +280,17 @@ export class NotificationsService {
               seasons: {
                 include: {
                   episodes: {
-                    include: {
-                      userProgress: {
-                        where: { userId },
-                        select: { watched: true },
+                    where: {
+                      airDate: {
+                        not: null,
+                        lte: endOfTodayUtc,
                       },
+                    },
+                    select: {
+                      id: true,
+                      episodeNumber: true,
+                      name: true,
+                      airDate: true,
                     },
                   },
                 },
@@ -372,6 +379,28 @@ export class NotificationsService {
 
     // 2. New aired episodes & new seasons (UserSeries with notifyNewEpisodes !== false)
     if (globalNewEpisodeEnabled || globalNewSeasonEnabled) {
+      const airedEpisodeIds = globalNewEpisodeEnabled
+        ? userSeriesList
+            .filter((us) => us.notifyNewEpisodes !== false)
+            .flatMap((us) =>
+              us.series.seasons.flatMap((season) => season.episodes.map((ep) => ep.id)),
+            )
+        : [];
+      const watchedEpisodeIds = new Set<number>();
+      if (airedEpisodeIds.length > 0 && this.prisma.userEpisodeProgress) {
+        const progressRows = await this.prisma.userEpisodeProgress.findMany({
+          where: {
+            userId,
+            episodeId: { in: airedEpisodeIds },
+            watched: true,
+          },
+          select: { episodeId: true },
+        });
+        for (const row of progressRows) {
+          watchedEpisodeIds.add(row.episodeId);
+        }
+      }
+
       for (const us of userSeriesList) {
         if (us.notifyNewEpisodes === false) {
           continue;
@@ -409,7 +438,7 @@ export class NotificationsService {
 
           for (const ep of season.episodes) {
             if (!isEpisodeAired(ep.airDate, now)) continue;
-            const watched = ep.userProgress[0]?.watched === true;
+            const watched = watchedEpisodeIds.has(ep.id);
             if (watched) continue;
 
             const dedupeKey = `episode:${ep.id}`;

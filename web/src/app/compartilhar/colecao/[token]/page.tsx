@@ -10,7 +10,13 @@ import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/context/AuthContext';
-import { ApiError, createCollection, getSharedCollection, getTmdbPosterUrl } from '@/lib/api';
+import {
+  ApiError,
+  addCollectionItem,
+  createCollection,
+  getSharedCollection,
+  getTmdbPosterUrl,
+} from '@/lib/api';
 import type { SharedCollectionDto } from '@/lib/types';
 
 export default function SharedCollectionPage() {
@@ -169,13 +175,19 @@ export default function SharedCollectionPage() {
                     if (!collection || cloning) return;
                     setCloning(true);
                     setCloneError(null);
+                    const allIds = sortedItems.map((it) => it.content.id);
+                    const baseName = collection.name.trim().slice(0, 112);
                     void createCollection({
-                      name: `${collection.name} (Cópia)`,
+                      name: `${baseName} (Cópia)`,
                       description: collection.description ?? undefined,
                       kind: 'MANUAL',
-                      initialContentIds: sortedItems.map((it) => it.content.id),
+                      initialContentIds: allIds.slice(0, 200),
                     })
-                      .then((created) => {
+                      .then(async (created) => {
+                        for (let i = 200; i < allIds.length; i += 200) {
+                          const chunk = allIds.slice(i, i + 200);
+                          await Promise.all(chunk.map((cid) => addCollectionItem(created.id, cid)));
+                        }
                         router.push(`/colecoes/${created.id}`);
                       })
                       .catch((err) => {

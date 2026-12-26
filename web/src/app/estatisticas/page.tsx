@@ -230,15 +230,45 @@ export default function EstatisticasPage() {
         </Card>
       ) : overview ? (
         <>
+          {overview.totals.watchedMovies === 0 &&
+          overview.totals.watchedEpisodes === 0 &&
+          overview.totals.totalSessions === 0 &&
+          overview.totals.totalDiaryEntries === 0 ? (
+            <Card className="space-y-3 border-[var(--primary)]/30 bg-[var(--bg-elevated)] p-6 text-center">
+              <h2 className="text-lg font-bold text-[var(--text)]">
+                Seu painel de estatísticas ainda está vazio
+              </h2>
+              <p className="mx-auto max-w-lg text-sm text-[var(--text-muted)]">
+                Explore filmes e séries para marcar o que já assistiu ou registre suas primeiras
+                sessões no histórico para desbloquear gráficos, recordes e o seu Claquet Wrapped.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3 pt-1">
+                <Link
+                  href="/descoberta"
+                  className="touch-manipulation rounded-[6px] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary-hover)]"
+                >
+                  Explorar catálogo
+                </Link>
+                <Link
+                  href="/historico"
+                  className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--bg)]"
+                >
+                  Ir para o histórico
+                </Link>
+              </div>
+            </Card>
+          ) : null}
+
           {/* Claquet Wrapped — Cartão Resumo Compartilhável */}
           <Card className="flex flex-wrap items-center justify-between gap-4 border-[var(--primary)]/30 bg-gradient-to-r from-[var(--primary)]/10 via-[var(--surface)] to-emerald-500/10 p-5">
             <div className="space-y-1">
               <p className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">
-                Claquet Wrapped · {overview.year ?? currentYear}
+                Claquet Wrapped · Em {selectedYear || (overview.year ?? currentYear)}
               </p>
               <p className="text-sm font-semibold text-[var(--text)]">
-                {overview.yearTotals?.watchedMovies ?? overview.totals.watchedMovies} filmes ·{' '}
-                {overview.totals.watchedSeries} séries ({overview.totals.watchedEpisodes} episódios) ·{' '}
+                {overview.yearTotals?.watchedMovies ?? overview.totals.watchedMovies} filmes em{' '}
+                {selectedYear || (overview.year ?? currentYear)} ·{' '}
+                {overview.totals.watchedSeries} séries ({overview.totals.watchedEpisodes} episódios no histórico total) ·{' '}
                 {overview.totals.favoritesCount} favoritos
               </p>
             </div>
@@ -318,7 +348,7 @@ export default function EstatisticasPage() {
           <section aria-labelledby="kpi-heading" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="kpi-heading" className="text-lg font-semibold text-[var(--text)]">
-                Resumo geral e do ano {overview.year ?? currentYear}
+                Histórico total e resumo em {selectedYear || (overview.year ?? currentYear)}
               </h2>
               <div className="flex flex-wrap gap-2 text-xs text-[var(--text-muted)]">
                 <Badge>{overview.totals.wishlistCount} na Watchlist</Badge>
@@ -330,12 +360,14 @@ export default function EstatisticasPage() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Card className="space-y-2 p-5">
                 <div className="flex items-center justify-between text-[var(--text-muted)]">
-                  <span className="text-xs font-semibold uppercase tracking-wider">Filmes assistidos</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider">
+                    Filmes assistidos (Histórico total)
+                  </span>
                   <Film className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                 </div>
                 <p className="text-3xl font-bold text-[var(--text)]">{overview.totals.watchedMovies}</p>
                 <p className="text-xs text-[var(--text-muted)]">
-                  No ano ({overview.year ?? currentYear}):{' '}
+                  Em {selectedYear || (overview.year ?? currentYear)}:{' '}
                   <strong className="text-[var(--text)]">
                     {overview.yearTotals?.watchedMovies ?? 0}
                   </strong>
@@ -344,7 +376,9 @@ export default function EstatisticasPage() {
 
               <Card className="space-y-2 p-5">
                 <div className="flex items-center justify-between text-[var(--text-muted)]">
-                  <span className="text-xs font-semibold uppercase tracking-wider">Séries &amp; Episódios</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider">
+                    Séries &amp; Episódios (Histórico total)
+                  </span>
                   <Tv className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                 </div>
                 <p className="text-3xl font-bold text-[var(--text)]">
@@ -361,14 +395,16 @@ export default function EstatisticasPage() {
 
               <Card className="space-y-2 p-5">
                 <div className="flex items-center justify-between text-[var(--text-muted)]">
-                  <span className="text-xs font-semibold uppercase tracking-wider">Tempo assistido</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider">
+                    Tempo assistido (Histórico total)
+                  </span>
                   <Clock className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
                 </div>
                 <p className="text-3xl font-bold text-[var(--text)]">
                   {formatMinutes(overview.totals.totalWatchMinutes)}
                 </p>
                 <p className="text-xs text-[var(--text-muted)]">
-                  No ano:{' '}
+                  Em {selectedYear || (overview.year ?? currentYear)}:{' '}
                   <strong className="text-[var(--text)]">
                     {formatMinutes(overview.yearTotals?.totalWatchMinutes ?? 0)}
                   </strong>{' '}
@@ -399,7 +435,7 @@ export default function EstatisticasPage() {
                 <div>
                   <h2 className="text-lg font-bold text-[var(--text)]">Distribuição de notas (N2)</h2>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Baseada na nota efetiva (nota principal ou média derivada das sessões).
+                    Histórico total • nota efetiva ou média derivada das sessões.
                   </p>
                 </div>
                 <div className="text-right">
@@ -446,7 +482,9 @@ export default function EstatisticasPage() {
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-bold text-[var(--text)]">Atividade mensal</h2>
+                  <h2 className="text-lg font-bold text-[var(--text)]">
+                    Atividade mensal · Em {selectedYear || (overview.year ?? currentYear)}
+                  </h2>
                   <p className="text-xs text-[var(--text-muted)]">
                     Filmes, episódios e sessões registrados por mês.
                   </p>
@@ -514,7 +552,10 @@ export default function EstatisticasPage() {
           {/* Breakdowns: Top Genres, Decades, Countries, People */}
           <div className="grid gap-6 md:grid-cols-2">
             <Card className="space-y-4">
-              <h2 className="text-lg font-bold text-[var(--text)]">Top gêneros</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-[var(--text)]">Top gêneros</h2>
+                <span className="text-[11px] text-[var(--text-muted)]">Histórico total</span>
+              </div>
               {overview.topGenres.length === 0 ? (
                 <p className="text-sm text-[var(--text-muted)]">Nenhum gênero contabilizado ainda.</p>
               ) : (
@@ -538,7 +579,10 @@ export default function EstatisticasPage() {
             </Card>
 
             <Card className="space-y-4">
-              <h2 className="text-lg font-bold text-[var(--text)]">Por década</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-[var(--text)]">Por década</h2>
+                <span className="text-[11px] text-[var(--text-muted)]">Histórico total</span>
+              </div>
               {overview.byDecade.length === 0 ? (
                 <p className="text-sm text-[var(--text-muted)]">Nenhuma década contabilizada ainda.</p>
               ) : (
@@ -562,10 +606,13 @@ export default function EstatisticasPage() {
             </Card>
 
             <Card className="space-y-4">
-              <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
-                <Globe2 className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                Principais países
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
+                  <Globe2 className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                  Principais países
+                </h2>
+                <span className="text-[11px] text-[var(--text-muted)]">Histórico total</span>
+              </div>
               {overview.topCountries.length === 0 ? (
                 <p className="text-sm text-[var(--text-muted)]">Nenhum país contabilizado ainda.</p>
               ) : (
@@ -589,10 +636,13 @@ export default function EstatisticasPage() {
             </Card>
 
             <Card className="space-y-4">
-              <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
-                <Users className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                Pessoas mais assistidas
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
+                  <Users className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                  Pessoas mais assistidas
+                </h2>
+                <span className="text-[11px] text-[var(--text-muted)]">Histórico total</span>
+              </div>
               {overview.topPeople.length === 0 ? (
                 <p className="text-sm text-[var(--text-muted)]">Nenhuma pessoa contabilizada ainda.</p>
               ) : (

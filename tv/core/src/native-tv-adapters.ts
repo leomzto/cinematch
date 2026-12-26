@@ -156,20 +156,7 @@ export function initNativeTvAdapters(): void {
       }
     });
 
-    // Samsung Tizen: tecla dedicada Exit (10182) encerra o app nativo de forma limpa
     (w as Window & { __claquetTvAdapterReady?: boolean }).__claquetTvAdapterReady = true;
-    window.addEventListener('keydown', (ev: KeyboardEvent) => {
-      if (ev.keyCode === 10182 || ev.key === 'Exit') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
-        } catch {
-          // ignore
-        }
-        w.ClaquetNativeApp?.exitApp?.();
-      }
-    });
 
     document.addEventListener('cursorStateChange', (ev: Event) => {
       const detail = (ev as CustomEvent<{ visibility?: boolean }>).detail;
@@ -305,6 +292,18 @@ export function initNativeTvAdapters(): void {
     });
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
       const kc = ev.keyCode || ev.which;
+      // Samsung Tizen: tecla dedicada Exit (10182) encerra o app nativo de forma limpa
+      if (kc === 10182 || ev.key === 'Exit') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        try {
+          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
+        } catch {
+          // ignore
+        }
+        w.ClaquetNativeApp?.exitApp?.();
+        return;
+      }
       const targetEl = ev.target as HTMLElement | null;
       const isTextInputFocused = Boolean(
         targetEl &&
@@ -408,7 +407,11 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-      if ((isWebOsEnv && kc === 461 && ev.key !== 'GoBack') || ev.key === 'XF86Back') {
+      if (
+        (isWebOsEnv && kc === 461 && ev.key !== 'GoBack') ||
+        ev.key === 'XF86Back' ||
+        (kc === 10009 && !ev.defaultPrevented)
+      ) {
         ev.preventDefault();
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));

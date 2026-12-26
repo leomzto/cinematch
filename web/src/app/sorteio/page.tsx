@@ -141,6 +141,7 @@ export default function SorteioPage() {
         `"${drawnItem.title}" marcado como Assistido (${liked ? 'Gostei' : 'Não gostei'})!`,
       );
     } catch (err) {
+      setMarkWatchedModalOpen(false);
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível marcar o título como assistido.',
       );
@@ -423,7 +424,7 @@ export default function SorteioPage() {
                 <Button
                   variant="secondary"
                   disabled={drawing}
-                  onClick={() => void handleDraw()}
+                  onClick={() => void handleDraw(drawnItem ? [drawnItem.id] : [])}
                   className="px-3 py-1.5 text-xs"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${drawing ? 'animate-spin' : ''}`} aria-hidden="true" />

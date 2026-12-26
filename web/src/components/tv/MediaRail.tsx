@@ -81,7 +81,15 @@ export const MediaRail = memo(function MediaRail({
   };
 
   return (
-    <section aria-labelledby={`rail-${id}`} className="group/rail relative">
+    <section
+      aria-labelledby={`rail-${id}`}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setFocusedPreview(null);
+        }
+      }}
+      className="group/rail relative"
+    >
       <div className="mb-3 flex items-end justify-between px-1">
         <div className="mr-4">
           <h2
@@ -97,7 +105,11 @@ export const MediaRail = memo(function MediaRail({
               {subtitle}
             </p>
           )}
-          <p className="mt-1 min-h-[1.25rem] truncate text-xs font-semibold text-sky-300">
+          <p
+            className={`mt-1 min-h-[1.25rem] truncate text-xs font-semibold ${
+              isLightTheme ? 'text-sky-700' : 'text-sky-300'
+            }`}
+          >
             {focusedPreview ? (
               <>
                 {focusedPreview.title}

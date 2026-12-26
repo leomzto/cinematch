@@ -174,7 +174,9 @@ export default function NotificacoesPage() {
     try {
       await markNotificationRead(id);
       setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)),
+        unreadOnly
+          ? prev.filter((n) => n.id !== id)
+          : prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)),
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
       emitNotificationsUpdated();
@@ -193,7 +195,9 @@ export default function NotificacoesPage() {
     try {
       await markAllNotificationsRead();
       const nowIso = new Date().toISOString();
-      setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt ?? nowIso })));
+      setNotifications((prev) =>
+        unreadOnly ? [] : prev.map((n) => ({ ...n, readAt: n.readAt ?? nowIso })),
+      );
       setUnreadCount(0);
       emitNotificationsUpdated();
       setFeedback('Todas as notificações foram marcadas como lidas.');

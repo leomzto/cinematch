@@ -115,6 +115,9 @@ export default function CineStreamTitlePage() {
     lastRemoteSyncRef.current = 0;
   }, [contentId, selectedSeason, selectedEpisode]);
 
+  const initialSeasonRef = useRef(initialSeasonParam);
+  const initialEpisodeRef = useRef(initialEpisodeParam);
+
   const loadDetail = useCallback(async () => {
     if (!Number.isFinite(contentId) || contentId <= 0) {
       setError('Identificador de título inválido.');
@@ -123,8 +126,8 @@ export default function CineStreamTitlePage() {
     }
     setLoading(true);
     setError(null);
-    const parsedSeason = initialSeasonParam ? Number(initialSeasonParam) : NaN;
-    const parsedEpisode = initialEpisodeParam ? Number(initialEpisodeParam) : NaN;
+    const parsedSeason = initialSeasonRef.current ? Number(initialSeasonRef.current) : NaN;
+    const parsedEpisode = initialEpisodeRef.current ? Number(initialEpisodeRef.current) : NaN;
     const seasonNum = Number.isInteger(parsedSeason) && parsedSeason > 0 ? parsedSeason : undefined;
     const episodeNum = Number.isInteger(parsedEpisode) && parsedEpisode > 0 ? parsedEpisode : undefined;
     try {
@@ -153,7 +156,7 @@ export default function CineStreamTitlePage() {
     } finally {
       setLoading(false);
     }
-  }, [contentId, initialSeasonParam, initialEpisodeParam]);
+  }, [contentId]);
 
   useEffect(() => {
     void loadDetail();
