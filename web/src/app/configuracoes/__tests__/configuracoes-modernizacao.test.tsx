@@ -479,4 +479,50 @@ describe('Configurações modernizadas, AuthContext (Clerk) sem loop, Account Li
       );
     });
   });
+
+  it('exibe versão atual e permite verificar atualizações consultando /tv/version.json', async () => {
+    vi.spyOn(api, 'getMe').mockResolvedValue({
+      id: 'u1',
+      email: 'user@cinematch.dev',
+      username: 'user_updates',
+      displayName: 'Usuário',
+      timeZone: 'America/Sao_Paulo',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    vi.spyOn(api, 'getSettings').mockResolvedValue(BASE_SETTINGS);
+    vi.spyOn(api, 'getGenres').mockResolvedValue([]);
+    vi.spyOn(api, 'getProviders').mockResolvedValue([]);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: '1.10.35',
+        mobile: { version: '1.10.35' },
+      }),
+    } as Response);
+
+    render(
+      <AuthProvider>
+        <ConfiguracoesPage />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByText('Claquet v1.10.35')).toBeInTheDocument();
+
+    const checkBtn = screen.getByRole('button', { name: /Verificar atualizações/i });
+    expect(checkBtn).toBeInTheDocument();
+
+    fireEvent.click(checkBtn);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/^\/tv\/version\.json\?t=\d+$/),
+        expect.objectContaining({ cache: 'no-store' }),
+      );
+    });
+
+    expect(
+      await screen.findByText('Você já está na versão mais recente (v1.10.35).'),
+    ).toBeInTheDocument();
+  });
 });

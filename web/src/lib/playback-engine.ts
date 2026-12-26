@@ -65,6 +65,7 @@ export interface MountHlsPlaybackOptions {
   onNativeFallback?: () => void;
   onManifestParsed?: () => void;
   autoSelectPtBr?: boolean;
+  startPositionSeconds?: number;
 }
 
 export async function mountHlsPlayback(opts: MountHlsPlaybackOptions): Promise<void> {
@@ -79,6 +80,7 @@ export async function mountHlsPlayback(opts: MountHlsPlaybackOptions): Promise<v
     onNativeFallback,
     onManifestParsed,
     autoSelectPtBr = true,
+    startPositionSeconds,
   } = opts;
 
   try {
@@ -89,7 +91,13 @@ export async function mountHlsPlayback(opts: MountHlsPlaybackOptions): Promise<v
     if (Hls && typeof Hls.isSupported === 'function' && Hls.isSupported()) {
       const isFileProtocol =
         typeof window !== 'undefined' && window.location.protocol === 'file:';
-      const hls = new Hls({ enableWorker: !isFileProtocol });
+      const startPosition =
+        typeof startPositionSeconds === 'number' &&
+        Number.isFinite(startPositionSeconds) &&
+        startPositionSeconds > 3
+          ? startPositionSeconds
+          : -1;
+      const hls = new Hls({ enableWorker: !isFileProtocol, startPosition });
       hlsRef.current = hls;
       let recoveredMediaOnce = false;
       let nativeFallbackTried = false;
@@ -210,6 +218,7 @@ export interface MountDashPlaybackOptions {
   onFatalError: (message: string) => void;
   onStreamInitialized?: () => void;
   autoSelectPtBr?: boolean;
+  startPositionSeconds?: number;
 }
 
 export async function mountDashPlayback(opts: MountDashPlaybackOptions): Promise<void> {
@@ -224,6 +233,7 @@ export async function mountDashPlayback(opts: MountDashPlaybackOptions): Promise
     onFatalError,
     onStreamInitialized,
     autoSelectPtBr = true,
+    startPositionSeconds,
   } = opts;
 
   const hasMse =
@@ -298,6 +308,21 @@ export async function mountDashPlayback(opts: MountDashPlaybackOptions): Promise
     player.on('streamInitialized', () => {
       if (isCancelled()) return;
       syncDashAudioTracks();
+      if (
+        typeof startPositionSeconds === 'number' &&
+        Number.isFinite(startPositionSeconds) &&
+        startPositionSeconds > 3
+      ) {
+        try {
+          if (typeof player.seek === 'function') {
+            player.seek(startPositionSeconds);
+          } else {
+            video.currentTime = startPositionSeconds;
+          }
+        } catch {
+          // Ignore early seek errors; player retry will apply resume position
+        }
+      }
       onStreamInitialized?.();
     });
     player.on('error', () => {

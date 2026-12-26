@@ -449,4 +449,83 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     expect(bubbleListener).not.toHaveBeenCalled();
     window.removeEventListener('keydown', bubbleListener);
   });
+
+  it('retries seeking to initialPositionSeconds=480 on canplay/playing if loadedmetadata left currentTime=0', () => {
+    const origCurrentTimeDesc = Object.getOwnPropertyDescriptor(
+      HTMLMediaElement.prototype,
+      'currentTime',
+    );
+    let acceptSeek = false;
+    let internalTime = 0;
+    const setCalls: number[] = [];
+    Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+      configurable: true,
+      get: () => internalTime,
+      set: (val: number) => {
+        setCalls.push(val);
+        if (acceptSeek) {
+          internalTime = val;
+        }
+      },
+    });
+    try {
+      const { container } = render(
+        <TVPlayerOverlay
+          title="Filme Retomada"
+          sources={sampleSources}
+          initialPositionSeconds={480}
+          preferences={DEFAULT_TV_PREFERENCES}
+          screensaverBackdrops={[]}
+          onClose={vi.fn()}
+        />,
+      );
+
+      const video = container.querySelector('video') as HTMLVideoElement;
+      expect(video.getAttribute('data-claquet-active-player')).toBe('true');
+      Object.defineProperty(video, 'duration', { configurable: true, value: 3600 });
+
+      // loadedmetadata fires before stream is seekable -> currentTime remains 0
+      fireEvent.loadedMetadata(video);
+      expect(setCalls).toContain(480);
+      expect(video.currentTime).toBe(0);
+
+      // canplay fires once stream becomes seekable -> retries and seeks to 480
+      acceptSeek = true;
+      fireEvent.canPlay(video);
+      expect(video.currentTime).toBe(480);
+
+      // Subsequent playing event does not override user position once target was reached
+      internalTime = 495;
+      fireEvent.playing(video);
+      expect(video.currentTime).toBe(495);
+    } finally {
+      if (origCurrentTimeDesc) {
+        Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', origCurrentTimeDesc);
+      }
+    }
+  });
+
+  it('TVSeekBar uses GPU-composited scaleX(...) transform for scrubbing', () => {
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Seekbar GPU"
+        sources={sampleSources}
+        preferences={DEFAULT_TV_PREFERENCES}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'duration', { configurable: true, value: 1000 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 250 });
+
+    fireEvent.loadedMetadata(video);
+    fireEvent.timeUpdate(video);
+
+    const fill = screen.getByTestId('tv-seekbar-fill');
+    expect(fill.style.transform).toBe('scaleX(0.25)');
+    expect(fill.style.transformOrigin).toBe('left center');
+    expect(fill.style.width).toBe('');
+  });
 });

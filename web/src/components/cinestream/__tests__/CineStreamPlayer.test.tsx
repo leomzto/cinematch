@@ -14,6 +14,7 @@ import { buildAndroidDlnaIntentUrl, buildM3uPlaylist } from '@/lib/dlna-cast';
 
 const hlsMockState = vi.hoisted(() => ({
   isSupported: true,
+  lastConfig: null as null | Record<string, unknown>,
   handlers: new Map<string, (...args: unknown[]) => void>(),
   instance: null as null | {
     audioTrack: number;
@@ -68,7 +69,8 @@ vi.mock('hls.js', () => {
     destroy = vi.fn();
     recoverMediaError = vi.fn();
 
-    constructor() {
+    constructor(config?: Record<string, unknown>) {
+      hlsMockState.lastConfig = config ?? null;
       hlsMockState.handlers.clear();
       hlsMockState.instance = this;
     }
@@ -117,6 +119,7 @@ describe('CineStreamPlayer', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     hlsMockState.isSupported = true;
+    hlsMockState.lastConfig = null;
     hlsMockState.instance = null;
     dashMockState.tracks = [];
     dashMockState.currentTrack = null;
@@ -1040,5 +1043,62 @@ describe('CineStreamPlayer', () => {
       rerender(<CineStreamPlayer title="Série Teste" sources={loadedSources} />),
     ).not.toThrow();
     expect(screen.getByText('Série Teste')).toBeTruthy();
+  });
+
+  it('reaplica seek para initialPositionSeconds em canplay/playing quando o primeiro loadedmetadata ignora currentTime e passa startPosition ao HLS.js', async () => {
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'hls-resume',
+        providerName: 'HLS Resume',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'HLS',
+        url: 'https://cdn.example.com/resume/master.m3u8',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container } = render(
+      <CineStreamPlayer
+        title="Filme Retomada"
+        sources={sources}
+        initialPositionSeconds={600}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(hlsMockState.lastConfig?.startPosition).toBe(600);
+    });
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    expect(video).not.toBeNull();
+    expect(video.getAttribute('data-claquet-active-player')).toBe('true');
+
+    let acceptSeek = false;
+    let internalTime = 0;
+    Object.defineProperty(video, 'duration', { configurable: true, value: 3600 });
+    Object.defineProperty(video, 'currentTime', {
+      configurable: true,
+      get: () => internalTime,
+      set: (val: number) => {
+        if (acceptSeek) {
+          internalTime = val;
+        }
+      },
+    });
+
+    // Primeiro loadedmetadata ignora o seek (simulando HLS/WebView antes do buffer ficar pronto)
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(0);
+
+    // Quando canplay/playing dispara com seek liberado, o player retenta e posiciona em 600s
+    acceptSeek = true;
+    fireEvent.canPlay(video);
+    expect(video.currentTime).toBe(600);
+
+    // Confirma que após o seek colar, novos eventos playing não resetam nem reescrevem indevidamente
+    internalTime = 605;
+    fireEvent.playing(video);
+    expect(video.currentTime).toBe(605);
   });
 });

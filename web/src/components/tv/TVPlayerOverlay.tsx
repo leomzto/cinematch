@@ -103,7 +103,7 @@ type VideoZoomMode = 'original' | 'cover' | 'zoom110';
 
 const TV_ZOOM_STORAGE_KEY = 'claquet_tv_player_zoom';
 
-const SEEK_COALESCE_MS = 150;
+const SEEK_COALESCE_MS = 450;
 const SEEK_HOLD_INITIAL_DELAY_MS = 260;
 const SEEK_HOLD_INTERVAL_MS = 150;
 const SUBTITLE_DELAY_MIN = -10;
@@ -220,8 +220,12 @@ const TVPlayerSeekBar = memo(
             setDuration((prev) => (prev === durationSeconds ? prev : durationSeconds));
           }
           if (!draggingRef.current && pendingTargetRef.current === null) {
+            const prevSec = Math.floor(currentTimeRef.current);
+            const nextSec = Math.floor(timeSeconds);
             currentTimeRef.current = timeSeconds;
-            setCurrentTime(timeSeconds);
+            if (nextSec !== prevSec) {
+              setCurrentTime(timeSeconds);
+            }
           }
         },
         seekBy(deltaSeconds: number) {
@@ -344,8 +348,12 @@ const TVPlayerSeekBar = memo(
         >
           <div className="relative h-2 w-full rounded-full bg-white/25">
             <div
-              className="h-full rounded-full bg-[#0064FF]"
-              style={{ width: `${progressPct}%` }}
+              data-testid="tv-seekbar-fill"
+              className="h-full w-full rounded-full bg-[#0064FF]"
+              style={{
+                transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})`,
+                transformOrigin: 'left center',
+              }}
             />
             <div
               className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white transition-transform ${
@@ -405,6 +413,13 @@ export function TVPlayerOverlay({
   const initialPositionRef = useRef(initialPositionSeconds);
   initialPositionRef.current = initialPositionSeconds;
   const resumeOverridePositionRef = useRef<number | null>(null);
+  const pendingSeekTargetRef = useRef<number | null>(
+    initialPositionSeconds > 3 ? initialPositionSeconds : null,
+  );
+  const sourceLoadedMetaRef = useRef(false);
+  const pausedAtRef = useRef<number | null>(null);
+  const longPauseRetriesRef = useRef(0);
+  const longPauseStallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bufferClearedRef = useRef(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const playbackRateRef = useRef<number>(1);
@@ -457,6 +472,7 @@ export function TVPlayerOverlay({
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (longPauseStallTimerRef.current) clearTimeout(longPauseStallTimerRef.current);
       if (nightModeSoftFallbackRef.current && videoRef.current) {
         try {
           videoRef.current.volume = preNightVolumeRef.current;
@@ -490,6 +506,8 @@ export function TVPlayerOverlay({
   const [buffering, setBuffering] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hudVisible, setHudVisible] = useState(true);
+  const hudVisibleRef = useRef(true);
+  hudVisibleRef.current = hudVisible;
   const [focusZone, setFocusZone] = useState<FocusZone>('buttons');
   const [focusedBtnIndex, setFocusedBtnIndex] = useState(0);
   const [activeDrawer, setActiveDrawer] = useState<DrawerType>('none');
@@ -599,6 +617,8 @@ export function TVPlayerOverlay({
       ? `S${currentSeasonNumber}E${currentEpisodeNumber}`
       : null;
   const [screensaverActive, setScreensaverActive] = useState(false);
+  const screensaverActiveRef = useRef(false);
+  screensaverActiveRef.current = screensaverActive;
   const [screensaverSlide, setScreensaverSlide] = useState(0);
   const [clockText, setClockText] = useState('');
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
@@ -834,11 +854,18 @@ export function TVPlayerOverlay({
   }, [syncVideoSubtitles]);
 
   const showHudTemporarily = useCallback(() => {
-    setScreensaverActive(false);
-    setHudVisible(true);
+    if (screensaverActiveRef.current) {
+      screensaverActiveRef.current = false;
+      setScreensaverActive(false);
+    }
+    if (!hudVisibleRef.current) {
+      hudVisibleRef.current = true;
+      setHudVisible(true);
+    }
     if (hideHudTimerRef.current) clearTimeout(hideHudTimerRef.current);
     if (activeDrawer === 'none' && playing) {
       hideHudTimerRef.current = setTimeout(() => {
+        hudVisibleRef.current = false;
         setHudVisible(false);
       }, 3500);
     }
@@ -910,14 +937,59 @@ export function TVPlayerOverlay({
     return () => clearInterval(slideTimer);
   }, [screensaverActive]);
 
+  const applyPendingSeek = useCallback((video: HTMLVideoElement) => {
+    const target = pendingSeekTargetRef.current;
+    if (target === null || target <= 3) return;
+    if (Math.abs(video.currentTime - target) <= 8) {
+      return;
+    }
+    try {
+      const dur = video.duration;
+      const clamped =
+        Number.isFinite(dur) && dur > 0 ? Math.min(target, Math.max(0, dur - 2)) : target;
+      video.currentTime = clamped;
+      if (Math.abs(video.currentTime - target) <= 8) {
+        pendingSeekTargetRef.current = null;
+        resumeOverridePositionRef.current = null;
+      }
+    } catch {
+      // ignore if media is not seekable yet; will retry on loadeddata/canplay/playing
+    }
+  }, []);
+
+  const clearPendingSeek = useCallback(() => {
+    pendingSeekTargetRef.current = null;
+    resumeOverridePositionRef.current = null;
+  }, []);
+
+  const recoverStreamInPlace = useCallback((savedPos: number): boolean => {
+    if (longPauseRetriesRef.current >= 3) return false;
+    longPauseRetriesRef.current += 1;
+    if (savedPos > 3) {
+      resumeOverridePositionRef.current = savedPos;
+      pendingSeekTargetRef.current = savedPos;
+    }
+    setReloadNonce((n) => n + 1);
+    return true;
+  }, []);
+
   const handleSourceFailure = useCallback(() => {
     setBuffering(false);
     isChangingEpisodeRef.current = false;
     const video = videoRef.current;
     const savedPos =
       video && video.currentTime > 3 ? video.currentTime : lastKnownPositionRef.current;
+    const wasLongPause =
+      pausedAtRef.current !== null && Date.now() - pausedAtRef.current > 60_000;
     if (savedPos > 3) {
       resumeOverridePositionRef.current = savedPos;
+      pendingSeekTargetRef.current = savedPos;
+      if (wasLongPause && longPauseRetriesRef.current < 3) {
+        retriedAfterPauseRef.current = true;
+        longPauseRetriesRef.current += 1;
+        setReloadNonce((n) => n + 1);
+        return;
+      }
       if (!retriedAfterPauseRef.current) {
         retriedAfterPauseRef.current = true;
         setReloadNonce((n) => n + 1);
@@ -982,16 +1054,21 @@ export function TVPlayerOverlay({
       handleSourceFailureRef.current();
     };
 
+    const startPos =
+      resumeOverridePositionRef.current !== null
+        ? resumeOverridePositionRef.current
+        : initialPositionRef.current;
+    sourceLoadedMetaRef.current = false;
+    if (startPos > 3) {
+      pendingSeekTargetRef.current = startPos;
+    } else {
+      pendingSeekTargetRef.current = null;
+    }
+
     const seekAndPlay = () => {
-      const startPos =
-        resumeOverridePositionRef.current !== null
-          ? resumeOverridePositionRef.current
-          : initialPositionRef.current;
-      resumeOverridePositionRef.current = null;
-      if (startPos > 3) {
-        video.currentTime = startPos;
-      }
-      video.playbackRate = playbackRate;
+      sourceLoadedMetaRef.current = true;
+      applyPendingSeek(video);
+      video.playbackRate = playbackRateRef.current;
       void video.play().catch(() => {});
     };
 
@@ -1009,6 +1086,7 @@ export function TVPlayerOverlay({
           onFatalError: onEngineFatalError,
           onStreamInitialized: seekAndPlay,
           autoSelectPtBr: preferences.preferredAudioMode !== 'legendado',
+          startPositionSeconds: startPos > 3 ? startPos : undefined,
         });
         return;
       }
@@ -1026,6 +1104,7 @@ export function TVPlayerOverlay({
           onManifestParsed: seekAndPlay,
           onNativeFallback: seekAndPlay,
           autoSelectPtBr: preferences.preferredAudioMode !== 'legendado',
+          startPositionSeconds: startPos > 3 ? startPos : undefined,
         });
         const isLowSpecTv =
           typeof document !== 'undefined' &&
@@ -1039,15 +1118,9 @@ export function TVPlayerOverlay({
 
       video.src = activeSource.url;
       video.load();
-      const startPos =
-        resumeOverridePositionRef.current !== null
-          ? resumeOverridePositionRef.current
-          : initialPositionRef.current;
-      resumeOverridePositionRef.current = null;
       const onMeta = () => {
-        if (startPos > 3) {
-          video.currentTime = startPos;
-        }
+        sourceLoadedMetaRef.current = true;
+        applyPendingSeek(video);
         video.playbackRate = playbackRateRef.current;
         const nativeTracks = (
           video as HTMLVideoElement & {
@@ -1111,36 +1184,72 @@ export function TVPlayerOverlay({
 
   const handleSeekCommitted = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
+      clearPendingSeek();
       if (onProgress && durationSeconds > 0) {
         lastSavedProgressAtRef.current = Date.now();
         onProgress(positionSeconds, durationSeconds);
       }
     },
-    [onProgress],
+    [onProgress, clearPendingSeek],
   );
 
   const handleFocusSeekZone = useCallback(() => {
     setFocusZone('seekbar');
   }, []);
 
+  const resumePlaybackWithLongPauseGuard = useCallback(
+    (video: HTMLVideoElement) => {
+      const savedPos =
+        video.currentTime > 3 ? video.currentTime : lastKnownPositionRef.current;
+      const wasLongPause =
+        pausedAtRef.current !== null && Date.now() - pausedAtRef.current > 60_000;
+      if (
+        bufferClearedRef.current ||
+        (!video.currentSrc && !video.getAttribute('src') && activeSource)
+      ) {
+        bufferClearedRef.current = false;
+        if (savedPos > 3) {
+          resumeOverridePositionRef.current = savedPos;
+          pendingSeekTargetRef.current = savedPos;
+        }
+        setReloadNonce((n) => n + 1);
+        return;
+      }
+      if (longPauseStallTimerRef.current) {
+        clearTimeout(longPauseStallTimerRef.current);
+        longPauseStallTimerRef.current = null;
+      }
+      const startPosBeforePlay = video.currentTime;
+      const playPromise = video.play();
+      if (wasLongPause) {
+        longPauseStallTimerRef.current = setTimeout(() => {
+          longPauseStallTimerRef.current = null;
+          const v = videoRef.current;
+          if (!v) return;
+          if (v.paused || (v.readyState < 3 && Math.abs(v.currentTime - startPosBeforePlay) < 0.25)) {
+            recoverStreamInPlace(savedPos);
+          }
+        }, 5000);
+      }
+      void Promise.resolve(playPromise).catch(() => {
+        if (wasLongPause) {
+          recoverStreamInPlace(savedPos);
+        }
+      });
+    },
+    [activeSource, recoverStreamInPlace],
+  );
+
   const togglePlayPause = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      if (bufferClearedRef.current || (!video.currentSrc && !video.getAttribute('src') && activeSource)) {
-        bufferClearedRef.current = false;
-        if (lastKnownPositionRef.current > 3) {
-          resumeOverridePositionRef.current = lastKnownPositionRef.current;
-        }
-        setReloadNonce((n) => n + 1);
-      } else {
-        void video.play().catch(() => {});
-      }
+      resumePlaybackWithLongPauseGuard(video);
     } else {
       video.pause();
     }
     showHudTemporarily();
-  }, [activeSource, showHudTemporarily]);
+  }, [resumePlaybackWithLongPauseGuard, showHudTemporarily]);
 
   const flushCurrentProgress = useCallback(() => {
     if (!onProgress) return;
@@ -1293,6 +1402,7 @@ export function TVPlayerOverlay({
       bufferClearedRef.current = true;
       if (lastKnownPositionRef.current > 3) {
         resumeOverridePositionRef.current = lastKnownPositionRef.current;
+        pendingSeekTargetRef.current = lastKnownPositionRef.current;
       }
     };
     const onShortcut = (ev: Event) => {
@@ -1540,6 +1650,7 @@ export function TVPlayerOverlay({
       // Teclas dedicadas de mídia funcionam sempre
       if (key === 'MediaFastForward' || key === 'FastForward' || keyCode === 417) {
         e.preventDefault();
+        clearPendingSeek();
         showHudTemporarily();
         seekBarRef.current?.seekBy(15);
         return;
@@ -1568,12 +1679,14 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaStepForward') {
         e.preventDefault();
+        clearPendingSeek();
         showHudTemporarily();
         seekBarRef.current?.seekBy(10);
         return;
       }
       if (key === 'MediaStepBackward') {
         e.preventDefault();
+        clearPendingSeek();
         showHudTemporarily();
         seekBarRef.current?.seekBy(-10);
         return;
@@ -1585,6 +1698,7 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaRewind' || key === 'Rewind' || keyCode === 412) {
         e.preventDefault();
+        clearPendingSeek();
         showHudTemporarily();
         seekBarRef.current?.seekBy(-15);
         return;
@@ -1599,15 +1713,7 @@ export function TVPlayerOverlay({
         e.preventDefault();
         const video = videoRef.current;
         if (video && video.paused) {
-          if (bufferClearedRef.current || (!video.currentSrc && !video.getAttribute('src') && activeSource)) {
-            bufferClearedRef.current = false;
-            if (lastKnownPositionRef.current > 3) {
-              resumeOverridePositionRef.current = lastKnownPositionRef.current;
-            }
-            setReloadNonce((n) => n + 1);
-          } else {
-            void video.play().catch(() => {});
-          }
+          resumePlaybackWithLongPauseGuard(video);
         }
         showHudTemporarily();
         return;
@@ -1800,6 +1906,7 @@ export function TVPlayerOverlay({
         e.preventDefault();
         const direction: -1 | 1 = isLeft ? -1 : 1;
         if (focusZone === 'seekbar') {
+          clearPendingSeek();
           if (seekHoldRef.current) {
             if (seekHoldRef.current.direction === direction) {
               // Mantém sessão de hold contínua sem duplicar passos com e.repeat
@@ -1921,6 +2028,7 @@ export function TVPlayerOverlay({
       `}</style>
       <video
         ref={videoRef}
+        data-claquet-active-player="true"
         className={`cm-tv-player-video h-full w-full bg-black ${
           videoZoomMode === 'cover' ? 'object-cover' : 'object-contain'
         }`}
@@ -1935,22 +2043,53 @@ export function TVPlayerOverlay({
         }}
         onPause={() => {
           setPlaying(false);
+          pausedAtRef.current = Date.now();
+          if (longPauseStallTimerRef.current) {
+            clearTimeout(longPauseStallTimerRef.current);
+            longPauseStallTimerRef.current = null;
+          }
           flushCurrentProgress();
         }}
         onWaiting={() => setBuffering(true)}
-        onPlaying={() => setBuffering(false)}
-        onCanPlay={() => {
+        onStalled={(e) => {
+          const wasLongPause =
+            pausedAtRef.current !== null && Date.now() - pausedAtRef.current > 60_000;
+          if (wasLongPause && !e.currentTarget.paused) {
+            const savedPos =
+              e.currentTarget.currentTime > 3
+                ? e.currentTarget.currentTime
+                : lastKnownPositionRef.current;
+            recoverStreamInPlace(savedPos);
+          }
+        }}
+        onPlaying={(e) => {
           setBuffering(false);
+          pausedAtRef.current = null;
+          longPauseRetriesRef.current = 0;
+          if (longPauseStallTimerRef.current) {
+            clearTimeout(longPauseStallTimerRef.current);
+            longPauseStallTimerRef.current = null;
+          }
+          if (sourceLoadedMetaRef.current) {
+            applyPendingSeek(e.currentTarget);
+          }
+        }}
+        onLoadedData={(e) => {
+          sourceLoadedMetaRef.current = true;
+          applyPendingSeek(e.currentTarget);
+        }}
+        onCanPlay={(e) => {
+          setBuffering(false);
+          sourceLoadedMetaRef.current = true;
+          applyPendingSeek(e.currentTarget);
           syncVideoSubtitles();
         }}
         onLoadedMetadata={(e) => {
           isChangingEpisodeRef.current = false;
           retriedAfterPauseRef.current = false;
+          sourceLoadedMetaRef.current = true;
           const v = e.currentTarget;
-          if (v.currentTime < 3 && resumeOverridePositionRef.current !== null && resumeOverridePositionRef.current > 3) {
-            v.currentTime = resumeOverridePositionRef.current;
-            resumeOverridePositionRef.current = null;
-          }
+          applyPendingSeek(v);
           const d = v.duration || 0;
           seekBarRef.current?.syncTime(v.currentTime, d);
           syncVideoSubtitles();
@@ -1966,6 +2105,14 @@ export function TVPlayerOverlay({
           const t = e.currentTarget.currentTime;
           const d = e.currentTarget.duration || 0;
           lastKnownPositionRef.current = t;
+          if (
+            sourceLoadedMetaRef.current &&
+            pendingSeekTargetRef.current !== null &&
+            Math.abs(t - pendingSeekTargetRef.current) <= 8
+          ) {
+            pendingSeekTargetRef.current = null;
+            resumeOverridePositionRef.current = null;
+          }
           seekBarRef.current?.syncTime(t, d);
           refreshActiveSubtitleOverlay(t);
           const shouldShowSkip = seasons.length > 0 && t >= 5 && t <= 180;
@@ -2275,7 +2422,10 @@ export function TVPlayerOverlay({
                     setFocusZone('buttons');
                     setFocusedBtnIndex(1);
                   }}
-                  onClick={() => seekBarRef.current?.seekBy(-15)}
+                  onClick={() => {
+                    clearPendingSeek();
+                    seekBarRef.current?.seekBy(-15);
+                  }}
                   className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCcw className="mr-1.5 h-4 w-4" />
@@ -2292,7 +2442,10 @@ export function TVPlayerOverlay({
                     setFocusZone('buttons');
                     setFocusedBtnIndex(2);
                   }}
-                  onClick={() => seekBarRef.current?.seekBy(15)}
+                  onClick={() => {
+                    clearPendingSeek();
+                    seekBarRef.current?.seekBy(15);
+                  }}
                   className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <RotateCw className="mr-1.5 h-4 w-4" />
@@ -2411,7 +2564,10 @@ export function TVPlayerOverlay({
                         setFocusZone('buttons');
                         if (idx >= 0) setFocusedBtnIndex(idx);
                       }}
-                      onClick={() => seekBarRef.current?.seekBy(skipSecs)}
+                      onClick={() => {
+                        clearPendingSeek();
+                        seekBarRef.current?.seekBy(skipSecs);
+                      }}
                       className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/60 bg-[#0064FF]/25 px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                     >
                       <SkipForward className="mr-1.5 h-4 w-4" />
@@ -2872,8 +3028,13 @@ export function TVPlayerOverlay({
                     data-drawer-initial={selected ? 'true' : undefined}
                     onClick={() => {
                       flushCurrentProgress();
-                      if (videoRef.current && videoRef.current.currentTime > 3) {
-                        resumeOverridePositionRef.current = videoRef.current.currentTime;
+                      const savedPos =
+                        videoRef.current && videoRef.current.currentTime > 3
+                          ? videoRef.current.currentTime
+                          : lastKnownPositionRef.current;
+                      if (savedPos > 3) {
+                        resumeOverridePositionRef.current = savedPos;
+                        pendingSeekTargetRef.current = savedPos;
                       }
                       setActiveSourceIndex(idx);
                       setActiveDrawer('none');

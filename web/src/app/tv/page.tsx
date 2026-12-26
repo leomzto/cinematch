@@ -260,6 +260,7 @@ export default function ClaquetTvPage() {
     seasons: CinestreamSeasonInfo[];
     seasonNumber?: number;
     episodeNumber?: number;
+    cast?: Array<{ id?: number; name: string; character?: string | null; profilePath?: string | null }>;
   } | null>(null);
 
   // Confirmação PT-BR -> Inglês quando disparado direto do Hero / Continuar Assistindo
@@ -271,6 +272,7 @@ export default function ClaquetTvPage() {
     seasonNumber?: number;
     episodeNumber?: number;
     initialPositionSeconds: number;
+    cast?: Array<{ id?: number; name: string; character?: string | null; profilePath?: string | null }>;
   }>({ open: false, item: null, nonPtSources: [], seasons: [], initialPositionSeconds: 0 });
   const [loadingDirectPlay, setLoadingDirectPlay] = useState(false);
 
@@ -1859,12 +1861,21 @@ export default function ClaquetTvPage() {
         let seasonNum = overrideSeason ?? item.seasonNumber;
         let episodeNum = overrideEpisode ?? item.episodeNumber;
 
+        const detail = await getCinestreamTitleDetail(item.id).catch(() => null);
         if (item.type === 'SERIES') {
-          const detail = await getCinestreamTitleDetail(item.id);
-          seasons = detail.seasons ?? [];
+          seasons = detail?.seasons ?? [];
           if (!seasonNum) seasonNum = seasons[0]?.seasonNumber ?? 1;
           if (!episodeNum) episodeNum = seasons[0]?.episodes?.[0]?.episodeNumber ?? 1;
         }
+        const castList = (detail?.content?.credits ?? [])
+          .filter((c) => c.role === 'ACTOR')
+          .slice(0, 12)
+          .map((c) => ({
+            name: c.name,
+            character: c.character ?? null,
+            profilePath: c.profilePath ?? null,
+          }));
+        const castPayload = castList.length > 0 ? castList : undefined;
 
         const streamsRes = await getCinestreamAddonStreams(item.id, {
           season: item.type === 'SERIES' ? seasonNum : undefined,
@@ -1889,6 +1900,7 @@ export default function ClaquetTvPage() {
             seasonNumber: seasonNum,
             episodeNumber: episodeNum,
             initialPositionSeconds: initialPos,
+            cast: castPayload,
           });
           return;
         }
@@ -1913,6 +1925,7 @@ export default function ClaquetTvPage() {
           seasons,
           seasonNumber: seasonNum,
           episodeNumber: episodeNum,
+          cast: castPayload,
         });
       } catch (err) {
         recordTVDiagnosticError(
@@ -2795,6 +2808,7 @@ export default function ClaquetTvPage() {
               seasons: payload.seasons,
               seasonNumber: payload.seasonNumber,
               episodeNumber: payload.episodeNumber,
+              cast: payload.cast,
             });
           }}
         />
@@ -2812,6 +2826,7 @@ export default function ClaquetTvPage() {
           seasons={playerState.seasons}
           currentSeasonNumber={playerState.seasonNumber}
           currentEpisodeNumber={playerState.episodeNumber}
+          cast={playerState.cast}
           preferences={preferences}
           screensaverBackdrops={allBackdrops}
           onSelectEpisode={(seasonNum, epNum) => {
@@ -3033,6 +3048,7 @@ export default function ClaquetTvPage() {
                     seasons: modal.seasons,
                     seasonNumber: modal.seasonNumber,
                     episodeNumber: modal.episodeNumber,
+                    cast: modal.cast,
                   });
                 }}
                 className="rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white"

@@ -202,6 +202,13 @@ export function CineStreamPlayer({
   const completedEmittedRef = useRef(false);
   const resumedOnceRef = useRef(false);
   const pendingResumeTimeRef = useRef<number | null>(null);
+  const pendingSeekTargetRef = useRef<number | null>(
+    initialPositionSeconds > 3 ? initialPositionSeconds : null,
+  );
+  const initialPositionRef = useRef(initialPositionSeconds);
+  initialPositionRef.current = initialPositionSeconds;
+  const pausedAtRef = useRef<number | null>(null);
+  const longPauseRecoveryRef = useRef(false);
   const isChangingEpisodeRef = useRef(false);
   const [isChangingEpisode, setIsChangingEpisode] = useState(false);
   const suppressClickUntilRef = useRef<number>(0);
@@ -253,7 +260,10 @@ export function CineStreamPlayer({
     setDuration(0);
     completedEmittedRef.current = false;
     pendingResumeTimeRef.current = null;
+    pendingSeekTargetRef.current = null;
     resumedOnceRef.current = false;
+    pausedAtRef.current = null;
+    longPauseRecoveryRef.current = false;
     onNextEpisode();
   }, [hasNextEpisode, onNextEpisode]);
 
@@ -399,11 +409,29 @@ export function CineStreamPlayer({
     completedEmittedRef.current = false;
     resumedOnceRef.current = false;
     pendingResumeTimeRef.current = null;
+    pendingSeekTargetRef.current =
+      initialPositionRef.current > 3 ? initialPositionRef.current : null;
+    pausedAtRef.current = null;
+    longPauseRecoveryRef.current = false;
     if (sources.length === 0 || sources[0]?.format === 'IFRAME') {
       isChangingEpisodeRef.current = false;
       setIsChangingEpisode(false);
     }
   }, [sources]);
+
+  useEffect(() => {
+    if (
+      initialPositionSeconds > 3 &&
+      !resumedOnceRef.current &&
+      pendingSeekTargetRef.current === null &&
+      pendingResumeTimeRef.current === null
+    ) {
+      const cur = videoRef.current?.currentTime ?? 0;
+      if (!Number.isFinite(cur) || cur <= 3) {
+        pendingSeekTargetRef.current = initialPositionSeconds;
+      }
+    }
+  }, [initialPositionSeconds]);
 
   // Background probe: starts playback immediately on source 0 and tests remaining sources in background,
   // removing broken ones from the selectable list so the user only switches between working sources.
@@ -553,9 +581,14 @@ export function CineStreamPlayer({
         return;
       }
       const video = videoRef.current;
-      const cur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
-      if (cur > 0) {
+      const rawCur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
+      const cur =
+        rawCur > 3
+          ? rawCur
+          : (pendingSeekTargetRef.current ?? pendingResumeTimeRef.current ?? rawCur);
+      if (cur > 3) {
         pendingResumeTimeRef.current = cur;
+        pendingSeekTargetRef.current = cur;
         emitProgressNow();
       }
       resumedOnceRef.current = false;
@@ -593,13 +626,39 @@ export function CineStreamPlayer({
         return;
       }
       const video = videoRef.current;
-      const cur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
+      const rawCur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
+      const cur =
+        rawCur > 3
+          ? rawCur
+          : (pendingSeekTargetRef.current ?? pendingResumeTimeRef.current ?? rawCur);
+      const wasLongPause =
+        longPauseRecoveryRef.current ||
+        (pausedAtRef.current !== null && Date.now() - pausedAtRef.current > 60_000);
+      if (wasLongPause) {
+        pausedAtRef.current = null;
+        longPauseRecoveryRef.current = false;
+        if (cur > 3) {
+          pendingResumeTimeRef.current = cur;
+          pendingSeekTargetRef.current = cur;
+        }
+        resumedOnceRef.current = false;
+        reconnectAttemptsRef.current[activeSourceIndex] = 0;
+        emitProgressNow();
+        setPlayerError('Reconectando transmissão após pausa prolongada...');
+        if (reconnectTimerRef.current !== null) {
+          window.clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = null;
+        }
+        setSourceReloadNonce((n) => n + 1);
+        return;
+      }
       const attempts = reconnectAttemptsRef.current[activeSourceIndex] ?? 0;
       if (attempts < 3 && cur > 5) {
         const nextAttempt = attempts + 1;
         reconnectAttemptsRef.current[activeSourceIndex] = nextAttempt;
         const delayMs = 1000 * Math.pow(2, attempts);
         pendingResumeTimeRef.current = cur;
+        pendingSeekTargetRef.current = cur;
         resumedOnceRef.current = false;
         emitProgressNow();
         setPlayerError(
@@ -626,9 +685,14 @@ export function CineStreamPlayer({
         reconnectTimerRef.current = null;
       }
       const video = videoRef.current;
-      const cur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
-      if (cur > 0) {
+      const rawCur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
+      const cur =
+        rawCur > 3
+          ? rawCur
+          : (pendingSeekTargetRef.current ?? pendingResumeTimeRef.current ?? rawCur);
+      if (cur > 3) {
         pendingResumeTimeRef.current = cur;
+        pendingSeekTargetRef.current = cur;
         emitProgressNow();
       }
       resumedOnceRef.current = false;
@@ -674,12 +738,18 @@ export function CineStreamPlayer({
       };
     }
 
+    const startPositionSeconds =
+      pendingResumeTimeRef.current ??
+      pendingSeekTargetRef.current ??
+      (initialPositionRef.current > 3 ? initialPositionRef.current : undefined);
+
     if (activeSource.format === 'HLS') {
       void mountHlsPlayback({
         video,
         url: activeSource.url,
         hlsRef,
         isCancelled: () => cancelled,
+        startPositionSeconds,
         onAudioTracks: setInternalAudioTracks,
         onSelectedAudioIndex: (idx) => {
           if (typeof idx === 'number') setSelectedInternalAudioIndex(idx);
@@ -703,6 +773,7 @@ export function CineStreamPlayer({
         dashRef,
         dashTracksRef,
         isCancelled: () => cancelled,
+        startPositionSeconds,
         onAudioTracks: setInternalAudioTracks,
         onSelectedAudioIndex: (idx) => {
           if (typeof idx === 'number') setSelectedInternalAudioIndex(idx);
@@ -891,21 +962,46 @@ export function CineStreamPlayer({
 
   const restorePlaybackPosition = useCallback(
     (video: HTMLVideoElement) => {
-      if (resumedOnceRef.current) return;
-      const dur = Number.isFinite(video.duration) ? video.duration : 0;
-      const targetTime =
-        pendingResumeTimeRef.current !== null && pendingResumeTimeRef.current > 0
+      const target =
+        pendingSeekTargetRef.current ??
+        (pendingResumeTimeRef.current !== null && pendingResumeTimeRef.current > 3
           ? pendingResumeTimeRef.current
-          : initialPositionSeconds;
-      if (targetTime > 0 && (dur === 0 || targetTime < dur - 5)) {
-        resumedOnceRef.current = true;
+          : !resumedOnceRef.current && initialPositionSeconds > 3
+            ? initialPositionSeconds
+            : null);
+
+      if (target === null || !Number.isFinite(target) || target <= 3) {
+        return;
+      }
+
+      const dur = Number.isFinite(video.duration) ? video.duration : 0;
+      if (dur > 0 && target >= dur - 5) {
+        pendingSeekTargetRef.current = null;
         pendingResumeTimeRef.current = null;
-        try {
-          video.currentTime = targetTime;
-          setCurrentTime(targetTime);
-        } catch {
-          resumedOnceRef.current = false;
-        }
+        resumedOnceRef.current = true;
+        return;
+      }
+
+      if (Number.isFinite(video.currentTime) && Math.abs(video.currentTime - target) <= 8) {
+        pendingSeekTargetRef.current = null;
+        pendingResumeTimeRef.current = null;
+        resumedOnceRef.current = true;
+        setCurrentTime(video.currentTime);
+        return;
+      }
+
+      pendingSeekTargetRef.current = target;
+      try {
+        video.currentTime = target;
+      } catch {
+        return;
+      }
+
+      if (Number.isFinite(video.currentTime) && Math.abs(video.currentTime - target) <= 8) {
+        pendingSeekTargetRef.current = null;
+        pendingResumeTimeRef.current = null;
+        resumedOnceRef.current = true;
+        setCurrentTime(video.currentTime);
       }
     },
     [initialPositionSeconds],
@@ -979,6 +1075,9 @@ export function CineStreamPlayer({
   const seekBy = useCallback((deltaSeconds: number) => {
     const video = videoRef.current;
     if (!video) return;
+    pendingSeekTargetRef.current = null;
+    pendingResumeTimeRef.current = null;
+    resumedOnceRef.current = true;
     const maxTime = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
     const next = Math.max(0, Math.min(maxTime, video.currentTime + deltaSeconds));
     video.currentTime = next;
@@ -1690,6 +1789,7 @@ export function CineStreamPlayer({
           >
           <video
             ref={videoRef}
+            data-claquet-active-player="true"
             playsInline
             preload="metadata"
             style={{
@@ -1843,6 +1943,9 @@ export function CineStreamPlayer({
               setIsChangingEpisode(false);
               restorePlaybackPosition(video);
             }}
+            onLoadedData={(e) => {
+              restorePlaybackPosition(e.currentTarget);
+            }}
             onCanPlay={(e) => {
               setNetworkHealth('good');
               restorePlaybackPosition(e.currentTarget);
@@ -1852,17 +1955,41 @@ export function CineStreamPlayer({
             }}
             onStalled={() => {
               setNetworkHealth('stalled');
+              if (longPauseRecoveryRef.current) {
+                handleMediaErrorOrReconnect(
+                  `Transmissão interrompida após pausa longa em ${activeSource.format}.`,
+                );
+              }
             }}
-            onPlay={() => {
+            onPlay={(e) => {
+              const pausedAt = pausedAtRef.current;
+              const wasLongPause = pausedAt !== null && Date.now() - pausedAt > 60_000;
+              pausedAtRef.current = null;
+              if (wasLongPause) {
+                longPauseRecoveryRef.current = true;
+                const video = e.currentTarget;
+                const savedPos =
+                  Number.isFinite(video.currentTime) && video.currentTime > 3
+                    ? video.currentTime
+                    : currentTime;
+                if (savedPos > 3) {
+                  pendingResumeTimeRef.current = savedPos;
+                  pendingSeekTargetRef.current = savedPos;
+                  resumedOnceRef.current = false;
+                }
+              }
               setPlaying(true);
               setPlayerError(null);
             }}
-            onPlaying={() => {
+            onPlaying={(e) => {
+              longPauseRecoveryRef.current = false;
               setNetworkHealth('good');
               setPlaying(true);
               setPlayerError(null);
+              restorePlaybackPosition(e.currentTarget);
             }}
             onPause={() => {
+              pausedAtRef.current = Date.now();
               setPlaying(false);
               emitProgressNow();
             }}
@@ -1870,6 +1997,15 @@ export function CineStreamPlayer({
               const video = e.currentTarget;
               const pos = video.currentTime;
               const dur = Number.isFinite(video.duration) ? video.duration : 0;
+              if (pendingSeekTargetRef.current !== null) {
+                if (Math.abs(pos - pendingSeekTargetRef.current) <= 8) {
+                  pendingSeekTargetRef.current = null;
+                  pendingResumeTimeRef.current = null;
+                  resumedOnceRef.current = true;
+                } else if (pos < 3) {
+                  return;
+                }
+              }
               setCurrentTime(pos);
               setDuration(dur);
               const now = Date.now();
@@ -2125,6 +2261,9 @@ export function CineStreamPlayer({
                   type="button"
                   onClick={() => {
                     setPostPlayVisible(false);
+                    pendingSeekTargetRef.current = null;
+                    pendingResumeTimeRef.current = null;
+                    resumedOnceRef.current = true;
                     if (videoRef.current) {
                       videoRef.current.currentTime = 0;
                       void videoRef.current.play().catch(() => {});
@@ -2276,6 +2415,9 @@ export function CineStreamPlayer({
                   value={duration > 0 ? Math.min(seekPreviewTime ?? currentTime, duration) : 0}
                   onChange={(e) => {
                     const next = Number(e.target.value);
+                    pendingSeekTargetRef.current = null;
+                    pendingResumeTimeRef.current = null;
+                    resumedOnceRef.current = true;
                     setSeekPreviewTime(next);
                     if (seekDebounceRef.current) clearTimeout(seekDebounceRef.current);
                     seekDebounceRef.current = setTimeout(() => {

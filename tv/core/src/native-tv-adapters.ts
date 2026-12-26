@@ -441,6 +441,12 @@ export function initNativeTvAdapters(): void {
       try {
         let cleared = false;
         document.querySelectorAll('video').forEach((v) => {
+          if (
+            v.dataset.claquetActivePlayer === 'true' ||
+            v.getAttribute('data-claquet-active-player') === 'true'
+          ) {
+            return;
+          }
           const srcStr = v.currentSrc || '';
           if (v.paused && (v.readyState > 0 || v.hasAttribute('src')) && !srcStr.startsWith('blob:')) {
             v.removeAttribute('src');

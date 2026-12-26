@@ -27,6 +27,7 @@ import {
   Mail,
   Moon,
   Palette,
+  RefreshCw,
   Rocket,
   RotateCcw,
   Search,
@@ -52,6 +53,11 @@ import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
 import { CoverPickerModal, type CoverPickerSavePayload } from '@/components/profile/CoverPickerModal';
 import { LinkedAccountsSection } from '@/components/settings/LinkedAccountsSection';
 import { SmartModeControl } from '@/components/smart/SmartModeControl';
+import {
+  TVUpdateModal,
+  checkAndroidAppUpdate,
+  type AppUpdateInfo,
+} from '@/components/tv/TVUpdateModal';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -211,6 +217,18 @@ const FAQ_ITEMS: Array<{ id: string; question: string; answer: string }> = [
     question: 'Posso exportar ou restaurar meus dados a qualquer momento?',
     answer:
       'Sim. Na seção Dados & Importação você pode gerar backups em JSON, exportar seu histórico em CSV e importar listas de Letterboxd, IMDb, Trakt, TV Time e Netflix.',
+  },
+  {
+    id: 'player-features',
+    question: 'Como funcionam o Claquet X-Ray, o Zoom e o Sleep Timer no player?',
+    answer:
+      'Durante a reprodução você pode abrir o X-Ray para ver elenco e ficha técnica sem sair do vídeo, alternar o modo de Zoom para preencher a tela e configurar o Sleep Timer para pausar automaticamente após o tempo escolhido.',
+  },
+  {
+    id: 'tv-updates',
+    question: 'Como parear Smart TVs e manter o app Android atualizado?',
+    answer:
+      'O Claquet TV+ funciona em Android TV, Samsung Tizen e LG webOS com pareamento rápido via código na aba TV. No Android, use o botão "Verificar atualizações" acima para baixar e instalar novas versões diretamente.',
   },
 ];
 
@@ -374,6 +392,88 @@ export default function ConfiguracoesPage() {
   const [resetConfirmText, setResetConfirmText] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+
+  // Native Android version & update checker state
+  const [nativeVersionLabel, setNativeVersionLabel] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateStatusMessage, setUpdateStatusMessage] = useState<string | null>(null);
+  const [updateModalInfo, setUpdateModalInfo] = useState<AppUpdateInfo | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadNativeVersion() {
+      if (typeof window === 'undefined') return;
+      try {
+        const capPlugin = window.Capacitor?.Plugins?.ClaquetUpdater;
+        if (capPlugin?.getAppInfo) {
+          const info = await capPlugin.getAppInfo();
+          if (active && info?.versionName) {
+            setNativeVersionLabel(`v${String(info.versionName).replace(/^v/i, '')}`);
+            return;
+          }
+        }
+      } catch {
+        // fallback to JsBridge
+      }
+
+      try {
+        const jsBridge = window.ClaquetNativeUpdater;
+        if (jsBridge?.getAppInfo) {
+          const raw = jsBridge.getAppInfo();
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          if (active && parsed?.versionName) {
+            setNativeVersionLabel(`v${String(parsed.versionName).replace(/^v/i, '')}`);
+          }
+        }
+      } catch {
+        // ignore non-native environments
+      }
+    }
+    void loadNativeVersion();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleCheckForUpdates() {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setUpdateStatusMessage(null);
+    try {
+      const androidUpdate = await checkAndroidAppUpdate('mobile', true);
+      if (!isMountedRef.current) return;
+      if (androidUpdate) {
+        setUpdateModalInfo(androidUpdate);
+        setUpdateStatusMessage(
+          `Nova atualização disponível: v${androidUpdate.version.replace(/^v/i, '')}.`,
+        );
+        return;
+      }
+
+      const res = await fetch(`/tv/version.json?t=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as {
+        version?: string;
+        mobile?: { version?: string };
+      };
+      if (!isMountedRef.current) return;
+      const latestRaw = data.mobile?.version || data.version || APP_VERSION;
+      const latestVersion = String(latestRaw).replace(/^v/i, '');
+      setUpdateStatusMessage(`Você já está na versão mais recente (v${latestVersion}).`);
+    } catch {
+      if (!isMountedRef.current) return;
+      setUpdateStatusMessage('Não foi possível verificar atualizações no momento.');
+    } finally {
+      if (isMountedRef.current) {
+        setCheckingUpdate(false);
+      }
+    }
+  }
 
   // LGPD delete account modal
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -2870,8 +2970,33 @@ export default function ConfiguracoesPage() {
                     </p>
                   </div>
                 </div>
-                <Badge variant="primary">Claquet v{APP_VERSION}</Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="primary">Claquet {nativeVersionLabel ?? `v${APP_VERSION}`}</Badge>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-8 px-3 text-xs"
+                    disabled={checkingUpdate}
+                    onClick={() => void handleCheckForUpdates()}
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    {checkingUpdate ? 'Verificando...' : 'Verificar atualizações'}
+                  </Button>
+                </div>
               </div>
+
+              {updateStatusMessage ? (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/50 px-3.5 py-2.5 text-xs font-medium text-[var(--text)]"
+                >
+                  {updateStatusMessage}
+                </p>
+              ) : null}
 
               {/* Atribuição obrigatória TMDB + Watchmode + Trakt */}
               <div className="space-y-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/60 p-4 text-xs text-[var(--text-muted)]">
@@ -2896,30 +3021,30 @@ export default function ConfiguracoesPage() {
                 <p className="eyebrow">NOVIDADES & CHANGELOG</p>
                 <div className="grid gap-2.5 sm:grid-cols-3">
                   <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
-                    <Badge variant="primary">v1.1.0</Badge>
+                    <Badge variant="primary">v{APP_VERSION}</Badge>
                     <p className="mt-2 text-xs font-semibold text-[var(--text)]">
-                      Lançamento Público &amp; Claquet TV+
+                      X-Ray, Zoom, Sleep Timer &amp; Sessões
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                      Experiência completa pronta para o público, catálogo de streaming com seleção de provedores e melhorias visuais.
+                      Claquet X-Ray no player, modo Zoom, Sleep Timer, registro de sessões com episódio e plataforma, e verificador de atualizações.
                     </p>
                   </div>
                   <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
-                    <Badge>v1.0.2</Badge>
+                    <Badge>v1.10.33</Badge>
                     <p className="mt-2 text-xs font-semibold text-[var(--text)]">
-                      Filtros contextuais &amp; OLED
+                      DLNA &amp; Alto Contraste
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                      Barra de filtros na busca, modo Preto Puro OLED, importação de histórico e novas configurações completas.
+                      Transmissão DLNA para Smart TVs, modo Alto Contraste aprimorado e melhorias de foco e estabilidade em Android TV, Tizen e webOS.
                     </p>
                   </div>
                   <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 p-3.5">
-                    <Badge>v1.0.0</Badge>
+                    <Badge>v1.10.32</Badge>
                     <p className="mt-2 text-xs font-semibold text-[var(--text)]">
-                      Base Claquet
+                      Mata-Mata &amp; Claquet Sofá
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                      Descoberta inteligente, avaliação em 6 baldes de pipoca, séries, coleções e classificação BR.
+                      Torneio Mata-Mata para escolher o próximo filme, modo Claquet Sofá para decisões em grupo e pareamento aprimorado na TV.
                     </p>
                   </div>
                 </div>
@@ -3086,6 +3211,12 @@ export default function ConfiguracoesPage() {
           </div>
         </div>
       </Modal>
+      {updateModalInfo ? (
+        <TVUpdateModal
+          updateInfo={updateModalInfo}
+          onClose={() => setUpdateModalInfo(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,22 +1,22 @@
 {
-  "version": "1.10.34",
-  "versionCode": 175,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.34/Claquet-TV-v1.10.34-AndroidTV.apk",
-  "sha256": "2564a0f15c6fa265880a398c71db87d49ec1a90807f0202650fc3e54b840c26b",
+  "version": "1.10.35",
+  "versionCode": 176,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.35/Claquet-TV-v1.10.35-AndroidTV.apk",
+  "sha256": "ed4cd31d20b2a3920e9282bb59b627e2ae15f946f4fa5c5a3a8874b75eb674b1",
   "mandatory": false,
-  "changelog": "v1.10.34 (Correções Críticas de Streaming e Smart TVs): (1) Isolamento de progresso por episódio em MediaCard.tsx (episódio não iniciado exibe 'Próximo: T1 · E9 · Série X%' sem barra falsa de conclusão) + key isolada por episódio em TVPlayerOverlay e CineStreamPlayer; (2) Registro e exibição de episódio completo ('T01E08 — Nome do Episódio · Plataforma') nas sessões assistidas e atividades em /conteudo/[id] e cinestream.service.ts; (3) Detecção precisa da plataforma de reprodução (Claquet TV+ (webOS), Claquet TV+ (Tizen), Claquet TV+ (Android TV), Android Mobile, iOS Mobile e Claquet Web) em native-tv-adapters.ts, cinestream-api.ts, tv/page.tsx e /historico.",
+  "changelog": "v1.10.35 (Atualizador em Configurações, TV X-Ray, Retomada Confiável & Performance webOS): (1) Verificador de atualizações nativo na tela /configuracoes (Web/Mobile) sincronizado com APP_VERSION 1.10.35; (2) Claquet X-Ray (elenco interativo) aprimorado no player de Smart TV; (3) Retomada confiável após pausas longas, background e troca de fonte em playback-engine.ts, CineStreamPlayer.tsx e TVPlayerOverlay.tsx; (4) Otimização de performance da barra de progresso (seekbar) e controles no LG webOS, Samsung Tizen e Android TV.",
   "tv": {
-    "version": "1.10.34",
-    "versionCode": 175,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.34/Claquet-TV-v1.10.34-AndroidTV.apk",
-    "sha256": "2564a0f15c6fa265880a398c71db87d49ec1a90807f0202650fc3e54b840c26b",
+    "version": "1.10.35",
+    "versionCode": 176,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.35/Claquet-TV-v1.10.35-AndroidTV.apk",
+    "sha256": "ed4cd31d20b2a3920e9282bb59b627e2ae15f946f4fa5c5a3a8874b75eb674b1",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.34",
-    "versionCode": 175,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.34/Claquet-v1.10.34-Android-Mobile.apk",
-    "sha256": "a9c08c15d0392ed9f300d5c94eade8b83c1bedbbb0f39a3155cd16642b58af87",
+    "version": "1.10.35",
+    "versionCode": 176,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.35/Claquet-v1.10.35-Android-Mobile.apk",
+    "sha256": "8581c8bb1bf1c8d98831a64b6a42970dc00c128626611cd48837d8fafc71f49f",
     "mandatory": false
   }
 }

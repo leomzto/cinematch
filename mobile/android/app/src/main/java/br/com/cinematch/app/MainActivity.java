@@ -371,7 +371,7 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
-        if (!"tv".equals(BuildConfig.FLAVOR) && getBridge() != null && getBridge().getWebView() != null) {
+        if (!"tv".equals(BuildConfig.FLAVOR) && !playbackActive && getBridge() != null && getBridge().getWebView() != null) {
             String currentUrl = getBridge().getWebView().getUrl();
             if (currentUrl != null && (
                 currentUrl.contains("/sso-callback") ||
@@ -392,18 +392,13 @@ public class MainActivity extends BridgeActivity {
                         if (isFinishing()) {
                             webView.onPause();
                         } else {
+                            // Do NOT call webView.onPause() on TV background/screensaver:
+                            // keeping WebView media state intact avoids losing currentTime or resetting to 0:00.
                             webView.evaluateJavascript(
                                 "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));"
                                     + "window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));",
                                 null
                             );
-                            webView.postDelayed(() -> {
-                                try {
-                                    if (!isDestroyed() && webView.isAttachedToWindow()) {
-                                        webView.onPause();
-                                    }
-                                } catch (Throwable ignored) {}
-                            }, 120L);
                         }
                     }
                 } catch (Throwable ignored) {}
@@ -452,12 +447,25 @@ public class MainActivity extends BridgeActivity {
             ClaquetUpdaterPlugin.resumePendingUpdateIfPermitted(this, webView);
             if (!"tv".equals(BuildConfig.FLAVOR) && pendingAuthResumeReload && !handledAppLinkOnResume) {
                 pendingAuthResumeReload = false;
-                webView.postDelayed(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        CookieManager.getInstance().flush();
-                        webView.reload();
-                    }
-                }, 150L);
+                String resumeUrl = webView.getUrl();
+                boolean isClerkAuthUrl = resumeUrl != null && (
+                    resumeUrl.contains("/sso-callback") ||
+                    resumeUrl.contains("clerk.")
+                );
+                if (!playbackActive && isClerkAuthUrl) {
+                    webView.postDelayed(() -> {
+                        if (!isFinishing() && !isDestroyed() && !playbackActive) {
+                            String delayedUrl = webView.getUrl();
+                            if (delayedUrl != null && (
+                                delayedUrl.contains("/sso-callback") ||
+                                delayedUrl.contains("clerk.")
+                            )) {
+                                CookieManager.getInstance().flush();
+                                webView.reload();
+                            }
+                        }
+                    }, 150L);
+                }
             }
         }
         handledAppLinkOnResume = false;
