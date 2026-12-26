@@ -378,6 +378,7 @@ export function TVProfileView({
         e.key === 'Escape' ||
         e.key === 'Backspace' ||
         e.key === 'GoBack' ||
+        code === 4 ||
         code === 10009 ||
         code === 461
       ) {
@@ -386,7 +387,7 @@ export function TVProfileView({
         setConfirmLogout(false);
         return;
       }
-      if (e.key === 'Enter' || e.key === ' ' || code === 23) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'DPadCenter' || code === 13 || code === 23) {
         const active = document.activeElement as HTMLElement | null;
         if (active && active.closest('[data-tv-nav-row="profile-logout-actions"]')) {
           e.preventDefault();
@@ -395,7 +396,16 @@ export function TVProfileView({
           return;
         }
       }
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        code === 37 ||
+        code === 38 ||
+        code === 39 ||
+        code === 40
+      ) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
@@ -404,7 +414,8 @@ export function TVProfileView({
         );
         if (btns.length > 0) {
           const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
-          const delta = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+          const delta =
+            e.key === 'ArrowLeft' || e.key === 'ArrowUp' || code === 37 || code === 38 ? -1 : 1;
           const next = idx === -1 ? 0 : (idx + delta + btns.length) % btns.length;
           btns[next]?.focus();
         }
@@ -1125,7 +1136,13 @@ export function TVProfileView({
 
       {/* Estatísticas Reais */}
       {drawFeedback && (
-        <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-200">
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+            isLightTheme
+              ? 'border-amber-500/40 bg-amber-50 text-amber-900'
+              : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+          }`}
+        >
           {drawFeedback}
         </div>
       )}
@@ -1333,11 +1350,21 @@ export function TVProfileView({
         >
           <div
             data-tv-draw-modal="true"
-            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4"
+            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl space-y-4 ${
+              isLightTheme
+                ? 'border-slate-200 bg-white text-slate-900'
+                : 'border-white/15 bg-[#0d1424] text-white'
+            }`}
           >
             <h3 className="text-lg font-extrabold">Sortear Título (Watchlist)</h3>
             <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Formato</p>
+              <p
+                className={`text-xs font-bold uppercase tracking-wider ${
+                  isLightTheme ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
+                Formato
+              </p>
               <div data-tv-nav-row="draw-type" className="flex gap-2">
                 {(['ALL', 'MOVIE', 'SERIES'] as const).map((t) => (
                   <button
@@ -1348,7 +1375,9 @@ export function TVProfileView({
                     className={`rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       drawTypeFilter === t
                         ? 'border-[#0064FF] bg-[#0064FF] text-white'
-                        : 'border-white/15 bg-white/5 text-slate-200'
+                        : isLightTheme
+                          ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                          : 'border-white/15 bg-white/5 text-slate-200'
                     }`}
                   >
                     {t === 'ALL' ? 'Todos' : t === 'MOVIE' ? 'Filmes' : 'Séries'}
@@ -1357,7 +1386,13 @@ export function TVProfileView({
               </div>
             </div>
             <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Classificação</p>
+              <p
+                className={`text-xs font-bold uppercase tracking-wider ${
+                  isLightTheme ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
+                Classificação
+              </p>
               <div data-tv-nav-row="draw-age" className="flex gap-2">
                 {(['ALL', '12', '16'] as const).map((age) => (
                   <button
@@ -1368,7 +1403,9 @@ export function TVProfileView({
                     className={`rounded-xl border px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       drawMaxBrAge === age
                         ? 'border-[#0064FF] bg-[#0064FF] text-white'
-                        : 'border-white/15 bg-white/5 text-slate-200'
+                        : isLightTheme
+                          ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                          : 'border-white/15 bg-white/5 text-slate-200'
                     }`}
                   >
                     {age === 'ALL' ? 'Qualquer' : `Até ${age}+`}
@@ -1380,7 +1417,11 @@ export function TVProfileView({
               <button
                 type="button"
                 onClick={() => setDrawModalOpen(false)}
-                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  isLightTheme
+                    ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                    : 'border-white/15 bg-white/5 text-white'
+                }`}
               >
                 Cancelar
               </button>
@@ -1410,7 +1451,7 @@ export function TVProfileView({
                   setDrawModalOpen(false);
                   if (picked) onSelectItem(picked);
                 }}
-                className="rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="rounded-xl bg-[#0064FF] px-4 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Sortear Agora
               </button>
@@ -1432,9 +1473,19 @@ export function TVProfileView({
           }}
           className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/80 p-4"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl">
+          <div
+            className={`w-full max-w-sm rounded-2xl border p-6 shadow-2xl ${
+              isLightTheme
+                ? 'border-slate-200 bg-white text-slate-900'
+                : 'border-white/15 bg-[#0d1424] text-white'
+            }`}
+          >
             <h3 className="text-lg font-extrabold">Deseja sair da conta?</h3>
-            <p className="mt-2 text-sm text-slate-300">
+            <p
+              className={`mt-2 text-sm ${
+                isLightTheme ? 'text-slate-600' : 'text-slate-300'
+              }`}
+            >
               Você precisará escanear o QR Code ou entrar novamente para acessar sua lista e addons.
             </p>
             <div data-tv-nav-row="profile-logout-actions" className="mt-5 flex justify-end">
@@ -1442,7 +1493,11 @@ export function TVProfileView({
                 type="button"
                 autoFocus
                 onClick={() => setConfirmLogout(false)}
-                className="mr-2.5 touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-white"
+                className={`mr-2.5 touch-manipulation rounded-xl border px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 ${
+                  isLightTheme
+                    ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200 focus:ring-[#0064FF]'
+                    : 'border-white/20 bg-white/10 text-white focus:ring-white'
+                }`}
               >
                 Cancelar
               </button>

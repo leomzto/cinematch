@@ -58,7 +58,7 @@ import type {
 } from '@/lib/types';
 
 type ActiveTab = 'timeline' | 'diary';
-type TimelineViewMode = 'compact' | 'timeline' | 'grid';
+type TimelineViewMode = 'compact' | 'timeline' | 'grid' | 'calendar';
 
 const ACTIVITY_TYPE_OPTIONS: Array<{ value: '' | TimelineActivityType; label: string }> = [
   { value: '', label: 'Todas as atividades' },
@@ -141,6 +141,11 @@ export default function HistoricoPage() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('timeline');
   const [timelineView, setTimelineView] = useState<TimelineViewMode>('timeline');
+  const [calendarMonth, setCalendarMonth] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [copiedMonthShare, setCopiedMonthShare] = useState(false);
   const [timelineOrder, setTimelineOrder] = useState<SortOrder>('desc');
   const [timelineSearch, setTimelineSearch] = useState('');
   const [debouncedTimelineSearch, setDebouncedTimelineSearch] = useState('');
@@ -358,7 +363,10 @@ export default function HistoricoPage() {
       if (event.key === 'Escape') {
         if (isEditable && target !== timelineSearchInputRef.current) return;
         if (target === timelineSearchInputRef.current) {
+          setTimelineSearch('');
+          setTimelinePage(1);
           timelineSearchInputRef.current?.blur();
+          return;
         }
         setTimelineType('');
         setTimelinePlatform('');
@@ -838,6 +846,41 @@ export default function HistoricoPage() {
             <p className="mt-1.5 text-[10px] text-[var(--text-muted)]">gêneros</p>
           </div>
         </div>
+
+        <div className="flex shrink-0 items-center">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              const watchedInMonth = timelineItems.filter((it) => {
+                if (!WATCH_ACTIVITY_TYPES.has(it.type) || !it.content) return false;
+                return it.occurredAt.slice(0, 7) === calendarMonth;
+              });
+              const uniqueTitles = Array.from(
+                new Set(watchedInMonth.map((it) => it.content?.title).filter(Boolean)),
+              );
+              const topList = uniqueTitles.slice(0, 5).join(', ');
+              const summaryText = [
+                `🎬 Meu mês no Claquet (${calendarMonth})`,
+                `• ${uniqueTitles.length || monthStoriesCount} títulos registrados`,
+                `• ${totalHours}h ${String(totalRemMinutes).padStart(2, '0')}m de cinema`,
+                topList ? `• Destaques: ${topList}` : '',
+              ]
+                .filter(Boolean)
+                .join('\n');
+              if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(summaryText).then(() => {
+                  setCopiedMonthShare(true);
+                  setFeedback('Resumo do mês copiado para a área de transferência!');
+                  window.setTimeout(() => setCopiedMonthShare(false), 2500);
+                });
+              }
+            }}
+            className="h-9 px-3 text-xs"
+          >
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{copiedMonthShare ? 'Resumo copiado!' : 'Compartilhar Meu Mês'}</span>
+          </Button>
+        </div>
       </div>
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
@@ -925,6 +968,7 @@ export default function HistoricoPage() {
                     { id: 'compact', label: 'Compacto', icon: ListIcon },
                     { id: 'timeline', label: 'Linha do tempo', icon: History },
                     { id: 'grid', label: 'Grade', icon: LayoutGrid },
+                    { id: 'calendar', label: 'Calendário', icon: Calendar },
                   ] as const
                 ).map((mode) => {
                   const Icon = mode.icon;
@@ -1090,6 +1134,141 @@ export default function HistoricoPage() {
                 </Button>
               </div>
             </Card>
+          ) : timelineView === 'calendar' ? (
+            (() => {
+              const [yearStr, monthStr] = calendarMonth.split('-');
+              const yearNum = Number(yearStr) || new Date().getFullYear();
+              const monthNum = (Number(monthStr) || new Date().getMonth() + 1) - 1;
+              const firstDayOfMonth = new Date(Date.UTC(yearNum, monthNum, 1));
+              const startWeekday = firstDayOfMonth.getUTCDay();
+              const daysInMonth = new Date(Date.UTC(yearNum, monthNum + 1, 0)).getUTCDate();
+              const monthLabel = new Intl.DateTimeFormat('pt-BR', {
+                month: 'long',
+                year: 'numeric',
+                timeZone: 'UTC',
+              }).format(firstDayOfMonth);
+
+              const itemsByDay = new Map<number, TimelineItemDto[]>();
+              for (const item of displayedTimelineItems) {
+                if (!item.content) continue;
+                const d = new Date(item.occurredAt);
+                if (Number.isNaN(d.getTime())) continue;
+                if (d.getUTCFullYear() === yearNum && d.getUTCMonth() === monthNum) {
+                  const day = d.getUTCDate();
+                  const existing = itemsByDay.get(day) ?? [];
+                  if (!existing.some((x) => x.content?.id === item.content?.id)) {
+                    existing.push(item);
+                  }
+                  itemsByDay.set(day, existing);
+                }
+              }
+
+              const shiftMonth = (delta: number) => {
+                const next = new Date(Date.UTC(yearNum, monthNum + delta, 1));
+                setCalendarMonth(
+                  `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}`,
+                );
+              };
+
+              const cells: Array<{ day: number | null; key: string }> = [];
+              for (let i = 0; i < startWeekday; i += 1) {
+                cells.push({ day: null, key: `pad-start-${i}` });
+              }
+              for (let d = 1; d <= daysInMonth; d += 1) {
+                cells.push({ day: d, key: `day-${d}` });
+              }
+
+              return (
+                <Card className="space-y-4 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Mês anterior"
+                        onClick={() => shiftMonth(-1)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                      >
+                        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <h3 className="min-w-[160px] text-center text-sm font-bold capitalize text-[var(--text)]">
+                        {monthLabel}
+                      </h3>
+                      <button
+                        type="button"
+                        aria-label="Próximo mês"
+                        onClick={() => shiftMonth(1)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                      >
+                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {itemsByDay.size} {itemsByDay.size === 1 ? 'dia com atividade' : 'dias com atividade'} neste mês
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((wd) => (
+                      <div key={wd} className="py-1">
+                        {wd}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1.5">
+                    {cells.map((cell) => {
+                      if (cell.day === null) {
+                        return (
+                          <div
+                            key={cell.key}
+                            className="min-h-[76px] rounded-[8px] border border-transparent bg-[var(--bg)]/30"
+                          />
+                        );
+                      }
+                      const dayItems = itemsByDay.get(cell.day) ?? [];
+                      return (
+                        <div
+                          key={cell.key}
+                          className={`flex min-h-[76px] flex-col gap-1 rounded-[8px] border p-1.5 ${
+                            dayItems.length > 0
+                              ? 'border-[var(--primary)]/45 bg-[var(--primary-tint)]/35'
+                              : 'border-[var(--border)] bg-[var(--bg)]'
+                          }`}
+                        >
+                          <span className="text-[11px] font-bold text-[var(--text-muted)]">
+                            {cell.day}
+                          </span>
+                          {dayItems.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {dayItems.slice(0, 3).map((it) => (
+                                <Link
+                                  key={it.id}
+                                  href={`/conteudo/${it.content!.id}`}
+                                  title={it.content!.title}
+                                  className="block h-10 w-7 overflow-hidden rounded-[4px] border border-[var(--border)]"
+                                >
+                                  <img
+                                    src={getTmdbPosterUrl(it.content!.posterPath, 'w342')}
+                                    alt={it.content!.title}
+                                    loading="lazy"
+                                    className="h-full w-full object-cover"
+                                  />
+                                </Link>
+                              ))}
+                              {dayItems.length > 3 ? (
+                                <span className="inline-flex h-10 items-center px-1 text-[10px] font-bold text-[var(--primary)]">
+                                  +{dayItems.length - 3}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+              );
+            })()
           ) : timelineView === 'compact' ? (
             <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)]">
               {displayedTimelineItems.map((item) => {

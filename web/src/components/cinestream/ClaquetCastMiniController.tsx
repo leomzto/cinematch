@@ -41,6 +41,8 @@ export function ClaquetCastMiniController() {
   } = useClaquetCast();
   const [minimized, setMinimized] = useState(false);
   const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
+  const [confirmStopArmed, setConfirmStopArmed] = useState(false);
+  const confirmStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState<number>(1);
   const [scrubValue, setScrubValue] = useState<number | null>(null);
@@ -55,6 +57,7 @@ export function ClaquetCastMiniController() {
     if (session.status === 'idle') {
       setMinimized(false);
       setConfirmDisconnectOpen(false);
+      setConfirmStopArmed(false);
       setEpisodesOpen(false);
       setScrubValue(null);
     }
@@ -71,6 +74,7 @@ export function ClaquetCastMiniController() {
   useEffect(() => {
     return () => {
       if (scrubTimerRef.current) clearTimeout(scrubTimerRef.current);
+      if (confirmStopTimerRef.current) clearTimeout(confirmStopTimerRef.current);
     };
   }, []);
 
@@ -255,17 +259,40 @@ export function ClaquetCastMiniController() {
 
           <button
             type="button"
-            onClick={() => void disconnect(true)}
-            aria-label="Parar reprodução na TV"
-            title="Parar reprodução na TV"
-            className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-200 hover:bg-white/15"
+            onClick={() => {
+              if (!confirmStopArmed) {
+                setConfirmStopArmed(true);
+                if (confirmStopTimerRef.current) clearTimeout(confirmStopTimerRef.current);
+                confirmStopTimerRef.current = setTimeout(() => setConfirmStopArmed(false), 4000);
+                return;
+              }
+              setConfirmStopArmed(false);
+              if (confirmStopTimerRef.current) {
+                clearTimeout(confirmStopTimerRef.current);
+                confirmStopTimerRef.current = null;
+              }
+              void disconnect(true);
+            }}
+            aria-label={confirmStopArmed ? 'Confirmar parar reprodução na TV' : 'Parar reprodução na TV'}
+            title={confirmStopArmed ? 'Toque novamente para parar na TV' : 'Parar reprodução na TV'}
+            className={`inline-flex h-8 touch-manipulation items-center justify-center gap-1 rounded-full border px-2 text-[11px] font-semibold transition-colors ${
+              confirmStopArmed
+                ? 'border-amber-400/70 bg-amber-500/25 text-amber-100 hover:bg-amber-500/35'
+                : 'w-8 border-white/15 bg-white/5 text-slate-200 hover:bg-white/15'
+            }`}
           >
             <Square className="h-3.5 w-3.5" aria-hidden="true" />
+            {confirmStopArmed ? <span>Confirmar?</span> : null}
           </button>
+
+          <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-white/15" />
 
           <button
             type="button"
-            onClick={() => setConfirmDisconnectOpen((prev) => !prev)}
+            onClick={() => {
+              setConfirmStopArmed(false);
+              setConfirmDisconnectOpen((prev) => !prev);
+            }}
             aria-label="Desconectar controle da TV"
             title="Desconectar da TV"
             className="inline-flex h-8 touch-manipulation items-center gap-1 rounded-[7px] border border-red-500/35 bg-red-500/10 px-2.5 text-[11px] font-semibold text-red-200 hover:bg-red-500/20"
@@ -278,11 +305,12 @@ export function ClaquetCastMiniController() {
             type="button"
             onClick={() => {
               setConfirmDisconnectOpen(false);
+              setConfirmStopArmed(false);
               setMinimized(true);
             }}
             aria-label="Fechar menu de controle"
             title="Ocultar menu (mantém conectado)"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] border border-white/10 bg-white/5 text-slate-300 hover:bg-white/15 hover:text-white"
+            className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-[7px] border border-white/10 bg-white/5 text-slate-300 hover:bg-white/15 hover:text-white"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

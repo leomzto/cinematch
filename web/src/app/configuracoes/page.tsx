@@ -2672,39 +2672,6 @@ export default function ConfiguracoesPage() {
                       </select>
                     </div>
                   ) : null}
-
-                  {(
-                    [
-                      { key: 'activity', label: 'Atividade social' },
-                      { key: 'comments', label: 'Comentários' },
-                      { key: 'mentions', label: 'Menções' },
-                      { key: 'likes', label: 'Curtidas' },
-                      { key: 'newFollowers', label: 'Novos seguidores' },
-                    ] as const
-                  ).map((item) => (
-                    <div
-                      key={item.key}
-                      className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)]/60 px-4 py-3"
-                    >
-                      <span className="text-[13px] font-medium text-[var(--text)]">
-                        {item.label}
-                      </span>
-                      <Switch
-                        checked={uiPrefs.socialNotifications[item.key]}
-                        ariaLabel={item.label}
-                        size="sm"
-                        showStateLabel={false}
-                        onChange={(checked) =>
-                          updateUiPrefs({
-                            socialNotifications: {
-                              ...uiPrefs.socialNotifications,
-                              [item.key]: checked,
-                            },
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
                 </div>
               </div>
 

@@ -80,7 +80,7 @@ describe('EstatisticasPage', () => {
     expect(await screen.findByText('42')).toBeInTheDocument();
     expect(screen.getByText('4.25')).toBeInTheDocument();
     expect(screen.getByText('Ficção científica')).toBeInTheDocument();
-    expect(screen.getByText(/Denis Villeneuve/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Denis Villeneuve/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('57%')).toBeInTheDocument();
     expect(screen.getByText('6 baldes')).toBeInTheDocument();
     expect(screen.getByText('1 balde')).toBeInTheDocument();

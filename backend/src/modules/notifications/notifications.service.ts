@@ -437,7 +437,8 @@ export class NotificationsService {
           if (!globalNewEpisodeEnabled) continue;
 
           for (const ep of season.episodes) {
-            if (!isEpisodeAired(ep.airDate, now)) continue;
+            if (!ep.airDate || !isEpisodeAired(ep.airDate, now)) continue;
+            if (ep.airDate < us.createdAt) continue;
             const watched = watchedEpisodeIds.has(ep.id);
             if (watched) continue;
 
@@ -555,33 +556,45 @@ export class NotificationsService {
         return;
       }
 
-      for (const item of emailEligible) {
-        const candidate = candidatesByKey.get(item.dedupeKey);
-        const meta = candidate?.emailMeta;
-        if (!meta) continue;
+      const MAX_EMAILS_PER_RUN = 20;
+      const CONCURRENCY = 5;
+      const bounded = emailEligible.slice(0, MAX_EMAILS_PER_RUN);
 
-        try {
-          await this.mailService.sendReleaseAlertEmail({
-            userId: user.id,
-            email: user.email,
-            displayName: user.displayName,
-            title: meta.title,
-            contentType: meta.contentType,
-            tmdbId: meta.tmdbId,
-            contentId: item.contentId ?? undefined,
-            releaseDate: meta.releaseDate ?? null,
-            episodeLabel: meta.episodeLabel ?? null,
-            emailUnsubscribeToken: user.emailUnsubscribeToken,
-            emailNotificationsEnabled: user.emailNotificationsEnabled,
-            dedupeKey: `release-email:${user.id}:${item.dedupeKey}`,
-          });
-        } catch (err) {
-          this.logger.warn(
-            `Falha ao enviar e-mail de lançamento (${item.dedupeKey}) para ${userId}: ${
-              err instanceof Error ? err.message : String(err)
-            }`,
-          );
-        }
+      for (let i = 0; i < bounded.length; i += CONCURRENCY) {
+        const chunk = bounded.slice(i, i + CONCURRENCY);
+        const results = await Promise.allSettled(
+          chunk.map(async (item) => {
+            const candidate = candidatesByKey.get(item.dedupeKey);
+            const meta = candidate?.emailMeta;
+            if (!meta) return;
+
+            await this.mailService!.sendReleaseAlertEmail({
+              userId: user.id,
+              email: user.email,
+              displayName: user.displayName,
+              title: meta.title,
+              contentType: meta.contentType,
+              tmdbId: meta.tmdbId,
+              contentId: item.contentId ?? undefined,
+              releaseDate: meta.releaseDate ?? null,
+              episodeLabel: meta.episodeLabel ?? null,
+              emailUnsubscribeToken: user.emailUnsubscribeToken,
+              emailNotificationsEnabled: user.emailNotificationsEnabled,
+              dedupeKey: `release-email:${user.id}:${item.dedupeKey}`,
+            });
+          }),
+        );
+
+        results.forEach((res, idx) => {
+          if (res.status === 'rejected') {
+            const failedItem = chunk[idx];
+            this.logger.warn(
+              `Falha ao enviar e-mail de lançamento (${failedItem?.dedupeKey ?? 'unknown'}) para ${userId}: ${
+                res.reason instanceof Error ? res.reason.message : String(res.reason)
+              }`,
+            );
+          }
+        });
       }
     } catch (err) {
       this.logger.warn(

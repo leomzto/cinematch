@@ -26,12 +26,15 @@ import {
   Layers,
   ListVideo,
   Loader2,
+  Maximize2,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
   SkipForward,
+  Star,
   Timer,
+  Users,
 } from 'lucide-react';
 import { getApiBaseUrl } from '@/lib/api';
 import {
@@ -57,6 +60,20 @@ import {
   type TVPreferences,
 } from './tv-types';
 
+export interface TVPlayerCastMember {
+  id?: number;
+  name: string;
+  character?: string | null;
+  profilePath?: string | null;
+}
+
+export interface TVPlayerRelatedTitle {
+  id: number;
+  title: string;
+  posterPath?: string | null;
+  type?: string;
+}
+
 interface TVPlayerOverlayProps {
   title: string;
   subtitle?: string;
@@ -66,6 +83,10 @@ interface TVPlayerOverlayProps {
   seasons?: CinestreamSeasonInfo[];
   currentSeasonNumber?: number;
   currentEpisodeNumber?: number;
+  cast?: TVPlayerCastMember[];
+  relatedTitles?: TVPlayerRelatedTitle[];
+  onQuickRate?: (rating: number) => void;
+  onSelectRelatedTitle?: (item: TVPlayerRelatedTitle) => void;
   preferences: TVPreferences;
   screensaverBackdrops: TVCatalogRailItem[];
   onSelectEpisode?: (seasonNumber: number, episodeNumber: number) => void;
@@ -74,10 +95,13 @@ interface TVPlayerOverlayProps {
 }
 
 type FocusZone = 'seekbar' | 'buttons' | 'drawer';
-type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes';
+type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes' | 'cast';
 type SubtitleSize = 'small' | 'medium' | 'large';
 type SubtitleColor = 'white' | 'yellow';
 type SleepTimerOption = 'off' | 15 | 30 | 60 | 'episode';
+type VideoZoomMode = 'original' | 'cover' | 'zoom110';
+
+const TV_ZOOM_STORAGE_KEY = 'claquet_tv_player_zoom';
 
 const SEEK_COALESCE_MS = 150;
 const SEEK_HOLD_INITIAL_DELAY_MS = 260;
@@ -352,6 +376,10 @@ export function TVPlayerOverlay({
   seasons = [],
   currentSeasonNumber,
   currentEpisodeNumber,
+  cast = [],
+  relatedTitles = [],
+  onQuickRate,
+  onSelectRelatedTitle,
   preferences,
   screensaverBackdrops,
   onSelectEpisode,
@@ -384,12 +412,59 @@ export function TVPlayerOverlay({
   const [nightModeAudio, setNightModeAudio] = useState(false);
   const [sleepTimerOption, setSleepTimerOption] = useState<SleepTimerOption>('off');
   const [sleepRemainingSeconds, setSleepRemainingSeconds] = useState<number | null>(null);
+  const [videoZoomMode, setVideoZoomMode] = useState<VideoZoomMode>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? window.localStorage.getItem(TV_ZOOM_STORAGE_KEY) : null;
+      if (saved === 'cover' || saved === 'zoom110' || saved === 'original') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'original';
+  });
+  const [playerToast, setPlayerToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preNightVolumeRef = useRef<number>(1);
+  const nightModeSoftFallbackRef = useRef(false);
+  const [postPlayOpen, setPostPlayOpen] = useState(false);
+  const [postPlayRating, setPostPlayRating] = useState<number | null>(null);
+  const postPlayRef = useRef<HTMLDivElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const compressorRef = useRef<DynamicsCompressorNode | null>(null);
   const mediaSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
 
+  const showPlayerToast = useCallback((message: string) => {
+    setPlayerToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
+      setPlayerToast(null);
+    }, 3000);
+  }, []);
+
+  const cycleVideoZoom = useCallback(() => {
+    const order: VideoZoomMode[] = ['original', 'cover', 'zoom110'];
+    setVideoZoomMode((prev) => {
+      const next = order[(order.indexOf(prev) + 1) % order.length];
+      try {
+        window.localStorage.setItem(TV_ZOOM_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (nightModeSoftFallbackRef.current && videoRef.current) {
+        try {
+          videoRef.current.volume = preNightVolumeRef.current;
+        } catch {
+          // ignore
+        }
+        nightModeSoftFallbackRef.current = false;
+      }
       try {
         mediaSourceRef.current?.disconnect();
         compressorRef.current?.disconnect();
@@ -462,6 +537,8 @@ export function TVPlayerOverlay({
     setErrorMsg(null);
     setNextEpCountdown(null);
     setShowSkipIntro(false);
+    setPostPlayOpen(false);
+    setPostPlayRating(null);
     retriedAfterPauseRef.current = false;
   }, [sources, initialSourceIndex, currentSeasonNumber, currentEpisodeNumber]);
 
@@ -551,11 +628,17 @@ export function TVPlayerOverlay({
   }, [seasons, currentSeasonNumber, currentEpisodeNumber]);
 
   const showEpisodesButton = seasons.length > 0;
+  const showCastButton = cast.length > 0;
   const showNextEpisodeButton = Boolean(nextEpisode && onSelectEpisode);
   const episodesBtnIndex = showEpisodesButton ? 5 : -1;
-  const skipIntroBtnIndex = showSkipIntro ? (showEpisodesButton ? 6 : 5) : -1;
-  const playbackRateBtnIndex = 5 + (showEpisodesButton ? 1 : 0) + (showSkipIntro ? 1 : 0);
-  const nightModeBtnIndex = playbackRateBtnIndex + 1;
+  const castBtnIndex = showCastButton ? 5 + (showEpisodesButton ? 1 : 0) : -1;
+  const skipIntroBtnIndex = showSkipIntro
+    ? 5 + (showEpisodesButton ? 1 : 0) + (showCastButton ? 1 : 0)
+    : -1;
+  const playbackRateBtnIndex =
+    5 + (showEpisodesButton ? 1 : 0) + (showCastButton ? 1 : 0) + (showSkipIntro ? 1 : 0);
+  const zoomBtnIndex = playbackRateBtnIndex + 1;
+  const nightModeBtnIndex = zoomBtnIndex + 1;
   const sleepTimerBtnIndex = nightModeBtnIndex + 1;
   const nextEpisodeBtnIndex = showNextEpisodeButton ? sleepTimerBtnIndex + 1 : -1;
   const totalButtons = sleepTimerBtnIndex + 1 + (showNextEpisodeButton ? 1 : 0);
@@ -767,7 +850,7 @@ export function TVPlayerOverlay({
       clearTimeout(hideHudTimerRef.current);
       hideHudTimerRef.current = null;
     }
-    if (!hudVisible || !playing || activeDrawer !== 'none' || screensaverActive || exitConfirmOpen) {
+    if (!hudVisible || !playing || activeDrawer !== 'none' || screensaverActive || exitConfirmOpen || postPlayOpen) {
       return undefined;
     }
     hideHudTimerRef.current = setTimeout(() => {
@@ -779,7 +862,18 @@ export function TVPlayerOverlay({
         hideHudTimerRef.current = null;
       }
     };
-  }, [hudVisible, playing, activeDrawer, screensaverActive, exitConfirmOpen]);
+  }, [hudVisible, playing, activeDrawer, screensaverActive, exitConfirmOpen, postPlayOpen]);
+
+  useEffect(() => {
+    if (!postPlayOpen) return;
+    const rafId = requestAnimationFrame(() => {
+      const container = postPlayRef.current;
+      if (!container) return;
+      const firstBtn = container.querySelector<HTMLButtonElement>('button:not(:disabled)');
+      firstBtn?.focus();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [postPlayOpen]);
 
   useEffect(() => {
     if (!exitConfirmOpen) return;
@@ -863,6 +957,14 @@ export function TVPlayerOverlay({
 
     // Reset Night Mode ao trocar fonte para evitar áudio mudo em streams cross-origin sem CORS
     setNightModeAudio(false);
+    if (nightModeSoftFallbackRef.current) {
+      try {
+        video.volume = preNightVolumeRef.current;
+      } catch {
+        // ignore
+      }
+      nightModeSoftFallbackRef.current = false;
+    }
     try {
       if (mediaSourceRef.current && audioCtxRef.current) {
         mediaSourceRef.current.disconnect();
@@ -925,6 +1027,13 @@ export function TVPlayerOverlay({
           onNativeFallback: seekAndPlay,
           autoSelectPtBr: preferences.preferredAudioMode !== 'legendado',
         });
+        const isLowSpecTv =
+          typeof document !== 'undefined' &&
+          document.documentElement.dataset.tvLowSpec === 'true';
+        if (isLowSpecTv && hlsRef.current?.config) {
+          hlsRef.current.config.maxBufferLength = 15;
+          hlsRef.current.config.backBufferLength = 10;
+        }
         return;
       }
 
@@ -1056,7 +1165,8 @@ export function TVPlayerOverlay({
     } catch {
       isSameOrigin = false;
     }
-    // Nunca conectar createMediaElementSource em stream cross-origin sem CORS verificado (silenciaria o áudio)
+    // Nunca conectar createMediaElementSource em stream cross-origin sem CORS verificado (silenciaria o áudio).
+    // Aplica atenuação suave de volume (0.65) com restauração ao desligar.
     if (!isSameOrigin && v.crossOrigin !== 'anonymous') {
       try {
         if (mediaSourceRef.current && audioCtxRef.current) {
@@ -1067,14 +1177,30 @@ export function TVPlayerOverlay({
       } catch {
         // ignore
       }
-      setNightModeAudio(false);
+      setNightModeAudio((prev) => {
+        const next = !prev;
+        if (next) {
+          preNightVolumeRef.current = Number.isFinite(v.volume) ? v.volume : 1;
+          v.volume = 0.65;
+          nightModeSoftFallbackRef.current = true;
+          showPlayerToast('Modo Noturno suave ativado');
+        } else {
+          v.volume = preNightVolumeRef.current;
+          nightModeSoftFallbackRef.current = false;
+        }
+        return next;
+      });
       return;
     }
+    const AudioCtxCtor =
+      typeof AudioContext !== 'undefined'
+        ? AudioContext
+        : (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     setNightModeAudio((prev) => {
       const next = !prev;
       try {
-        if (!audioCtxRef.current && typeof AudioContext !== 'undefined') {
-          const ctx = new AudioContext();
+        if (!audioCtxRef.current && AudioCtxCtor) {
+          const ctx = new AudioCtxCtor();
           const srcNode = ctx.createMediaElementSource(v);
           const comp = ctx.createDynamicsCompressor();
           comp.threshold.value = -24;
@@ -1105,7 +1231,7 @@ export function TVPlayerOverlay({
       }
       return next;
     });
-  }, [activeSource?.url]);
+  }, [activeSource?.url, showPlayerToast]);
 
   const cycleSleepTimer = useCallback(() => {
     const order: SleepTimerOption[] = ['off', 15, 30, 60, 'episode'];
@@ -1212,10 +1338,10 @@ export function TVPlayerOverlay({
   }, [flushCurrentProgress, showHudTemporarily, toggleNightMode]);
 
   useEffect(() => {
-    if (!nextEpisode || !preferences.autoplayNextEpisode) {
+    if (!nextEpisode || !preferences.autoplayNextEpisode || sleepTimerOption === 'episode') {
       setNextEpCountdown(null);
     }
-  }, [nextEpisode, preferences.autoplayNextEpisode]);
+  }, [nextEpisode, preferences.autoplayNextEpisode, sleepTimerOption]);
 
   useEffect(() => {
     if (nextEpCountdown === null || !nextEpisode || !onSelectEpisode) return;
@@ -1329,6 +1455,43 @@ export function TVPlayerOverlay({
           activeEl?.click();
           return;
         }
+      }
+
+      if (postPlayOpen) {
+        const container = postPlayRef.current;
+        const btns = container
+          ? Array.from(container.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+          : [];
+        if (isBack) {
+          e.preventDefault();
+          e.stopPropagation();
+          setPostPlayOpen(false);
+          handleClose();
+          return;
+        }
+        if (isLeft || isRight || isUp || isDown) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (btns.length > 0) {
+            const cur = btns.indexOf(document.activeElement as HTMLButtonElement);
+            const delta = isLeft || isUp ? -1 : 1;
+            const next = cur < 0 ? 0 : (cur + delta + btns.length) % btns.length;
+            btns[next]?.focus();
+          }
+          return;
+        }
+        if (isEnter) {
+          e.preventDefault();
+          e.stopPropagation();
+          const activeEl =
+            document.activeElement instanceof HTMLButtonElement &&
+            btns.includes(document.activeElement)
+              ? document.activeElement
+              : btns[0];
+          activeEl?.click();
+          return;
+        }
+        return;
       }
 
       if (exitConfirmOpen) {
@@ -1461,6 +1624,7 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaStop' || key === 'Stop' || keyCode === 413) {
         e.preventDefault();
+        e.stopPropagation();
         stopAndCommitSeekHold();
         const video = videoRef.current;
         if (video && !video.paused) {
@@ -1496,6 +1660,7 @@ export function TVPlayerOverlay({
       }
       if (key === 'Info' || key === 'i' || key === 'I' || keyCode === 457) {
         e.preventDefault();
+        e.stopPropagation();
         if (hudVisible) {
           setHudVisible(false);
         } else {
@@ -1506,6 +1671,7 @@ export function TVPlayerOverlay({
       if (
         key === 'ClosedCaptionToggle' ||
         key === 'Caption' ||
+        key === 'Captions' ||
         key === 'Subtitle' ||
         key === 'c' ||
         key === 'C' ||
@@ -1513,6 +1679,7 @@ export function TVPlayerOverlay({
         keyCode === 460
       ) {
         e.preventDefault();
+        e.stopPropagation();
         showHudTemporarily();
         setActiveDrawer((prev) => (prev === 'subtitles' ? 'none' : 'subtitles'));
         return;
@@ -1724,6 +1891,7 @@ export function TVPlayerOverlay({
     handleClose,
     exitConfirmOpen,
     exitConfirmIndex,
+    postPlayOpen,
   ]);
 
   const screensaverItem = screensaverBackdrops.length
@@ -1753,7 +1921,10 @@ export function TVPlayerOverlay({
       `}</style>
       <video
         ref={videoRef}
-        className="cm-tv-player-video h-full w-full object-contain bg-black"
+        className={`cm-tv-player-video h-full w-full bg-black ${
+          videoZoomMode === 'cover' ? 'object-cover' : 'object-contain'
+        }`}
+        style={videoZoomMode === 'zoom110' ? { transform: 'scale(1.1)' } : undefined}
         preload="metadata"
         playsInline
         onPlay={() => {
@@ -1806,7 +1977,13 @@ export function TVPlayerOverlay({
             lastSavedProgressAtRef.current = now;
             onProgress(t, d);
           }
-          if (nextEpisode && preferences.autoplayNextEpisode && d > 60 && !isChangingEpisodeRef.current) {
+          if (
+            nextEpisode &&
+            preferences.autoplayNextEpisode &&
+            sleepTimerOption !== 'episode' &&
+            d > 60 &&
+            !isChangingEpisodeRef.current
+          ) {
             const remaining = Math.ceil(d - t);
             if (
               remaining <= 20 &&
@@ -1833,6 +2010,10 @@ export function TVPlayerOverlay({
             setSleepTimerOption('off');
             setSleepRemainingSeconds(null);
             showHudTemporarily();
+          } else if (!nextEpisode) {
+            setPlaying(false);
+            setHudVisible(false);
+            setPostPlayOpen(true);
           }
         }}
         onError={handleSourceFailure}
@@ -1892,6 +2073,16 @@ export function TVPlayerOverlay({
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {playerToast && !screensaverActive && (
+        <div
+          role="status"
+          data-testid="tv-player-toast"
+          className="pointer-events-none fixed top-8 left-1/2 z-40 -translate-x-1/2 rounded-full border border-amber-400/40 bg-[#0d1424]/95 px-5 py-2 text-xs font-bold text-amber-200 shadow-2xl"
+        >
+          {playerToast}
         </div>
       )}
 
@@ -2174,6 +2365,36 @@ export function TVPlayerOverlay({
                   </button>
                 )}
 
+                {showCastButton && (
+                  <button
+                    ref={(el) => {
+                      if (castBtnIndex >= 0) buttonRefs.current[castBtnIndex] = el;
+                    }}
+                    type="button"
+                    data-testid="tv-xray-cast-btn"
+                    onFocus={(e) => {
+                      const btns = hudButtonsBarRef.current
+                        ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+                        : [];
+                      const idx = btns.indexOf(e.currentTarget);
+                      setFocusZone('buttons');
+                      if (idx >= 0) setFocusedBtnIndex(idx);
+                    }}
+                    onClick={() => {
+                      setActiveDrawer((d) => (d === 'cast' ? 'none' : 'cast'));
+                      setFocusZone('drawer');
+                    }}
+                    className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-white ${
+                      activeDrawer === 'cast'
+                        ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
+                        : 'border-white/20 bg-white/10 text-white'
+                    }`}
+                  >
+                    <Users className="mr-1.5 h-4 w-4" />
+                    Elenco
+                  </button>
+                )}
+
                 {showSkipIntro && (() => {
                   const skipSecs = Math.max(10, preferences.skipIntroSeconds || 85);
                   return (
@@ -2222,6 +2443,36 @@ export function TVPlayerOverlay({
                   className="mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   {playbackRate}x
+                </button>
+
+                <button
+                  ref={(el) => {
+                    buttonRefs.current[zoomBtnIndex] = el;
+                  }}
+                  type="button"
+                  data-testid="tv-zoom-btn"
+                  aria-label="Alternar zoom cinematográfico"
+                  onFocus={(e) => {
+                    const btns = hudButtonsBarRef.current
+                      ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+                      : [];
+                    const idx = btns.indexOf(e.currentTarget);
+                    setFocusZone('buttons');
+                    if (idx >= 0) setFocusedBtnIndex(idx);
+                  }}
+                  onClick={cycleVideoZoom}
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white ${
+                    videoZoomMode !== 'original'
+                      ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
+                      : 'border-white/20 bg-white/10 text-white'
+                  }`}
+                >
+                  <Maximize2 className="mr-1.5 h-4 w-4" />
+                  {videoZoomMode === 'cover'
+                    ? 'Sem Tarjas'
+                    : videoZoomMode === 'zoom110'
+                      ? 'Zoom 110%'
+                      : 'Original'}
                 </button>
 
                 <button
@@ -2319,7 +2570,9 @@ export function TVPlayerOverlay({
                 ? 'Configurar Legenda'
                 : activeDrawer === 'sources'
                   ? 'Trocar Fonte / Add-on'
-                  : 'Temporadas e Episódios'}
+                  : activeDrawer === 'cast'
+                    ? 'Elenco (X-Ray)'
+                    : 'Temporadas e Episódios'}
             </h3>
             <button
               type="button"
@@ -2650,6 +2903,45 @@ export function TVPlayerOverlay({
               })}
               </div>
             </div>
+          ) : activeDrawer === 'cast' ? (
+            <div data-testid="tv-xray-cast-drawer" className="space-y-2.5">
+              {cast.length === 0 ? (
+                <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs text-slate-400">
+                  Informações de elenco indisponíveis para este título.
+                </p>
+              ) : (
+                cast.map((member, idx) => {
+                  const avatarUrl = member.profilePath ? tmdbImageUrl(member.profilePath, 'w185') : null;
+                  return (
+                    <button
+                      key={`${member.id ?? member.name}-${idx}`}
+                      type="button"
+                      data-drawer-initial={idx === 0 ? 'true' : undefined}
+                      className="flex w-full touch-manipulation items-center rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                    >
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt={member.name}
+                          decoding="async"
+                          className="mr-3 h-12 w-12 shrink-0 rounded-full object-cover bg-white/10"
+                        />
+                      ) : (
+                        <div className="mr-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0064FF]/25 text-sm font-black text-white">
+                          {member.name.slice(0, 1).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-white">{member.name}</p>
+                        {member.character && (
+                          <p className="truncate text-xs text-slate-300">{member.character}</p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
           ) : (
             <div className="space-y-4">
               {seasons.map((season) => (
@@ -2693,6 +2985,136 @@ export function TVPlayerOverlay({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {postPlayOpen && !screensaverActive && (
+        <div
+          ref={postPlayRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Avaliação pós-reprodução"
+          data-testid="tv-post-play-overlay"
+          className="fixed inset-0 z-[55] flex items-center justify-center bg-black/85 p-6"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="w-full max-w-2xl rounded-3xl border border-white/15 bg-[#0d1424] p-7 text-white shadow-2xl">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#3b82f6]">
+              Você terminou de assistir
+            </p>
+            <h3 className="mt-1 text-2xl font-black">{title}</h3>
+
+            <div className="mt-5">
+              <p className="text-sm font-semibold text-slate-300">
+                Quantos baldes de pipoca esse título merece? (1–6)
+              </p>
+              <div className="mt-3 flex flex-wrap items-center">
+                {[1, 2, 3, 4, 5, 6].map((rating) => {
+                  const selected = postPlayRating !== null && rating <= postPlayRating;
+                  return (
+                    <button
+                      key={`post-rate-${rating}`}
+                      type="button"
+                      data-testid={`tv-post-play-rate-${rating}`}
+                      aria-label={`Avaliar com ${rating} ${rating === 1 ? 'balde' : 'baldes'}`}
+                      aria-pressed={postPlayRating === rating}
+                      onClick={() => {
+                        setPostPlayRating(rating);
+                        onQuickRate?.(rating);
+                      }}
+                      className={`mr-2 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-extrabold transition focus:outline-none focus:ring-2 focus:ring-white ${
+                        selected
+                          ? 'border-amber-400 bg-amber-500/30 text-amber-200'
+                          : 'border-white/15 bg-white/10 text-slate-200 hover:bg-white/15'
+                      }`}
+                    >
+                      <Star className={`mr-1.5 h-4 w-4 ${selected ? 'fill-amber-300 text-amber-300' : ''}`} />
+                      {rating}
+                    </button>
+                  );
+                })}
+              </div>
+              {postPlayRating !== null && (
+                <p data-testid="tv-post-play-rated-msg" className="mt-2 text-xs font-bold text-emerald-400">
+                  Avaliação registrada: {postPlayRating}/6 baldes!
+                </p>
+              )}
+            </div>
+
+            {relatedTitles.length > 0 && (
+              <div className="mt-6">
+                <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Próximo título sugerido
+                </p>
+                <div className="flex flex-wrap -mx-1.5">
+                  {relatedTitles.slice(0, 4).map((item) => {
+                    const poster = item.posterPath ? tmdbImageUrl(item.posterPath, 'w185') : null;
+                    return (
+                      <div key={`rel-${item.id}`} className="w-1/2 sm:w-1/4 px-1.5 mb-2 box-border">
+                        <button
+                          type="button"
+                          data-testid={`tv-post-play-related-${item.id}`}
+                          onClick={() => {
+                            setPostPlayOpen(false);
+                            if (onSelectRelatedTitle) {
+                              onSelectRelatedTitle(item);
+                            } else {
+                              handleClose();
+                            }
+                          }}
+                          className="w-full touch-manipulation overflow-hidden rounded-xl border border-white/15 bg-white/5 text-left transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                        >
+                          {poster ? (
+                            <img
+                              src={poster}
+                              alt={item.title}
+                              decoding="async"
+                              className="h-28 w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-28 w-full items-center justify-center bg-white/10 text-xs font-bold text-slate-400">
+                              Claquet
+                            </div>
+                          )}
+                          <p className="truncate px-2.5 py-2 text-xs font-bold text-white">
+                            {item.title}
+                          </p>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-6 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setPostPlayOpen(false);
+                  const video = videoRef.current;
+                  if (video) {
+                    video.currentTime = 0;
+                    void video.play().catch(() => {});
+                  }
+                  showHudTemporarily();
+                }}
+                className="mr-3 touch-manipulation rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                Assistir novamente
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPostPlayOpen(false);
+                  handleClose();
+                }}
+                className="touch-manipulation rounded-2xl bg-[#0064FF] px-5 py-3 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

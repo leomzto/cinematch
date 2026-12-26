@@ -1,22 +1,22 @@
 {
-  "version": "1.10.32",
-  "versionCode": 173,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.32/Claquet-TV-v1.10.32-AndroidTV.apk",
-  "sha256": "abd2f0435252c630c2f7e72c42e3b21511145c7a07ea18aeaddc3e892612f5da",
+  "version": "1.10.33",
+  "versionCode": 174,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.33/Claquet-TV-v1.10.33-AndroidTV.apk",
+  "sha256": "da834e6861a45c6a081800f6b1e07ce333d35304a14b41fe3bb3bbe3744a443c",
   "mandatory": false,
-  "changelog": "v1.10.32 (Ciclo 10/10 — 4 Squads): Android/Android TV (DLNA HLS proxy com token, PiP 16:9 e pausa WebView segura, banner Leanback), Tizen/webOS/TV+ (Alto Contraste 10-Foot, foco em Light Mode, ErrorBoundary via D-Pad, transform CSS composto, buffer cleanup e melhorias no player/busca), Web & Backend (cache Redis em StatsService, filtros de plataforma no Histórico/Timeline, atalhos / e Esc na Biblioteca, throttle e limpeza os.tmpdir).",
+  "changelog": "v1.10.33 (10-User Friction Fixes + 15 New Features): Android/Android TV (WakeLock/WifiLock no proxy DLNA, Auto-PiP Android 12+, retomada de OTA após permissão, banner TV @drawable/tv_banner, Claquet X-Ray, Zoom Cinematográfico, Pós-Play 1-6 baldes e confirmação dupla no Cast), Tizen/webOS/TV+ (Claquet Sofá Co-op, O que ver agora? 3 Toques, Sleep Timer sem cascata, Modo Noturno CORS-safe, Magic Remote hover sync e contraste Light Mode), Web & Backend (pareamento TV stateless serverless, guarda monotônica + outbox offline de progresso, registro automático de filme concluído >=90%, high-watermark em notificações de episódios, calendário/histórico mensal, filtros contextuais na busca e melhorias em Watchlist/Estatísticas/Séries/Sorteio).",
   "tv": {
-    "version": "1.10.32",
-    "versionCode": 173,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.32/Claquet-TV-v1.10.32-AndroidTV.apk",
-    "sha256": "abd2f0435252c630c2f7e72c42e3b21511145c7a07ea18aeaddc3e892612f5da",
+    "version": "1.10.33",
+    "versionCode": 174,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.33/Claquet-TV-v1.10.33-AndroidTV.apk",
+    "sha256": "da834e6861a45c6a081800f6b1e07ce333d35304a14b41fe3bb3bbe3744a443c",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.32",
-    "versionCode": 173,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.32/Claquet-v1.10.32-Android-Mobile.apk",
-    "sha256": "c04f3d8e7dd2765d558d40fad05461747c0e64f9fc3ef5268d3efadde837242b",
+    "version": "1.10.33",
+    "versionCode": 174,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.33/Claquet-v1.10.33-Android-Mobile.apk",
+    "sha256": "f899b026733f196c09a86f4bb9caff5ce838188d97e8198613bf594b37cbe50b",
     "mandatory": false
   }
 }

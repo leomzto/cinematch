@@ -52,6 +52,27 @@ export class TvPairingController {
     });
   }
 
+  private parseStoredSignInToken(raw: string | null | undefined): {
+    secretHash: string | null;
+    signInToken: string | null;
+  } {
+    if (!raw) return { secretHash: null, signInToken: null };
+    if (raw.startsWith('secret:')) {
+      return { secretHash: raw.slice('secret:'.length) || null, signInToken: null };
+    }
+    if (raw.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(raw) as { h?: unknown; t?: unknown };
+        if (typeof parsed.h === 'string' && typeof parsed.t === 'string') {
+          return { secretHash: parsed.h, signInToken: parsed.t };
+        }
+      } catch {
+        // Fallback to raw signInToken
+      }
+    }
+    return { secretHash: null, signInToken: raw };
+  }
+
   @Post('start')
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
@@ -59,9 +80,12 @@ export class TvPairingController {
     await this.pruneExpired(true);
     const now = new Date();
     const expiresAt = new Date(now.getTime() + TV_PAIR_TTL_MS);
-    let code = String(randomInt(100000, 1000000));
+    const deviceSecret = randomBytes(24).toString('hex');
+    const secretHash = createHash('sha256').update(deviceSecret).digest('hex');
+    const initialTokenPayload = `secret:${secretHash}`;
+    let code: string | null = null;
 
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       const candidate = String(randomInt(100000, 1000000));
       const existing = await this.prisma.tvPairSession.findUnique({
         where: { code: candidate },
@@ -69,17 +93,22 @@ export class TvPairingController {
       });
       if (!existing) {
         await this.prisma.tvPairSession.create({
-          data: { code: candidate, status: 'pending', expiresAt },
+          data: {
+            code: candidate,
+            status: 'pending',
+            signInToken: initialTokenPayload,
+            expiresAt,
+          },
         });
         code = candidate;
         break;
       }
-      if (existing.expiresAt <= now || attempt === 2) {
+      if (existing.expiresAt <= now) {
         await this.prisma.tvPairSession.update({
           where: { code: candidate },
           data: {
             status: 'pending',
-            signInToken: null,
+            signInToken: initialTokenPayload,
             userId: null,
             displayName: null,
             email: null,
@@ -91,8 +120,12 @@ export class TvPairingController {
       }
     }
 
-    const deviceSecret = randomBytes(24).toString('hex');
-    const secretHash = createHash('sha256').update(deviceSecret).digest('hex');
+    if (!code) {
+      throw new ServiceUnavailableException(
+        'Não foi possível gerar código de pareamento agora. Tente novamente.',
+      );
+    }
+
     const secretEntry = { secretHash, expiresAt: expiresAt.getTime() };
     this.deviceSecrets.set(code, secretEntry);
     await this.redis?.setJson(
@@ -138,16 +171,22 @@ export class TvPairingController {
     }
 
     const secretKey = `tvpair:secret:${code}`;
-    const storedSecret =
-      (await this.redis?.getJson<{ secretHash: string; expiresAt: number }>(secretKey)) ??
-      this.deviceSecrets.get(code);
-    if (!storedSecret || storedSecret.expiresAt <= Date.now()) {
-      this.deviceSecrets.delete(code);
-      return { status: 'expired' as const };
+    const parsedToken = this.parseStoredSignInToken(session.signInToken);
+    let expectedSecretHash = parsedToken.secretHash;
+
+    if (!expectedSecretHash) {
+      const storedSecret =
+        (await this.redis?.getJson<{ secretHash: string; expiresAt: number }>(secretKey)) ??
+        this.deviceSecrets.get(code);
+      if (!storedSecret || storedSecret.expiresAt <= Date.now()) {
+        this.deviceSecrets.delete(code);
+        return { status: 'expired' as const };
+      }
+      expectedSecretHash = storedSecret.secretHash;
     }
 
     const providedHash = createHash('sha256').update(providedSecret).digest('hex');
-    const expectedBuf = Buffer.from(storedSecret.secretHash, 'hex');
+    const expectedBuf = Buffer.from(expectedSecretHash, 'hex');
     const providedBuf = Buffer.from(providedHash, 'hex');
     if (
       expectedBuf.length !== providedBuf.length ||
@@ -156,13 +195,13 @@ export class TvPairingController {
       throw new UnauthorizedException('deviceSecret inválido.');
     }
 
-    if (session.status === 'approved' && session.signInToken) {
+    if (session.status === 'approved' && parsedToken.signInToken) {
       await this.prisma.tvPairSession.deleteMany({ where: { code } });
       this.deviceSecrets.delete(code);
       await this.redis?.del(secretKey);
       return {
         status: 'approved' as const,
-        signInToken: session.signInToken,
+        signInToken: parsedToken.signInToken,
         tvSessionToken: session.userId ? signTvSessionToken(session.userId) : undefined,
         user: {
           id: session.userId || '',
@@ -205,7 +244,7 @@ export class TvPairingController {
 
     const existingSession = await this.prisma.tvPairSession.findFirst({
       where: { code, expiresAt: { gt: new Date() } },
-      select: { code: true },
+      select: { code: true, signInToken: true },
     });
     if (!existingSession) {
       const nextCount = (failEntry?.count ?? 0) + 1;
@@ -261,11 +300,25 @@ export class TvPairingController {
       const displayName = dbUser?.displayName || dbUser?.email || 'Usuário Claquet';
       const email = dbUser?.email || '';
 
+      const existingParsed = this.parseStoredSignInToken(existingSession.signInToken);
+      let preservedSecretHash = existingParsed.secretHash;
+      if (!preservedSecretHash) {
+        const fallbackSecret =
+          (await this.redis?.getJson<{ secretHash: string; expiresAt: number }>(
+            `tvpair:secret:${code}`,
+          )) ?? this.deviceSecrets.get(code);
+        preservedSecretHash = fallbackSecret?.secretHash ?? null;
+      }
+
+      const storedSignInToken = preservedSecretHash
+        ? JSON.stringify({ h: preservedSecretHash, t: data.token })
+        : data.token;
+
       await this.prisma.tvPairSession.update({
         where: { code },
         data: {
           status: 'approved',
-          signInToken: data.token,
+          signInToken: storedSignInToken,
           userId,
           displayName,
           email,

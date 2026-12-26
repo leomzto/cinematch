@@ -767,7 +767,7 @@ export default function DescobertaPage() {
 
   // Keyboard shortcuts
   useEffect(() => {
-    if (ratingPromptItem || loginPromptAction) return;
+    if (ratingPromptItem || loginPromptAction || filtersOpen) return;
 
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -798,7 +798,7 @@ export default function DescobertaPage() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isAuthenticated, ratingPromptItem, loginPromptAction, handleSwipe, handleUndo]);
+  }, [isAuthenticated, ratingPromptItem, loginPromptAction, filtersOpen, handleSwipe, handleUndo]);
 
   function handleSavePromptRating() {
     if (!ratingPromptItem) return;
@@ -960,20 +960,6 @@ export default function DescobertaPage() {
               Séries
             </button>
           </div>
-
-          {genres.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => setFiltersOpen((prev) => !prev)}
-              className="hidden h-[38px] touch-manipulation items-center gap-2 rounded-[6px] bg-[var(--bg-muted)] px-4 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] sm:inline-flex"
-            >
-              <span>
-                {filters.genreIds.length > 0
-                  ? `${filters.genreIds.length} gênero(s)`
-                  : 'Seus gêneros'}
-              </span>
-            </button>
-          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1203,7 +1189,9 @@ export default function DescobertaPage() {
       ) : null}
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
-      {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
+      {feedback && !(isAuthenticated && undoCount > 0 && undoToastVisible) ? (
+        <AlertBanner variant="success" message={feedback} />
+      ) : null}
       {antiFatigueGenre ? (
         <div className="mx-auto mb-3 flex max-w-xl items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs">
           <span className="text-[var(--text-muted)]">

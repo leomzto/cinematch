@@ -282,6 +282,7 @@ export default function ConteudoDetailPage() {
   const [newSessionRating, setNewSessionRating] = useState<number | null>(null);
   const [newSessionNote, setNewSessionNote] = useState('');
   const [savingSession, setSavingSession] = useState(false);
+  const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
 
   // Edit WatchSession state
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -1614,15 +1615,41 @@ export default function ConteudoDetailPage() {
                                 >
                                   <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
-                                <button
-                                  type="button"
-                                  aria-label="Excluir sessão"
-                                  disabled={savingSession}
-                                  onClick={() => void handleDeleteSession(session.id)}
-                                  className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
+                                {confirmDeleteSessionId === session.id ? (
+                                  <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2 py-1 text-[11px]">
+                                    <span className="font-semibold text-[var(--danger-text)]">
+                                      Excluir?
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={savingSession}
+                                      onClick={() => {
+                                        setConfirmDeleteSessionId(null);
+                                        void handleDeleteSession(session.id);
+                                      }}
+                                      className="rounded px-1.5 py-0.5 font-bold text-[var(--danger-text)] underline hover:opacity-80"
+                                    >
+                                      Sim
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteSessionId(null)}
+                                      className="rounded px-1.5 py-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
+                                    >
+                                      Não
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    aria-label="Excluir sessão"
+                                    disabled={savingSession}
+                                    onClick={() => setConfirmDeleteSessionId(session.id)}
+                                    className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)]"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                )}
                               </div>
                             </div>
 

@@ -242,6 +242,11 @@ export default function CineStreamTitlePage() {
         });
         router.replace(`/stream/${content.id}?${qs.toString()}`);
       }
+      if (typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          playerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
     },
     [content, router],
   );
@@ -309,7 +314,7 @@ export default function CineStreamTitlePage() {
       if (!entry || entry.completed) return;
       savePlaybackProgress(entry);
       if (isAuthenticated && user?.id) {
-        void syncPlaybackProgressToServer(entry);
+        void syncPlaybackProgressToServer(entry, { keepalive: true });
       }
     };
     const handleVisibilityChange = () => {
@@ -460,6 +465,44 @@ export default function CineStreamTitlePage() {
       isAuthenticated,
       user?.id,
     ],
+  );
+
+  const playerCast = useMemo(() => {
+    if (!content?.credits?.length) return undefined;
+    const actors = content.credits
+      .filter((c) => c.role === 'ACTOR')
+      .sort((a, b) => (a.castOrder ?? 999) - (b.castOrder ?? 999));
+    const list = actors.length > 0 ? actors : content.credits;
+    return list.slice(0, 16).map((c) => ({
+      id: c.personId,
+      name: c.name,
+      character: c.character,
+      profilePath: c.profilePath,
+    }));
+  }, [content?.credits]);
+
+  const handleQuickRate = useCallback(
+    (rating: number) => {
+      if (!content) return;
+      if (!isAuthenticated) {
+        setFeedback('Entre na sua conta para salvar sua avaliação.');
+        return;
+      }
+      void updateLibraryItem(content.id, {
+        isWatched: true,
+        liked: classifyRatingBucket(rating),
+        rating,
+      })
+        .then(() => {
+          setFeedback(
+            `Avaliação ${rating}/${MAX_RATING_BUCKETS} salva para "${content.title}".`,
+          );
+        })
+        .catch((err) => {
+          setError(err instanceof ApiError ? err.message : 'Erro ao salvar sua avaliação.');
+        });
+    },
+    [content, isAuthenticated],
   );
 
   async function handleSaveUserRating() {
@@ -732,6 +775,8 @@ export default function CineStreamTitlePage() {
                     )
                 : undefined
             }
+            cast={playerCast}
+            onQuickRate={handleQuickRate}
           />
         </div>
       ) : null}

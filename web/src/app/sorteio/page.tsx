@@ -37,6 +37,9 @@ export default function SorteioPage() {
 
   const [drawing, setDrawing] = useState(false);
   const [markingWatched, setMarkingWatched] = useState(false);
+  const [savingWishlist, setSavingWishlist] = useState(false);
+  const [quickMood, setQuickMood] = useState<'LIGHT' | 'TENSE' | 'EMOTIONAL' | 'ACTION' | null>(null);
+  const [quickTime, setQuickTime] = useState<'' | '90' | '120'>('');
   const [markWatchedModalOpen, setMarkWatchedModalOpen] = useState(false);
   const [hasDrawn, setHasDrawn] = useState(false);
   const [drawnItem, setDrawnItem] = useState<ContentCardDto | null>(null);
@@ -112,6 +115,88 @@ export default function SorteioPage() {
       }
     }
     await handleDraw([rejectedId]);
+  }
+
+  async function handleSaveToWatchlist() {
+    if (!drawnItem) return;
+    setSavingWishlist(true);
+    setError(null);
+    try {
+      await updateLibraryItem(drawnItem.id, { inWishlist: true });
+      setDrawnItem((prev) =>
+        prev
+          ? {
+              ...prev,
+              userState: {
+                ...(prev.userState ?? {}),
+                isWatched: prev.userState?.isWatched ?? false,
+                liked: prev.userState?.liked ?? null,
+                isFavorite: prev.userState?.isFavorite ?? false,
+                rating: prev.userState?.rating ?? null,
+                effectiveRating: prev.userState?.effectiveRating ?? null,
+                inWishlist: true,
+              },
+            }
+          : prev,
+      );
+      setFeedback(`"${drawnItem.title}" salvo na sua Watchlist!`);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Não foi possível salvar na Watchlist.',
+      );
+    } finally {
+      setSavingWishlist(false);
+    }
+  }
+
+  async function handleQuickThreeTapDraw() {
+    const moodKeywords: Record<'LIGHT' | 'TENSE' | 'EMOTIONAL' | 'ACTION', string[]> = {
+      LIGHT: ['comédia', 'animação', 'família', 'aventura'],
+      TENSE: ['suspense', 'thriller', 'terror', 'mistério', 'crime'],
+      EMOTIONAL: ['drama', 'romance', 'história'],
+      ACTION: ['ação', 'ficção', 'fantasia'],
+    };
+    const matchedGenreIds = quickMood
+      ? genres
+          .filter((g) =>
+            moodKeywords[quickMood].some((kw) => g.name.toLowerCase().includes(kw)),
+          )
+          .map((g) => g.id)
+      : [];
+
+    setSelectedGenreIds(matchedGenreIds);
+    setMaxRuntimeMinutes(quickTime);
+    setRejectedIds([]);
+    setDrawing(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const parsedRuntime = Number(quickTime);
+      const payload = {
+        type,
+        genreIds: matchedGenreIds.length > 0 ? matchedGenreIds : undefined,
+        maxBrAge: maxBrAge !== '' ? Number(maxBrAge) : undefined,
+        maxRuntimeMinutes:
+          quickTime && Number.isInteger(parsedRuntime) && parsedRuntime > 0
+            ? parsedRuntime
+            : undefined,
+      };
+      const res =
+        sourceMode === 'SMART'
+          ? await drawSmartRecommendation(payload)
+          : await drawWishlistWithFilters(payload);
+      setDrawnItem(res.item);
+      setTotalCandidates(res.totalCandidates);
+      setHasDrawn(true);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Não foi possível concluir o sorteio rápido.',
+      );
+    } finally {
+      setDrawing(false);
+    }
   }
 
   async function handleConfirmMarkWatched(liked: boolean) {
@@ -207,6 +292,89 @@ export default function SorteioPage() {
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
+      {/* Feature #2: Escolha em 3 Toques — Humor & Tempo Agora */}
+      <Card className="space-y-4 border-[var(--primary)]/30 bg-[var(--bg-elevated)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)]">
+              Escolha em 3 Toques
+            </p>
+            <h2 className="text-base font-bold text-[var(--text)]">
+              Humor &amp; Tempo Agora
+            </h2>
+          </div>
+          <Button
+            onClick={() => void handleQuickThreeTapDraw()}
+            disabled={drawing}
+            className="h-9 px-4 text-xs"
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            {drawing ? 'Escolhendo...' : 'Escolher agora'}
+          </Button>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-semibold text-[var(--text-muted)]">
+              1. Como você está agora?
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'LIGHT', label: 'Leve & Divertido' },
+                  { id: 'TENSE', label: 'Tenso & Suspense' },
+                  { id: 'EMOTIONAL', label: 'Emocionante' },
+                  { id: 'ACTION', label: 'Ação & Sci-Fi' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={quickMood === m.id}
+                  onClick={() => setQuickMood((prev) => (prev === m.id ? null : m.id))}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    quickMood === m.id
+                      ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-semibold text-[var(--text-muted)]">
+              2. Quanto tempo disponível?
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: '90', label: 'Até 90 min' },
+                  { id: '120', label: 'Até 2h' },
+                  { id: '', label: 'Sem limite' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id || 'ANY'}
+                  type="button"
+                  aria-pressed={quickTime === t.id}
+                  onClick={() => setQuickTime(t.id)}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    quickTime === t.id
+                      ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Card>
+
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Filters */}
         <Card className="space-y-5 lg:col-span-5">
@@ -215,7 +383,10 @@ export default function SorteioPage() {
           <div className="grid grid-cols-2 gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-1">
             <button
               type="button"
-              onClick={() => setSourceMode('WATCHLIST')}
+              onClick={() => {
+                setSourceMode('WATCHLIST');
+                setRejectedIds([]);
+              }}
               className={`rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors ${
                 sourceMode === 'WATCHLIST'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
@@ -226,7 +397,10 @@ export default function SorteioPage() {
             </button>
             <button
               type="button"
-              onClick={() => setSourceMode('SMART')}
+              onClick={() => {
+                setSourceMode('SMART');
+                setRejectedIds([]);
+              }}
               className={`rounded-[6px] px-3 py-1.5 text-xs font-semibold transition-colors ${
                 sourceMode === 'SMART'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
@@ -265,6 +439,9 @@ export default function SorteioPage() {
                 setSelectedGenreIds([]);
                 setMaxBrAge('');
                 setMaxRuntimeMinutes('');
+                setRejectedIds([]);
+                setQuickMood(null);
+                setQuickTime('');
               }}
               className="rounded-full border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:border-[var(--primary)] hover:text-[var(--text)]"
             >
@@ -493,6 +670,15 @@ export default function SorteioPage() {
                       <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
                       {markingWatched ? 'Salvando...' : 'Marcar como assistido'}
                     </Button>
+                    {sourceMode === 'SMART' && !drawnItem.userState?.inWishlist ? (
+                      <Button
+                        variant="secondary"
+                        disabled={savingWishlist}
+                        onClick={() => void handleSaveToWatchlist()}
+                      >
+                        {savingWishlist ? 'Salvando...' : 'Salvar na Watchlist'}
+                      </Button>
+                    ) : null}
                     <Button
                       variant="secondary"
                       disabled={drawing}

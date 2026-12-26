@@ -785,7 +785,11 @@ export default function RecomendacoesPage() {
       ) : data.sections.every(
           (section) =>
             section.items.filter(
-              (item) => !shortOnly || !item.content.runtimeMinutes || item.content.runtimeMinutes <= 100,
+              (item) =>
+                !shortOnly ||
+                (item.content.type === 'MOVIE' &&
+                  item.content.runtimeMinutes !== null &&
+                  item.content.runtimeMinutes <= 100),
             ).length === 0,
         ) ? (
         <Card className="space-y-3 py-10 text-center">

@@ -118,11 +118,20 @@ export default function EstatisticasPage() {
     return Math.max(1, ...list.map((m) => m.movies + m.episodes + m.sessions));
   }, [overview]);
 
-  const [annualGoal, setAnnualGoal] = useState<number>(() => {
-    if (typeof window === 'undefined') return 50;
-    const saved = Number(window.localStorage.getItem('claquet_annual_movie_goal'));
-    return Number.isFinite(saved) && saved >= 10 ? saved : 50;
-  });
+  const [annualGoal, setAnnualGoal] = useState<number>(50);
+  const [customGoalInput, setCustomGoalInput] = useState<string>('50');
+
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('claquet_annual_movie_goal'));
+      if (Number.isFinite(saved) && saved >= 1 && saved <= 2000) {
+        setAnnualGoal(saved);
+        setCustomGoalInput(String(saved));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   if (authLoading) {
     return (
@@ -309,13 +318,14 @@ export default function EstatisticasPage() {
                   %)
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {[20, 50, 100].map((target) => (
                   <button
                     key={target}
                     type="button"
                     onClick={() => {
                       setAnnualGoal(target);
+                      setCustomGoalInput(String(target));
                       if (typeof window !== 'undefined') {
                         window.localStorage.setItem('claquet_annual_movie_goal', String(target));
                       }
@@ -329,6 +339,28 @@ export default function EstatisticasPage() {
                     {target}
                   </button>
                 ))}
+                <label className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
+                  <span className="sr-only">Meta anual personalizada</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={2000}
+                    value={customGoalInput}
+                    onChange={(e) => {
+                      setCustomGoalInput(e.target.value);
+                      const parsed = Number(e.target.value);
+                      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 2000) {
+                        const rounded = Math.round(parsed);
+                        setAnnualGoal(rounded);
+                        if (typeof window !== 'undefined') {
+                          window.localStorage.setItem('claquet_annual_movie_goal', String(rounded));
+                        }
+                      }
+                    }}
+                    className="h-7 w-16 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-center text-xs font-semibold text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
+                    placeholder="Meta"
+                  />
+                </label>
               </div>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
@@ -667,6 +699,160 @@ export default function EstatisticasPage() {
                     </li>
                   ))}
                 </ul>
+              )}
+            </Card>
+          </div>
+
+          {/* Heatmap Anual de Atividade */}
+          <Card className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--text)]">
+                  Heatmap Anual ({overview.year ?? currentYear})
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Intensidade mensal de filmes, episódios e sessões registradas.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
+                <span>Menos</span>
+                <span className="h-3 w-3 rounded-[3px] bg-[var(--bg-muted)]" />
+                <span className="h-3 w-3 rounded-[3px] bg-emerald-500/30" />
+                <span className="h-3 w-3 rounded-[3px] bg-emerald-500/60" />
+                <span className="h-3 w-3 rounded-[3px] bg-emerald-500" />
+                <span>Mais</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12">
+              {Array.from({ length: 12 }, (_, idx) => {
+                const monthRow = overview.monthlyActivity?.[idx];
+                const total = monthRow ? monthRow.movies + monthRow.episodes + monthRow.sessions : 0;
+                const ratio = maxMonthlyTotal > 0 ? total / maxMonthlyTotal : 0;
+                const intensityClass =
+                  total === 0
+                    ? 'bg-[var(--bg-muted)] text-[var(--text-muted)]'
+                    : ratio < 0.34
+                      ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/30'
+                      : ratio < 0.67
+                        ? 'bg-emerald-500/55 text-white border-emerald-500/50'
+                        : 'bg-emerald-500 text-slate-950 border-emerald-400';
+                const shortName = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
+                  .format(new Date(Date.UTC(2025, idx, 1)))
+                  .replace('.', '');
+                return (
+                  <div
+                    key={`heat-m-${idx}`}
+                    title={`${shortName}: ${total} atividade(s)`}
+                    className={`flex flex-col items-center justify-center rounded-[8px] border border-[var(--border)] px-2 py-3 text-center transition-colors ${intensityClass}`}
+                  >
+                    <span className="text-[11px] font-bold uppercase">{shortName}</span>
+                    <span className="mt-1 text-base font-extrabold">{total}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+
+          {/* Desafios Temáticos & Progresso de Filmografias */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="space-y-4 p-5">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--text)]">Desafios Temáticos</h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Metas dinâmicas baseadas na diversidade do seu histórico.
+                </p>
+              </div>
+              <div className="space-y-3">
+                {[
+                  {
+                    id: 'world-tour',
+                    label: 'Volta ao Mundo (Países distintos)',
+                    current: overview.topCountries.length,
+                    target: 10,
+                    color: 'bg-emerald-500',
+                  },
+                  {
+                    id: 'time-machine',
+                    label: 'Túnel do Tempo (Décadas exploradas)',
+                    current: overview.byDecade.length,
+                    target: 6,
+                    color: 'bg-sky-500',
+                  },
+                  {
+                    id: 'genre-master',
+                    label: 'Curador Eclético (Gêneros assistidos)',
+                    current: overview.topGenres.length,
+                    target: 8,
+                    color: 'bg-violet-500',
+                  },
+                  {
+                    id: 'watchlist-clear',
+                    label: 'Meta Anual de Filmes',
+                    current: overview.yearTotals?.watchedMovies ?? 0,
+                    target: annualGoal,
+                    color: 'bg-amber-500',
+                  },
+                ].map((ch) => {
+                  const pct = Math.min(100, Math.round((ch.current / Math.max(1, ch.target)) * 100));
+                  return (
+                    <div key={ch.id} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-[var(--text)]">{ch.label}</span>
+                        <span className="text-[var(--text-muted)]">
+                          {ch.current}/{ch.target} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                        <div
+                          className={`h-full rounded-full ${ch.color} transition-all`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+
+            <Card className="space-y-4 p-5">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--text)]">Progresso de Filmografias</h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Diretores e artistas que mais aparecem no seu histórico (meta de 10 obras).
+                </p>
+              </div>
+              {overview.topPeople.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">
+                  Assista mais filmes e séries para acompanhar o progresso por cineasta ou ator.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {overview.topPeople.slice(0, 5).map((person) => {
+                    const target = Math.max(10, Math.ceil(person.count / 5) * 5);
+                    const pct = Math.min(100, Math.round((person.count / target) * 100));
+                    return (
+                      <div key={`filmography-${person.personId}-${person.role}`} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate font-semibold text-[var(--text)]">
+                            {person.name}{' '}
+                            <span className="font-normal text-[var(--text-muted)]">
+                              ({ROLE_LABELS[person.role] ?? person.role})
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[var(--text-muted)]">
+                            {person.count}/{target} obras ({pct}%)
+                          </span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--primary)] transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </Card>
           </div>

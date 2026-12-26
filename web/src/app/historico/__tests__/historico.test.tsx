@@ -227,4 +227,27 @@ describe('HistoricoPage', () => {
       );
     });
   });
+
+  it('Escape dentro do campo de busca limpa apenas a busca sem apagar outros filtros e suporta modo Calendário', async () => {
+    render(<HistoricoPage />);
+    expect(await screen.findByText(/Interestelar \(2014\)/)).toBeInTheDocument();
+
+    const platformSelect = screen.getByLabelText('Plataforma') as HTMLSelectElement;
+    fireEvent.change(platformSelect, { target: { value: 'Android TV' } });
+    expect(platformSelect.value).toBe('Android TV');
+
+    const searchInput = screen.getByLabelText('Filtrar histórico por título') as HTMLInputElement;
+    searchInput.focus();
+    fireEvent.change(searchInput, { target: { value: 'Inter' } });
+    expect(searchInput.value).toBe('Inter');
+
+    fireEvent.keyDown(searchInput, { key: 'Escape' });
+    expect(searchInput.value).toBe('');
+    expect(platformSelect.value).toBe('Android TV');
+
+    // Alterna para visualização em Calendário
+    fireEvent.click(screen.getByRole('button', { name: 'Calendário' }));
+    expect(await screen.findByRole('button', { name: 'Mês anterior' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Próximo mês' })).toBeInTheDocument();
+  });
 });

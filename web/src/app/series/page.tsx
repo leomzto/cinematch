@@ -98,14 +98,30 @@ export default function SeriesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SeriesSortBy>('recent');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
-  const [viewMode, setViewMode] = useState<ViewMode>(() => {
-    if (typeof window === 'undefined') return 'GRID';
-    return window.localStorage.getItem('claquet:series:viewMode') === 'LIST' ? 'LIST' : 'GRID';
-  });
+  const [viewMode, setViewMode] = useState<ViewMode>('GRID');
+  const viewModeHydratedRef = useRef(false);
+  const [timeBudgetMinutes, setTimeBudgetMinutes] = useState<null | 30 | 60 | 120>(null);
+  const [marathonTargetDate, setMarathonTargetDate] = useState<string>('');
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    try {
+      const stored = window.localStorage.getItem('claquet:series:viewMode');
+      if (stored === 'LIST' || stored === 'GRID') {
+        setViewMode(stored);
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      viewModeHydratedRef.current = true;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!viewModeHydratedRef.current) return;
+    try {
       window.localStorage.setItem('claquet:series:viewMode', viewMode);
+    } catch {
+      // ignore storage errors
     }
   }, [viewMode]);
 
@@ -266,13 +282,20 @@ export default function SeriesPage() {
 
   const visibleItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const filtered = q
+    const byQuery = q
       ? items.filter((item) => {
           const title = item.content.title.toLowerCase();
           const orig = (item.content.originalTitle ?? '').toLowerCase();
           return title.includes(q) || orig.includes(q);
         })
       : items;
+
+    const filtered = timeBudgetMinutes
+      ? byQuery.filter((item) => {
+          const epRuntime = item.content.runtimeMinutes ?? 45;
+          return epRuntime <= timeBudgetMinutes + 5;
+        })
+      : byQuery;
 
     const dir = sortOrder === 'asc' ? 1 : -1;
     return [...filtered].sort((a, b) => {
@@ -304,7 +327,7 @@ export default function SeriesPage() {
       const bTime = new Date(b.lastInteractionAt).getTime();
       return (aTime - bTime) * dir;
     });
-  }, [items, searchQuery, sortBy, sortOrder]);
+  }, [items, searchQuery, timeBudgetMinutes, sortBy, sortOrder]);
 
   const groupedUpcoming = useMemo(() => {
     const groups = new Map<string, UpcomingEpisodeDto[]>();
@@ -567,7 +590,7 @@ export default function SeriesPage() {
                   onChange={(e) => {
                     const next = e.target.value as SeriesSortBy;
                     setSortBy(next);
-                    setSortOrder(next === 'title' ? 'asc' : 'desc');
+                    setSortOrder(next === 'title' || next === 'remaining' ? 'asc' : 'desc');
                   }}
                   className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
                 >
@@ -623,6 +646,66 @@ export default function SeriesPage() {
               </div>
             </div>
           </div>
+
+          {/* Planejador de Maratona & Quanto tempo tenho hoje? */}
+          <Card className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                Quanto tempo tenho hoje?
+              </span>
+              {(
+                [
+                  { value: null, label: 'Qualquer' },
+                  { value: 30, label: '30m' },
+                  { value: 60, label: '1h' },
+                  { value: 120, label: '2h' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  aria-pressed={timeBudgetMinutes === opt.value}
+                  onClick={() => setTimeBudgetMinutes(opt.value)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    timeBudgetMinutes === opt.value
+                      ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                <span>Meta de maratona até:</span>
+                <input
+                  type="date"
+                  value={marathonTargetDate}
+                  min={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setMarathonTargetDate(e.target.value)}
+                  className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
+                />
+              </label>
+              {marathonTargetDate
+                ? (() => {
+                    const targetMs = new Date(`${marathonTargetDate}T23:59:59`).getTime();
+                    const daysLeft = Math.max(1, Math.ceil((targetMs - Date.now()) / 86_400_000));
+                    const remainingEps = visibleItems.reduce(
+                      (acc, it) => acc + Math.max(0, it.totalAiredEpisodes - it.watchedEpisodesCount),
+                      0,
+                    );
+                    const epsPerDay = Math.max(0, Math.ceil((remainingEps / daysLeft) * 10) / 10);
+                    return (
+                      <Badge className="border-[var(--primary)]/40 text-[var(--primary)]">
+                        {remainingEps} eps restantes · {epsPerDay.toFixed(1)} eps/dia ({daysLeft}d)
+                      </Badge>
+                    );
+                  })()
+                : null}
+            </div>
+          </Card>
 
           {loading ? (
             <Card className="py-12 text-center text-sm text-[var(--text-muted)]">

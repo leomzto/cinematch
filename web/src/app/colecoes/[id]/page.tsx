@@ -736,9 +736,9 @@ export default function ColecaoDetailPage() {
           </div>
 
           <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-            Gere um link somente leitura para compartilhar esta coleção. Por privacidade (RF135), o
-            link público exibe apenas títulos, ordem e metadados do catálogo — nunca notas
-            pessoais, perfil de gosto ou recomendações.
+            Gere um link somente leitura para compartilhar esta coleção. Por privacidade, o link
+            público exibe apenas títulos, ordem e metadados do catálogo — nunca notas pessoais,
+            perfil de gosto ou recomendações.
           </p>
 
           {shareUrl ? (
@@ -1010,7 +1010,7 @@ export default function ColecaoDetailPage() {
                 Títulos excluídos desta coleção SMART ({excludedItems.length})
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
-                Itens com estado <code className="text-[var(--primary)]">EXCLUDED</code> não
+                Itens marcados como <span className="font-semibold text-[var(--primary)]">Excluídos</span> não
                 voltam automaticamente ao recalcular a coleção SMART.
               </p>
             </div>
@@ -1032,7 +1032,7 @@ export default function ColecaoDetailPage() {
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <Badge className="border-amber-500/40 text-amber-400">EXCLUDED</Badge>
+                      <Badge className="border-amber-500/40 text-amber-400">Excluídos</Badge>
                     </div>
                     <p className="truncate text-xs font-semibold text-[var(--text)]">
                       {item.content.title}

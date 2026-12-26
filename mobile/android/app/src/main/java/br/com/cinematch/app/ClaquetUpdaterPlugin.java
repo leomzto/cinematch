@@ -3,6 +3,7 @@ package br.com.cinematch.app;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -37,6 +38,11 @@ public class ClaquetUpdaterPlugin extends Plugin {
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean IS_DOWNLOADING = new AtomicBoolean(false);
+    private static final String PREFS_NAME = "claquet_updater_prefs";
+    private static final String KEY_PENDING_URL = "pending_apk_url";
+    private static final String KEY_PENDING_SHA256 = "pending_apk_sha256";
+    private static volatile String pendingApkUrl = null;
+    private static volatile String pendingSha256 = null;
 
     public interface ProgressListener {
         void onProgress(int progress, String status, String error);
@@ -64,13 +70,18 @@ public class ClaquetUpdaterPlugin extends Plugin {
             return;
         }
 
-    final String expectedSha256 = call.getString("sha256", null);
-    WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-    startDownloadAndInstall(
-        getActivity() != null ? getActivity() : getContext(),
-        trimmedUrl,
-        expectedSha256,
-        webView,
+        final String expectedSha256 = call.getString("sha256", "");
+        String normalizedSha = expectedSha256 != null ? expectedSha256.trim() : "";
+        if (normalizedSha.isEmpty()) {
+            call.reject("SHA-256 obrigatório para atualizar o aplicativo.");
+            return;
+        }
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        startDownloadAndInstall(
+            getActivity() != null ? getActivity() : getContext(),
+            trimmedUrl,
+            normalizedSha,
+            webView,
             (progress, status, error) -> {
                 JSObject payload = new JSObject();
                 payload.put("progress", progress);
@@ -82,6 +93,56 @@ public class ClaquetUpdaterPlugin extends Plugin {
             },
             call
         );
+    }
+
+    private static void savePendingUpdate(Context appContext, String apkUrl, String sha256) {
+        pendingApkUrl = apkUrl;
+        pendingSha256 = sha256;
+        try {
+            SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit()
+                .putString(KEY_PENDING_URL, apkUrl)
+                .putString(KEY_PENDING_SHA256, sha256)
+                .apply();
+        } catch (Exception ignored) {}
+    }
+
+    private static void clearPendingUpdate(Context appContext) {
+        pendingApkUrl = null;
+        pendingSha256 = null;
+        if (appContext == null) return;
+        try {
+            SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit()
+                .remove(KEY_PENDING_URL)
+                .remove(KEY_PENDING_SHA256)
+                .apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static void resumePendingUpdateIfPermitted(Activity activity, WebView webView) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        Context appContext = activity.getApplicationContext();
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !appContext.getPackageManager().canRequestPackageInstalls()
+        ) {
+            return;
+        }
+        String url = pendingApkUrl;
+        String sha = pendingSha256;
+        if (url == null || url.trim().isEmpty() || sha == null || sha.trim().isEmpty()) {
+            try {
+                SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                url = prefs.getString(KEY_PENDING_URL, null);
+                sha = prefs.getString(KEY_PENDING_SHA256, null);
+            } catch (Exception ignored) {}
+        }
+        if (url == null || !url.startsWith("https://") || sha == null || sha.trim().isEmpty()) {
+            return;
+        }
+        clearPendingUpdate(appContext);
+        startDownloadAndInstall(activity, url, sha.trim(), webView, null, null);
     }
 
     public static void startDownloadAndInstall(
@@ -111,11 +172,19 @@ public class ClaquetUpdaterPlugin extends Plugin {
             if (call != null) call.reject("URL do APK inválida: apenas HTTPS é permitido.");
             return;
         }
+        String normalizedSha256 = expectedSha256 != null ? expectedSha256.trim() : "";
+        if (normalizedSha256.isEmpty()) {
+            emitProgress(webView, listener, 0, "error", "SHA-256 obrigatório para atualizar o aplicativo.");
+            if (call != null) call.reject("SHA-256 obrigatório para atualizar o aplicativo.");
+            return;
+        }
         final Activity activeActivity = context instanceof Activity ? (Activity) context : null;
         final Context appContext = context.getApplicationContext();
         if (!ensureInstallPermission(activeActivity, appContext, webView, listener, call)) {
+            savePendingUpdate(appContext, apkUrl, normalizedSha256);
             return;
         }
+        clearPendingUpdate(appContext);
         if (!IS_DOWNLOADING.compareAndSet(false, true)) {
             String msg = "Download de atualização já está em andamento.";
             emitProgress(webView, listener, 0, "error", msg);

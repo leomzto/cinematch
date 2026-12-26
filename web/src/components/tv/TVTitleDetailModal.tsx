@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bookmark,
@@ -121,6 +121,7 @@ interface TVTitleDetailModalProps {
     seasons: CinestreamSeasonInfo[];
     seasonNumber?: number;
     episodeNumber?: number;
+    cast?: Array<{ name: string; character?: string | null; profilePath?: string | null }>;
   }) => void;
 }
 
@@ -188,6 +189,16 @@ export function TVTitleDetailModal({
   const [loadingCollections, setLoadingCollections] = useState(false);
   const [addedCollectionIds, setAddedCollectionIds] = useState<Set<string>>(() => new Set());
   const [collectionFeedback, setCollectionFeedback] = useState<string | null>(null);
+  const playButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const closeEnglishConfirmModal = useCallback(() => {
+    setEnglishConfirmModal({ open: false, nonPtSources: [] });
+    setTimeout(() => {
+      if (playButtonRef.current && document.body.contains(playButtonRef.current)) {
+        playButtonRef.current.focus({ preventScroll: true });
+      }
+    }, 20);
+  }, []);
 
   useTVGridNavigation({
     enabled: !trailerOpen && !streamTrailerUrl && !englishConfirmModal.open,
@@ -232,14 +243,14 @@ export function TVTitleDetailModal({
         return;
       }
       if (englishConfirmModal.open) {
-        setEnglishConfirmModal({ open: false, nonPtSources: [] });
+        closeEnglishConfirmModal();
         return;
       }
       onClose();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [trailerOpen, streamTrailerUrl, englishConfirmModal.open, trailerReturnEl, onClose]);
+  }, [trailerOpen, streamTrailerUrl, englishConfirmModal.open, trailerReturnEl, onClose, closeEnglishConfirmModal]);
 
   useEffect(() => {
     setLocalWatchlist(inWatchlist);
@@ -396,6 +407,14 @@ export function TVTitleDetailModal({
     }
 
     const ordered = orderSourcesByPreferences(list, effectivePreferences);
+    const castPayload = (detail?.credits ?? [])
+      .filter((c) => c.role === 'ACTOR')
+      .slice(0, 12)
+      .map((c) => ({
+        name: c.name,
+        character: c.character ?? null,
+        profilePath: c.profilePath ?? null,
+      }));
     onStartPlayback({
       title: detail?.title ?? item.title,
       subtitle:
@@ -408,6 +427,7 @@ export function TVTitleDetailModal({
       seasons,
       seasonNumber: seasonNum,
       episodeNumber: episodeNum,
+      cast: castPayload.length > 0 ? castPayload : undefined,
     });
   };
 
@@ -629,6 +649,7 @@ export function TVTitleDetailModal({
             {resumeSeconds > 10 ? (
               <>
                 <button
+                  ref={playButtonRef}
                   type="button"
                   disabled={loadingStreams}
                   onClick={() =>
@@ -668,6 +689,7 @@ export function TVTitleDetailModal({
               </>
             ) : (
               <button
+                ref={playButtonRef}
                 type="button"
                 disabled={loadingStreams}
                 onClick={() =>
@@ -910,6 +932,14 @@ export function TVTitleDetailModal({
                         seasons,
                         seasonNumber: item.type === 'SERIES' ? selectedSeason : undefined,
                         episodeNumber: item.type === 'SERIES' ? selectedEpisode : undefined,
+                        cast:
+                          castList.length > 0
+                            ? castList.slice(0, 12).map((c) => ({
+                                name: c.name,
+                                character: c.character ?? null,
+                                profilePath: c.profilePath ?? null,
+                              }))
+                            : undefined,
                       });
                     }}
                     className="mr-2.5 touch-manipulation rounded-xl border-2 border-white bg-[#0064FF] px-4 py-2 text-xs font-bold text-white shadow-[0_0_20px_rgba(0,100,255,0.6)]"
@@ -919,7 +949,11 @@ export function TVTitleDetailModal({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white"
+                    className={`touch-manipulation rounded-xl border px-4 py-2 text-xs font-semibold ${
+                      isLightTheme
+                        ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                        : 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                    }`}
                   >
                     Cancelar
                   </button>
@@ -1039,14 +1073,33 @@ export function TVTitleDetailModal({
           role="dialog"
           aria-modal="true"
           aria-label="Áudio em Português indisponível"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              closeEnglishConfirmModal();
+            }
+          }}
           className="fixed inset-0 z-60 flex items-center justify-center bg-black/80 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#0d1424] p-6 text-white shadow-2xl">
-            <div className="flex items-center text-amber-400">
+          <div
+            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${
+              isLightTheme
+                ? 'border-amber-500/50 bg-white text-slate-900'
+                : 'border-amber-400/40 bg-[#0d1424] text-white'
+            }`}
+          >
+            <div
+              className={`flex items-center ${
+                isLightTheme ? 'text-amber-700' : 'text-amber-400'
+              }`}
+            >
               <AlertTriangle className="mr-3 h-6 w-6 shrink-0" />
               <h3 className="text-lg font-extrabold">Áudio em Português (PT-BR) indisponível</h3>
             </div>
-            <p className="mt-3 text-sm text-slate-300 leading-relaxed">
+            <p
+              className={`mt-3 text-sm leading-relaxed ${
+                isLightTheme ? 'text-slate-700' : 'text-slate-300'
+              }`}
+            >
               Não foi encontrado áudio em Português (PT-BR) para este título/episódio nos seus
               add-ons ativos no momento. Deseja exibir/reproduzir fontes com áudio em inglês?
             </p>
@@ -1055,20 +1108,42 @@ export function TVTitleDetailModal({
                 type="button"
                 onKeyDown={(e) => {
                   const kc = e.keyCode || e.which;
-                  if (e.key === 'ArrowRight' || kc === 39 || e.key === 'ArrowDown' || kc === 40) {
+                  if (
+                    e.key === 'ArrowRight' ||
+                    kc === 39 ||
+                    e.key === 'ArrowDown' ||
+                    kc === 40 ||
+                    e.key === 'ArrowLeft' ||
+                    kc === 37 ||
+                    e.key === 'ArrowUp' ||
+                    kc === 38
+                  ) {
                     e.preventDefault();
                     e.stopPropagation();
                     (e.currentTarget.nextElementSibling as HTMLButtonElement | null)?.focus();
-                  } else if (e.key === 'Escape' || e.key === 'Backspace' || kc === 10009 || kc === 461) {
+                  } else if (e.key === 'DPadCenter' || kc === 23) {
                     e.preventDefault();
                     e.stopPropagation();
-                    setEnglishConfirmModal({ open: false, nonPtSources: [] });
+                    e.currentTarget.click();
+                  } else if (
+                    e.key === 'Escape' ||
+                    e.key === 'Backspace' ||
+                    e.key === 'GoBack' ||
+                    kc === 4 ||
+                    kc === 10009 ||
+                    kc === 461
+                  ) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeEnglishConfirmModal();
                   }
                 }}
-                onClick={() =>
-                  setEnglishConfirmModal({ open: false, nonPtSources: [] })
-                }
-                className="mr-2.5 touch-manipulation rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white"
+                onClick={closeEnglishConfirmModal}
+                className={`mr-2.5 touch-manipulation rounded-xl border px-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  isLightTheme
+                    ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                    : 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                }`}
               >
                 Cancelar / Voltar
               </button>
@@ -1077,7 +1152,16 @@ export function TVTitleDetailModal({
                 autoFocus
                 onKeyDown={(e) => {
                   const kc = e.keyCode || e.which;
-                  if (e.key === 'ArrowLeft' || kc === 37 || e.key === 'ArrowUp' || kc === 38) {
+                  if (
+                    e.key === 'ArrowLeft' ||
+                    kc === 37 ||
+                    e.key === 'ArrowUp' ||
+                    kc === 38 ||
+                    e.key === 'ArrowRight' ||
+                    kc === 39 ||
+                    e.key === 'ArrowDown' ||
+                    kc === 40
+                  ) {
                     e.preventDefault();
                     e.stopPropagation();
                     (e.currentTarget.previousElementSibling as HTMLButtonElement | null)?.focus();
@@ -1085,10 +1169,17 @@ export function TVTitleDetailModal({
                     e.preventDefault();
                     e.stopPropagation();
                     e.currentTarget.click();
-                  } else if (e.key === 'Escape' || e.key === 'Backspace' || kc === 10009 || kc === 461) {
+                  } else if (
+                    e.key === 'Escape' ||
+                    e.key === 'Backspace' ||
+                    e.key === 'GoBack' ||
+                    kc === 4 ||
+                    kc === 10009 ||
+                    kc === 461
+                  ) {
                     e.preventDefault();
                     e.stopPropagation();
-                    setEnglishConfirmModal({ open: false, nonPtSources: [] });
+                    closeEnglishConfirmModal();
                   }
                 }}
                 onClick={() => {
@@ -1105,9 +1196,17 @@ export function TVTitleDetailModal({
                     seasons,
                     seasonNumber: payload.seasonNumber,
                     episodeNumber: payload.episodeNumber,
+                    cast:
+                      castList.length > 0
+                        ? castList.slice(0, 12).map((c) => ({
+                            name: c.name,
+                            character: c.character ?? null,
+                            profilePath: c.profilePath ?? null,
+                          }))
+                        : undefined,
                   });
                 }}
-                className="rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white"
+                className="rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Buscar áudio em inglês
               </button>

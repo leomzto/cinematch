@@ -227,4 +227,93 @@ describe('Notifications (Module 11 - N6/S2)', () => {
     expect(mockPrisma.pushDevice.update).not.toHaveBeenCalled();
     expect(mockPrisma.pushDevice.create).not.toHaveBeenCalled();
   });
+
+  it('aplica high-watermark em NEW_EPISODE ignorando episódios exibidos antes de userSeries.createdAt', async () => {
+    const createManyMock = jest.fn().mockResolvedValue({ count: 1 });
+    const mockPrisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'u1',
+          email: 'u1@cinematch.dev',
+          emailNotificationsEnabled: false,
+        }),
+      },
+      userSettings: { findUnique: jest.fn().mockResolvedValue({ languageContent: 'pt-BR' }) },
+      notificationPreference: {
+        findMany: jest.fn().mockResolvedValue([
+          { category: 'NEW_EPISODE', enabled: true, frequency: 'INSTANT' },
+        ]),
+      },
+      userReleaseAlert: { findMany: jest.fn().mockResolvedValue([]) },
+      userContent: { findMany: jest.fn().mockResolvedValue([]) },
+      userEpisodeProgress: { findMany: jest.fn().mockResolvedValue([]) },
+      userSeries: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            seriesId: 700,
+            notifyNewEpisodes: true,
+            createdAt: new Date('2026-06-01T00:00:00Z'),
+            series: {
+              content: { tmdbId: 700, originalTitle: 'Série Longa', translations: [] },
+              seasons: [
+                {
+                  id: 70,
+                  seasonNumber: 1,
+                  airDate: new Date('2020-01-01T00:00:00Z'),
+                  episodes: [
+                    {
+                      id: 7001,
+                      episodeNumber: 1,
+                      name: 'Piloto Antigo',
+                      airDate: new Date('2020-01-01T00:00:00Z'),
+                    },
+                    {
+                      id: 7002,
+                      episodeNumber: 2,
+                      name: 'Episódio Novo',
+                      airDate: new Date('2026-06-15T00:00:00Z'),
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ]),
+      },
+      notification: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([
+            {
+              id: 'n-ep-new',
+              category: 'NEW_EPISODE',
+              title: 'Novo episódio: Série Longa (T01E02)',
+              body: 'Série Longa — T01E02: Episódio Novo',
+              contentId: 700,
+              link: '/conteudo/700',
+              dedupeKey: 'episode:7002',
+              readAt: null,
+              createdAt: new Date('2026-06-16T00:00:00Z'),
+            },
+          ]),
+        createMany: createManyMock,
+      },
+    };
+
+    const service = new NotificationsService(mockPrisma as never);
+    const res = await service.evaluateNotifications('u1');
+
+    expect(res.createdCount).toBe(1);
+    expect(createManyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [
+          expect.objectContaining({
+            category: 'NEW_EPISODE',
+            dedupeKey: 'episode:7002',
+          }),
+        ],
+      }),
+    );
+  });
 });

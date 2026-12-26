@@ -189,8 +189,9 @@ export default function PerfilGostoPage() {
   const [newKind, setNewKind] = useState<TasteProfileKind>('CLUSTER');
   const [newActivate, setNewActivate] = useState(true);
 
-  // Reset confirmation modal
+  // Reset & Delete confirmation modals
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [deleteProfileTarget, setDeleteProfileTarget] = useState<TasteProfileSummaryDto | null>(null);
 
   const syncActiveProfile = useCallback((profile: TasteProfileDetailDto | null) => {
     setActiveProfile(profile);
@@ -574,7 +575,7 @@ export default function PerfilGostoPage() {
                         type="button"
                         disabled={busy}
                         aria-label={`Excluir perfil ${profile.name}`}
-                        onClick={() => void handleDeleteProfile(profile)}
+                        onClick={() => setDeleteProfileTarget(profile)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--danger-text)]/50 hover:text-[var(--danger-text)] disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -889,6 +890,36 @@ export default function PerfilGostoPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Delete Profile Confirm Modal */}
+      <Modal
+        open={Boolean(deleteProfileTarget)}
+        onClose={() => setDeleteProfileTarget(null)}
+        title="Excluir perfil de gosto?"
+        description={
+          deleteProfileTarget
+            ? `Tem certeza que deseja excluir o perfil "${deleteProfileTarget.name}"? Esta ação não pode ser desfeita.`
+            : undefined
+        }
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setDeleteProfileTarget(null)}>
+            Cancelar
+          </Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              if (!deleteProfileTarget) return;
+              const target = deleteProfileTarget;
+              setDeleteProfileTarget(null);
+              void handleDeleteProfile(target);
+            }}
+            className="border border-[var(--danger-text)]/40 bg-[var(--danger-bg)] text-[var(--danger-text)] hover:bg-[var(--danger-text)]/20"
+          >
+            Confirmar exclusão
+          </Button>
+        </div>
       </Modal>
 
       {/* Reset Learning Confirm Modal */}

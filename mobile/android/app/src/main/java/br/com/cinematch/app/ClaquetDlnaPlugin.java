@@ -3,6 +3,8 @@ package br.com.cinematch.app;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.PowerManager;
 import android.view.View;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -68,6 +70,8 @@ public class ClaquetDlnaPlugin extends Plugin {
     );
 
     private volatile ServerSocket localProxyServer = null;
+    private PowerManager.WakeLock proxyWakeLock = null;
+    private WifiManager.WifiLock proxyWifiLock = null;
     private volatile String proxySessionToken = null;
     private volatile String proxiedTargetUrl = null;
     private volatile String proxiedMimeType = "video/mp4";
@@ -550,9 +554,13 @@ public class ClaquetDlnaPlugin extends Plugin {
                 this.proxySessionToken = UUID.randomUUID().toString().replace("-", "");
                 ServerSocket server = new ServerSocket(0);
                 localProxyServer = server;
+                acquireProxyLocks();
                 EXECUTOR.execute(() -> acceptProxyClients(server));
             } else if (this.proxySessionToken == null || this.proxySessionToken.isEmpty()) {
                 this.proxySessionToken = UUID.randomUUID().toString().replace("-", "");
+                acquireProxyLocks();
+            } else {
+                acquireProxyLocks();
             }
             int port = localProxyServer.getLocalPort();
             String ext = this.proxiedMimeType.contains("mpegurl")
@@ -566,6 +574,58 @@ public class ClaquetDlnaPlugin extends Plugin {
         }
     }
 
+    private synchronized void acquireProxyLocks() {
+        Context ctx = getContext();
+        if (ctx == null) return;
+        Context appCtx = ctx.getApplicationContext();
+        try {
+            if (proxyWakeLock == null) {
+                PowerManager pm = (PowerManager) appCtx.getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    proxyWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "claquet:dlna_proxy_wake");
+                    proxyWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (proxyWakeLock != null && !proxyWakeLock.isHeld()) {
+                proxyWakeLock.acquire(4L * 60L * 60L * 1000L);
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (proxyWifiLock == null) {
+                WifiManager wm = (WifiManager) appCtx.getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                    proxyWifiLock = wm.createWifiLock(mode, "claquet:dlna_proxy_wifi");
+                    proxyWifiLock.setReferenceCounted(false);
+                }
+            }
+            if (proxyWifiLock != null && !proxyWifiLock.isHeld()) {
+                proxyWifiLock.acquire();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private synchronized void releaseProxyLocks() {
+        if (proxyWakeLock != null) {
+            try {
+                if (proxyWakeLock.isHeld()) {
+                    proxyWakeLock.release();
+                }
+            } catch (Exception ignored) {}
+            proxyWakeLock = null;
+        }
+        if (proxyWifiLock != null) {
+            try {
+                if (proxyWifiLock.isHeld()) {
+                    proxyWifiLock.release();
+                }
+            } catch (Exception ignored) {}
+            proxyWifiLock = null;
+        }
+    }
+
     @Override
     protected void handleOnDestroy() {
         stopLocalProxy();
@@ -573,6 +633,7 @@ public class ClaquetDlnaPlugin extends Plugin {
     }
 
     private synchronized void stopLocalProxy() {
+        releaseProxyLocks();
         if (localProxyServer != null) {
             try {
                 localProxyServer.close();

@@ -102,6 +102,14 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
     };
   }, [expanded, activeSection]);
 
+  const handleItemMouseEnter = useCallback((sectionId: TVSection) => {
+    const idx = SIDEBAR_ORDER.indexOf(sectionId);
+    if (idx < 0) return;
+    focusedIdxRef.current = idx;
+    setFocusedIdx(idx);
+    itemRefs.current[sectionId]?.focus({ preventScroll: true });
+  }, []);
+
   const selectAndReturnFocus = useCallback(
     (sec: TVSection) => {
       if (returnFocusTimerRef.current) {
@@ -228,6 +236,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           type="button"
           aria-label={userName || 'Perfil'}
           aria-current={activeSection === 'profile' ? 'page' : undefined}
+          onMouseEnter={() => handleItemMouseEnter('profile')}
           onClick={() => selectAndReturnFocus('profile')}
           className={`group relative flex touch-manipulation items-center rounded-xl px-2.5 py-2 text-left transition-transform duration-75 focus:outline-none ${
             profileFocused
@@ -235,7 +244,9 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               : `focus:ring-2 focus:ring-[#0064FF] ${
                   activeSection === 'profile'
                     ? 'bg-[#0064FF]/20 text-[#3b82f6]'
-                    : 'hover:bg-white/10'
+                    : isLightTheme
+                      ? 'hover:bg-slate-200/80'
+                      : 'hover:bg-white/10'
                 }`
           }`}
         >
@@ -281,6 +292,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               title={item.label}
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
+              onMouseEnter={() => handleItemMouseEnter(item.id)}
               onClick={() => selectAndReturnFocus(item.id)}
               className={`group relative flex touch-manipulation items-center rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
                 isFocused
@@ -338,6 +350,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
           title="Configurações"
           aria-label="Configurações"
           aria-current={activeSection === 'settings' ? 'page' : undefined}
+          onMouseEnter={() => handleItemMouseEnter('settings')}
           onClick={() => selectAndReturnFocus('settings')}
           className={`group relative flex w-full touch-manipulation items-center rounded-xl px-3 py-3 text-left transition-transform duration-75 focus:outline-none ${
             settingsFocused

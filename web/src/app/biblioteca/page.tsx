@@ -418,7 +418,9 @@ export default function BibliotecaPage() {
       if (event.key === 'Escape') {
         if (isEditable && target !== searchInputRef.current) return;
         if (target === searchInputRef.current) {
+          setSearchQuery('');
           searchInputRef.current?.blur();
+          return;
         }
         setSearchQuery('');
         setLikedFilter('ALL');

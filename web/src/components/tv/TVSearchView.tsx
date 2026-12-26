@@ -950,7 +950,10 @@ export function TVSearchView({
                     data-tv-search-card="true"
                     className="w-1/2 sm:w-1/3 2xl:w-1/4 px-1.5 mb-3 box-border"
                   >
-                    <div className="aspect-[2/3] w-full animate-pulse rounded-xl bg-white/10" />
+                    <div
+                      className="w-full animate-pulse rounded-xl bg-white/10"
+                      style={{ paddingBottom: '150%' }}
+                    />
                   </div>
                 ))}
             </div>

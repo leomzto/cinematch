@@ -222,4 +222,231 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     expect(screen.queryByRole('button', { name: 'Matrix' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Interestelar' })).toBeInTheDocument();
   });
+
+  it('suppresses next-episode autoplay countdown when Sleep Timer is set to "episode"', () => {
+    const onSelectEpisode = vi.fn();
+    const seasons = [
+      {
+        seasonNumber: 1,
+        name: 'Temporada 1',
+        airDate: '2026-01-01',
+        episodeCount: 2,
+        posterPath: null,
+        episodes: [
+          {
+            episodeNumber: 1,
+            name: 'Piloto',
+            overview: null,
+            airDate: '2026-01-01',
+            runtimeMinutes: 45,
+            stillPath: null,
+            tmdbRating: 8.1,
+          },
+          {
+            episodeNumber: 2,
+            name: 'Segundo Ep',
+            overview: null,
+            airDate: '2026-01-08',
+            runtimeMinutes: 45,
+            stillPath: null,
+            tmdbRating: 8.3,
+          },
+        ],
+      },
+    ];
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Série Teste"
+        sources={sampleSources}
+        seasons={seasons}
+        currentSeasonNumber={1}
+        currentEpisodeNumber={1}
+        preferences={{ ...DEFAULT_TV_PREFERENCES, autoplayNextEpisode: true }}
+        screensaverBackdrops={[]}
+        onSelectEpisode={onSelectEpisode}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    const pauseSpy = vi.spyOn(video, 'pause').mockImplementation(() => {});
+    Object.defineProperty(video, 'duration', { configurable: true, value: 1200 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, value: 1185 });
+
+    // Cycle Sleep Timer: off -> 15 -> 30 -> 60 -> episode
+    const sleepBtn = screen.getByTestId('tv-sleep-timer-btn');
+    fireEvent.click(sleepBtn);
+    fireEvent.click(sleepBtn);
+    fireEvent.click(sleepBtn);
+    fireEvent.click(sleepBtn);
+    expect(screen.getByTestId('tv-sleep-timer-badge')).toHaveTextContent('Sleep: Fim do ep.');
+
+    // Time update inside last 20s must NOT show next episode countdown
+    fireEvent.timeUpdate(video);
+    expect(screen.queryByText(/Próximo episódio em/)).not.toBeInTheDocument();
+
+    // Ended must pause cleanly without advancing or opening Post-Play
+    fireEvent.ended(video);
+    expect(pauseSpy).toHaveBeenCalled();
+    expect(onSelectEpisode).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('tv-post-play-overlay')).not.toBeInTheDocument();
+  });
+
+  it('applies CORS-safe gentle volume attenuation (0.65) and toast on cross-origin Night Mode toggle', () => {
+    const crossOriginSources = [
+      {
+        ...sampleSources[0],
+        url: 'https://cdn.example-external.org/stream/movie.mp4',
+      },
+    ];
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Cross-Origin"
+        sources={crossOriginSources}
+        preferences={DEFAULT_TV_PREFERENCES}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    video.volume = 0.9;
+
+    const nightBtn = screen.getByText('Modo Noturno').closest('button')!;
+    expect(nightBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Toggle ON -> attenuates volume to 0.65 and shows toast
+    fireEvent.click(nightBtn);
+    expect(nightBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(video.volume).toBeCloseTo(0.65, 2);
+    expect(screen.getByTestId('tv-player-toast')).toHaveTextContent('Modo Noturno suave ativado');
+
+    // Toggle OFF -> restores original volume (0.9)
+    fireEvent.click(nightBtn);
+    expect(nightBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(video.volume).toBeCloseTo(0.9, 2);
+  });
+
+  it('opens Claquet X-Ray cast drawer without closing player or losing currentTime', () => {
+    const onClose = vi.fn();
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Elenco"
+        sources={sampleSources}
+        cast={[
+          { id: 1, name: 'Keanu Reeves', character: 'Neo', profilePath: '/keanu.jpg' },
+          { id: 2, name: 'Carrie-Anne Moss', character: 'Trinity', profilePath: null },
+        ]}
+        preferences={DEFAULT_TV_PREFERENCES}
+        screensaverBackdrops={[]}
+        onClose={onClose}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 345 });
+
+    const castBtn = screen.getByTestId('tv-xray-cast-btn');
+    fireEvent.click(castBtn);
+
+    expect(screen.getByTestId('tv-xray-cast-drawer')).toBeInTheDocument();
+    expect(screen.getByText('Keanu Reeves')).toBeInTheDocument();
+    expect(screen.getByText('Neo')).toBeInTheDocument();
+    expect(screen.getByText('Carrie-Anne Moss')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(video.currentTime).toBe(345);
+  });
+
+  it('cycles Zoom Cinematográfico (Original -> Sem Tarjas -> Zoom 110%) and persists in localStorage', () => {
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Zoom"
+        sources={sampleSources}
+        preferences={DEFAULT_TV_PREFERENCES}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    const zoomBtn = screen.getByTestId('tv-zoom-btn');
+
+    expect(zoomBtn).toHaveTextContent('Original');
+    expect(video.className).toContain('object-contain');
+
+    // Original -> Sem Tarjas (object-cover)
+    fireEvent.click(zoomBtn);
+    expect(zoomBtn).toHaveTextContent('Sem Tarjas');
+    expect(video.className).toContain('object-cover');
+    expect(window.localStorage.getItem('claquet_tv_player_zoom')).toBe('cover');
+
+    // Sem Tarjas -> Zoom 110% (scale(1.1))
+    fireEvent.click(zoomBtn);
+    expect(zoomBtn).toHaveTextContent('Zoom 110%');
+    expect(video.style.transform).toBe('scale(1.1)');
+    expect(window.localStorage.getItem('claquet_tv_player_zoom')).toBe('zoom110');
+
+    // Zoom 110% -> Original
+    fireEvent.click(zoomBtn);
+    expect(zoomBtn).toHaveTextContent('Original');
+    expect(video.style.transform).toBe('');
+    expect(window.localStorage.getItem('claquet_tv_player_zoom')).toBe('original');
+  });
+
+  it('shows Post-Play 1-6 baldes overlay on ended when no nextEpisode and calls onQuickRate', () => {
+    const onQuickRate = vi.fn();
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Finalizado"
+        sources={sampleSources}
+        onQuickRate={onQuickRate}
+        relatedTitles={[{ id: 202, title: 'Sequência Épica', posterPath: '/seq.jpg', type: 'MOVIE' }]}
+        preferences={DEFAULT_TV_PREFERENCES}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    fireEvent.ended(video);
+
+    expect(screen.getByTestId('tv-post-play-overlay')).toBeInTheDocument();
+    expect(screen.getByText('Sequência Épica')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tv-post-play-rate-6'));
+    expect(onQuickRate).toHaveBeenCalledWith(6);
+    expect(screen.getByTestId('tv-post-play-rated-msg')).toHaveTextContent('6/6 baldes');
+  });
+
+  it('stops propagation on Caption (10221/460), Info (457), and MediaStop (413) keys in TVPlayerOverlay', () => {
+    render(
+      <TVPlayerOverlay
+        title="Filme Teclas Tizen"
+        sources={sampleSources}
+        preferences={DEFAULT_TV_PREFERENCES}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const bubbleListener = vi.fn();
+    window.addEventListener('keydown', bubbleListener);
+
+    const keys = [
+      new KeyboardEvent('keydown', { key: 'Caption', keyCode: 10221, cancelable: true, bubbles: true }),
+      new KeyboardEvent('keydown', { key: 'Subtitle', keyCode: 460, cancelable: true, bubbles: true }),
+      new KeyboardEvent('keydown', { key: 'Info', keyCode: 457, cancelable: true, bubbles: true }),
+      new KeyboardEvent('keydown', { key: 'MediaStop', keyCode: 413, cancelable: true, bubbles: true }),
+    ];
+
+    for (const ev of keys) {
+      act(() => {
+        window.dispatchEvent(ev);
+      });
+      expect(ev.defaultPrevented).toBe(true);
+    }
+
+    expect(bubbleListener).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', bubbleListener);
+  });
 });

@@ -540,6 +540,7 @@ function BuscaPageContent() {
   }, [activePill, filters]);
 
   const filterBarContainerRef = useRef<HTMLDivElement | null>(null);
+  const filterPillsScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Catalog metadata for filter pills
   const [genres, setGenres] = useState<GenreDto[]>([]);
@@ -1107,11 +1108,17 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
     void executeSearch({ q: trimmed, nextFilters: filters, nextPage: 1, saveHistory: true });
   }
 
-  function handleResetFilters() {
+  function handleResetFilters(clearQuery: boolean | React.MouseEvent = false) {
+    const shouldClearQuery = clearQuery === true;
     setFilters(DEFAULT_FILTERS);
     setActivePill(null);
-    syncUrlWithFilters(queryText, DEFAULT_FILTERS);
-    void executeSearch({ q: queryText, nextFilters: DEFAULT_FILTERS, nextPage: 1, saveHistory: false });
+    const nextQ = shouldClearQuery ? '' : queryText;
+    if (shouldClearQuery) {
+      setQueryText('');
+      lastExecutedUrlQueryRef.current = '';
+    }
+    syncUrlWithFilters(nextQ, DEFAULT_FILTERS);
+    void executeSearch({ q: nextQ, nextFilters: DEFAULT_FILTERS, nextPage: 1, saveHistory: false });
   }
 
   function handleSelectType(nextType: SearchType) {
@@ -1608,11 +1615,22 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
 
         {/* Always-visible scrollable filter pill bar */}
         <div ref={filterBarContainerRef} className="relative min-w-0 space-y-2.5">
-          <div
-            role="toolbar"
-            aria-label="Barra de filtros contextuais"
-            className="flex w-full items-center gap-2 overflow-x-auto pb-1 scrollbar-none"
-          >
+          <div className="relative flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Rolar filtros para a esquerda"
+              onClick={() => filterPillsScrollRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] shadow-sm transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--text)] sm:inline-flex"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <div className="relative min-w-0 flex-1">
+              <div
+                ref={filterPillsScrollRef}
+                role="toolbar"
+                aria-label="Barra de filtros contextuais"
+                className="flex w-full items-center gap-2 overflow-x-auto pb-1 pr-6 scrollbar-none"
+              >
             {/* 1. Segmented Todos | Filmes | Séries */}
             <div
               role="group"
@@ -1897,6 +1915,20 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                   : 'Classificação BR'}
               </span>
               <ChevronDown className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+            </button>
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--bg)] to-transparent"
+              />
+            </div>
+            <button
+              type="button"
+              aria-label="Rolar filtros para a direita"
+              onClick={() => filterPillsScrollRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] shadow-sm transition-colors hover:border-[var(--primary)]/60 hover:text-[var(--text)] sm:inline-flex"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
@@ -2948,7 +2980,7 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
             Tente simplificar a busca ou remover alguns filtros ativos.
           </p>
           <div>
-            <Button variant="secondary" onClick={handleResetFilters}>
+            <Button variant="secondary" onClick={() => handleResetFilters(true)}>
               Limpar filtros
             </Button>
           </div>

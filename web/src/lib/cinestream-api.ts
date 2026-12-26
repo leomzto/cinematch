@@ -214,6 +214,8 @@ export interface CinestreamContinueWatchingEntry {
   updatedAt: string;
   platform?: string;
   watchedAt?: string;
+  clientUpdatedAt?: number;
+  deviceId?: string;
   seriesCompletionPercent?: number;
   watchedEpisodesCount?: number;
   totalAiredEpisodes?: number;
@@ -222,6 +224,74 @@ export interface CinestreamContinueWatchingEntry {
 
 const PROGRESS_STORAGE_KEY = 'cinematch:cinestream-progress-v1';
 const REMOVED_PROGRESS_STORAGE_KEY = 'cinematch:cinestream-removed-progress-v1';
+const DEVICE_ID_STORAGE_KEY = 'claquet_device_id';
+const OUTBOX_STORAGE_KEY = 'claquet_progress_outbox';
+
+export function getOrCreateDeviceId(): string {
+  if (typeof window === 'undefined') return 'server';
+  try {
+    const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (existing && existing.trim().length > 0) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return 'web-ephemeral';
+  }
+}
+
+interface ProgressOutboxItem {
+  key: string;
+  entry: CinestreamContinueWatchingEntry;
+  clientUpdatedAt: number;
+  deviceId: string;
+}
+
+function loadProgressOutbox(): ProgressOutboxItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(OUTBOX_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ProgressOutboxItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveProgressOutbox(items: ProgressOutboxItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (items.length === 0) {
+      window.localStorage.removeItem(OUTBOX_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function enqueueProgressOutbox(
+  entry: CinestreamContinueWatchingEntry,
+  clientUpdatedAt: number,
+  deviceId: string,
+): void {
+  const key = progressEntryKey(entry);
+  const current = loadProgressOutbox().filter((item) => item.key !== key);
+  saveProgressOutbox([{ key, entry, clientUpdatedAt, deviceId }, ...current]);
+}
+
+function removeFromProgressOutbox(key: string): void {
+  const current = loadProgressOutbox();
+  const next = current.filter((item) => item.key !== key);
+  if (next.length !== current.length) {
+    saveProgressOutbox(next);
+  }
+}
 
 function removedProgressKey(contentId: number, userId?: string | null): string {
   return `${userId ?? 'anon'}:${contentId}`;
@@ -426,28 +496,69 @@ export async function fetchRemotePlaybackProgress(): Promise<{
 
 export async function syncPlaybackProgressToServer(
   entry: CinestreamContinueWatchingEntry,
+  options?: { keepalive?: boolean },
 ): Promise<{ item: CinestreamContinueWatchingEntry } | null> {
+  const clientUpdatedAt = entry.clientUpdatedAt ?? Date.now();
+  const deviceId = entry.deviceId ?? getOrCreateDeviceId();
+  const key = progressEntryKey(entry);
   try {
-    return await apiRequest<{ item: CinestreamContinueWatchingEntry }>('/cinestream/progress', {
-      method: 'PUT',
-      body: {
-        contentId: entry.contentId,
-        type: entry.type,
-        title: entry.title,
-        posterPath: entry.posterPath ?? null,
-        backdropPath: entry.backdropPath ?? null,
-        seasonNumber: entry.type === 'SERIES' ? (entry.seasonNumber ?? 0) : 0,
-        episodeNumber: entry.type === 'SERIES' ? (entry.episodeNumber ?? 0) : 0,
-        positionSeconds: Math.max(0, Math.round(entry.positionSeconds)),
-        durationSeconds: Math.max(0, Math.round(entry.durationSeconds)),
-        completed: Boolean(entry.completed),
-        platform: entry.platform ?? detectPlaybackPlatform(),
-        watchedAt: entry.watchedAt ?? entry.updatedAt,
+    const result = await apiRequest<{ item: CinestreamContinueWatchingEntry }>(
+      '/cinestream/progress',
+      {
+        method: 'PUT',
+        keepalive: options?.keepalive,
+        body: {
+          contentId: entry.contentId,
+          type: entry.type,
+          title: entry.title,
+          posterPath: entry.posterPath ?? null,
+          backdropPath: entry.backdropPath ?? null,
+          seasonNumber: entry.type === 'SERIES' ? (entry.seasonNumber ?? 0) : 0,
+          episodeNumber: entry.type === 'SERIES' ? (entry.episodeNumber ?? 0) : 0,
+          positionSeconds: Math.max(0, Math.round(entry.positionSeconds)),
+          durationSeconds: Math.max(0, Math.round(entry.durationSeconds)),
+          completed: Boolean(entry.completed),
+          platform: entry.platform ?? detectPlaybackPlatform(),
+          watchedAt: entry.watchedAt ?? entry.updatedAt,
+          clientUpdatedAt,
+          deviceId,
+        },
       },
-    });
+    );
+    removeFromProgressOutbox(key);
+    return result;
   } catch {
+    enqueueProgressOutbox(entry, clientUpdatedAt, deviceId);
     return null;
   }
+}
+
+export async function flushProgressOutbox(options?: { keepalive?: boolean }): Promise<number> {
+  const items = loadProgressOutbox();
+  if (items.length === 0) return 0;
+  let flushed = 0;
+  for (const item of items) {
+    const res = await syncPlaybackProgressToServer(
+      {
+        ...item.entry,
+        clientUpdatedAt: item.clientUpdatedAt,
+        deviceId: item.deviceId,
+      },
+      options,
+    );
+    if (res) {
+      flushed += 1;
+    }
+  }
+  return flushed;
+}
+
+let outboxOnlineListenerRegistered = false;
+if (typeof window !== 'undefined' && !outboxOnlineListenerRegistered) {
+  outboxOnlineListenerRegistered = true;
+  window.addEventListener('online', () => {
+    void flushProgressOutbox();
+  });
 }
 
 function progressEntryKey(entry: CinestreamContinueWatchingEntry): string {

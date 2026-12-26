@@ -310,7 +310,7 @@ export default function NotificacoesPage() {
             ) : null}
           </div>
           <p className="text-sm text-[var(--text-muted)]">
-            Novos episódios, temporadas, recomendações e alertas de lançamento independentes por título (N6/S2).
+            Novos episódios, temporadas, recomendações e alertas de lançamento independentes por título.
           </p>
         </div>
 
@@ -539,9 +539,8 @@ export default function NotificacoesPage() {
       ) : (
         <div className="space-y-4">
           <Card className="border-[var(--primary)]/20 bg-[var(--primary)]/5 p-4 text-xs text-[var(--text-muted)]">
-            <strong className="text-[var(--text)]">Regra N6:</strong> Os alertas de lançamento são
-            independentes por título — você não precisa adicioná-los à Watchlist para ser avisado de
-            estreias, novas temporadas ou novos episódios.
+            Os alertas de lançamento são independentes por título — você não precisa adicioná-los à
+            Watchlist para ser avisado de estreias, novas temporadas ou novos episódios.
           </Card>
 
           {loadingAlerts ? (

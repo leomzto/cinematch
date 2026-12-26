@@ -291,6 +291,7 @@ export function initNativeTvAdapters(): void {
       }
     });
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented) return;
       const kc = ev.keyCode || ev.which;
       // Samsung Tizen: tecla dedicada Exit (10182) encerra o app nativo de forma limpa
       if (kc === 10182 || ev.key === 'Exit') {
@@ -439,7 +440,8 @@ export function initNativeTvAdapters(): void {
       try {
         let cleared = false;
         document.querySelectorAll('video').forEach((v) => {
-          if (v.paused && v.readyState > 0 && !v.currentSrc.startsWith('blob:')) {
+          const srcStr = v.currentSrc || '';
+          if (v.paused && (v.readyState > 0 || v.hasAttribute('src')) && !srcStr.startsWith('blob:')) {
             v.removeAttribute('src');
             v.load();
             cleared = true;

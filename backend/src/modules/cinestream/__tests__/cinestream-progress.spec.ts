@@ -644,4 +644,134 @@ describe('CinestreamService Playback Progress Sync', () => {
       }),
     );
   });
+
+  it('ao concluir MOVIE (>=90% ou completed=true) cria WatchSession, Activity WATCHED (idempotente 30m) e marca UserContent.isWatched', async () => {
+    const upsertProgress = jest.fn().mockResolvedValue({
+      id: 'p-mov-1',
+      userId: 'user-1',
+      contentId: 2466,
+      mediaType: 'MOVIE',
+      title: 'Mayday',
+      posterPath: '/mayday.jpg',
+      backdropPath: null,
+      seasonNumber: 0,
+      episodeNumber: 0,
+      positionSeconds: 5800,
+      durationSeconds: 6000,
+      completed: true,
+      updatedAt: new Date('2026-12-26T15:00:00.000Z'),
+    });
+    const activityFindFirst = jest
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'act-mov-1' });
+    const watchSessionCreate = jest.fn().mockResolvedValue({ id: 'ws-mov-1' });
+    const activityCreate = jest.fn().mockResolvedValue({ id: 'act-mov-1' });
+    const userContentUpsert = jest.fn().mockResolvedValue({});
+
+    const prismaMock = {
+      content: { findUnique: jest.fn().mockResolvedValue({ id: 2466 }) },
+      cineStreamPlaybackProgress: { upsert: upsertProgress },
+      activity: { findFirst: activityFindFirst, create: activityCreate },
+      watchSession: { create: watchSessionCreate },
+      userContent: { upsert: userContentUpsert },
+    } as unknown as PrismaService;
+
+    const service = new CinestreamService(prismaMock, new ProviderManagerService());
+    const payload = {
+      contentId: 2466,
+      type: 'MOVIE' as const,
+      title: 'Mayday',
+      seasonNumber: 0,
+      episodeNumber: 0,
+      positionSeconds: 5800,
+      durationSeconds: 6000,
+      completed: true,
+      platform: 'Claquet TV+ (webOS)',
+      watchedAt: '2026-12-26T15:00:00.000Z',
+    };
+
+    await service.upsertPlaybackProgress('user-1', payload);
+    await service.upsertPlaybackProgress('user-1', payload);
+
+    expect(watchSessionCreate).toHaveBeenCalledTimes(1);
+    expect(watchSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          contentId: 2466,
+          status: 'FINISHED',
+          hasTime: true,
+          note: 'Claquet TV+ (webOS)',
+        }),
+      }),
+    );
+    expect(activityCreate).toHaveBeenCalledTimes(1);
+    expect(activityCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          type: 'MOVIE_WATCHED',
+          contentId: 2466,
+          sessionId: 'ws-mov-1',
+          metadata: expect.objectContaining({
+            platform: 'Claquet TV+ (webOS)',
+            source: 'cinestream',
+          }),
+        }),
+      }),
+    );
+    expect(userContentUpsert).toHaveBeenCalledTimes(2);
+    expect(userContentUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ isWatched: true }),
+        update: expect.objectContaining({ isWatched: true }),
+      }),
+    );
+  });
+
+  it('guarda monotônica ignora ping atrasado (clientUpdatedAt < existing.updatedAt - 2000ms) sem regredir completed ou positionSeconds', async () => {
+    const existingRow = {
+      id: 'p-new',
+      userId: 'user-1',
+      contentId: 2466,
+      mediaType: 'MOVIE',
+      title: 'Mayday',
+      posterPath: null,
+      backdropPath: null,
+      seasonNumber: 0,
+      episodeNumber: 0,
+      positionSeconds: 5900,
+      durationSeconds: 6000,
+      completed: true,
+      updatedAt: new Date('2026-12-26T16:00:10.000Z'),
+    };
+    const upsertProgress = jest.fn();
+    const prismaMock = {
+      content: { findUnique: jest.fn().mockResolvedValue({ id: 2466 }) },
+      cineStreamPlaybackProgress: {
+        findUnique: jest.fn().mockResolvedValue(existingRow),
+        upsert: upsertProgress,
+      },
+    } as unknown as PrismaService;
+
+    const service = new CinestreamService(prismaMock, new ProviderManagerService());
+    const staleClientMs = new Date('2026-12-26T16:00:00.000Z').getTime();
+    const res = await service.upsertPlaybackProgress('user-1', {
+      contentId: 2466,
+      type: 'MOVIE',
+      title: 'Mayday',
+      seasonNumber: 0,
+      episodeNumber: 0,
+      positionSeconds: 1200,
+      durationSeconds: 6000,
+      completed: false,
+      clientUpdatedAt: staleClientMs,
+      deviceId: 'old-device',
+    });
+
+    expect(upsertProgress).not.toHaveBeenCalled();
+    expect(res.item.completed).toBe(true);
+    expect(res.item.positionSeconds).toBe(5900);
+  });
 });

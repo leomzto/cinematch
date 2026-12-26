@@ -2,18 +2,33 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useClerk } from '@clerk/nextjs';
-import { AlertTriangle, Loader2, QrCode, RefreshCw, Tv, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Clock,
+  Loader2,
+  Play,
+  QrCode,
+  RefreshCw,
+  Sparkles,
+  Tv,
+  Users,
+  X,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import {
   apiRequest,
   clearApiResponseCache,
+  createCoopRoom,
   getCalendar,
+  getCoopRoom,
   getDiscovery,
   getSeriesList,
   getTrends,
   setTvSessionToken,
+  startCoopRound,
   updateSettings,
 } from '@/lib/api';
+import type { CoopRoomDetailDto } from '@/lib/types';
 import {
   deleteRemotePlaybackProgress,
   fetchRemotePlaybackProgress,
@@ -128,6 +143,19 @@ export default function ClaquetTvPage() {
   const [section, setSection] = useState<TVSection>('home');
   const [profileSubPage, setProfileSubPage] = useState<TVProfileSubPage>('hub');
   const [exitModalOpen, setExitModalOpen] = useState(false);
+  const exitCancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [sofaModalOpen, setSofaModalOpen] = useState(false);
+  const [sofaRoom, setSofaRoom] = useState<CoopRoomDetailDto | null>(null);
+  const [sofaLoading, setSofaLoading] = useState(false);
+  const [sofaError, setSofaError] = useState<string | null>(null);
+  const [sofaStartingRound, setSofaStartingRound] = useState(false);
+  const sofaReturnFocusRef = useRef<HTMLElement | null>(null);
+  const [threeTapsOpen, setThreeTapsOpen] = useState(false);
+  const [threeTapsStep, setThreeTapsStep] = useState<0 | 1 | 2 | 3>(0);
+  const [threeTapsTime, setThreeTapsTime] = useState<'short' | 'medium' | 'any'>('any');
+  const [threeTapsVibe, setThreeTapsVibe] = useState<'laugh' | 'tension' | 'emotion' | 'relax'>('laugh');
+  const [threeTapsOrigin, setThreeTapsOrigin] = useState<'watchlist' | 'catalog'>('catalog');
+  const threeTapsReturnFocusRef = useRef<HTMLElement | null>(null);
   const [cardActionsState, setCardActionsState] = useState<{
     item: TVCatalogRailItem;
     isContinue: boolean;
@@ -1076,13 +1104,57 @@ export default function ClaquetTvPage() {
       }
       return 'handled';
     }
+    if (sofaModalOpen) {
+      setSofaModalOpen(false);
+      const ret = sofaReturnFocusRef.current;
+      sofaReturnFocusRef.current = null;
+      setTimeout(() => {
+        if (ret && document.body.contains(ret)) {
+          ret.focus({ preventScroll: true });
+        } else if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+          lastFocusedCardRef.current.focus({ preventScroll: true });
+        } else {
+          focusFirstInTVMain('[data-tv-main="true"]');
+        }
+      }, 30);
+      return 'handled';
+    }
+    if (threeTapsOpen) {
+      setThreeTapsOpen(false);
+      const ret = threeTapsReturnFocusRef.current;
+      threeTapsReturnFocusRef.current = null;
+      setTimeout(() => {
+        if (ret && document.body.contains(ret)) {
+          ret.focus({ preventScroll: true });
+        } else if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+          lastFocusedCardRef.current.focus({ preventScroll: true });
+        } else {
+          focusFirstInTVMain('[data-tv-main="true"]');
+        }
+      }, 30);
+      return 'handled';
+    }
     if (updateModalInfo) {
       if (updateModalInfo.mandatory) return 'handled';
       setUpdateModalInfo(null);
+      setTimeout(() => {
+        if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+          lastFocusedCardRef.current.focus({ preventScroll: true });
+        } else {
+          focusFirstInTVMain('[data-tv-main="true"]');
+        }
+      }, 30);
       return 'handled';
     }
     if (pairModalOpen) {
       setPairModalOpen(false);
+      setTimeout(() => {
+        if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+          lastFocusedCardRef.current.focus({ preventScroll: true });
+        } else {
+          focusFirstInTVMain('[data-tv-main="true"]');
+        }
+      }, 30);
       return 'handled';
     }
     if (sidebarExpanded) {
@@ -1114,6 +1186,8 @@ export default function ClaquetTvPage() {
     resumePrompt,
     updateModalInfo,
     pairModalOpen,
+    sofaModalOpen,
+    threeTapsOpen,
     sidebarExpanded,
     section,
     profileSubPage,
@@ -1176,6 +1250,208 @@ export default function ClaquetTvPage() {
     };
   }, [handleBackAction, navigateToSection, cardActionsState, detailItem, playerState, heroTrailer, pairModalOpen, updateModalInfo]);
 
+  // D-Pad trap-free navigation for exitModalOpen (with keyCode 37-40 & 13/23 fallbacks)
+  useEffect(() => {
+    if (!exitModalOpen) return;
+    const rafId = requestAnimationFrame(() => {
+      exitCancelBtnRef.current?.focus({ preventScroll: true });
+    });
+    const onExitKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      if (
+        e.key === 'Tab' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        code === 37 ||
+        code === 38 ||
+        code === 39 ||
+        code === 40
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const btns = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('[data-tv-nav-row="exit-modal-actions"] button'),
+        );
+        if (btns.length > 0) {
+          const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+          const dir =
+            e.key === 'ArrowLeft' ||
+            e.key === 'ArrowUp' ||
+            (e.key === 'Tab' && e.shiftKey) ||
+            code === 37 ||
+            code === 38
+              ? -1
+              : 1;
+          btns[(idx === -1 ? 0 : (idx + dir + btns.length) % btns.length)]?.focus();
+        }
+      } else if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active.closest('[data-tv-nav-row="exit-modal-actions"]')) {
+          e.preventDefault();
+          e.stopPropagation();
+          active.click();
+        }
+      }
+    };
+    window.addEventListener('keydown', onExitKeyDown, true);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onExitKeyDown, true);
+    };
+  }, [exitModalOpen]);
+
+  // Claquet Sofá (Match Co-op na TV): criação e polling automático da sala
+  const openSofaModal = useCallback(async (triggerEl?: HTMLElement | null) => {
+    if (triggerEl) sofaReturnFocusRef.current = triggerEl;
+    setSofaModalOpen(true);
+    setSofaError(null);
+    if (!user) {
+      setSofaError('Entre na sua conta Claquet para criar uma sala do Claquet Sofá.');
+      return;
+    }
+    setSofaLoading(true);
+    try {
+      const created = await createCoopRoom();
+      setSofaRoom(created);
+    } catch (err) {
+      setSofaError(err instanceof Error ? err.message : 'Não foi possível criar a sala Co-op.');
+    } finally {
+      setSofaLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!sofaModalOpen || !sofaRoom?.code) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const updated = await getCoopRoom(sofaRoom.code);
+        if (active) setSofaRoom(updated);
+      } catch {
+        // ignore transient poll errors
+      }
+    };
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [sofaModalOpen, sofaRoom?.code]);
+
+  // D-Pad navigation inside Claquet Sofá & 3 Toques modals
+  useEffect(() => {
+    const activeSelector = sofaModalOpen
+      ? '[data-tv-sofa-modal="true"]'
+      : threeTapsOpen
+        ? '[data-tv-three-taps-modal="true"]'
+        : null;
+    if (!activeSelector) return;
+    const rafId = requestAnimationFrame(() => {
+      const firstBtn = document.querySelector<HTMLButtonElement>(`${activeSelector} button:not(:disabled)`);
+      firstBtn?.focus({ preventScroll: true });
+    });
+    const onModalKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'Tab' ||
+        code === 37 ||
+        code === 38 ||
+        code === 39 ||
+        code === 40
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const modalEl = document.querySelector(activeSelector);
+        const btns = modalEl
+          ? Array.from(modalEl.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+          : [];
+        if (btns.length > 0) {
+          const cur = btns.indexOf(document.activeElement as HTMLButtonElement);
+          const back =
+            e.key === 'ArrowLeft' ||
+            e.key === 'ArrowUp' ||
+            (e.key === 'Tab' && e.shiftKey) ||
+            code === 37 ||
+            code === 38;
+          btns[(cur < 0 ? 0 : (cur + (back ? -1 : 1) + btns.length) % btns.length)]?.focus();
+        }
+      } else if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active.closest(activeSelector)) {
+          e.preventDefault();
+          e.stopPropagation();
+          active.click();
+        }
+      }
+    };
+    window.addEventListener('keydown', onModalKeyDown, true);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onModalKeyDown, true);
+    };
+  }, [sofaModalOpen, threeTapsOpen, threeTapsStep]);
+
+  const threeTapsResults = useMemo(() => {
+    const rawPool: TVCatalogRailItem[] =
+      threeTapsOrigin === 'watchlist' && watchlistItems.length > 0
+        ? watchlistItems
+        : [
+            ...shelves.flatMap((s) => s.items),
+            ...smartDiscoveryItems,
+            ...trendsItems,
+            ...exploreItems,
+          ];
+    const deduped: TVCatalogRailItem[] = [];
+    const seen = new Set<string>();
+    for (const item of rawPool) {
+      const key = `${item.type}:${item.tmdbId ?? item.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(item);
+    }
+    const vibeTokens: Record<'laugh' | 'tension' | 'emotion' | 'relax', string[]> = {
+      laugh: ['comédia', 'comedia', 'animação', 'animacao', 'família', 'familia'],
+      tension: ['suspense', 'thriller', 'terror', 'crime', 'ação', 'acao', 'mistério', 'misterio'],
+      emotion: ['drama', 'romance', 'biografia', 'história', 'historia'],
+      relax: ['aventura', 'fantasia', 'documentário', 'documentario', 'ficção', 'ficcao'],
+    };
+    const tokens = vibeTokens[threeTapsVibe];
+    const scored = deduped.map((item) => {
+      let score = 0;
+      const gNames = (item.genres ?? []).map((g) => g.name.toLowerCase());
+      if (gNames.some((n) => tokens.some((t) => n.includes(t)))) score += 4;
+      const mins = item.runtimeMinutes ?? (item.type === 'SERIES' ? 40 : 105);
+      if (threeTapsTime === 'short') {
+        if (mins <= 40 || item.type === 'SERIES') score += 3;
+      } else if (threeTapsTime === 'medium') {
+        if (mins <= 105) score += 3;
+      } else {
+        score += 1;
+      }
+      if (typeof item.tmdbRating === 'number') score += item.tmdbRating / 10;
+      return { item, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 3).map((x) => x.item);
+  }, [
+    threeTapsOrigin,
+    threeTapsTime,
+    threeTapsVibe,
+    watchlistItems,
+    shelves,
+    smartDiscoveryItems,
+    trendsItems,
+    exploreItems,
+  ]);
+
   useTVGridNavigation({
     enabled:
       !introActive &&
@@ -1187,7 +1463,9 @@ export default function ClaquetTvPage() {
       !directEnglishModal.open &&
       !heroTrailer &&
       !resumePrompt &&
-      !updateModalInfo,
+      !updateModalInfo &&
+      !sofaModalOpen &&
+      !threeTapsOpen,
     sidebarExpanded,
     onOpenSidebar: () => setSidebarExpanded(true),
     onCloseSidebar: () => setSidebarExpanded(false),
@@ -1974,12 +2252,32 @@ export default function ClaquetTvPage() {
                     onMoveLeftToSidebar={handleOpenSidebar}
                   />
 
-                  {/* Chips rápidos de gênero/humor abaixo do Hero Banner */}
+                  {/* Chips rápidos de gênero/humor + Claquet Sofá e 3 Toques abaixo do Hero Banner */}
                   <div
                     data-tv-nav-row="home-genre-chips"
                     data-tv-nav-wrap="true"
                     className="flex flex-wrap items-center gap-1.5 px-6 md:px-10 pb-2 pt-3"
                   >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        threeTapsReturnFocusRef.current = e.currentTarget;
+                        setThreeTapsStep(0);
+                        setThreeTapsOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0064FF] to-indigo-600 px-4 py-1.5 text-sm font-extrabold text-white shadow-[0_0_18px_rgba(0,100,255,0.45)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      3 Toques: O que ver?
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => void openSofaModal(e.currentTarget)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-1.5 text-sm font-extrabold text-white shadow-[0_0_18px_rgba(244,63,94,0.4)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      Claquet Sofá (Co-op)
+                    </button>
                     {['Todos', 'Ação', 'Comédia', 'Drama', 'Terror', 'Ficção', 'Animação'].map((chip) => {
                       const active = homeGenreFilter === chip;
                       return (
@@ -2995,7 +3293,7 @@ export default function ClaquetTvPage() {
                     }, 20);
                   }
                 }}
-                className={`w-full rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
+                className={`w-full rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-sm font-bold text-rose-300 hover:bg-rose-500/20 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
                   resumeFocusIdx === 2 ? 'ring-2 ring-rose-400 bg-rose-500/25 text-white' : ''
                 }`}
               >
@@ -3014,7 +3312,7 @@ export default function ClaquetTvPage() {
                     }, 20);
                   }
                 }}
-                className={`w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+                className={`w-full rounded-xl border border-white/10 px-4 py-2 text-sm font-semibold text-slate-400 hover:text-white transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
                   resumeFocusIdx === 3 ? 'ring-2 ring-white bg-white/15 text-white' : ''
                 }`}
               >
@@ -3080,8 +3378,14 @@ export default function ClaquetTvPage() {
               onMouseEnter={() => setCardActionsFocusIdx(1)}
               onClick={() => {
                 const it = cardActionsState.item;
+                const ret = cardActionsState.returnFocusEl;
                 setCardActionsState(null);
                 void handleToggleWatchlist(it);
+                if (ret && document.body.contains(ret)) {
+                  setTimeout(() => {
+                    if (document.body.contains(ret)) ret.focus({ preventScroll: true });
+                  }, 20);
+                }
               }}
               className={`w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/15 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
                 cardActionsFocusIdx === 1 ? 'ring-2 ring-white bg-white/20' : ''
@@ -3115,8 +3419,14 @@ export default function ClaquetTvPage() {
                 onMouseEnter={() => setCardActionsFocusIdx(3)}
                 onClick={() => {
                   const it = cardActionsState.item;
+                  const ret = cardActionsState.returnFocusEl;
                   setCardActionsState(null);
                   void handleRemoveContinueWatching(it);
+                  if (ret && document.body.contains(ret)) {
+                    setTimeout(() => {
+                      if (document.body.contains(ret)) ret.focus({ preventScroll: true });
+                    }, 20);
+                  }
                 }}
                 className={`w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-left text-sm font-bold text-rose-300 hover:bg-rose-500/25 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
                   cardActionsFocusIdx === 3 ? 'ring-2 ring-rose-400 bg-rose-500/30' : ''
@@ -3133,9 +3443,13 @@ export default function ClaquetTvPage() {
               onClick={() => {
                 const ret = cardActionsState.returnFocusEl;
                 setCardActionsState(null);
-                if (ret && document.body.contains(ret)) setTimeout(() => ret.focus(), 20);
+                if (ret && document.body.contains(ret)) {
+                  setTimeout(() => {
+                    if (document.body.contains(ret)) ret.focus({ preventScroll: true });
+                  }, 20);
+                }
               }}
-              className={`w-full rounded-xl border border-white/10 bg-transparent px-4 py-2 text-center text-xs font-semibold text-slate-300 hover:bg-white/10 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
+              className={`w-full rounded-xl border border-white/10 bg-transparent px-4 py-2 text-center text-sm font-semibold text-slate-300 hover:bg-white/10 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
                 cardActionsFocusIdx === (cardActionsState.isContinue ? 4 : 3)
                   ? 'ring-2 ring-white bg-white/15'
                   : ''
@@ -3143,6 +3457,452 @@ export default function ClaquetTvPage() {
             >
               Fechar
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Claquet Sofá — Match Co-op na TV */}
+      {sofaModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Claquet Sofá — Match Co-op na TV"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleBackAction();
+          }}
+          className="fixed inset-0 z-[84] flex items-center justify-center bg-black/85 p-4"
+        >
+          <div
+            data-tv-sofa-modal="true"
+            className={`w-full max-w-2xl rounded-3xl border p-6 shadow-2xl space-y-5 ${
+              isLight
+                ? 'border-slate-200 bg-white text-slate-900'
+                : 'border-white/15 bg-[#0d1424] text-white'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-rose-500">
+                  Claquet Sofá · Match em Grupo
+                </p>
+                <h3 className="text-2xl font-black">Decidam juntos pelo celular</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleBackAction()}
+                className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  isLight
+                    ? 'border-slate-300 bg-slate-100 text-slate-800'
+                    : 'border-white/20 bg-white/10 text-white'
+                }`}
+              >
+                Fechar
+              </button>
+            </div>
+
+            {sofaLoading ? (
+              <div className="flex items-center justify-center gap-3 py-10 text-sm font-semibold opacity-80">
+                <Loader2 className="h-5 w-5 animate-spin text-[#0064FF]" />
+                Criando sala do Claquet Sofá...
+              </div>
+            ) : sofaError ? (
+              <div className="space-y-4 py-4 text-center">
+                <p className="text-sm font-semibold text-rose-400">{sofaError}</p>
+                <button
+                  type="button"
+                  onClick={() => void openSofaModal()}
+                  className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            ) : sofaRoom ? (
+              (() => {
+                const matchedContent =
+                  sofaRoom.activeRound?.chosenContent ??
+                  sofaRoom.activeRound?.matches?.[0]?.content ??
+                  null;
+                const joinUrl =
+                  typeof window !== 'undefined'
+                    ? `${window.location.origin}/coop?code=${encodeURIComponent(sofaRoom.code)}`
+                    : `https://claquet.app/coop?code=${encodeURIComponent(sofaRoom.code)}`;
+                const activeParticipants = sofaRoom.participants.filter((p) => !p.leftAt);
+                return (
+                  <div className="space-y-5">
+                    {matchedContent ? (
+                      <div
+                        className={`flex flex-col sm:flex-row items-center gap-5 rounded-2xl border p-4 ${
+                          isLight
+                            ? 'border-emerald-500/40 bg-emerald-50'
+                            : 'border-emerald-400/40 bg-emerald-500/10'
+                        }`}
+                      >
+                        {matchedContent.posterPath && (
+                          <img
+                            src={`https://image.tmdb.org/t/p/w342${matchedContent.posterPath}`}
+                            alt={matchedContent.title}
+                            className="h-36 w-24 shrink-0 rounded-xl object-cover shadow-lg"
+                          />
+                        )}
+                        <div className="flex-1 space-y-2 text-center sm:text-left">
+                          <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-500">
+                            Match encontrado no Sofá!
+                          </p>
+                          <h4 className="text-xl font-black">{matchedContent.title}</h4>
+                          <div className="flex flex-wrap justify-center sm:justify-start gap-2.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const targetItem: TVCatalogRailItem = {
+                                  id: matchedContent.id,
+                                  tmdbId: matchedContent.tmdbId,
+                                  type: matchedContent.type,
+                                  title: matchedContent.title,
+                                  originalTitle: matchedContent.originalTitle ?? matchedContent.title,
+                                  overview: matchedContent.overview ?? null,
+                                  releaseYear: matchedContent.releaseYear ?? null,
+                                  releaseDate: null,
+                                  runtimeMinutes: matchedContent.runtimeMinutes ?? null,
+                                  posterPath: matchedContent.posterPath ?? null,
+                                  backdropPath: matchedContent.backdropPath ?? null,
+                                  tmdbRating: matchedContent.tmdbRating ?? null,
+                                  imdbRating: null,
+                                  effectiveBrAge: matchedContent.effectiveBrAge ?? null,
+                                  genres: [],
+                                  hasDirectPlayback: true,
+                                  hasPtBrSubtitles: false,
+                                  hasPtBrAudio: false,
+                                  officialLinksCount: 0,
+                                };
+                                setSofaModalOpen(false);
+                                void handleDirectPlay(targetItem);
+                              }}
+                              className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                            >
+                              <Play className="h-4 w-4 fill-white" />
+                              Assistir agora
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const targetItem: TVCatalogRailItem = {
+                                  id: matchedContent.id,
+                                  tmdbId: matchedContent.tmdbId,
+                                  type: matchedContent.type,
+                                  title: matchedContent.title,
+                                  originalTitle: matchedContent.originalTitle ?? matchedContent.title,
+                                  overview: matchedContent.overview ?? null,
+                                  releaseYear: matchedContent.releaseYear ?? null,
+                                  releaseDate: null,
+                                  runtimeMinutes: matchedContent.runtimeMinutes ?? null,
+                                  posterPath: matchedContent.posterPath ?? null,
+                                  backdropPath: matchedContent.backdropPath ?? null,
+                                  tmdbRating: matchedContent.tmdbRating ?? null,
+                                  imdbRating: null,
+                                  effectiveBrAge: matchedContent.effectiveBrAge ?? null,
+                                  genres: [],
+                                  hasDirectPlayback: true,
+                                  hasPtBrSubtitles: false,
+                                  hasPtBrAudio: false,
+                                  officialLinksCount: 0,
+                                };
+                                setSofaModalOpen(false);
+                                handleSelectDetailItem(targetItem);
+                              }}
+                              className={`rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                                isLight
+                                  ? 'border-slate-300 bg-white text-slate-800'
+                                  : 'border-white/20 bg-white/10 text-white'
+                              }`}
+                            >
+                              Ver Ficha
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-center">
+                        <div className="flex flex-col items-center space-y-3">
+                          <img
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                              joinUrl,
+                            )}`}
+                            alt={`QR Code Sala ${sofaRoom.code}`}
+                            referrerPolicy="no-referrer"
+                            className="h-44 w-44 rounded-2xl bg-white p-2 shadow-md"
+                          />
+                          <div className="w-full rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 py-2.5 text-center text-3xl font-black tracking-[0.35em]">
+                            {sofaRoom.code}
+                          </div>
+                        </div>
+                        <div className="space-y-3">
+                          <p className="text-sm font-semibold opacity-85">
+                            1. Escaneie o QR Code no celular ou acesse <strong>/coop</strong> e digite o código.
+                          </p>
+                          <p className="text-sm opacity-75">
+                            2. Participantes no sofá:{' '}
+                            <strong>{activeParticipants.length}</strong>{' '}
+                            {activeParticipants.length > 0 &&
+                              `(${activeParticipants
+                                .map((p) => p.alias || p.displayName || 'Convidado')
+                                .join(', ')})`}
+                          </p>
+                          <p className="text-xs opacity-65">
+                            Status:{' '}
+                            {sofaRoom.activeRound
+                              ? `Rodada #${sofaRoom.activeRound.number} em andamento (${sofaRoom.activeRound.matchCount}/${sofaRoom.activeRound.targetMatches} matches)`
+                              : 'Aguardando iniciar rodada'}
+                          </p>
+                          {!sofaRoom.activeRound && (
+                            <button
+                              type="button"
+                              disabled={sofaStartingRound}
+                              onClick={() => {
+                                setSofaStartingRound(true);
+                                void startCoopRound(sofaRoom.code, { targetMatches: 1 })
+                                  .then((updated) => setSofaRoom(updated))
+                                  .catch(() =>
+                                    setSofaError('Aguarde mais participantes ou tente iniciar novamente.'),
+                                  )
+                                  .finally(() => setSofaStartingRound(false));
+                              }}
+                              className="w-full rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+                            >
+                              {sofaStartingRound ? 'Iniciando...' : 'Iniciar Rodada no Sofá'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Escolha em 3 Toques — Humor & Tempo Agora */}
+      {threeTapsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="O que ver agora? 3 Toques"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleBackAction();
+          }}
+          className="fixed inset-0 z-[84] flex items-center justify-center bg-black/85 p-4"
+        >
+          <div
+            data-tv-three-taps-modal="true"
+            className={`w-full max-w-2xl rounded-3xl border p-6 shadow-2xl space-y-5 ${
+              isLight
+                ? 'border-slate-200 bg-white text-slate-900'
+                : 'border-white/15 bg-[#0d1424] text-white'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#3b82f6]">
+                  Escolha em 3 Toques {threeTapsStep < 3 ? `· Passo ${threeTapsStep + 1} de 3` : '· Suas 3 Escolhas'}
+                </p>
+                <h3 className="text-2xl font-black">
+                  {threeTapsStep === 0 && 'Quanto tempo você tem agora?'}
+                  {threeTapsStep === 1 && 'Qual a vibe do momento?'}
+                  {threeTapsStep === 2 && 'De onde escolher?'}
+                  {threeTapsStep === 3 && 'Top 3 para assistir agora'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleBackAction()}
+                className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  isLight
+                    ? 'border-slate-300 bg-slate-100 text-slate-800'
+                    : 'border-white/20 bg-white/10 text-white'
+                }`}
+              >
+                Fechar
+              </button>
+            </div>
+
+            {threeTapsStep === 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {(
+                  [
+                    { id: 'short', label: '≤ 35 min', desc: 'Episódio rápido ou curta' },
+                    { id: 'medium', label: '≤ 100 min', desc: 'Filme direto ao ponto' },
+                    { id: 'any', label: 'Sem pressa', desc: 'Épico ou maratona' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setThreeTapsTime(opt.id);
+                      setThreeTapsStep(1);
+                    }}
+                    className={`flex flex-col items-start rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      isLight
+                        ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
+                        : 'border-white/15 bg-white/5 hover:bg-white/15'
+                    }`}
+                  >
+                    <Clock className="mb-2 h-5 w-5 text-[#0064FF]" />
+                    <span className="text-base font-extrabold">{opt.label}</span>
+                    <span className="mt-0.5 text-xs opacity-70">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {threeTapsStep === 1 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {(
+                  [
+                    { id: 'laugh', label: 'Rir leve', desc: 'Comédia & Animação' },
+                    { id: 'tension', label: 'Tensão', desc: 'Ação & Suspense' },
+                    { id: 'emotion', label: 'Emocionar', desc: 'Drama & Romance' },
+                    { id: 'relax', label: 'Relax', desc: 'Aventura & Fantasia' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setThreeTapsVibe(opt.id);
+                      setThreeTapsStep(2);
+                    }}
+                    className={`flex flex-col items-start rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      isLight
+                        ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
+                        : 'border-white/15 bg-white/5 hover:bg-white/15'
+                    }`}
+                  >
+                    <span className="text-base font-extrabold">{opt.label}</span>
+                    <span className="mt-0.5 text-xs opacity-70">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {threeTapsStep === 2 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThreeTapsOrigin('watchlist');
+                    setThreeTapsStep(3);
+                  }}
+                  className={`flex flex-col items-start rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    isLight
+                      ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
+                      : 'border-white/15 bg-white/5 hover:bg-white/15'
+                  }`}
+                >
+                  <span className="text-lg font-extrabold">Minha Watchlist</span>
+                  <span className="mt-1 text-xs opacity-70">
+                    {watchlistItems.length > 0
+                      ? `${watchlistItems.length} títulos salvos para decidir rápido`
+                      : 'Sem itens salvos (usará catálogo como fallback)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThreeTapsOrigin('catalog');
+                    setThreeTapsStep(3);
+                  }}
+                  className={`flex flex-col items-start rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    isLight
+                      ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
+                      : 'border-white/15 bg-white/5 hover:bg-white/15'
+                  }`}
+                >
+                  <span className="text-lg font-extrabold">Catálogo Completo</span>
+                  <span className="mt-1 text-xs opacity-70">
+                    Destaques, Tendências e Descoberta SMART
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {threeTapsStep === 3 && (
+              <div className="space-y-4">
+                {threeTapsResults.length === 0 ? (
+                  <p className="py-4 text-sm opacity-75">
+                    Nenhum título carregado ainda. Volte para a Home e tente novamente.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {threeTapsResults.map((pick) => (
+                      <div
+                        key={`3t-${pick.type}-${pick.id}`}
+                        className={`flex flex-col justify-between rounded-2xl border p-3 space-y-2.5 ${
+                          isLight
+                            ? 'border-slate-200 bg-slate-50'
+                            : 'border-white/15 bg-white/5'
+                        }`}
+                      >
+                        <div>
+                          {pick.posterPath && (
+                            <img
+                              src={`https://image.tmdb.org/t/p/w342${pick.posterPath}`}
+                              alt={pick.title}
+                              className="mb-2 h-40 w-full rounded-xl object-cover"
+                            />
+                          )}
+                          <p className="line-clamp-2 text-sm font-extrabold">{pick.title}</p>
+                          <p className="text-xs opacity-65">
+                            {pick.type === 'SERIES' ? 'Série' : 'Filme'}
+                            {pick.releaseYear ? ` · ${pick.releaseYear}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setThreeTapsOpen(false);
+                              void handleDirectPlay(pick);
+                            }}
+                            className="w-full rounded-xl bg-[#0064FF] px-3 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                          >
+                            Assistir
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setThreeTapsOpen(false);
+                              handleSelectDetailItem(pick);
+                            }}
+                            className={`w-full rounded-xl border px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                              isLight
+                                ? 'border-slate-300 bg-white text-slate-800'
+                                : 'border-white/20 bg-white/10 text-white'
+                            }`}
+                          >
+                            Detalhes
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setThreeTapsStep(0)}
+                    className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      isLight
+                        ? 'border-slate-300 bg-slate-100 text-slate-800'
+                        : 'border-white/20 bg-white/10 text-white'
+                    }`}
+                  >
+                    Refazer escolhas
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -3157,31 +3917,15 @@ export default function ClaquetTvPage() {
         >
           <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0d1424] p-6 text-white shadow-2xl space-y-4">
             <h3 className="text-lg font-extrabold">Deseja fechar o Claquet TV+?</h3>
-            <p className="text-xs text-slate-300">
+            <p className="text-sm text-slate-300">
               Você está na tela inicial. Confirme se deseja encerrar o aplicativo.
             </p>
             <div
               data-tv-nav-row="exit-modal-actions"
-              onKeyDown={(e) => {
-                const code = e.keyCode || e.which;
-                if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
-                  const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
-                  const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1;
-                  if (btns.length > 0) {
-                    btns[(idx + dir + btns.length) % btns.length]?.focus();
-                  }
-                } else if (code === 23) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  (document.activeElement as HTMLElement | null)?.click?.();
-                }
-              }}
               className="flex justify-end gap-2.5"
             >
               <button
+                ref={exitCancelBtnRef}
                 type="button"
                 autoFocus
                 onClick={() => {
@@ -3194,7 +3938,7 @@ export default function ClaquetTvPage() {
                     }
                   }, 30);
                 }}
-                className="rounded-xl border border-white/25 bg-[#0064FF] px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="rounded-xl border border-white/25 bg-[#0064FF] px-4 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Continuar
               </button>
@@ -3214,7 +3958,7 @@ export default function ClaquetTvPage() {
                     window.close();
                   }
                 }}
-                className="rounded-xl border border-rose-500/40 bg-rose-600 px-4 py-2 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="rounded-xl border border-rose-500/40 bg-rose-600 px-4 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Fechar App
               </button>

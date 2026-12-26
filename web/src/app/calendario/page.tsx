@@ -301,7 +301,20 @@ export default function CalendarioPage() {
         </div>
       </div>
 
-      {error ? <AlertBanner variant="error" message={error} /> : null}
+      {error ? (
+        <div className="space-y-2">
+          <AlertBanner variant="error" message={error} />
+          <div>
+            <button
+              type="button"
+              onClick={() => void loadCalendar()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {loading && !data ? (
         <div className="space-y-3">
@@ -345,6 +358,23 @@ export default function CalendarioPage() {
                     </Link>
                     .
                   </p>
+                ) : null}
+                {(typeFilter !== 'ALL' || period !== 'ALL' || onlyTracked || onlyCompatible || onlyImminent) ? (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTypeFilter('ALL');
+                        setPeriod('ALL');
+                        setOnlyTracked(false);
+                        setOnlyCompatible(false);
+                        setOnlyImminent(false);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]"
+                    >
+                      Limpar filtros
+                    </button>
+                  </div>
                 ) : null}
               </Card>
             ) : (
@@ -397,7 +427,34 @@ export default function CalendarioPage() {
                                 Em breve
                               </span>
                             ) : null}
-                            {entry.isTracked ? <Badge>Acompanhado</Badge> : null}
+                            <div className="flex shrink-0 items-center gap-2">
+                      {entry.isTracked ? <Badge>Acompanhado</Badge> : null}
+                      {isAuthenticated ? (
+                        <button
+                          type="button"
+                          disabled={busyAlertId === entry.contentId}
+                          onClick={() => void handleToggleAlert(entry)}
+                          title={entry.releaseAlertActive ? 'Desativar alerta de estreia' : 'Avisar na estreia'}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                            entry.releaseAlertActive
+                              ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--gold)]/55 hover:text-[var(--text)]'
+                          }`}
+                        >
+                          {entry.releaseAlertActive ? (
+                            <>
+                              <Bell className="h-3 w-3" aria-hidden="true" />
+                              <span>Alerta</span>
+                            </>
+                          ) : (
+                            <>
+                              <BellOff className="h-3 w-3" aria-hidden="true" />
+                              <span>Avisar</span>
+                            </>
+                          )}
+                        </button>
+                      ) : null}
+                    </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
@@ -515,7 +572,34 @@ export default function CalendarioPage() {
                         {entry.type === 'MOVIE' ? 'Filme' : 'Série'} · Data oficial a confirmar
                       </p>
                     </div>
-                    {entry.isTracked ? <Badge>Acompanhado</Badge> : null}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {entry.isTracked ? <Badge>Acompanhado</Badge> : null}
+                      {isAuthenticated ? (
+                        <button
+                          type="button"
+                          disabled={busyAlertId === entry.contentId}
+                          onClick={() => void handleToggleAlert(entry)}
+                          title={entry.releaseAlertActive ? 'Desativar alerta de estreia' : 'Avisar na estreia'}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                            entry.releaseAlertActive
+                              ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--gold)]/55 hover:text-[var(--text)]'
+                          }`}
+                        >
+                          {entry.releaseAlertActive ? (
+                            <>
+                              <Bell className="h-3 w-3" aria-hidden="true" />
+                              <span>Alerta</span>
+                            </>
+                          ) : (
+                            <>
+                              <BellOff className="h-3 w-3" aria-hidden="true" />
+                              <span>Avisar</span>
+                            </>
+                          )}
+                        </button>
+                      ) : null}
+                    </div>
                   </Card>
                 ))}
               </div>

@@ -532,8 +532,20 @@ const NON_CACHEABLE_GET_PREFIXES = [
   '/auth',
   '/health',
   '/notifications',
+  '/cinestream/progress',
+  '/timeline',
 ];
 const getResponseCache = new Map<string, { value: unknown; expiresAt: number }>();
+
+let visibilityListenerRegistered = false;
+if (typeof document !== 'undefined' && !visibilityListenerRegistered) {
+  visibilityListenerRegistered = true;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      getResponseCache.clear();
+    }
+  });
+}
 
 export function clearApiResponseCache(): void {
   getResponseCache.clear();

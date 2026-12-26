@@ -42,15 +42,28 @@ const CATEGORY_TABS: Array<{ value: TrendsCategory; label: string }> = [
 function TrendGrid({
   items,
   onQuickActions,
+  hasActiveFilters,
+  onClearFilters,
 }: {
   items: TrendContentItemDto[];
   onQuickActions: (item: ContentCardDto) => void;
+  hasActiveFilters?: boolean;
+  onClearFilters?: () => void;
 }) {
   if (items.length === 0) {
     return (
-      <p className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-sm text-[var(--text-muted)]">
-        Nenhum título disponível nesta categoria no momento.
-      </p>
+      <div className="space-y-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-sm text-[var(--text-muted)]">
+        <p>Nenhum título disponível nesta categoria com os filtros atuais.</p>
+        {hasActiveFilters && onClearFilters ? (
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]"
+          >
+            Limpar filtros
+          </button>
+        ) : null}
+      </div>
     );
   }
 
@@ -141,6 +154,15 @@ export default function TendenciasPage() {
   }, [loadTrends]);
 
   const showSection = (target: TrendsCategory) => category === 'ALL' || category === target;
+  const hasActiveFilters =
+    typeFilter !== 'ALL' || category !== 'ALL' || hideWatchedOrListed || highRatedOnly;
+  const handleClearFilters = () => {
+    setTypeFilter('ALL');
+    setCategory('ALL');
+    setHideWatchedOrListed(false);
+    setHighRatedOnly(false);
+    setLimit(12);
+  };
 
   return (
     <div className="space-y-8">
@@ -230,7 +252,20 @@ export default function TendenciasPage() {
         </div>
       </div>
 
-      {error ? <AlertBanner variant="error" message={error} /> : null}
+      {error ? (
+        <div className="space-y-2">
+          <AlertBanner variant="error" message={error} />
+          <div>
+            <button
+              type="button"
+              onClick={() => void loadTrends()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--primary)]"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {loading && !data ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
@@ -262,6 +297,8 @@ export default function TendenciasPage() {
               <TrendGrid
                 items={filterTrendItems(data.sections.trending.items)}
                 onQuickActions={setQuickActionItem}
+                hasActiveFilters={hasActiveFilters}
+                onClearFilters={handleClearFilters}
               />
             </section>
           ) : null}
@@ -280,6 +317,8 @@ export default function TendenciasPage() {
               <TrendGrid
                 items={filterTrendItems(data.sections.popular.items)}
                 onQuickActions={setQuickActionItem}
+                hasActiveFilters={hasActiveFilters}
+                onClearFilters={handleClearFilters}
               />
             </section>
           ) : null}
@@ -298,6 +337,8 @@ export default function TendenciasPage() {
               <TrendGrid
                 items={filterTrendItems(data.sections.anticipated.items)}
                 onQuickActions={setQuickActionItem}
+                hasActiveFilters={hasActiveFilters}
+                onClearFilters={handleClearFilters}
               />
             </section>
           ) : null}
@@ -315,6 +356,8 @@ export default function TendenciasPage() {
               <TrendGrid
                 items={filterTrendItems(data.sections.nowPlaying.items)}
                 onQuickActions={setQuickActionItem}
+                hasActiveFilters={hasActiveFilters}
+                onClearFilters={handleClearFilters}
               />
             </section>
           ) : null}

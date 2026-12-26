@@ -219,5 +219,17 @@ describe('BibliotecaPage', () => {
         expect.objectContaining({ minRating: 5 }),
       );
     });
+
+    // Escape focado no input de busca limpa apenas o texto sem perder o filtro "5–6 baldes"
+    searchInput.focus();
+    fireEvent.change(searchInput, { target: { value: 'Mat' } });
+    expect((searchInput as HTMLInputElement).value).toBe('Mat');
+
+    fireEvent.keyDown(searchInput, { key: 'Escape' });
+    expect((searchInput as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: '5–6 baldes' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });

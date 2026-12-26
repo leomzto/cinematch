@@ -1655,6 +1655,29 @@ export class CinestreamService {
       Boolean(dto.completed) ||
       (dto.durationSeconds > 0 && dto.positionSeconds / dto.durationSeconds >= 0.9);
 
+    if (
+      typeof dto.clientUpdatedAt === 'number' &&
+      Number.isFinite(dto.clientUpdatedAt) &&
+      typeof this.prisma.cineStreamPlaybackProgress?.findUnique === 'function'
+    ) {
+      const existingProgress = await this.prisma.cineStreamPlaybackProgress.findUnique({
+        where: {
+          userId_contentId_seasonNumber_episodeNumber: {
+            userId,
+            contentId: dto.contentId,
+            seasonNumber,
+            episodeNumber,
+          },
+        },
+      });
+      if (
+        existingProgress &&
+        existingProgress.updatedAt.getTime() > dto.clientUpdatedAt + 2000
+      ) {
+        return { item: this.toPlaybackProgressDto(existingProgress) };
+      }
+    }
+
     const saved = await this.prisma.cineStreamPlaybackProgress.upsert({
       where: {
         userId_contentId_seasonNumber_episodeNumber: {
@@ -1693,6 +1716,76 @@ export class CinestreamService {
     const effectiveWatchedAt =
       parsedWatchedAt && !Number.isNaN(parsedWatchedAt.getTime()) ? parsedWatchedAt : now;
     const platformLabel = dto.platform?.trim() || 'Claquet TV+';
+
+    if (dto.type === 'MOVIE' && isFinished) {
+      if (
+        this.prisma.activity?.findFirst &&
+        this.prisma.watchSession?.create &&
+        this.prisma.activity?.create
+      ) {
+        const windowStart = new Date(effectiveWatchedAt.getTime() - 30 * 60_000);
+        const windowEnd = new Date(effectiveWatchedAt.getTime() + 30 * 60_000);
+        const existingActivity = await this.prisma.activity.findFirst({
+          where: {
+            userId,
+            contentId: dto.contentId,
+            type: 'MOVIE_WATCHED',
+            deletedAt: null,
+            occurredAt: {
+              gte: windowStart,
+              lte: windowEnd,
+            },
+          },
+          select: { id: true },
+        });
+        if (!existingActivity) {
+          const session = await this.prisma.watchSession.create({
+            data: {
+              userId,
+              contentId: dto.contentId,
+              status: 'FINISHED',
+              watchedAt: effectiveWatchedAt,
+              hasTime: true,
+              note: platformLabel,
+            },
+            select: { id: true },
+          });
+          await this.prisma.activity.create({
+            data: {
+              userId,
+              type: 'MOVIE_WATCHED',
+              contentId: dto.contentId,
+              sessionId: session.id,
+              occurredAt: effectiveWatchedAt,
+              hasTime: true,
+              note: platformLabel,
+              metadata: {
+                platform: platformLabel,
+                source: 'cinestream',
+              },
+            },
+          });
+        }
+      }
+
+      if (this.prisma.userContent?.upsert) {
+        await this.prisma.userContent.upsert({
+          where: {
+            userId_contentId: { userId, contentId: dto.contentId },
+          },
+          create: {
+            userId,
+            contentId: dto.contentId,
+            isWatched: true,
+            watchedAddedAt: now,
+          },
+          update: {
+            isWatched: true,
+          },
+        });
+      }
+    }
+
     if (dto.type === 'SERIES' && isFinished && seasonNumber > 0 && episodeNumber > 0) {
       if (this.prisma.episode?.findFirst && this.prisma.userEpisodeProgress?.upsert) {
         const epRow = await this.prisma.episode.findFirst({

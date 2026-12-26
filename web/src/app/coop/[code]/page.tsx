@@ -124,6 +124,7 @@ export default function CoopRoomPage() {
     | { kind: 'kick'; participantId: string }
     | { kind: 'transfer'; participantId: string }
     | { kind: 'close-room' }
+    | { kind: 'leave-room' }
     | null
   >(null);
 
@@ -774,7 +775,7 @@ export default function CoopRoomPage() {
               <Button
                 variant="secondary"
                 disabled={busyAction !== null}
-                onClick={() => void handleLeaveRoom()}
+                onClick={() => setConfirmModal({ kind: 'leave-room' })}
                 className="px-3 py-1.5 text-xs touch-manipulation"
               >
                 <DoorOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1390,7 +1391,9 @@ export default function CoopRoomPage() {
               ? 'Remover participante'
               : confirmModal?.kind === 'transfer'
                 ? 'Transferir liderança'
-                : 'Encerrar sala'
+                : confirmModal?.kind === 'leave-room'
+                  ? 'Sair da sala'
+                  : 'Encerrar sala'
         }
       >
         <div className="space-y-4">
@@ -1401,7 +1404,9 @@ export default function CoopRoomPage() {
                 ? 'Remover este participante da sala?'
                 : confirmModal?.kind === 'transfer'
                   ? 'Transferir a liderança da sala para este participante?'
-                  : 'Encerrar esta sala permanentemente para todos os participantes?'}
+                  : confirmModal?.kind === 'leave-room'
+                    ? 'Deseja sair desta sala ativa do Claquet Match?'
+                    : 'Encerrar esta sala permanentemente para todos os participantes?'}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmModal(null)}>
@@ -1413,9 +1418,12 @@ export default function CoopRoomPage() {
               className="bg-red-600 text-white hover:bg-red-700"
               onClick={() => {
                 if (!confirmModal) return;
-                if (confirmModal.kind === 'end-round') void executeEndRound();
-                else if (confirmModal.kind === 'kick') void executeKick(confirmModal.participantId);
-                else if (confirmModal.kind === 'transfer') void executeTransferOwner(confirmModal.participantId);
+                const action = confirmModal;
+                setConfirmModal(null);
+                if (action.kind === 'end-round') void executeEndRound();
+                else if (action.kind === 'kick') void executeKick(action.participantId);
+                else if (action.kind === 'transfer') void executeTransferOwner(action.participantId);
+                else if (action.kind === 'leave-room') void handleLeaveRoom();
                 else void executeCloseRoom();
               }}
             >

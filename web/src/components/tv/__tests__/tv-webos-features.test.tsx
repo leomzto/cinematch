@@ -5,10 +5,12 @@ import { TVHeroBanner } from '../TVHeroBanner';
 import { TVNavigationSidebar } from '../TVNavigationSidebar';
 import { TVProfileView } from '../TVProfileView';
 import { TVSettingsView } from '../TVSettingsView';
+import { TVTitleDetailModal } from '../TVTitleDetailModal';
 import { DEFAULT_TV_PREFERENCES, type TVCatalogRailItem } from '../tv-types';
 
 vi.mock('@/lib/api', () => ({
   getApiBaseUrl: () => 'http://localhost:3001/api/v1',
+  addCollectionItem: vi.fn().mockResolvedValue({}),
   apiRequest: vi.fn().mockResolvedValue({
     items: [],
     page: 1,
@@ -27,7 +29,50 @@ vi.mock('@/lib/api', () => ({
   voteCoopRound: vi.fn(),
 }));
 
+vi.mock('@/lib/cinestream-api', () => ({
+  getCinestreamTitleDetail: vi.fn().mockResolvedValue({
+    content: {
+      id: 42,
+      tmdbId: 42,
+      type: 'MOVIE',
+      title: 'Filme Teste EN',
+      overview: 'Sinopse teste',
+      credits: [{ personId: 1, name: 'Ator Teste', character: 'Herói', role: 'ACTOR', profilePath: null }],
+      videos: [],
+    },
+    seasons: [],
+    sources: [
+      {
+        url: 'https://example.com/en-stream.m3u8',
+        label: '1080p English',
+        quality: '1080p',
+        audioLanguage: 'en',
+        providerId: 'addon-en',
+      },
+    ],
+  }),
+  getSavedPlaybackProgress: vi.fn().mockReturnValue(null),
+  partitionSourcesByPtBr: (sources: Array<{ audioLanguage?: string }>) => {
+    const ptBrSources = sources.filter((s) => s.audioLanguage === 'pt-BR');
+    const nonPtBrSources = sources.filter((s) => s.audioLanguage !== 'pt-BR');
+    return { ptBrSources, nonPtBrSources, hasPtBrAudio: ptBrSources.length > 0 };
+  },
+  pickBestTrailer: vi.fn().mockReturnValue(null),
+  listTrailerKeys: vi.fn().mockReturnValue([]),
+}));
+
 vi.mock('@/lib/cinestream-addons-api', () => ({
+  getCinestreamAddonStreams: vi.fn().mockResolvedValue({
+    playableSources: [
+      {
+        url: 'https://example.com/en-stream.m3u8',
+        label: '1080p English',
+        quality: '1080p',
+        audioLanguage: 'en',
+        providerId: 'addon-en',
+      },
+    ],
+  }),
   importCinestreamAddon: vi.fn(),
   installStoreAddon: vi.fn(),
   listAddonStoreAddons: vi.fn().mockResolvedValue([]),
@@ -190,5 +235,102 @@ describe('Squad 3 — LG webOS 10-Foot & Lifecycle Features', () => {
       screen.queryByRole('dialog', { name: /Sortear título da Watchlist/i }),
     ).not.toBeInTheDocument();
     expect(document.activeElement).toBe(triggerBtn);
+  });
+
+  it('TVNavigationSidebar: sincroniza foco no onMouseEnter (Magic Remote) e aplica hover Light Mode no Perfil', () => {
+    const { container } = render(
+      <TVNavigationSidebar
+        activeSection="home"
+        onSelectSection={vi.fn()}
+        expanded={true}
+        onExpandedChange={vi.fn()}
+        isLightTheme={true}
+      />,
+    );
+
+    const profileBtn = container.querySelector('[data-tv-nav="profile"]') as HTMLButtonElement;
+    const moviesBtn = container.querySelector('[data-tv-nav="movies"]') as HTMLButtonElement;
+
+    expect(profileBtn.className).toContain('hover:bg-slate-200/80');
+
+    fireEvent.mouseEnter(moviesBtn);
+    expect(document.activeElement).toBe(moviesBtn);
+    expect(moviesBtn.className).toContain('bg-[#0064FF]');
+  });
+
+  it('TVTitleDetailModal: aplica contraste Light Mode no banner PT-BR e fecha englishConfirmModal pelo backdrop restaurando foco no Play', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(
+      <TVTitleDetailModal
+        item={makeItem(42, 'Filme Teste EN')}
+        inWatchlist={false}
+        isLightTheme={true}
+        onClose={vi.fn()}
+        onWatchlistChange={vi.fn()}
+        onStartPlayback={vi.fn()}
+      />,
+    );
+
+    const bannerCancelBtn = await screen.findByRole('button', { name: /^Cancelar$/i });
+    expect(bannerCancelBtn.className).toContain('bg-slate-100');
+    expect(bannerCancelBtn.className).toContain('text-slate-800');
+
+    const playBtn = screen.getByRole('button', { name: /Assistir Agora/i });
+    fireEvent.click(playBtn);
+
+    const englishDialog = await screen.findByRole('dialog', {
+      name: /Áudio em Português indisponível/i,
+    });
+    expect(englishDialog.firstElementChild?.className).toContain('bg-white');
+    expect(englishDialog.firstElementChild?.className).toContain('text-slate-900');
+
+    fireEvent.click(englishDialog);
+    expect(
+      screen.queryByRole('dialog', { name: /Áudio em Português indisponível/i }),
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(document.activeElement).toBe(playBtn);
+  });
+
+  it('TVProfileView: aplica contraste Light Mode nos modais e navega confirmLogout via fallback keyCode 39/23', async () => {
+    const onSignOut = vi.fn();
+    render(
+      <TVProfileView
+        watchlistItems={[makeItem(11, 'Filme Light')]}
+        isLightTheme={true}
+        onSelectItem={vi.fn()}
+        onSignOut={onSignOut}
+      />,
+    );
+
+    const drawBtn = await screen.findByRole('button', {
+      name: /Sortear título da Minha Lista com filtros/i,
+    });
+    fireEvent.click(drawBtn);
+    const drawDialog = screen.getByRole('dialog', { name: /Sortear título da Watchlist/i });
+    expect(drawDialog.querySelector('[data-tv-draw-modal="true"]')?.className).toContain('bg-white');
+    fireEvent.click(screen.getByRole('button', { name: /Cancelar/i }));
+
+    const logoutBtn = screen.getByRole('button', { name: /Trocar conta \/ Sair/i });
+    fireEvent.click(logoutBtn);
+
+    const logoutDialog = screen.getByRole('dialog', { name: /Confirmar saída da conta/i });
+    expect(logoutDialog.firstElementChild?.className).toContain('bg-white');
+
+    const cancelLogoutBtn = screen.getByRole('button', { name: /^Cancelar$/i });
+    const confirmLogoutBtn = screen.getByRole('button', { name: /Sair da conta/i });
+    cancelLogoutBtn.focus();
+    expect(document.activeElement).toBe(cancelLogoutBtn);
+
+    // Fallback keyCode 39 (ArrowRight sem e.key padrão em webOS antigo)
+    fireEvent.keyDown(window, { key: 'Unidentified', keyCode: 39, which: 39 });
+    expect(document.activeElement).toBe(confirmLogoutBtn);
+
+    // Fallback keyCode 23 (DPadCenter)
+    fireEvent.keyDown(window, { key: 'Unidentified', keyCode: 23, which: 23 });
+    expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 });

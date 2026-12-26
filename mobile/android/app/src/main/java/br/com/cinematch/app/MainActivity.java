@@ -34,6 +34,7 @@ import java.lang.reflect.Method;
 public class MainActivity extends BridgeActivity {
     private long lastBackPressedAtMs = 0L;
     private volatile boolean splashHidden = false;
+    private volatile boolean playbackActive = false;
     private boolean pendingAuthResumeReload = false;
     private boolean handledAppLinkOnResume = false;
 
@@ -258,6 +259,26 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void setPlaybackActive(boolean active) {
+            playbackActive = active;
+            if ("tv".equals(BuildConfig.FLAVOR)) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        try {
+                            setPictureInPictureParams(
+                                new PictureInPictureParams.Builder()
+                                    .setAspectRatio(new Rational(16, 9))
+                                    .setAutoEnterEnabled(active)
+                                    .build()
+                            );
+                        } catch (Exception ignored) {}
+                    }
+                });
+            }
+        }
+
+        @JavascriptInterface
         public boolean enterPip() {
             if ("tv".equals(BuildConfig.FLAVOR)) return false;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -275,6 +296,27 @@ public class MainActivity extends BridgeActivity {
                 return true;
             }
             return false;
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (
+            !"tv".equals(BuildConfig.FLAVOR) &&
+            playbackActive &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            !isFinishing() &&
+            !isDestroyed()
+        ) {
+            try {
+                enterPictureInPictureMode(
+                    new PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(16, 9))
+                        .build()
+                );
+            } catch (Exception ignored) {}
         }
     }
 
@@ -342,8 +384,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onStop() {
-        if ("tv".equals(BuildConfig.FLAVOR) && getBridge() != null && getBridge().getWebView() != null) {
-            WebView webView = getBridge().getWebView();
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if ("tv".equals(BuildConfig.FLAVOR) && webView != null) {
             webView.post(() -> {
                 try {
                     if (!isDestroyed() && webView.isAttachedToWindow()) {
@@ -363,6 +405,17 @@ public class MainActivity extends BridgeActivity {
                                 } catch (Throwable ignored) {}
                             }, 120L);
                         }
+                    }
+                } catch (Throwable ignored) {}
+            });
+        } else if (webView != null) {
+            webView.post(() -> {
+                try {
+                    if (!isDestroyed() && webView.isAttachedToWindow()) {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
+                            null
+                        );
                     }
                 } catch (Throwable ignored) {}
             });
@@ -396,6 +449,7 @@ public class MainActivity extends BridgeActivity {
                 );
             }
             webView.requestFocus();
+            ClaquetUpdaterPlugin.resumePendingUpdateIfPermitted(this, webView);
             if (!"tv".equals(BuildConfig.FLAVOR) && pendingAuthResumeReload && !handledAppLinkOnResume) {
                 pendingAuthResumeReload = false;
                 webView.postDelayed(() -> {
@@ -528,8 +582,9 @@ public class MainActivity extends BridgeActivity {
         if ("claquet".equalsIgnoreCase(data.getScheme())) {
             String path = data.getPath() != null ? data.getPath() : "";
             String query = data.getEncodedQuery() != null ? ("?" + data.getEncodedQuery()) : "";
+            String fragment = data.getEncodedFragment() != null ? ("#" + data.getEncodedFragment()) : "";
             String hostSegment = host != null && !host.isEmpty() ? ("/" + host) : "";
-            url = "https://cinematch-azure.vercel.app" + hostSegment + path + query;
+            url = "https://cinematch-azure.vercel.app" + hostSegment + path + query + fragment;
             host = "cinematch-azure.vercel.app";
         }
         if ("cinematch-azure.vercel.app".equalsIgnoreCase(host) && getBridge() != null && getBridge().getWebView() != null) {

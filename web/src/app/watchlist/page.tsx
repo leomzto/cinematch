@@ -152,6 +152,12 @@ export default function WatchlistPage() {
     }
   }
 
+  const [bracketOpen, setBracketOpen] = useState(false);
+  const [bracketRound, setBracketRound] = useState<LibraryItemDto[]>([]);
+  const [bracketNextRound, setBracketNextRound] = useState<LibraryItemDto[]>([]);
+  const [bracketMatchIndex, setBracketMatchIndex] = useState(0);
+  const [bracketChampion, setBracketChampion] = useState<LibraryItemDto | null>(null);
+
   useEffect(() => {
     return () => {
       if (longPressTimerRef.current) {
@@ -582,6 +588,26 @@ export default function WatchlistPage() {
             </Link>
             <button
               type="button"
+              disabled={filteredItems.length < 2 && items.length < 2}
+              onClick={() => {
+                const pool = (filteredItems.length >= 2 ? filteredItems : items).slice();
+                for (let i = pool.length - 1; i > 0; i -= 1) {
+                  const j = Math.floor(Math.random() * (i + 1));
+                  [pool[i], pool[j]] = [pool[j], pool[i]];
+                }
+                const bracketSize = pool.length >= 16 ? 16 : pool.length >= 8 ? 8 : pool.length >= 4 ? 4 : 2;
+                setBracketRound(pool.slice(0, bracketSize));
+                setBracketNextRound([]);
+                setBracketMatchIndex(0);
+                setBracketChampion(null);
+                setBracketOpen(true);
+              }}
+              className="inline-flex h-[42px] touch-manipulation items-center gap-2 rounded-[6px] border border-[var(--primary)]/50 bg-[var(--primary-tint)] px-4 text-[12px] font-bold text-[var(--primary)] transition-colors hover:bg-[var(--primary)]/20 disabled:opacity-45"
+            >
+              <span>Mata-Mata 1×1</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setDrawType(typeTab === 'MOVIE' || typeTab === 'SERIES' ? typeTab : 'ALL');
                 setDrawOpen((prev) => !prev);
@@ -603,53 +629,13 @@ export default function WatchlistPage() {
         }
       />
 
-      {/* Controle segmentado superior: Lista de interesse | Lembretes */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          aria-label="Alternar entre Lista de interesse e Lembretes"
-          className="inline-flex rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] p-1"
-        >
-          <button
-            type="button"
-            aria-pressed={typeTab !== 'ALERTS'}
-            onClick={() => {
-              if (typeTab === 'ALERTS') setTypeTab('ALL');
-            }}
-            className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
-              typeTab !== 'ALERTS'
-                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Lista de interesse</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={typeTab === 'ALERTS'}
-            onClick={() => setTypeTab('ALERTS')}
-            className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
-              typeTab === 'ALERTS'
-                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            <Bell className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Lembretes</span>
-            {counts.alerts > 0 ? (
-              <span className="rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text)]">
-                {counts.alerts}
-              </span>
-            ) : null}
-          </button>
-        </div>
-
-        {typeTab !== 'ALERTS' ? (
+      {typeTab !== 'ALERTS' ? (
+        <div className="flex justify-end">
           <span className="text-[12px] font-semibold text-[var(--text-muted)]">
             {displayedCount} {displayedCount === 1 ? 'título' : 'títulos'}
           </span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {/* Pesquisa na Watchlist + Adição rápida do catálogo (Optimistic UI) */}
       {typeTab !== 'ALERTS' ? (
@@ -1662,6 +1648,132 @@ export default function WatchlistPage() {
             </div>
           </div>
         ) : null}
+      </Modal>
+
+      <Modal
+        open={bracketOpen}
+        onClose={() => setBracketOpen(false)}
+        title="Mata-Mata da Noite · Torneio 1×1"
+        description={
+          bracketChampion
+            ? 'Temos o campeão da sua sessão!'
+            : bracketRound.length === 2
+              ? 'Grande Final — escolha o vencedor da noite'
+              : bracketRound.length === 4
+                ? `Semifinal · Duelo ${bracketMatchIndex + 1} de 2`
+                : `Rodada de ${bracketRound.length} · Duelo ${bracketMatchIndex + 1} de ${Math.floor(bracketRound.length / 2)}`
+        }
+      >
+        {bracketChampion ? (
+          <div className="space-y-4 text-center">
+            <div className="mx-auto w-36 overflow-hidden rounded-[10px] border-2 border-[var(--primary)] shadow-lg">
+              <img
+                src={getTmdbPosterUrl(bracketChampion.content.posterPath, 'w342')}
+                alt={bracketChampion.content.title}
+                className="aspect-[2/3] w-full object-cover"
+              />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">
+                Campeão da Noite
+              </p>
+              <h3 className="text-lg font-bold text-[var(--text)]">
+                {bracketChampion.content.title}
+              </h3>
+              <p className="text-xs text-[var(--text-muted)]">
+                {bracketChampion.content.releaseYear ?? '—'}
+                {bracketChampion.content.runtimeMinutes
+                  ? ` · ${bracketChampion.content.runtimeMinutes} min`
+                  : ''}
+                {bracketChampion.content.tmdbRating
+                  ? ` · ★ ${bracketChampion.content.tmdbRating.toFixed(1)}`
+                  : ''}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2 pt-2">
+              <Link
+                href={`/conteudo/${bracketChampion.content.id}`}
+                onClick={() => setBracketOpen(false)}
+                className="inline-flex h-9 items-center rounded-[6px] bg-[var(--primary)] px-4 text-xs font-bold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
+              >
+                Abrir título
+              </Link>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const pool = (filteredItems.length >= 2 ? filteredItems : items).slice();
+                  for (let i = pool.length - 1; i > 0; i -= 1) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [pool[i], pool[j]] = [pool[j], pool[i]];
+                  }
+                  const bracketSize = pool.length >= 16 ? 16 : pool.length >= 8 ? 8 : pool.length >= 4 ? 4 : 2;
+                  setBracketRound(pool.slice(0, bracketSize));
+                  setBracketNextRound([]);
+                  setBracketMatchIndex(0);
+                  setBracketChampion(null);
+                }}
+              >
+                Novo torneio
+              </Button>
+            </div>
+          </div>
+        ) : (
+          (() => {
+            const left = bracketRound[bracketMatchIndex * 2];
+            const right = bracketRound[bracketMatchIndex * 2 + 1];
+            if (!left || !right) return null;
+
+            const pickWinner = (winner: LibraryItemDto) => {
+              const updatedNext = [...bracketNextRound, winner];
+              const totalMatches = Math.floor(bracketRound.length / 2);
+              if (bracketMatchIndex + 1 < totalMatches) {
+                setBracketNextRound(updatedNext);
+                setBracketMatchIndex(bracketMatchIndex + 1);
+              } else if (updatedNext.length === 1) {
+                setBracketChampion(updatedNext[0]);
+              } else {
+                setBracketRound(updatedNext);
+                setBracketNextRound([]);
+                setBracketMatchIndex(0);
+              }
+            };
+
+            return (
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                {[left, right].map((contender) => (
+                  <button
+                    key={contender.content.id}
+                    type="button"
+                    onClick={() => pickWinner(contender)}
+                    className="group flex flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--bg)] text-left transition-all hover:border-[var(--primary)] hover:shadow-md"
+                  >
+                    <img
+                      src={getTmdbPosterUrl(contender.content.posterPath, 'w342')}
+                      alt={contender.content.title}
+                      className="aspect-[2/3] w-full object-cover"
+                    />
+                    <div className="flex flex-1 flex-col justify-between gap-2 p-3">
+                      <div>
+                        <p className="line-clamp-2 text-sm font-bold text-[var(--text)] group-hover:text-[var(--primary)]">
+                          {contender.content.title}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                          {contender.content.releaseYear ?? '—'}
+                          {contender.content.tmdbRating
+                            ? ` · ★ ${contender.content.tmdbRating.toFixed(1)}`
+                            : ''}
+                        </p>
+                      </div>
+                      <span className="inline-flex w-full items-center justify-center rounded-[6px] bg-[var(--primary)]/15 py-1.5 text-xs font-bold text-[var(--primary)] group-hover:bg-[var(--primary)] group-hover:text-[var(--primary-foreground)]">
+                        Escolher este
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            );
+          })()
+        )}
       </Modal>
 
       <QuickActionsSheet

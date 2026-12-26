@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CineStreamPlayer } from '../CineStreamPlayer';
 import { convertSrtToVtt } from '@/lib/cinestream-player-utils';
-import { detectPlaybackPlatform, type CinestreamSource } from '@/lib/cinestream-api';
+import {
+  detectPlaybackPlatform,
+  flushProgressOutbox,
+  getOrCreateDeviceId,
+  syncPlaybackProgressToServer,
+  type CinestreamSource,
+} from '@/lib/cinestream-api';
 import { buildAndroidDlnaIntentUrl, buildM3uPlaylist } from '@/lib/dlna-cast';
 
 const hlsMockState = vi.hoisted(() => ({
@@ -746,5 +752,247 @@ describe('CineStreamPlayer', () => {
 
     fireEvent.click(retryBtn);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('abre drawer Claquet X-Ray (Elenco) sem perder currentTime e fecha ao clicar em fechar', () => {
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'mp4-xray',
+        providerName: 'MP4 X-Ray',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/xray.mp4',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container } = render(
+      <CineStreamPlayer
+        title="Clube da Luta"
+        sources={sources}
+        cast={[
+          { id: 1, name: 'Brad Pitt', character: 'Tyler Durden', profilePath: null },
+          { id: 2, name: 'Edward Norton', character: 'Narrator', profilePath: null },
+        ]}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 320 });
+    fireEvent.timeUpdate(video);
+
+    const elencoBtn = screen.getByRole('button', { name: /^Elenco$/i });
+    fireEvent.click(elencoBtn);
+
+    expect(screen.getByLabelText(/Elenco — Claquet X-Ray/i)).toBeInTheDocument();
+    expect(screen.getByText('Brad Pitt')).toBeInTheDocument();
+    expect(screen.getByText('Tyler Durden')).toBeInTheDocument();
+    expect(video.currentTime).toBe(320);
+
+    fireEvent.click(screen.getByRole('button', { name: /Fechar elenco/i }));
+    expect(screen.queryByLabelText(/Elenco — Claquet X-Ray/i)).not.toBeInTheDocument();
+  });
+
+  it('alterna Zoom Cinematográfico (Original -> Sem Tarjas -> Zoom 110%) e persiste em localStorage', () => {
+    window.localStorage.removeItem('claquet_player_zoom');
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'mp4-zoom',
+        providerName: 'MP4 Zoom',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/zoom.mp4',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container } = render(<CineStreamPlayer title="Zoom Teste" sources={sources} />);
+    const video = container.querySelector('video') as HTMLVideoElement;
+    expect(video.className).toContain('object-contain');
+
+    const zoomBtn = screen.getByRole('button', { name: /Zoom cinematográfico: Original/i });
+    fireEvent.click(zoomBtn);
+    expect(window.localStorage.getItem('claquet_player_zoom')).toBe('cover');
+    expect(video.className).toContain('object-cover');
+
+    fireEvent.click(screen.getByRole('button', { name: /Zoom cinematográfico: Sem Tarjas/i }));
+    expect(window.localStorage.getItem('claquet_player_zoom')).toBe('zoom110');
+    expect(video.className).toContain('scale-110');
+
+    fireEvent.click(screen.getByRole('button', { name: /Zoom cinematográfico: Zoom 110%/i }));
+    expect(window.localStorage.getItem('claquet_player_zoom')).toBe('contain');
+    expect(video.className).toContain('object-contain');
+    window.localStorage.removeItem('claquet_player_zoom');
+  });
+
+  it('exibe Overlay Pós-Play com 1–6 baldes e títulos relacionados ao terminar sem próximo episódio', () => {
+    const onQuickRate = vi.fn();
+    const onSelectRelatedTitle = vi.fn();
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'mp4-postplay',
+        providerName: 'MP4 PostPlay',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/movie-end.mp4',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container } = render(
+      <CineStreamPlayer
+        title="Interestelar"
+        sources={sources}
+        hasNextEpisode={false}
+        onQuickRate={onQuickRate}
+        relatedTitles={[{ id: 777, title: 'A Origem', posterPath: null, type: 'MOVIE' }]}
+        onSelectRelatedTitle={onSelectRelatedTitle}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    fireEvent.ended(video);
+
+    expect(screen.getByRole('dialog', { name: /Fim da reprodução/i })).toBeInTheDocument();
+
+    const rate5Btn = screen.getByRole('button', { name: /Avaliar com 5 baldes/i });
+    fireEvent.click(rate5Btn);
+    expect(onQuickRate).toHaveBeenCalledWith(5);
+    expect(screen.getByText(/Sua nota: 5\/6 baldes/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /A Origem/i }));
+    expect(onSelectRelatedTitle).toHaveBeenCalledWith(777);
+  });
+
+  it('reseta introDismissed quando sources / episódio muda', () => {
+    const ep1Sources: CinestreamSource[] = [
+      {
+        providerId: 'ep1',
+        providerName: 'Ep 1',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/ep1.mp4',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+    const ep2Sources: CinestreamSource[] = [
+      {
+        providerId: 'ep2',
+        providerName: 'Ep 2',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/ep2.mp4',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container, rerender } = render(
+      <CineStreamPlayer title="Série Reset" sources={ep1Sources} />,
+    );
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'duration', { configurable: true, value: 1800 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 50 });
+    fireEvent.timeUpdate(video);
+
+    fireEvent.click(screen.getByRole('button', { name: /Dispensar botão pular abertura/i }));
+    expect(screen.queryByRole('button', { name: /Pular abertura em 85 segundos/i })).not.toBeInTheDocument();
+
+    rerender(<CineStreamPlayer title="Série Reset" sources={ep2Sources} />);
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 50 });
+    fireEvent.timeUpdate(video);
+
+    expect(screen.getByRole('button', { name: /Pular abertura em 85 segundos/i })).toBeInTheDocument();
+  });
+
+  it('bloqueia gestos verticais de brilho/volume fora de fullscreen', () => {
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'mp4-gesture',
+        providerName: 'MP4 Gesture',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/gesture.mp4',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container } = render(<CineStreamPlayer title="Gestos Teste" sources={sources} />);
+    const video = container.querySelector('video') as HTMLVideoElement;
+    vi.spyOn(video, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 225,
+      right: 400,
+      bottom: 225,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    expect(video.style.touchAction).toBe('pan-y');
+
+    fireEvent.touchStart(video, { touches: [{ clientX: 40, clientY: 180 }] });
+    fireEvent.touchMove(video, { touches: [{ clientX: 40, clientY: 60 }] });
+    fireEvent.touchEnd(video, { changedTouches: [{ clientX: 40, clientY: 60 }] });
+
+    expect(screen.queryByText(/Brilho:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Volume:/i)).not.toBeInTheDocument();
+  });
+
+  it('envia clientUpdatedAt e deviceId em syncPlaybackProgressToServer e enfileira no outbox offline', async () => {
+    window.localStorage.removeItem('claquet_device_id');
+    window.localStorage.removeItem('claquet_progress_outbox');
+
+    const deviceId = getOrCreateDeviceId();
+    expect(deviceId).toBeTruthy();
+    expect(window.localStorage.getItem('claquet_device_id')).toBe(deviceId);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new TypeError('Network offline'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ item: { contentId: 42 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    const entry = {
+      userId: 'u1',
+      contentId: 42,
+      type: 'MOVIE' as const,
+      title: 'Matrix',
+      posterPath: null,
+      backdropPath: null,
+      positionSeconds: 120,
+      durationSeconds: 7200,
+      completed: false,
+      updatedAt: new Date().toISOString(),
+    };
+
+    // 1. Falha de rede -> enfileira no outbox local
+    const failedRes = await syncPlaybackProgressToServer(entry);
+    expect(failedRes).toBeNull();
+    const outboxRaw = window.localStorage.getItem('claquet_progress_outbox');
+    expect(outboxRaw).toBeTruthy();
+    expect(outboxRaw).toContain('"contentId":42');
+
+    // Verifica que o payload enviado continha clientUpdatedAt e deviceId
+    const firstCallInit = fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined;
+    const firstBody = JSON.parse(String(firstCallInit?.body ?? '{}')) as Record<string, unknown>;
+    expect(typeof firstBody.clientUpdatedAt).toBe('number');
+    expect(firstBody.deviceId).toBe(deviceId);
+
+    // 2. Flush do outbox quando volta online -> sincroniza e limpa fila
+    const flushed = await flushProgressOutbox();
+    expect(flushed).toBe(1);
+    expect(window.localStorage.getItem('claquet_progress_outbox')).toBeNull();
   });
 });
