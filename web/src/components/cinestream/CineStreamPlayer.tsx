@@ -1331,28 +1331,6 @@ export function CineStreamPlayer({
     };
   }, [activeSource, iframeSrc, expectedMedia, allowIframeAutoComplete, onProgress, onPlaybackComplete]);
 
-  if (!activeSource) {
-    return (
-      <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-center space-y-3">
-        <AlertTriangle className="mx-auto h-8 w-8 text-[var(--gold)]" aria-hidden="true" />
-        <p className="text-sm font-semibold text-[var(--text)]">
-          Nenhuma fonte disponível para reprodução direta neste título
-        </p>
-        <p className="mx-auto max-w-xl text-xs text-[var(--text-muted)]">
-          {audioNotice ?? 'Utilize os links oficiais abaixo para assistir nas plataformas disponíveis.'}
-        </p>
-      </div>
-    );
-  }
-
-  const nextManualFallbackIndex = findNextAvailableSourceIndex(
-    sources.length,
-    activeSourceIndex,
-    failedSourcesRef.current,
-  );
-  const canSwitchAudio =
-    internalAudioTracks.length > 1 || alternativeAudioSources.length > 0;
-
   useEffect(() => {
     const onPipChanged = (e: Event) => {
       const detail = (e as CustomEvent<{ active?: boolean }>).detail;
@@ -1394,6 +1372,28 @@ export function CineStreamPlayer({
     setSleepTimerMode('off');
     setSleepRemainingSeconds(null);
   }, [isSleepExpired, emitProgressNow]);
+
+  if (!activeSource) {
+    return (
+      <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-center space-y-3">
+        <AlertTriangle className="mx-auto h-8 w-8 text-[var(--gold)]" aria-hidden="true" />
+        <p className="text-sm font-semibold text-[var(--text)]">
+          Nenhuma fonte disponível para reprodução direta neste título
+        </p>
+        <p className="mx-auto max-w-xl text-xs text-[var(--text-muted)]">
+          {audioNotice ?? 'Utilize os links oficiais abaixo para assistir nas plataformas disponíveis.'}
+        </p>
+      </div>
+    );
+  }
+
+  const nextManualFallbackIndex = findNextAvailableSourceIndex(
+    sources.length,
+    activeSourceIndex,
+    failedSourcesRef.current,
+  );
+  const canSwitchAudio =
+    internalAudioTracks.length > 1 || alternativeAudioSources.length > 0;
 
   return (
     <>

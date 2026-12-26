@@ -1016,4 +1016,29 @@ describe('CineStreamPlayer', () => {
     expect(flushed).toBe(1);
     expect(window.localStorage.getItem('claquet_progress_outbox')).toBeNull();
   });
+
+  it('não viola Rules of Hooks quando monta com sources=[] e recebe fontes após carregamento', () => {
+    const { rerender } = render(<CineStreamPlayer title="Série Teste" sources={[]} />);
+    expect(
+      screen.getByText(/Nenhuma fonte disponível para reprodução direta neste título/i),
+    ).toBeTruthy();
+
+    const loadedSources: CinestreamSource[] = [
+      {
+        providerId: 'fenixflix',
+        providerName: 'FenixFlix',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/ep1.mp4',
+        quality: '1080p',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    expect(() =>
+      rerender(<CineStreamPlayer title="Série Teste" sources={loadedSources} />),
+    ).not.toThrow();
+    expect(screen.getByText('Série Teste')).toBeTruthy();
+  });
 });
