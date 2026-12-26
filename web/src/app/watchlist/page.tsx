@@ -76,6 +76,7 @@ export default function WatchlistPage() {
   const [selectedProviderIds, setSelectedProviderIds] = useState<number[]>([]);
   const [items, setItems] = useState<LibraryItemDto[]>([]);
   const [total, setTotal] = useState(0);
+  const [apiCounts, setApiCounts] = useState<{ all: number; movie: number; series: number } | null>(null);
   const [page, setPage] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
   const [releaseAlerts, setReleaseAlerts] = useState<ReleaseAlertItemDto[]>([]);
@@ -90,8 +91,9 @@ export default function WatchlistPage() {
   const [selectedBucketRating, setSelectedBucketRating] = useState<number | null>(null);
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
 
-  // Pesquisa na Watchlist (local + catálogo com Optimistic UI)
+  // Pesquisa na Watchlist (server-side + catálogo com Optimistic UI)
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [catalogResults, setCatalogResults] = useState<ContentCardDto[]>([]);
   const [searchingCatalog, setSearchingCatalog] = useState(false);
   const [addingCatalogId, setAddingCatalogId] = useState<number | null>(null);
@@ -195,6 +197,14 @@ export default function WatchlistPage() {
     };
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
   const loadWatchlist = useCallback(async () => {
     if (!isAuthenticated) return;
     const seq = ++watchlistSeqRef.current;
@@ -209,10 +219,12 @@ export default function WatchlistPage() {
         page: 1,
         limit: 48,
         providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
+        q: debouncedSearch || undefined,
       });
       if (seq !== watchlistSeqRef.current) return;
       setItems(res.items ?? []);
       setTotal(res.total ?? res.items.length);
+      if (res.counts) setApiCounts(res.counts);
       setPage(1);
     } catch (err) {
       if (seq !== watchlistSeqRef.current) return;
@@ -224,7 +236,7 @@ export default function WatchlistPage() {
         setLoading(false);
       }
     }
-  }, [isAuthenticated, typeTab, sortBy, order, selectedProviderIds]);
+  }, [isAuthenticated, typeTab, sortBy, order, selectedProviderIds, debouncedSearch]);
 
   const loadMoreWatchlist = useCallback(async () => {
     if (!isAuthenticated || loadingMore || items.length >= total) return;
@@ -239,6 +251,7 @@ export default function WatchlistPage() {
         page: nextPage,
         limit: 48,
         providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
+        q: debouncedSearch || undefined,
       });
       setItems((prev) => {
         const seen = new Set(prev.map((x) => x.content.id));
@@ -246,6 +259,7 @@ export default function WatchlistPage() {
         return [...prev, ...appended];
       });
       setTotal(res.total ?? total);
+      if (res.counts) setApiCounts(res.counts);
       setPage(nextPage);
     } catch (err) {
       setError(
@@ -254,22 +268,22 @@ export default function WatchlistPage() {
     } finally {
       setLoadingMore(false);
     }
-  }, [isAuthenticated, loadingMore, items.length, total, page, typeTab, sortBy, order, selectedProviderIds]);
+  }, [isAuthenticated, loadingMore, items.length, total, page, typeTab, sortBy, order, selectedProviderIds, debouncedSearch]);
 
   useEffect(() => {
     void loadWatchlist();
   }, [loadWatchlist]);
 
   const counts = useMemo(() => {
-    const movies = items.filter((item) => item.content.type === 'MOVIE').length;
-    const series = items.filter((item) => item.content.type === 'SERIES').length;
+    const fallbackMovies = items.filter((item) => item.content.type === 'MOVIE').length;
+    const fallbackSeries = items.filter((item) => item.content.type === 'SERIES').length;
     return {
-      all: typeTab === 'ALL' ? total : items.length,
-      movies,
-      series,
+      all: apiCounts?.all ?? (typeTab === 'ALL' ? total : items.length),
+      movies: apiCounts?.movie ?? fallbackMovies,
+      series: apiCounts?.series ?? fallbackSeries,
       alerts: activeAlertIds.size,
     };
-  }, [items, total, typeTab, activeAlertIds]);
+  }, [apiCounts, items, total, typeTab, activeAlertIds]);
 
   const wishlistIdSet = useMemo(() => new Set(items.map((item) => item.content.id)), [items]);
 
@@ -305,14 +319,7 @@ export default function WatchlistPage() {
   }
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
-  const filteredItems = useMemo(() => {
-    if (!normalizedSearch) return items;
-    return items.filter((item) => {
-      const title = item.content.title.toLowerCase();
-      const orig = (item.content.originalTitle ?? '').toLowerCase();
-      return title.includes(normalizedSearch) || orig.includes(normalizedSearch);
-    });
-  }, [items, normalizedSearch]);
+  const filteredItems = items;
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -913,9 +920,9 @@ export default function WatchlistPage() {
         <div className="flex flex-wrap items-center gap-6 sm:gap-8" role="tablist" aria-label="Filtrar Watchlist">
           {(
             [
-              { id: 'ALL', label: `Todos · ${typeTab === 'ALL' ? total : counts.all}` },
-              { id: 'MOVIE', label: `Filmes${typeTab === 'ALL' ? ` · ${counts.movies}` : ''}` },
-              { id: 'SERIES', label: `Séries${typeTab === 'ALL' ? ` · ${counts.series}` : ''}` },
+              { id: 'ALL', label: `Todos · ${counts.all}` },
+              { id: 'MOVIE', label: `Filmes · ${counts.movies}` },
+              { id: 'SERIES', label: `Séries · ${counts.series}` },
             ] as const
           ).map((tab) => {
             const active = typeTab === tab.id;

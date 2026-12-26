@@ -122,16 +122,25 @@ describe('BibliotecaPage', () => {
   });
 
   it('separa Assistidos com tags Gostei e Não gostei, mostra apenas abas Assistidos e Favoritos e filtra por reação', async () => {
-    getLibraryMock.mockResolvedValue({
-      items: [
-        WATCHED_MOVIE_ITEM,
-        {
-          ...WATCHED_MOVIE_ITEM,
-          content: { ...WATCHED_MOVIE_ITEM.content, id: 201, title: 'Filme Ruim' },
-          liked: false,
-        },
-      ],
-      total: 2,
+    const badMovie = {
+      ...WATCHED_MOVIE_ITEM,
+      content: { ...WATCHED_MOVIE_ITEM.content, id: 201, title: 'Filme Ruim' },
+      liked: false,
+    };
+
+    getLibraryMock.mockImplementation(async (params?: { liked?: boolean }) => {
+      if (params?.liked === false) {
+        return {
+          items: [badMovie],
+          total: 1,
+          counts: { all: 1, movie: 1, series: 0 },
+        };
+      }
+      return {
+        items: [WATCHED_MOVIE_ITEM, badMovie],
+        total: 2,
+        counts: { all: 2, movie: 2, series: 0 },
+      };
     });
 
     render(<BibliotecaPage />);
@@ -146,8 +155,14 @@ describe('BibliotecaPage', () => {
       screen.getByLabelText('Filtrar assistidos por Gostei ou Não gostei'),
     );
     fireEvent.click(reactionFilter.getByRole('button', { name: 'Não gostei' }));
+
+    await waitFor(() => {
+      expect(getLibraryMock).toHaveBeenCalledWith(
+        expect.objectContaining({ liked: false }),
+      );
+    });
+    expect(await screen.findByText('Filme Ruim')).toBeInTheDocument();
     expect(screen.queryByText('Matrix')).not.toBeInTheDocument();
-    expect(screen.getByText('Filme Ruim')).toBeInTheDocument();
   });
 
   it('exige escolher Gostei ou Não gostei ao marcar favorito não assistido como Assistido', async () => {

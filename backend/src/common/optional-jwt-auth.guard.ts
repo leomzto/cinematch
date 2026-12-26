@@ -11,7 +11,7 @@ import { ClerkTokenVerifierService } from '../modules/auth/clerk-token-verifier.
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedRequest } from './current-user.decorator';
 import { extractBearerToken } from './jwt-auth.guard';
-import { verifyTvSessionToken } from './tv-token.util';
+import { verifyTvSessionTokenPayload } from './tv-token.util';
 
 @Injectable()
 export class OptionalJwtAuthGuard implements CanActivate {
@@ -31,10 +31,10 @@ export class OptionalJwtAuthGuard implements CanActivate {
     if (!token) {
       const tvHeader = request.headers['x-claquet-tv-token'];
       const tvToken = Array.isArray(tvHeader) ? tvHeader[0] : tvHeader;
-      const tvUserId = verifyTvSessionToken(tvToken);
-      if (tvUserId) {
+      const tvPayload = verifyTvSessionTokenPayload(tvToken);
+      if (tvPayload) {
         const dbUser = await this.prisma.user.findUnique({
-          where: { id: tvUserId },
+          where: { id: tvPayload.sub },
           select: { id: true, email: true, clerkUserId: true },
         });
         if (dbUser) {
@@ -42,6 +42,9 @@ export class OptionalJwtAuthGuard implements CanActivate {
             id: dbUser.id,
             email: dbUser.email,
             clerkUserId: dbUser.clerkUserId ?? undefined,
+            tokenExp: tvPayload.exp,
+            authMethod: 'tv',
+            tvJti: tvPayload.jti,
           };
           return true;
         }
@@ -60,6 +63,7 @@ export class OptionalJwtAuthGuard implements CanActivate {
         scopes: claims.scopes,
         permissions: claims.permissions,
         tokenExp: claims.exp,
+        authMethod: 'clerk',
       };
       return true;
     } catch (err) {

@@ -69,3 +69,96 @@ describe('LibraryService.updateLibraryItem', () => {
     );
   });
 });
+
+describe('LibraryService.listLibrary', () => {
+  const makeRow = (overrides: {
+    contentId: number;
+    type: 'MOVIE' | 'SERIES';
+    title: string;
+    liked?: boolean | null;
+    rating?: number | null;
+  }) => ({
+    userId: 'u1',
+    contentId: overrides.contentId,
+    isWatched: true,
+    watchedAddedAt: new Date('2026-02-01'),
+    inWishlist: false,
+    wishlistAddedAt: null,
+    isFavorite: false,
+    favoriteAddedAt: null,
+    liked: overrides.liked ?? true,
+    rating: overrides.rating ?? null,
+    ratedAt: null,
+    note: null,
+    createdAt: new Date('2026-02-01'),
+    updatedAt: new Date('2026-02-01'),
+    content: {
+      id: overrides.contentId,
+      type: overrides.type,
+      tmdbId: overrides.contentId * 10,
+      originalTitle: overrides.title,
+      overview: 'Sinopse',
+      posterPath: '/p.jpg',
+      backdropPath: null,
+      releaseYear: 2024,
+      releaseDate: new Date('2024-05-10'),
+      status: 'RELEASED',
+      runtimeMinutes: 120,
+      tmdbRating: 7.5,
+      tmdbVoteCount: 100,
+      tmdbPopularity: 50,
+      imdbRating: 7.8,
+      effectiveBrAge: 14,
+      translations: [{ language: 'pt-BR', title: overrides.title, overview: 'Sinopse', tagline: null }],
+      genres: [],
+    },
+  });
+
+  it('repassa q e liked para o filtro Prisma, aplica minRating e retorna counts { all, movie, series }', async () => {
+    const findManySpy = jest.fn().mockResolvedValue([
+      makeRow({ contentId: 1, type: 'MOVIE', title: 'Matrix', liked: true, rating: 5 }),
+      makeRow({ contentId: 2, type: 'SERIES', title: 'Matrix Series', liked: true, rating: 4 }),
+      makeRow({ contentId: 3, type: 'MOVIE', title: 'Matrix Low', liked: true, rating: 2 }),
+    ]);
+
+    const prismaMock = {
+      userContent: { findMany: findManySpy },
+      watchSession: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const service = new LibraryService(prismaMock);
+    const result = await service.listLibrary('u1', {
+      tab: 'WATCHED',
+      type: 'MOVIE',
+      sort: 'addedAt',
+      order: 'desc',
+      page: 1,
+      limit: 20,
+      q: 'Matrix',
+      liked: true,
+      minRating: 4,
+      providerIds: undefined,
+    });
+
+    expect(findManySpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'u1',
+          isWatched: true,
+          liked: true,
+          content: expect.objectContaining({
+            OR: [
+              { originalTitle: { contains: 'Matrix', mode: 'insensitive' } },
+              { translations: { some: { title: { contains: 'Matrix', mode: 'insensitive' } } } },
+            ],
+          }),
+        }),
+      }),
+    );
+
+    expect(result.counts).toEqual({ all: 2, movie: 1, series: 1 });
+    expect(result.total).toBe(1);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].id).toBe(1);
+  });
+});

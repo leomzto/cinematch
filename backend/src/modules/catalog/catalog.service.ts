@@ -444,31 +444,36 @@ export class CatalogService {
         details['watch/providers']?.results?.BR,
       );
 
-      for (const s of details.seasons ?? []) {
-        await tx.season.upsert({
-          where: {
-            seriesId_seasonNumber: {
-              seriesId: saved.id,
-              seasonNumber: s.season_number,
-            },
-          },
-          update: {
-            tmdbId: s.id ?? null,
-            name: s.name ?? null,
-            airDate: parseDateOnly(s.air_date),
-            episodeCount: s.episode_count ?? null,
-            posterPath: s.poster_path ?? null,
-          },
-          create: {
-            seriesId: saved.id,
-            tmdbId: s.id ?? null,
-            seasonNumber: s.season_number,
-            name: s.name ?? null,
-            airDate: parseDateOnly(s.air_date),
-            episodeCount: s.episode_count ?? null,
-            posterPath: s.poster_path ?? null,
-          },
-        });
+      const seasonsList = details.seasons ?? [];
+      for (let i = 0; i < seasonsList.length; i += 5) {
+        await Promise.all(
+          seasonsList.slice(i, i + 5).map((s) =>
+            tx.season.upsert({
+              where: {
+                seriesId_seasonNumber: {
+                  seriesId: saved.id,
+                  seasonNumber: s.season_number,
+                },
+              },
+              update: {
+                tmdbId: s.id ?? null,
+                name: s.name ?? null,
+                airDate: parseDateOnly(s.air_date),
+                episodeCount: s.episode_count ?? null,
+                posterPath: s.poster_path ?? null,
+              },
+              create: {
+                seriesId: saved.id,
+                tmdbId: s.id ?? null,
+                seasonNumber: s.season_number,
+                name: s.name ?? null,
+                airDate: parseDateOnly(s.air_date),
+                episodeCount: s.episode_count ?? null,
+                posterPath: s.poster_path ?? null,
+              },
+            }),
+          ),
+        );
       }
 
       return saved;
@@ -487,39 +492,44 @@ export class CatalogService {
 
     for (const season of seasons) {
       const seasonDetails = await this.tmdb.getSeasonDetails(details.id, season.seasonNumber);
-      if (!seasonDetails?.episodes?.length) continue;
+      const episodesList = seasonDetails?.episodes ?? [];
+      if (!episodesList.length) continue;
 
-      for (const ep of seasonDetails.episodes) {
-        await this.prisma.episode.upsert({
-          where: {
-            seasonId_episodeNumber: {
-              seasonId: season.id,
-              episodeNumber: ep.episode_number,
-            },
-          },
-          update: {
-            tmdbId: ep.id ?? null,
-            name: ep.name ?? null,
-            overview: ep.overview ?? null,
-            airDate: parseDateOnly(ep.air_date),
-            runtimeMinutes: ep.runtime ?? null,
-            stillPath: ep.still_path ?? null,
-            tmdbRating: ep.vote_average ?? null,
-            tmdbVoteCount: ep.vote_count ?? null,
-          },
-          create: {
-            seasonId: season.id,
-            tmdbId: ep.id ?? null,
-            episodeNumber: ep.episode_number,
-            name: ep.name ?? null,
-            overview: ep.overview ?? null,
-            airDate: parseDateOnly(ep.air_date),
-            runtimeMinutes: ep.runtime ?? null,
-            stillPath: ep.still_path ?? null,
-            tmdbRating: ep.vote_average ?? null,
-            tmdbVoteCount: ep.vote_count ?? null,
-          },
-        });
+      for (let i = 0; i < episodesList.length; i += 10) {
+        await Promise.all(
+          episodesList.slice(i, i + 10).map((ep) =>
+            this.prisma.episode.upsert({
+              where: {
+                seasonId_episodeNumber: {
+                  seasonId: season.id,
+                  episodeNumber: ep.episode_number,
+                },
+              },
+              update: {
+                tmdbId: ep.id ?? null,
+                name: ep.name ?? null,
+                overview: ep.overview ?? null,
+                airDate: parseDateOnly(ep.air_date),
+                runtimeMinutes: ep.runtime ?? null,
+                stillPath: ep.still_path ?? null,
+                tmdbRating: ep.vote_average ?? null,
+                tmdbVoteCount: ep.vote_count ?? null,
+              },
+              create: {
+                seasonId: season.id,
+                tmdbId: ep.id ?? null,
+                episodeNumber: ep.episode_number,
+                name: ep.name ?? null,
+                overview: ep.overview ?? null,
+                airDate: parseDateOnly(ep.air_date),
+                runtimeMinutes: ep.runtime ?? null,
+                stillPath: ep.still_path ?? null,
+                tmdbRating: ep.vote_average ?? null,
+                tmdbVoteCount: ep.vote_count ?? null,
+              },
+            }),
+          ),
+        );
       }
     }
 
@@ -571,18 +581,15 @@ export class CatalogService {
     contentId: number,
     genres: Array<{ id: number; name: string }>,
   ) {
-    for (const g of genres) {
-      await tx.genre.upsert({
-        where: { id: g.id },
-        update: { name: g.name },
-        create: { id: g.id, name: g.name },
-      });
-      await tx.contentGenre.upsert({
-        where: { contentId_genreId: { contentId, genreId: g.id } },
-        update: {},
-        create: { contentId, genreId: g.id },
-      });
-    }
+    if (!genres.length) return;
+    await tx.genre.createMany({
+      data: genres.map((g) => ({ id: g.id, name: g.name })),
+      skipDuplicates: true,
+    });
+    await tx.contentGenre.createMany({
+      data: genres.map((g) => ({ contentId, genreId: g.id })),
+      skipDuplicates: true,
+    });
   }
 
   private async upsertKeywords(
@@ -590,18 +597,16 @@ export class CatalogService {
     contentId: number,
     keywords: Array<{ id: number; name: string }>,
   ) {
-    for (const kw of keywords.slice(0, 30)) {
-      await tx.keyword.upsert({
-        where: { id: kw.id },
-        update: { name: kw.name },
-        create: { id: kw.id, name: kw.name },
-      });
-      await tx.contentKeyword.upsert({
-        where: { contentId_keywordId: { contentId, keywordId: kw.id } },
-        update: {},
-        create: { contentId, keywordId: kw.id },
-      });
-    }
+    const slice = keywords.slice(0, 30);
+    if (!slice.length) return;
+    await tx.keyword.createMany({
+      data: slice.map((kw) => ({ id: kw.id, name: kw.name })),
+      skipDuplicates: true,
+    });
+    await tx.contentKeyword.createMany({
+      data: slice.map((kw) => ({ contentId, keywordId: kw.id })),
+      skipDuplicates: true,
+    });
   }
 
   private async upsertCertifications(
@@ -609,21 +614,24 @@ export class CatalogService {
     contentId: number,
     certs: Array<{ country: string; certification: string; brEquivalentAge: number | null }>,
   ) {
-    for (const c of certs) {
-      await tx.contentCertification.upsert({
-        where: { contentId_country: { contentId, country: c.country } },
-        update: {
-          certification: c.certification,
-          brEquivalentAge: c.brEquivalentAge,
-        },
-        create: {
-          contentId,
-          country: c.country,
-          certification: c.certification,
-          brEquivalentAge: c.brEquivalentAge,
-        },
-      });
-    }
+    if (!certs.length) return;
+    await Promise.all(
+      certs.map((c) =>
+        tx.contentCertification.upsert({
+          where: { contentId_country: { contentId, country: c.country } },
+          update: {
+            certification: c.certification,
+            brEquivalentAge: c.brEquivalentAge,
+          },
+          create: {
+            contentId,
+            country: c.country,
+            certification: c.certification,
+            brEquivalentAge: c.brEquivalentAge,
+          },
+        }),
+      ),
+    );
   }
 
   private async upsertVideos(
@@ -631,31 +639,38 @@ export class CatalogService {
     contentId: number,
     videos: Array<{ site?: string; key?: string; name?: string; type?: string; iso_639_1?: string }>,
   ) {
-    for (const v of videos.slice(0, 15)) {
-      if (!v.site || !v.key) continue;
-      await tx.contentVideo.upsert({
-        where: {
-          contentId_site_key: {
+    const validVideos = videos
+      .slice(0, 15)
+      .filter((v): v is { site: string; key: string; name?: string; type?: string; iso_639_1?: string } =>
+        Boolean(v.site && v.key),
+      );
+    if (!validVideos.length) return;
+    await Promise.all(
+      validVideos.map((v) =>
+        tx.contentVideo.upsert({
+          where: {
+            contentId_site_key: {
+              contentId,
+              site: v.site,
+              key: v.key,
+            },
+          },
+          update: {
+            name: v.name ?? null,
+            kind: v.type ?? null,
+            language: v.iso_639_1 ?? null,
+          },
+          create: {
             contentId,
             site: v.site,
             key: v.key,
+            name: v.name ?? null,
+            kind: v.type ?? null,
+            language: v.iso_639_1 ?? null,
           },
-        },
-        update: {
-          name: v.name ?? null,
-          kind: v.type ?? null,
-          language: v.iso_639_1 ?? null,
-        },
-        create: {
-          contentId,
-          site: v.site,
-          key: v.key,
-          name: v.name ?? null,
-          kind: v.type ?? null,
-          language: v.iso_639_1 ?? null,
-        },
-      });
-    }
+        }),
+      ),
+    );
   }
 
   private async upsertTmdbBaselineAvailability(
@@ -704,32 +719,42 @@ export class CatalogService {
     }
 
     const now = new Date();
+    const pendingUpserts: Array<{ providerId: number; kind: 'SUBSCRIPTION' | 'FREE' | 'ADS' | 'RENT' | 'BUY' }> = [];
+    const seenKeys = new Set<string>();
     for (const bucket of bucketMap) {
       for (const item of bucket.items ?? []) {
         const providerId = byNormName.get(normalizeName(item.provider_name));
         if (!providerId) continue;
+        const dedupKey = `${providerId}:${bucket.kind}`;
+        if (seenKeys.has(dedupKey)) continue;
+        seenKeys.add(dedupKey);
+        pendingUpserts.push({ providerId, kind: bucket.kind });
+      }
+    }
 
-        await tx.contentAvailability.upsert({
-          where: {
-            contentId_providerId_country_kind: {
+    for (let i = 0; i < pendingUpserts.length; i += 10) {
+      await Promise.all(
+        pendingUpserts.slice(i, i + 10).map(({ providerId, kind }) =>
+          tx.contentAvailability.upsert({
+            where: {
+              contentId_providerId_country_kind: {
+                contentId,
+                providerId,
+                country: 'BR',
+                kind,
+              },
+            },
+            update: { checkedAt: now },
+            create: {
               contentId,
               providerId,
               country: 'BR',
-              kind: bucket.kind,
+              kind,
+              checkedAt: now,
             },
-          },
-          update: {
-            checkedAt: now,
-          },
-          create: {
-            contentId,
-            providerId,
-            country: 'BR',
-            kind: bucket.kind,
-            checkedAt: now,
-          },
-        });
-      }
+          }),
+        ),
+      );
     }
   }
 
@@ -755,51 +780,6 @@ export class CatalogService {
   ) {
     await tx.personOnContent.deleteMany({ where: { contentId } });
 
-    const seenCreditIds = new Set<string>();
-
-    for (const actor of cast.slice(0, 30)) {
-      await tx.person.upsert({
-        where: { tmdbId: actor.id },
-        update: { name: actor.name, profilePath: actor.profile_path ?? null },
-        create: { tmdbId: actor.id, name: actor.name, profilePath: actor.profile_path ?? null },
-      });
-      const person = await tx.person.findUniqueOrThrow({ where: { tmdbId: actor.id } });
-      const creditId =
-        actor.credit_id && !seenCreditIds.has(actor.credit_id) ? actor.credit_id : null;
-      if (creditId) seenCreditIds.add(creditId);
-
-      await tx.personOnContent.create({
-        data: {
-          contentId,
-          personId: person.id,
-          role: 'ACTOR',
-          character: actor.character ?? null,
-          castOrder: actor.order ?? null,
-          tmdbCreditId: creditId,
-        },
-      });
-    }
-
-    for (const creator of creators) {
-      await tx.person.upsert({
-        where: { tmdbId: creator.id },
-        update: { name: creator.name, profilePath: creator.profile_path ?? null },
-        create: {
-          tmdbId: creator.id,
-          name: creator.name,
-          profilePath: creator.profile_path ?? null,
-        },
-      });
-      const person = await tx.person.findUniqueOrThrow({ where: { tmdbId: creator.id } });
-      await tx.personOnContent.create({
-        data: {
-          contentId,
-          personId: person.id,
-          role: 'CREATOR',
-        },
-      });
-    }
-
     const relevantJobs: Record<string, 'DIRECTOR' | 'WRITER' | 'PRODUCER'> = {
       Director: 'DIRECTOR',
       Writer: 'WRITER',
@@ -807,26 +787,88 @@ export class CatalogService {
       Producer: 'PRODUCER',
     };
 
-    for (const member of crew) {
-      const role = member.job ? relevantJobs[member.job] : undefined;
-      if (!role) continue;
-      await tx.person.upsert({
-        where: { tmdbId: member.id },
-        update: { name: member.name, profilePath: member.profile_path ?? null },
-        create: { tmdbId: member.id, name: member.name, profilePath: member.profile_path ?? null },
+    const castSlice = cast.slice(0, 30);
+    const filteredCrew = crew.filter((member) => Boolean(member.job && relevantJobs[member.job]));
+
+    const peopleMap = new Map<number, { tmdbId: number; name: string; profilePath: string | null }>();
+    for (const actor of castSlice) {
+      peopleMap.set(actor.id, { tmdbId: actor.id, name: actor.name, profilePath: actor.profile_path ?? null });
+    }
+    for (const creator of creators) {
+      peopleMap.set(creator.id, { tmdbId: creator.id, name: creator.name, profilePath: creator.profile_path ?? null });
+    }
+    for (const member of filteredCrew) {
+      peopleMap.set(member.id, { tmdbId: member.id, name: member.name, profilePath: member.profile_path ?? null });
+    }
+
+    const personIdByTmdbId = new Map<number, number>();
+    const uniquePeople = Array.from(peopleMap.values());
+    for (let i = 0; i < uniquePeople.length; i += 10) {
+      const upserted = await Promise.all(
+        uniquePeople.slice(i, i + 10).map((p) =>
+          tx.person.upsert({
+            where: { tmdbId: p.tmdbId },
+            update: { name: p.name, profilePath: p.profilePath },
+            create: { tmdbId: p.tmdbId, name: p.name, profilePath: p.profilePath },
+            select: { id: true, tmdbId: true },
+          }),
+        ),
+      );
+      for (const person of upserted) {
+        personIdByTmdbId.set(person.tmdbId, person.id);
+      }
+    }
+
+    const seenCreditIds = new Set<string>();
+    const creditRows: Prisma.PersonOnContentCreateManyInput[] = [];
+
+    for (const actor of castSlice) {
+      const personId = personIdByTmdbId.get(actor.id);
+      if (!personId) continue;
+      const creditId =
+        actor.credit_id && !seenCreditIds.has(actor.credit_id) ? actor.credit_id : null;
+      if (creditId) seenCreditIds.add(creditId);
+
+      creditRows.push({
+        contentId,
+        personId,
+        role: 'ACTOR',
+        character: actor.character ?? null,
+        castOrder: actor.order ?? null,
+        tmdbCreditId: creditId,
       });
-      const person = await tx.person.findUniqueOrThrow({ where: { tmdbId: member.id } });
+    }
+
+    for (const creator of creators) {
+      const personId = personIdByTmdbId.get(creator.id);
+      if (!personId) continue;
+      creditRows.push({
+        contentId,
+        personId,
+        role: 'CREATOR',
+      });
+    }
+
+    for (const member of filteredCrew) {
+      const role = member.job ? relevantJobs[member.job] : undefined;
+      const personId = personIdByTmdbId.get(member.id);
+      if (!role || !personId) continue;
       const creditId =
         member.credit_id && !seenCreditIds.has(member.credit_id) ? member.credit_id : null;
       if (creditId) seenCreditIds.add(creditId);
 
-      await tx.personOnContent.create({
-        data: {
-          contentId,
-          personId: person.id,
-          role,
-          tmdbCreditId: creditId,
-        },
+      creditRows.push({
+        contentId,
+        personId,
+        role,
+        tmdbCreditId: creditId,
+      });
+    }
+
+    if (creditRows.length > 0) {
+      await tx.personOnContent.createMany({
+        data: creditRows,
+        skipDuplicates: true,
       });
     }
   }

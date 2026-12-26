@@ -7,6 +7,7 @@ import { type ExportFormat, type ExportKind } from '@claquet/database';
 import { computeEffectiveRating, MAX_RATING_BUCKETS } from '@claquet/shared';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { resolveLocalizedTranslation } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -179,7 +180,7 @@ const contentIncludeForStats = {
 
 @Injectable()
 export class StatsService {
-  private readonly exportsDir = path.resolve(process.cwd(), 'uploads', 'exports');
+  private readonly exportsDir = path.join(os.tmpdir(), 'claquet-uploads', 'exports');
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -191,12 +192,12 @@ export class StatsService {
     const [
       user,
       settings,
-      userContents,
-      sessions,
-      activities,
-      userSeries,
+      userContentsRaw,
+      sessionsRaw,
+      activitiesRaw,
+      userSeriesRaw,
       seasonRatings,
-      episodeProgress,
+      episodeProgressRaw,
       diaryEntries,
     ] = await Promise.all([
       this.prisma.user.findUnique({
@@ -209,26 +210,48 @@ export class StatsService {
       }),
       this.prisma.userContent.findMany({
         where: { userId },
-        include: { content: { include: contentIncludeForStats } },
+        select: {
+          contentId: true,
+          isWatched: true,
+          watchedAddedAt: true,
+          inWishlist: true,
+          wishlistAddedAt: true,
+          isFavorite: true,
+          favoriteAddedAt: true,
+          liked: true,
+          rating: true,
+          ratedAt: true,
+        },
       }),
       this.prisma.watchSession.findMany({
         where: { userId },
-        include: { content: { include: contentIncludeForStats } },
+        select: {
+          id: true,
+          contentId: true,
+          status: true,
+          watchedAt: true,
+          rating: true,
+        },
         orderBy: { watchedAt: 'desc' },
       }),
       this.prisma.activity.findMany({
         where: { userId, deletedAt: null },
-        include: { content: { include: contentIncludeForStats } },
+        select: {
+          id: true,
+          type: true,
+          contentId: true,
+          occurredAt: true,
+          rating: true,
+        },
         orderBy: { occurredAt: 'desc' },
       }),
       this.prisma.userSeries.findMany({
         where: { userId },
-        include: {
-          series: {
-            include: {
-              content: { include: contentIncludeForStats },
-            },
-          },
+        select: {
+          seriesId: true,
+          status: true,
+          lastInteractionAt: true,
+          completedAt: true,
         },
       }),
       this.prisma.userSeasonRating.findMany({
@@ -237,18 +260,17 @@ export class StatsService {
       }),
       this.prisma.userEpisodeProgress.findMany({
         where: { userId },
-        include: {
+        select: {
+          episodeId: true,
+          watched: true,
+          watchedAt: true,
+          rating: true,
           episode: {
-            include: {
-              season: {
-                include: {
-                  series: {
-                    include: {
-                      content: { include: contentIncludeForStats },
-                    },
-                  },
-                },
-              },
+            select: {
+              id: true,
+              seasonId: true,
+              runtimeMinutes: true,
+              season: { select: { seriesId: true, seasonNumber: true } },
             },
           },
         },
@@ -258,6 +280,59 @@ export class StatsService {
         select: { id: true, entryDate: true },
       }),
     ]);
+
+    const contentIds = new Set<number>();
+    for (const uc of userContentsRaw) contentIds.add(uc.contentId);
+    for (const s of sessionsRaw) contentIds.add(s.contentId);
+    for (const a of activitiesRaw) {
+      if (a.contentId !== null) contentIds.add(a.contentId);
+    }
+    for (const us of userSeriesRaw) contentIds.add(us.seriesId);
+    for (const ep of episodeProgressRaw) contentIds.add(ep.episode.season.seriesId);
+
+    const contentMap = new Map<number, CatalogMetadataContent>();
+    if (contentIds.size > 0) {
+      const contents = await this.prisma.content.findMany({
+        where: { id: { in: Array.from(contentIds) } },
+        include: contentIncludeForStats,
+      });
+      for (const c of contents) {
+        contentMap.set(c.id, c);
+      }
+    }
+
+    const userContents = userContentsRaw.flatMap((uc) => {
+      const content = contentMap.get(uc.contentId);
+      return content ? [{ ...uc, content }] : [];
+    });
+    const sessions = sessionsRaw.flatMap((s) => {
+      const content = contentMap.get(s.contentId);
+      return content ? [{ ...s, content }] : [];
+    });
+    const activities = activitiesRaw.map((a) => ({
+      ...a,
+      content: a.contentId !== null ? (contentMap.get(a.contentId) ?? null) : null,
+    }));
+    const userSeries = userSeriesRaw.flatMap((us) => {
+      const content = contentMap.get(us.seriesId);
+      return content ? [{ ...us, series: { content } }] : [];
+    });
+    const episodeProgress = episodeProgressRaw.flatMap((ep) => {
+      const content = contentMap.get(ep.episode.season.seriesId);
+      if (!content) return [];
+      return [
+        {
+          ...ep,
+          episode: {
+            ...ep.episode,
+            season: {
+              ...ep.episode.season,
+              series: { content },
+            },
+          },
+        },
+      ];
+    });
 
     return {
       preferredLanguage: settings?.languageContent ?? 'pt-BR',
@@ -1119,7 +1194,13 @@ export class StatsService {
     try {
       buffer = await fs.readFile(filePath);
     } catch {
-      throw new NotFoundException('Arquivo de exportação não encontrado.');
+      if (row.kind === 'MY_LIST') {
+        buffer = await this.buildMyListExportBytes(userId, row.format);
+      } else if (row.kind === 'HISTORY_DIARY') {
+        buffer = await this.buildHistoryDiaryExportBytes(userId, row.format);
+      } else {
+        buffer = await this.buildFullAccountExportBytes(userId, row.format);
+      }
     }
 
     const mimeMap: Record<ExportFormat, { mimeType: string; ext: string }> = {

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns';
+import https from 'node:https';
 import net from 'node:net';
 import {
   BadRequestException,
@@ -63,6 +64,9 @@ export class AddonSecurityService {
       }
       return crypto.createHash('sha256').update(raw).digest();
     }
+    if (process.env.NODE_ENV === 'production') {
+      return null;
+    }
     const fallbackSecret =
       process.env.JWT_ACCESS_SECRET?.trim() ||
       process.env.CLERK_SECRET_KEY?.trim() ||
@@ -100,14 +104,22 @@ export class AddonSecurityService {
       if (!key) {
         throw new Error('CINESTREAM_ADDON_ENCRYPTION_KEY não configurada para decifrar credenciais.');
       }
-      const [, ivB64, tagB64, dataB64] = stored.split(':');
-      const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64'));
-      decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
-      const decrypted = Buffer.concat([
-        decipher.update(Buffer.from(dataB64, 'base64')),
-        decipher.final(),
-      ]);
-      return decrypted.toString('utf8');
+      const parts = stored.split(':');
+      if (parts.length !== 4) {
+        throw new BadRequestException('Credencial cifrada do add-on malformada.');
+      }
+      const [, ivB64, tagB64, dataB64] = parts;
+      try {
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64'));
+        decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
+        const decrypted = Buffer.concat([
+          decipher.update(Buffer.from(dataB64, 'base64')),
+          decipher.final(),
+        ]);
+        return decrypted.toString('utf8');
+      } catch {
+        throw new BadRequestException('Não foi possível decifrar a credencial do add-on.');
+      }
     }
     return stored;
   }
@@ -152,7 +164,9 @@ export class AddonSecurityService {
     }
   }
 
-  async validateExternalUrl(rawUrl: string): Promise<URL> {
+  private async validateAndPinExternalUrl(
+    rawUrl: string,
+  ): Promise<{ url: URL; pinnedAddress: string; pinnedFamily: number }> {
     let parsed: URL;
     try {
       parsed = new URL(rawUrl.trim());
@@ -180,25 +194,120 @@ export class AddonSecurityService {
       throw new BadRequestException('Destino local ou privado não permitido (SSRF).');
     }
 
-    if (net.isIP(hostname) && isPrivateOrReservedIp(hostname)) {
-      throw new BadRequestException('Endereço IP privado ou reservado não permitido (SSRF).');
+    const ipFamily = net.isIP(hostname);
+    if (ipFamily) {
+      if (isPrivateOrReservedIp(hostname)) {
+        throw new BadRequestException('Endereço IP privado ou reservado não permitido (SSRF).');
+      }
+      return { url: parsed, pinnedAddress: hostname, pinnedFamily: ipFamily };
     }
 
-    if (!net.isIP(hostname)) {
-      let resolved: dns.LookupAddress[];
-      try {
-        resolved = await dns.promises.lookup(hostname, { all: true, verbatim: true });
-      } catch {
-        throw new BadRequestException('Não foi possível resolver o domínio do add-on.');
-      }
-      if (!resolved.length || resolved.some((entry) => isPrivateOrReservedIp(entry.address))) {
-        throw new BadRequestException(
-          'Domínio resolve para endereço privado/reservado e foi bloqueado (SSRF).',
-        );
-      }
+    let resolved: dns.LookupAddress[];
+    try {
+      resolved = await dns.promises.lookup(hostname, { all: true, verbatim: true });
+    } catch {
+      throw new BadRequestException('Não foi possível resolver o domínio do add-on.');
+    }
+    if (!resolved.length || resolved.some((entry) => isPrivateOrReservedIp(entry.address))) {
+      throw new BadRequestException(
+        'Domínio resolve para endereço privado/reservado e foi bloqueado (SSRF).',
+      );
     }
 
-    return parsed;
+    return {
+      url: parsed,
+      pinnedAddress: resolved[0].address,
+      pinnedFamily: resolved[0].family || (net.isIPv6(resolved[0].address) ? 6 : 4),
+    };
+  }
+
+  async validateExternalUrl(rawUrl: string): Promise<URL> {
+    const { url } = await this.validateAndPinExternalUrl(rawUrl);
+    return url;
+  }
+
+  private requestHttpsPinned(
+    targetUrl: URL,
+    pinnedAddress: string,
+    pinnedFamily: number,
+    accept: string,
+    timeoutMs: number,
+  ): Promise<{ statusCode: number; location?: string; body: Buffer }> {
+    return new Promise((resolve, reject) => {
+      const req = https.request(
+        targetUrl,
+        {
+          method: 'GET',
+          headers: {
+            Accept: accept,
+            'User-Agent': 'Claquet-TVPlus/1.2',
+          },
+          timeout: timeoutMs,
+          // Pin validated IP to mitigate DNS Rebinding (TOCTOU) between lookup and TCP connect.
+          lookup: ((_hostname: string, opts: unknown, cb?: unknown) => {
+            const callback = (typeof opts === 'function' ? opts : cb) as (
+              err: NodeJS.ErrnoException | null,
+              address: string | dns.LookupAddress[],
+              family?: number,
+            ) => void;
+            if (typeof opts === 'object' && opts !== null && (opts as { all?: boolean }).all) {
+              callback(null, [{ address: pinnedAddress, family: pinnedFamily }]);
+              return;
+            }
+            callback(null, pinnedAddress, pinnedFamily);
+          }) as never,
+        },
+        (res) => {
+          const statusCode = res.statusCode ?? 0;
+          const locationHeader = res.headers.location;
+          const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
+
+          if (statusCode >= 300 && statusCode < 400) {
+            res.resume();
+            resolve({ statusCode, location, body: Buffer.alloc(0) });
+            return;
+          }
+
+          const contentLength = Number(res.headers['content-length'] ?? '0');
+          if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
+            res.destroy();
+            reject(
+              new BadRequestException('Resposta do add-on excede o limite máximo permitido.'),
+            );
+            return;
+          }
+
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+
+          res.on('data', (chunk: Buffer) => {
+            totalBytes += chunk.byteLength;
+            if (totalBytes > MAX_RESPONSE_BYTES) {
+              res.destroy();
+              reject(new BadRequestException('Resposta do add-on excede o limite de 2 MB.'));
+              return;
+            }
+            chunks.push(chunk);
+          });
+
+          res.on('end', () => {
+            resolve({
+              statusCode,
+              location,
+              body: Buffer.concat(chunks, totalBytes),
+            });
+          });
+
+          res.on('error', (err) => reject(err));
+        },
+      );
+
+      req.on('timeout', () => {
+        req.destroy(new BadRequestException('Tempo limite excedido ao consultar o add-on.'));
+      });
+      req.on('error', (err) => reject(err));
+      req.end();
+    });
   }
 
   async fetchTextSafely(
@@ -206,47 +315,34 @@ export class AddonSecurityService {
     accept = '*/*',
     timeoutMs = FETCH_TIMEOUT_MS,
   ): Promise<string> {
-    let currentUrl = await this.validateExternalUrl(rawUrl);
+    let target = await this.validateAndPinExternalUrl(rawUrl);
 
     for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
-      const response = await fetch(currentUrl.toString(), {
-        method: 'GET',
-        redirect: 'manual',
-        headers: {
-          Accept: accept,
-          'User-Agent': 'Claquet-TVPlus/1.2',
-        },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const response = await this.requestHttpsPinned(
+        target.url,
+        target.pinnedAddress,
+        target.pinnedFamily,
+        accept,
+        timeoutMs,
+      );
 
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location');
-        if (!location || redirectCount === MAX_REDIRECTS) {
+      if (response.statusCode >= 300 && response.statusCode < 400) {
+        if (!response.location || redirectCount === MAX_REDIRECTS) {
           throw new BadRequestException('Redirecionamento excessivo ou inválido no add-on.');
         }
-        const nextUrl = new URL(location, currentUrl);
-        currentUrl = await this.validateExternalUrl(nextUrl.toString());
+        const nextUrl = new URL(response.location, target.url);
+        target = await this.validateAndPinExternalUrl(nextUrl.toString());
         continue;
       }
 
-      if (!response.ok) {
-        throw new BadRequestException(`Add-on respondeu HTTP ${response.status}.`);
-      }
-
-      const contentLength = Number(response.headers.get('content-length') ?? '0');
-      if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
-        throw new BadRequestException('Resposta do add-on excede o limite máximo permitido.');
-      }
-
-      const buf = Buffer.from(await response.arrayBuffer());
-      if (buf.byteLength > MAX_RESPONSE_BYTES) {
-        throw new BadRequestException('Resposta do add-on excede o limite de 2 MB.');
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw new BadRequestException(`Add-on respondeu HTTP ${response.statusCode}.`);
       }
 
       try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+        return new TextDecoder('utf-8', { fatal: true }).decode(response.body);
       } catch {
-        return new TextDecoder('windows-1252').decode(buf);
+        return new TextDecoder('windows-1252').decode(response.body);
       }
     }
 

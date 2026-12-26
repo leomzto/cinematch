@@ -104,25 +104,21 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
 
   const selectAndReturnFocus = useCallback(
     (sec: TVSection) => {
-      onSelectSection(sec);
-      onExpandedChange(false);
       if (returnFocusTimerRef.current) {
         clearTimeout(returnFocusTimerRef.current);
+        returnFocusTimerRef.current = null;
       }
-      if (onReturnFocus) {
-        returnFocusTimerRef.current = setTimeout(() => {
-          returnFocusTimerRef.current = null;
-          onReturnFocus();
-        }, 60);
-      }
+      onSelectSection(sec);
+      onExpandedChange(false);
     },
-    [onSelectSection, onExpandedChange, onReturnFocus],
+    [onSelectSection, onExpandedChange],
   );
 
   useEffect(() => {
     if (!expanded) return;
 
     const handleWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const code = e.keyCode || e.which;
       const stopEvent = () => {
         e.preventDefault();
@@ -171,9 +167,9 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       }
     };
 
-    window.addEventListener('keydown', handleWindowKeyDown, true);
+    window.addEventListener('keydown', handleWindowKeyDown, false);
     return () => {
-      window.removeEventListener('keydown', handleWindowKeyDown, true);
+      window.removeEventListener('keydown', handleWindowKeyDown, false);
     };
   }, [expanded, onExpandedChange, onReturnFocus, selectAndReturnFocus]);
 

@@ -1,22 +1,22 @@
 {
-  "version": "1.10.29",
-  "versionCode": 170,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.29/Claquet-TV-v1.10.29-AndroidTV.apk",
-  "sha256": "93cfc7f425722a42dfdbc9e10dbe4bc3f7a473686c353b1ef9d4e5ac2a103353",
+  "version": "1.10.30",
+  "versionCode": 171,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.30/Claquet-TV-v1.10.30-AndroidTV.apk",
+  "sha256": "187cbb88675bc48edf34232ecd8c991ee0bffd1098e14f54731c25b7b3816917",
   "mandatory": false,
-  "changelog": "v1.10.29 (Sprint 1 P0 + 5 TV/Streaming fixes): segurança RFC 8628 deviceSecret em /auth/tv-pair/status, conclusão idempotente de episódios (userEpisodeProgress + watchSession + activity), navegação D-Pad em grupos com wrap e grade de busca, Next Episode sem cascata, preservação de currentTime na troca de fonte e correções nativas Android TV/Updater.",
+  "changelog": "v1.10.30 (Sprint 2 P1 Performance, Security & UX): filtros e paginação server-side em Biblioteca/Watchlist/Busca/Descoberta, agregação O(1) em Estatísticas e Catálogo, TV_SESSION_SECRET com jti revogável e bloqueio de DELETE /auth/me na TV, limite 2MB + anti-DNS-rebinding em Addons, toggle PT-BR/EN e layout no TVTitleDetailModal, debounce em TVSearchView e correções no ClaquetUpdaterPlugin.",
   "tv": {
-    "version": "1.10.29",
-    "versionCode": 170,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.29/Claquet-TV-v1.10.29-AndroidTV.apk",
-    "sha256": "93cfc7f425722a42dfdbc9e10dbe4bc3f7a473686c353b1ef9d4e5ac2a103353",
+    "version": "1.10.30",
+    "versionCode": 171,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.30/Claquet-TV-v1.10.30-AndroidTV.apk",
+    "sha256": "187cbb88675bc48edf34232ecd8c991ee0bffd1098e14f54731c25b7b3816917",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.29",
-    "versionCode": 170,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.29/Claquet-v1.10.29-Android-Mobile.apk",
-    "sha256": "5f855c70f1eafb8a88d0bbdb70ef2cfa8644f35016c5234d781767342e3cccbc",
+    "version": "1.10.30",
+    "versionCode": 171,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.30/Claquet-v1.10.30-Android-Mobile.apk",
+    "sha256": "8786c0267270ba27cfd5e186f26bdf7c207a182dbab9532f1ab82d0e3ff6c293",
     "mandatory": false
   }
 }

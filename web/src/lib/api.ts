@@ -960,7 +960,9 @@ export async function syncTmdbContent(type: ContentType, tmdbId: number): Promis
 // Discovery
 // =====================================================================
 
-export async function getDiscovery(params: DiscoveryQueryParams = {}): Promise<DiscoveryResponseDto> {
+export async function getDiscovery(
+  params: DiscoveryQueryParams & { maxRuntime?: number } = {},
+): Promise<DiscoveryResponseDto> {
   const query = new URLSearchParams();
   if (params.type) query.set('type', params.type);
   if (params.genreIds && params.genreIds.length > 0) {
@@ -977,6 +979,7 @@ export async function getDiscovery(params: DiscoveryQueryParams = {}): Promise<D
   if (typeof params.maxAge === 'number') {
     query.set('maxBrAge', String(params.maxAge));
   }
+  if (params.maxRuntime !== undefined) query.set('maxRuntime', String(params.maxRuntime));
   if (params.smart !== undefined) query.set('smart', String(params.smart));
   if (params.limit !== undefined) query.set('limit', String(params.limit));
 
@@ -1055,6 +1058,12 @@ function normalizeLibraryItem(
   };
 }
 
+export type LibraryCountsDto = {
+  all: number;
+  movie: number;
+  series: number;
+};
+
 export async function getLibrary(params: {
   tab?: LibraryTab;
   type?: ContentType;
@@ -1063,7 +1072,11 @@ export async function getLibrary(params: {
   page?: number;
   limit?: number;
   providerIds?: number[];
-} = {}): Promise<LibraryResponseDto> {
+  q?: string;
+  liked?: boolean;
+  minRating?: number;
+  signal?: AbortSignal;
+} = {}): Promise<LibraryResponseDto & { counts?: LibraryCountsDto }> {
   const query = new URLSearchParams();
   if (params.tab) query.set('tab', params.tab);
   if (params.type) query.set('type', params.type);
@@ -1074,12 +1087,19 @@ export async function getLibrary(params: {
   if (params.providerIds && params.providerIds.length > 0) {
     query.set('providerIds', params.providerIds.join(','));
   }
+  if (params.q && params.q.trim()) query.set('q', params.q.trim());
+  if (params.liked !== undefined) query.set('liked', String(params.liked));
+  if (params.minRating !== undefined) query.set('minRating', String(params.minRating));
 
   const qs = query.toString();
   const data = await apiRequest<
-    | { items: Array<LibraryItemDto | FlatBackendLibraryItem>; total?: number }
+    | {
+        items: Array<LibraryItemDto | FlatBackendLibraryItem>;
+        total?: number;
+        counts?: LibraryCountsDto;
+      }
     | Array<LibraryItemDto | FlatBackendLibraryItem>
-  >(`/library${qs ? `?${qs}` : ''}`);
+  >(`/library${qs ? `?${qs}` : ''}`, params.signal ? { signal: params.signal } : undefined);
   if (Array.isArray(data)) {
     const items = data.map(normalizeLibraryItem);
     return { items, total: items.length };
@@ -1088,6 +1108,7 @@ export async function getLibrary(params: {
   return {
     items,
     total: data?.total ?? items.length,
+    counts: data?.counts,
   };
 }
 

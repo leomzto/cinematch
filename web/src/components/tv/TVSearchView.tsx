@@ -212,7 +212,12 @@ export function TVSearchView({
       }
 
       if (e.key === 'Backspace') {
-        if (queryRef.current.length > 0) {
+        const activeEl = document.activeElement as HTMLElement | null;
+        const inLeftPane = Boolean(
+          target?.closest?.('[data-tv-split-pane="left"]') ||
+            activeEl?.closest?.('[data-tv-split-pane="left"]'),
+        );
+        if (inLeftPane && queryRef.current.length > 0) {
           e.preventDefault();
           e.stopPropagation();
           setQuery((q) => q.slice(0, -1));

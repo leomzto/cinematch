@@ -31,6 +31,7 @@ import { RatingPopcornSelector } from './RatingPopcornSelector';
 import { TVTrailerModal } from './TVTrailerModal';
 import { useTVGridNavigation } from './useTVGridNavigation';
 import {
+  DEFAULT_TV_PREFERENCES,
   formatTVDurationHms,
   recordTVDiagnosticError,
   tmdbImageUrl,
@@ -159,15 +160,29 @@ export function TVTitleDetailModal({
   const [trailerReturnEl, setTrailerReturnEl] = useState<HTMLElement | null>(null);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const [preferPtBrAudio, setPreferPtBrAudio] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    try {
-      const raw = window.localStorage.getItem('claquet_tv_prefs');
-      if (!raw) return true;
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      return parsed.autoSelectPtBr !== false;
-    } catch {
-      return true;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('claquet_tv_prefs');
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          if (parsed.preferredAudioMode === 'legendado' || parsed.preferredAudio === 'en') {
+            return false;
+          }
+          if (parsed.preferredAudioMode === 'dublado') {
+            return true;
+          }
+          if (typeof parsed.autoSelectPtBr === 'boolean') {
+            return parsed.autoSelectPtBr;
+          }
+        }
+      } catch {
+        // ignore
+      }
     }
+    if (preferences?.preferredAudioMode === 'legendado' || preferences?.preferredAudio === 'en') {
+      return false;
+    }
+    return true;
   });
   const [manualCollections, setManualCollections] = useState<CollectionSummaryDto[]>([]);
   const [loadingCollections, setLoadingCollections] = useState(false);
@@ -361,20 +376,26 @@ export function TVTitleDetailModal({
       return;
     }
 
-    const preferOriginal =
-      preferences?.preferredAudioMode === 'legendado' || preferences?.preferredAudio === 'en';
+    const effectivePreferences: TVPreferences = {
+      ...DEFAULT_TV_PREFERENCES,
+      theme: isLightTheme ? 'light' : 'dark',
+      ...preferences,
+      preferredAudioMode: preferPtBrAudio ? 'dublado' : 'legendado',
+      preferredAudio: preferPtBrAudio ? 'pt-BR' : 'en',
+    };
+    const preferOriginal = !preferPtBrAudio;
     const { nonPtBrSources, hasPtBrAudio } = partitionSourcesByPtBr(list);
     if (!preferOriginal && !hasPtBrAudio && nonPtBrSources.length > 0) {
       setEnglishConfirmModal({
         open: true,
-        nonPtSources: orderSourcesByPreferences(nonPtBrSources, preferences),
+        nonPtSources: orderSourcesByPreferences(nonPtBrSources, effectivePreferences),
         seasonNumber: seasonNum,
         episodeNumber: episodeNum,
       });
       return;
     }
 
-    const ordered = orderSourcesByPreferences(list, preferences);
+    const ordered = orderSourcesByPreferences(list, effectivePreferences);
     onStartPlayback({
       title: detail?.title ?? item.title,
       subtitle:
@@ -679,7 +700,12 @@ export function TVTitleDetailModal({
                   const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
                   window.localStorage.setItem(
                     'claquet_tv_prefs',
-                    JSON.stringify({ ...parsed, autoSelectPtBr: next }),
+                    JSON.stringify({
+                      ...parsed,
+                      autoSelectPtBr: next,
+                      preferredAudioMode: next ? 'dublado' : 'legendado',
+                      preferredAudio: next ? 'pt-BR' : 'en',
+                    }),
                   );
                 } catch {
                   // ignore

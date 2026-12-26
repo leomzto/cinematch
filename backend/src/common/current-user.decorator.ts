@@ -8,6 +8,8 @@ export interface AuthenticatedUser {
   scopes?: string[];
   permissions?: string[];
   tokenExp?: number;
+  authMethod?: 'clerk' | 'tv';
+  tvJti?: string;
 }
 
 export interface AuthenticatedRequest extends Request {

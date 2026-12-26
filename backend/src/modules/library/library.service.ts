@@ -100,9 +100,6 @@ export class LibraryService {
             : { isFavorite: true };
 
     const contentFilters: Prisma.ContentWhereInput[] = [];
-    if (query.type !== 'ALL') {
-      contentFilters.push({ type: query.type });
-    }
     if (query.providerIds && query.providerIds.length > 0) {
       contentFilters.push({
         availability: {
@@ -112,10 +109,19 @@ export class LibraryService {
         },
       });
     }
+    if (query.q) {
+      contentFilters.push({
+        OR: [
+          { originalTitle: { contains: query.q, mode: 'insensitive' } },
+          { translations: { some: { title: { contains: query.q, mode: 'insensitive' } } } },
+        ],
+      });
+    }
 
     const where: Prisma.UserContentWhereInput = {
       userId,
       ...tabWhere,
+      ...(query.liked !== undefined ? { liked: query.liked } : {}),
       ...(contentFilters.length > 0
         ? {
             content:
@@ -175,7 +181,32 @@ export class LibraryService {
       };
     });
 
-    enriched.sort((a, b) => {
+    const minRating = query.minRating;
+    const ratingFiltered =
+      minRating !== undefined
+        ? enriched.filter(
+            (entry) => entry.effectiveRating !== null && entry.effectiveRating >= minRating,
+          )
+        : enriched;
+
+    let movieCount = 0;
+    let seriesCount = 0;
+    for (const entry of ratingFiltered) {
+      if (entry.row.content.type === 'MOVIE') movieCount += 1;
+      else if (entry.row.content.type === 'SERIES') seriesCount += 1;
+    }
+    const counts = {
+      all: movieCount + seriesCount,
+      movie: movieCount,
+      series: seriesCount,
+    };
+
+    const typeFiltered =
+      query.type !== 'ALL'
+        ? ratingFiltered.filter((entry) => entry.row.content.type === query.type)
+        : ratingFiltered;
+
+    typeFiltered.sort((a, b) => {
       switch (query.sort) {
         case 'title': {
           const cmp = a.card.title.localeCompare(b.card.title, 'pt-BR', {
@@ -221,9 +252,9 @@ export class LibraryService {
       }
     });
 
-    const total = enriched.length;
+    const total = typeFiltered.length;
     const start = (query.page - 1) * query.limit;
-    const paged = enriched.slice(start, start + query.limit).map((entry) => ({
+    const paged = typeFiltered.slice(start, start + query.limit).map((entry) => ({
       ...entry.card,
       libraryState: {
         isWatched: entry.row.isWatched,
@@ -245,6 +276,7 @@ export class LibraryService {
     return {
       items: paged,
       total,
+      counts,
       page: query.page,
       limit: query.limit,
       tab: query.tab,

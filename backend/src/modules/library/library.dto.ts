@@ -23,6 +23,20 @@ export const libraryListQuerySchema = z.object({
   order: z.enum(['asc', 'desc']).default('desc'),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(24),
+  q: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  liked: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .optional()
+    .transform((val) => (val === undefined ? undefined : val === true || val === 'true')),
+  minRating: z.preprocess(
+    (val) => (val === '' || val === undefined || val === null ? undefined : val),
+    z.coerce.number().min(1).max(MAX_RATING_BUCKETS).optional(),
+  ),
   providerIds: z
     .union([z.string(), z.array(z.union([z.string(), z.number()]))])
     .optional()

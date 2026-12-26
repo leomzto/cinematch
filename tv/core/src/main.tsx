@@ -21,6 +21,7 @@ class TVErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error): void {
     console.error('[Claquet TV+] Erro de renderização:', error);
+    (window as { ClaquetNativeApp?: { hideSplash?: () => void } }).ClaquetNativeApp?.hideSplash?.();
   }
 
   render() {

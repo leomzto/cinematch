@@ -497,10 +497,47 @@ function BuscaPageContent() {
   const lastExecutedUrlQueryRef = useRef<string | null>(null);
   const [filters, setFilters] = useState<SearchFilterState>(initialParsedFilters);
   const [activePill, setActivePill] = useState<ActivePillKey>(null);
+  const [ratingDraft, setRatingDraft] = useState({
+    minTmdbRating: '',
+    maxTmdbRating: '',
+    minImdbRating: '',
+  });
+  const [releaseDraft, setReleaseDraft] = useState({
+    yearFrom: '',
+    yearTo: '',
+    releaseDateFrom: '',
+    releaseDateTo: '',
+  });
+  const [runtimeDraft, setRuntimeDraft] = useState({
+    minRuntime: '',
+    maxRuntime: '',
+  });
   const [providerSearchQuery, setProviderSearchQuery] = useState('');
   const [languageSearchQuery, setLanguageSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('GRID');
   const [viewInitialized, setViewInitialized] = useState(false);
+
+  useEffect(() => {
+    if (activePill === 'rating') {
+      setRatingDraft({
+        minTmdbRating: filters.minTmdbRating,
+        maxTmdbRating: filters.maxTmdbRating,
+        minImdbRating: filters.minImdbRating,
+      });
+    } else if (activePill === 'release') {
+      setReleaseDraft({
+        yearFrom: filters.yearFrom,
+        yearTo: filters.yearTo,
+        releaseDateFrom: filters.releaseDateFrom,
+        releaseDateTo: filters.releaseDateTo,
+      });
+    } else if (activePill === 'runtime') {
+      setRuntimeDraft({
+        minRuntime: filters.minRuntime,
+        maxRuntime: filters.maxRuntime,
+      });
+    }
+  }, [activePill, filters]);
 
   const filterBarContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -1548,23 +1585,25 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
           >
             Aclamados (≥ 7.5)
           </button>
-          <button
-            type="button"
-            aria-pressed={filters.watchedState === 'UNWATCHED'}
-            onClick={() =>
-              applyFilterUpdate((prev) => ({
-                ...prev,
-                watchedState: prev.watchedState === 'UNWATCHED' ? 'ALL' : 'UNWATCHED',
-              }))
-            }
-            className={`touch-manipulation rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
-              filters.watchedState === 'UNWATCHED'
-                ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
-                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            Não assistidos
-          </button>
+          {isAuthenticated ? (
+            <button
+              type="button"
+              aria-pressed={filters.watchedState === 'UNWATCHED'}
+              onClick={() =>
+                applyFilterUpdate((prev) => ({
+                  ...prev,
+                  watchedState: prev.watchedState === 'UNWATCHED' ? 'ALL' : 'UNWATCHED',
+                }))
+              }
+              className={`touch-manipulation rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                filters.watchedState === 'UNWATCHED'
+                  ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
+                  : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Não assistidos
+            </button>
+          ) : null}
         </div>
 
         {/* Always-visible scrollable filter pill bar */}
@@ -2236,9 +2275,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                       min="0"
                       max="10"
                       placeholder="0 a 10"
-                      value={filters.minTmdbRating}
+                      value={ratingDraft.minTmdbRating}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, minTmdbRating: e.target.value }))
+                        setRatingDraft((prev) => ({ ...prev, minTmdbRating: e.target.value }))
                       }
                     />
                     <Input
@@ -2249,9 +2288,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                       min="0"
                       max="10"
                       placeholder="0 a 10"
-                      value={filters.maxTmdbRating}
+                      value={ratingDraft.maxTmdbRating}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, maxTmdbRating: e.target.value }))
+                        setRatingDraft((prev) => ({ ...prev, maxTmdbRating: e.target.value }))
                       }
                     />
                     <Input
@@ -2262,9 +2301,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                       min="0"
                       max="10"
                       placeholder="0 a 10"
-                      value={filters.minImdbRating}
+                      value={ratingDraft.minImdbRating}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, minImdbRating: e.target.value }))
+                        setRatingDraft((prev) => ({ ...prev, minImdbRating: e.target.value }))
                       }
                     />
                   </div>
@@ -2272,13 +2311,12 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                     <Button
                       className="h-8 px-3 text-xs"
                       onClick={() => {
-                        syncUrlWithFilters(queryText, filters);
-                        void executeSearch({
-                          q: queryText,
-                          nextFilters: filters,
-                          nextPage: 1,
-                          saveHistory: false,
-                        });
+                        applyFilterUpdate((prev) => ({
+                          ...prev,
+                          minTmdbRating: ratingDraft.minTmdbRating,
+                          maxTmdbRating: ratingDraft.maxTmdbRating,
+                          minImdbRating: ratingDraft.minImdbRating,
+                        }));
                         setActivePill(null);
                       }}
                     >
@@ -2382,9 +2420,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                       name="yearFrom"
                       type="number"
                       placeholder="Ex.: 1995"
-                      value={filters.yearFrom}
+                      value={releaseDraft.yearFrom}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, yearFrom: e.target.value }))
+                        setReleaseDraft((prev) => ({ ...prev, yearFrom: e.target.value }))
                       }
                     />
                     <Input
@@ -2392,27 +2430,27 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                       name="yearTo"
                       type="number"
                       placeholder="Ex.: 2026"
-                      value={filters.yearTo}
+                      value={releaseDraft.yearTo}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, yearTo: e.target.value }))
+                        setReleaseDraft((prev) => ({ ...prev, yearTo: e.target.value }))
                       }
                     />
                     <Input
                       label="Data inicial"
                       name="releaseDateFrom"
                       type="date"
-                      value={filters.releaseDateFrom}
+                      value={releaseDraft.releaseDateFrom}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, releaseDateFrom: e.target.value }))
+                        setReleaseDraft((prev) => ({ ...prev, releaseDateFrom: e.target.value }))
                       }
                     />
                     <Input
                       label="Data final"
                       name="releaseDateTo"
                       type="date"
-                      value={filters.releaseDateTo}
+                      value={releaseDraft.releaseDateTo}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, releaseDateTo: e.target.value }))
+                        setReleaseDraft((prev) => ({ ...prev, releaseDateTo: e.target.value }))
                       }
                     />
                   </div>
@@ -2420,13 +2458,13 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                     <Button
                       className="h-8 px-3 text-xs"
                       onClick={() => {
-                        syncUrlWithFilters(queryText, filters);
-                        void executeSearch({
-                          q: queryText,
-                          nextFilters: filters,
-                          nextPage: 1,
-                          saveHistory: false,
-                        });
+                        applyFilterUpdate((prev) => ({
+                          ...prev,
+                          yearFrom: releaseDraft.yearFrom,
+                          yearTo: releaseDraft.yearTo,
+                          releaseDateFrom: releaseDraft.releaseDateFrom,
+                          releaseDateTo: releaseDraft.releaseDateTo,
+                        }));
                         setActivePill(null);
                       }}
                     >
@@ -2490,9 +2528,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                       min="0"
                       max="600"
                       placeholder="Ex.: 90"
-                      value={filters.minRuntime}
+                      value={runtimeDraft.minRuntime}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, minRuntime: e.target.value }))
+                        setRuntimeDraft((prev) => ({ ...prev, minRuntime: e.target.value }))
                       }
                     />
                     <Input
@@ -2502,9 +2540,9 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                       min="0"
                       max="600"
                       placeholder="Ex.: 150"
-                      value={filters.maxRuntime}
+                      value={runtimeDraft.maxRuntime}
                       onChange={(e) =>
-                        setFilters((prev) => ({ ...prev, maxRuntime: e.target.value }))
+                        setRuntimeDraft((prev) => ({ ...prev, maxRuntime: e.target.value }))
                       }
                     />
                   </div>
@@ -2512,13 +2550,11 @@ const searchInputRef = useRef<HTMLInputElement | null>(null);
                     <Button
                       className="h-8 px-3 text-xs"
                       onClick={() => {
-                        syncUrlWithFilters(queryText, filters);
-                        void executeSearch({
-                          q: queryText,
-                          nextFilters: filters,
-                          nextPage: 1,
-                          saveHistory: false,
-                        });
+                        applyFilterUpdate((prev) => ({
+                          ...prev,
+                          minRuntime: runtimeDraft.minRuntime,
+                          maxRuntime: runtimeDraft.maxRuntime,
+                        }));
                         setActivePill(null);
                       }}
                     >

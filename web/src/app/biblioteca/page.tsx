@@ -233,9 +233,10 @@ export default function BibliotecaPage() {
 
   const [items, setItems] = useState<LibraryItemDto[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [allSectionItems, setAllSectionItems] = useState<LibraryItemDto[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const seqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -323,8 +324,20 @@ export default function BibliotecaPage() {
     }
   }, [settings, viewInitialized]);
 
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(trimmed);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
   const loadItems = useCallback(async () => {
     if (!isAuthenticated) return;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const seq = ++seqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -336,107 +349,54 @@ export default function BibliotecaPage() {
         page,
         limit: 24,
         providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
+        q: debouncedSearchQuery || undefined,
+        liked: tab === 'watched' && likedFilter !== 'ALL' ? likedFilter === 'LIKED' : undefined,
+        minRating: tab === 'watched' && highRatedOnly ? 4 : undefined,
+        signal: controller.signal,
       });
+      if (seq !== seqRef.current || controller.signal.aborted) return;
       setItems(res.items);
       setTotal(res.total);
     } catch (err) {
+      if (seq !== seqRef.current || controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
       setError(
         err instanceof ApiError ? err.message : 'Não foi possível carregar sua biblioteca.',
       );
     } finally {
-      setLoading(false);
+      if (seq === seqRef.current && !controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, [isAuthenticated, tab, typeFilter, sortBy, order, page, selectedProviderIds]);
+  }, [
+    isAuthenticated,
+    tab,
+    typeFilter,
+    sortBy,
+    order,
+    page,
+    selectedProviderIds,
+    debouncedSearchQuery,
+    likedFilter,
+    highRatedOnly,
+  ]);
 
   useEffect(() => {
     setPage(1);
     if (tab !== 'watched') {
       setLikedFilter('ALL');
+      setHighRatedOnly(false);
     }
-  }, [tab, typeFilter, sortBy, order, selectedProviderIds]);
+  }, [tab, typeFilter, sortBy, order, selectedProviderIds, debouncedSearchQuery, likedFilter, highRatedOnly]);
 
   useEffect(() => {
     if (isAuthenticated) {
       void loadItems();
     }
-  }, [isAuthenticated, loadItems]);
-
-  useEffect(() => {
-    const q = searchQuery.trim();
-    if (!isAuthenticated || !q) {
-      setAllSectionItems([]);
-      setSearchLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setSearchLoading(true);
-    const providerIds = selectedProviderIds.length > 0 ? selectedProviderIds : undefined;
-    const timer = window.setTimeout(() => {
-      const fetchAllTabPages = async (
-        tabKey: 'watched' | 'favorites' | 'wishlist' | 'rated',
-      ): Promise<LibraryItemDto[]> => {
-        const first = await getLibrary({
-          tab: tabKey,
-          type: typeFilter === 'ALL' ? undefined : typeFilter,
-          sortBy,
-          order,
-          page: 1,
-          limit: 100,
-          providerIds,
-        });
-        const collected = [...(first?.items ?? [])];
-        const totalPages = Math.min(2, Math.ceil((first?.total ?? collected.length) / 100));
-        if (totalPages > 1) {
-          const rest = await Promise.all(
-            Array.from({ length: totalPages - 1 }, (_, i) =>
-              getLibrary({
-                tab: tabKey,
-                type: typeFilter === 'ALL' ? undefined : typeFilter,
-                sortBy,
-                order,
-                page: i + 2,
-                limit: 100,
-                providerIds,
-              }).catch(() => null),
-            ),
-          );
-          for (const r of rest) {
-            if (r?.items) collected.push(...r.items);
-          }
-        }
-        return collected;
-      };
-
-      Promise.all([
-        fetchAllTabPages('watched'),
-        fetchAllTabPages('favorites'),
-        fetchAllTabPages('wishlist'),
-        fetchAllTabPages('rated'),
-      ])
-        .then((results) => {
-          if (cancelled) return;
-          const map = new Map<number, LibraryItemDto>();
-          for (const list of results) {
-            for (const item of list) {
-              if (!map.has(item.content.id)) {
-                map.set(item.content.id, item);
-              }
-            }
-          }
-          setAllSectionItems(Array.from(map.values()));
-        })
-        .catch(() => {
-          if (!cancelled) setAllSectionItems([]);
-        })
-        .finally(() => {
-          if (!cancelled) setSearchLoading(false);
-        });
-    }, 300);
     return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
+      abortControllerRef.current?.abort();
     };
-  }, [isAuthenticated, searchQuery, typeFilter, sortBy, order, selectedProviderIds]);
+  }, [isAuthenticated, loadItems]);
 
   function jumpToTab(nextTab: LibraryTab, nextType: TypeFilter = 'ALL') {
     setTab(nextTab);
@@ -640,20 +600,12 @@ export default function BibliotecaPage() {
     );
   }
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const baseItems = normalizedQuery
-    ? (allSectionItems.length > 0 ? allSectionItems : items).filter((item) => {
-        const title = item.content.title.toLowerCase();
-        const original = (item.content.originalTitle ?? '').toLowerCase();
-        return title.includes(normalizedQuery) || original.includes(normalizedQuery);
-      })
-    : items;
-
-  const visibleItems = baseItems.filter((item) => {
+  const visibleItems = items.filter((item) => {
     if (tab === 'watched' && likedFilter !== 'ALL') {
       if (likedFilter === 'LIKED' ? item.liked !== true : item.liked !== false) return false;
     }
-    if (highRatedOnly && (typeof item.rating !== 'number' || item.rating < 4)) {
+    const effectiveRating = item.rating ?? item.effectiveRating;
+    if (tab === 'watched' && highRatedOnly && (typeof effectiveRating !== 'number' || effectiveRating < 4)) {
       return false;
     }
     return true;
@@ -1154,11 +1106,9 @@ export default function BibliotecaPage() {
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
 
-      {loading || searchLoading ? (
+      {loading ? (
         <Card className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-          {searchLoading
-            ? 'Buscando títulos em toda a sua coleção...'
-            : 'Carregando títulos da sua coleção...'}
+          Carregando títulos da sua coleção...
         </Card>
       ) : visibleItems.length === 0 ? (
         <Card className="space-y-3 py-10 text-center">

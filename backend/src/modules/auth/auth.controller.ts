@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -75,6 +76,11 @@ export class AuthController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('immediate') immediate?: string,
   ) {
+    if (user.authMethod === 'tv') {
+      throw new ForbiddenException(
+        'Exclusão de conta não é permitida a partir de uma sessão de Smart TV.',
+      );
+    }
     return this.authService.deleteMe(user.id, {
       immediate: immediate === 'true' || immediate === '1',
     });

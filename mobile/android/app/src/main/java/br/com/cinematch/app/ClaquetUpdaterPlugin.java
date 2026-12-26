@@ -1,5 +1,6 @@
 package br.com.cinematch.app;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -66,7 +67,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
     final String expectedSha256 = call.getString("sha256", null);
     WebView webView = getBridge() != null ? getBridge().getWebView() : null;
     startDownloadAndInstall(
-        getContext(),
+        getActivity() != null ? getActivity() : getContext(),
         trimmedUrl,
         expectedSha256,
         webView,
@@ -110,8 +111,9 @@ public class ClaquetUpdaterPlugin extends Plugin {
             if (call != null) call.reject("URL do APK inválida: apenas HTTPS é permitido.");
             return;
         }
+        final Activity activeActivity = context instanceof Activity ? (Activity) context : null;
         final Context appContext = context.getApplicationContext();
-        if (!ensureInstallPermission(appContext, webView, listener, call)) {
+        if (!ensureInstallPermission(activeActivity, appContext, webView, listener, call)) {
             return;
         }
         if (!IS_DOWNLOADING.compareAndSet(false, true)) {
@@ -213,7 +215,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
                     }
                 }
 
-                if (!ensureInstallPermission(appContext, webView, listener, call)) {
+                if (!ensureInstallPermission(activeActivity, appContext, webView, listener, call)) {
                     return;
                 }
 
@@ -232,7 +234,11 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 final String apkAbsolutePath = apkFile.getAbsolutePath();
                 MAIN_HANDLER.post(() -> {
                     try {
-                        appContext.startActivity(installIntent);
+                        if (activeActivity != null && !activeActivity.isFinishing()) {
+                            activeActivity.startActivity(installIntent);
+                        } else {
+                            appContext.startActivity(installIntent);
+                        }
                         if (call != null) {
                             JSObject res = new JSObject();
                             res.put("started", true);
@@ -269,6 +275,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
     }
 
     private static boolean ensureInstallPermission(
+        Activity activeActivity,
         Context appContext,
         WebView webView,
         ProgressListener listener,
@@ -290,7 +297,11 @@ public class ClaquetUpdaterPlugin extends Plugin {
         MAIN_HANDLER.post(() -> {
             boolean openedSettings = false;
             try {
-                appContext.startActivity(settingsIntent);
+                if (activeActivity != null && !activeActivity.isFinishing()) {
+                    activeActivity.startActivity(settingsIntent);
+                } else {
+                    appContext.startActivity(settingsIntent);
+                }
                 openedSettings = true;
             } catch (Exception ignored) {
                 // Alguns aparelhos TV podem não abrir a tela diretamente; exibe a instrução mesmo assim.

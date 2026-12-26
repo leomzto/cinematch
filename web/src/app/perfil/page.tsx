@@ -555,6 +555,8 @@ export default function PerfilPage() {
         coverPositionX: payload.coverPositionX,
         coverPositionY: payload.coverPositionY,
       });
+      setEditCoverPosX(payload.coverPositionX);
+      setEditCoverPosY(payload.coverPositionY);
       setMediaFeedback(
         payload.coverUrl ? 'Capa e enquadramento atualizados!' : 'Capa do perfil removida.',
       );

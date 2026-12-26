@@ -7,6 +7,7 @@ import { Prisma, type CollectionKind } from '@claquet/database';
 import { classifyRatingBucket } from '@claquet/shared';
 import { randomBytes, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadContentCardMap } from '../../common/content-card-loader';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -44,7 +45,7 @@ export class CollectionsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private getCoversDir(): string {
-    return path.resolve(process.cwd(), 'uploads', 'covers');
+    return path.join(os.tmpdir(), 'claquet-uploads', 'covers');
   }
 
   private resolveSafeCoverPath(baseDir: string, key: string): string {

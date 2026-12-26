@@ -304,10 +304,11 @@ export default function DescobertaPage() {
       yearTo: Number.isFinite(yearToNum) ? yearToNum : undefined,
       minRating: Number.isFinite(minRatingNum) ? minRatingNum : undefined,
       maxAge: filters.maxAge,
+      maxRuntime: shortSessionOnly ? 100 : undefined,
       smart: isAuthenticated ? filters.smart : false,
       limit: 20,
     };
-  }, [activeType, filters.genreIds, filters.providerIds, filters.maxAge, filters.smart, debouncedNumericFilters, isAuthenticated]);
+  }, [activeType, filters.genreIds, filters.providerIds, filters.maxAge, filters.smart, debouncedNumericFilters, shortSessionOnly, isAuthenticated]);
 
   const filterEligibleItems = useCallback((items: DiscoveryItemDto[]) => {
     return items.filter(
@@ -876,6 +877,7 @@ export default function DescobertaPage() {
   );
 
   function clearAllFilters() {
+    setShortSessionOnly(false);
     setFilters((prev) => ({
       ...prev,
       genreIds: [],
@@ -894,8 +896,9 @@ export default function DescobertaPage() {
     if (filters.yearFrom.trim() || filters.yearTo.trim()) count += 1;
     if (filters.minRating.trim()) count += 1;
     if (filters.maxAge !== 'OFF') count += 1;
+    if (shortSessionOnly) count += 1;
     return count;
-  }, [filters]);
+  }, [filters, shortSessionOnly]);
 
   if (authLoading) {
     return (
