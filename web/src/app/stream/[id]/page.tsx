@@ -48,8 +48,15 @@ import {
   savePlaybackProgress,
   syncPlaybackProgressToServer,
   type CinestreamContinueWatchingEntry,
+  type CinestreamSource,
   type CinestreamTitleDetailResponse,
 } from '@/lib/cinestream-api';
+import {
+  clearPrewarmedEpisodes,
+  getPrewarmedEpisode,
+  prewarmNextEpisode,
+  type PrewarmableStream,
+} from '@/lib/player-engine';
 
 export default function CineStreamTitlePage() {
   const params = useParams<{ id: string }>();
@@ -85,6 +92,7 @@ export default function CineStreamTitlePage() {
   const [savingRating, setSavingRating] = useState(false);
 
   const sessionRecordedKeysRef = useRef<Set<string>>(new Set());
+  const prewarmAddonResponseRef = useRef<Map<string, CinestreamAddonStreamsResponse>>(new Map());
   const playerSectionRef = useRef<HTMLDivElement | null>(null);
   const lastSavedTickRef = useRef(0);
   const lastRemoteSyncRef = useRef(0);
@@ -176,6 +184,14 @@ export default function CineStreamTitlePage() {
       : undefined;
 
   useEffect(() => {
+    const prewarmMap = prewarmAddonResponseRef.current;
+    return () => {
+      clearPrewarmedEpisodes();
+      prewarmMap.clear();
+    };
+  }, [contentId]);
+
+  useEffect(() => {
     if (authLoading) return;
     if (!Number.isFinite(contentId) || contentId <= 0 || !data?.content) return;
     if (
@@ -183,6 +199,27 @@ export default function CineStreamTitlePage() {
       (typeof effectiveSeriesSeason !== 'number' || typeof effectiveSeriesEpisode !== 'number')
     ) {
       return;
+    }
+
+    const prewarmKey = `${contentId}:${effectiveSeriesSeason ?? 0}:${effectiveSeriesEpisode ?? 0}`;
+    const prewarmed = getPrewarmedEpisode(prewarmKey);
+    if (prewarmed && prewarmed.streams.length > 0) {
+      const cachedResponse = prewarmAddonResponseRef.current.get(prewarmKey);
+      if (cachedResponse) {
+        setAddonStreams(cachedResponse);
+      } else {
+        setAddonStreams({
+          playableSources: prewarmed.streams as unknown as CinestreamSource[],
+          externalLinks: [],
+          subtitles: [],
+          hasPtBrAudio: false,
+          hasPtBrSubtitles: false,
+          audioNotice: '',
+          errors: [],
+        });
+      }
+      setAddonStreamsLoading(false);
+      return undefined;
     }
 
     let cancelled = false;
@@ -285,6 +322,22 @@ export default function CineStreamTitlePage() {
     }
     return null;
   }, [seasons, currentSeasonObj, currentEpisodeObj]);
+
+  const handlePrewarmNextEpisode = useCallback(() => {
+    if (!content || content.type !== 'SERIES' || !nextEpisodeTarget) return;
+    const key = `${content.id}:${nextEpisodeTarget.seasonNumber}:${nextEpisodeTarget.episodeNumber}`;
+    void prewarmNextEpisode({
+      key,
+      resolveStreams: async () => {
+        const res = await getCinestreamAddonStreams(content.id, {
+          season: nextEpisodeTarget.seasonNumber,
+          episode: nextEpisodeTarget.episodeNumber,
+        });
+        prewarmAddonResponseRef.current.set(key, res);
+        return (res.playableSources ?? []) as unknown as PrewarmableStream[];
+      },
+    });
+  }, [content, nextEpisodeTarget]);
 
   const primaryTrailer = useMemo(() => {
     const videos = (content?.videos ?? []).filter((v) => v.site?.toLowerCase() === 'youtube');
@@ -731,6 +784,11 @@ export default function CineStreamTitlePage() {
         >
           <CineStreamPlayer
             key={`${content.id}-${currentSeasonObj?.seasonNumber ?? 0}-${currentEpisodeObj?.episodeNumber ?? 0}`}
+            contentId={String(content.id)}
+            posterUrl={content.posterPath ? getTmdbPosterUrl(content.posterPath, 'w342') : undefined}
+            mediaType={content.type === 'SERIES' ? 'series' : 'movie'}
+            seasonNumber={currentSeasonObj?.seasonNumber}
+            episodeNumber={currentEpisodeObj?.episodeNumber}
             title={content.title}
             subtitle={
               content.type === 'SERIES' && currentSeasonObj && currentEpisodeObj
@@ -767,6 +825,7 @@ export default function CineStreamTitlePage() {
             onProgress={handleProgress}
             onPlaybackComplete={(dur, meta) => void handlePlaybackComplete(dur, meta)}
             hasNextEpisode={Boolean(nextEpisodeTarget)}
+            onPrewarmNextEpisode={nextEpisodeTarget ? handlePrewarmNextEpisode : undefined}
             onNextEpisode={
               nextEpisodeTarget
                 ? () =>

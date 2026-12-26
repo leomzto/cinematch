@@ -13,6 +13,7 @@ import {
   Clock,
   Compass,
   Dices,
+  Download,
   Flame,
   FolderHeart,
   Home,
@@ -71,6 +72,7 @@ const PUBLIC_NAV_ITEMS = [
 const SPACE_NAV_ITEMS = [
   { label: 'Meu cinema', href: '/', icon: Home },
   { label: 'Claquet TV+', href: '/stream', icon: Tv },
+  { label: 'Downloads', href: '/downloads', icon: Download },
   { label: 'Descoberta', href: '/descoberta', icon: Compass },
   { label: 'Minha coleção', href: '/biblioteca', icon: Library },
   { label: 'Watchlist', href: '/watchlist', icon: Bookmark },
@@ -116,6 +118,7 @@ const MOBILE_DOCK_ITEM_MAP: Record<
 const BREADCRUMB_MAP: Array<{ match: (path: string) => boolean; group: string; label: string }> = [
   { match: (p) => p === '/', group: 'Seu espaço', label: 'Meu cinema' },
   { match: (p) => p.startsWith('/stream'), group: 'Claquet TV+', label: 'Claquet TV+' },
+  { match: (p) => p.startsWith('/downloads'), group: 'Claquet TV+', label: 'Downloads' },
   { match: (p) => p.startsWith('/descoberta'), group: 'Seu espaço', label: 'Descoberta' },
   { match: (p) => p.startsWith('/biblioteca'), group: 'Seu espaço', label: 'Minha coleção' },
   { match: (p) => p.startsWith('/watchlist'), group: 'Seu espaço', label: 'Watchlist' },

@@ -60,6 +60,7 @@ import {
 import { loadSubtitleTrack } from '@/lib/subtitle-loader';
 import {
   buildExternalWebPlayerUrl,
+  clearSharedHlsRollingCache,
   detectPlayerPlatform,
   getAvailableEnginesForPlatform,
   getEngineDisplayLabel,
@@ -72,6 +73,12 @@ import {
   TizenAvPlayAdapter,
   type PlayerEngineId,
 } from '@/lib/player-engine';
+import {
+  cancelNativePreDownload,
+  evictNativePreDownload,
+  isNativeDownloadPluginAvailable,
+  startNativePreDownload,
+} from '@/lib/native-downloads';
 import {
   tmdbImageUrl,
   type TVCatalogRailItem,
@@ -108,6 +115,7 @@ interface TVPlayerOverlayProps {
   preferences: TVPreferences;
   screensaverBackdrops: TVCatalogRailItem[];
   onSelectEpisode?: (seasonNumber: number, episodeNumber: number) => void;
+  onPrewarmNextEpisode?: (seasonNumber: number, episodeNumber: number) => void;
   onProgress?: (positionSeconds: number, durationSeconds: number) => void;
   onClose: () => void;
 }
@@ -409,6 +417,7 @@ export function TVPlayerOverlay({
   preferences,
   screensaverBackdrops,
   onSelectEpisode,
+  onPrewarmNextEpisode,
   onProgress,
   onClose,
 }: TVPlayerOverlayProps) {
@@ -509,6 +518,8 @@ export function TVPlayerOverlay({
       mediaSourceRef.current = null;
       compressorRef.current = null;
       audioCtxRef.current = null;
+      void cancelNativePreDownload();
+      void clearSharedHlsRollingCache();
     };
   }, []);
 
@@ -667,6 +678,21 @@ export function TVPlayerOverlay({
 
   const activeSource = sources[activeSourceIndex] ?? null;
   const subtitleTracks = activeSource?.subtitleTracks ?? [];
+  const prewarmedNextEpKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    prewarmedNextEpKeyRef.current = null;
+  }, [currentSeasonNumber, currentEpisodeNumber]);
+
+  useEffect(() => {
+    const url = activeSource?.url?.trim();
+    if (!url || !/^https?:\/\//i.test(url) || activeSource?.format === 'IFRAME') return;
+    if (isNativeDownloadPluginAvailable()) {
+      const headers = (activeSource as CinestreamSource & { headers?: Record<string, string> })
+        .headers;
+      void startNativePreDownload({ url, ...(headers ? { headers } : {}) });
+    }
+  }, [activeSource]);
 
   const nextEpisode = useMemo(() => {
     if (!seasons.length || typeof currentSeasonNumber !== 'number' || typeof currentEpisodeNumber !== 'number') {
@@ -685,6 +711,24 @@ export function TVPlayerOverlay({
     }
     return null;
   }, [seasons, currentSeasonNumber, currentEpisodeNumber]);
+
+  const maybePrewarmNextEpisode = useCallback(
+    (currentTime: number, duration: number) => {
+      if (!nextEpisode || !onPrewarmNextEpisode) return;
+      const shouldPrewarm =
+        (duration > 60 && duration - currentTime <= 150) ||
+        (duration > 0 && currentTime / duration >= 0.85);
+      if (!shouldPrewarm) return;
+      const key = `${nextEpisode.seasonNumber}:${nextEpisode.episodeNumber}`;
+      if (prewarmedNextEpKeyRef.current !== key) {
+        prewarmedNextEpKeyRef.current = key;
+        onPrewarmNextEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
+      }
+    },
+    [nextEpisode, onPrewarmNextEpisode],
+  );
+  const maybePrewarmNextEpisodeRef = useRef(maybePrewarmNextEpisode);
+  maybePrewarmNextEpisodeRef.current = maybePrewarmNextEpisode;
 
   const showEpisodesButton = seasons.length > 0;
   const showCastButton = cast.length > 0;
@@ -1206,6 +1250,13 @@ export function TVPlayerOverlay({
           return;
         }
 
+        if (res.completed) {
+          if (activeSource?.url) {
+            void evictNativePreDownload(activeSource.url);
+          }
+          void clearSharedHlsRollingCache();
+        }
+
         if (res.completed && nextEpisode && preferences.autoplayNextEpisode && onSelectEpisode) {
           onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
           return;
@@ -1296,6 +1347,7 @@ export function TVPlayerOverlay({
         lastKnownPositionRef.current = posSec;
         seekBarRef.current?.syncTime(posSec, durSec);
         refreshActiveSubtitleOverlay(posSec);
+        maybePrewarmNextEpisodeRef.current(posSec, durSec);
         const now = Date.now();
         if (onProgress && durSec > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
           lastSavedProgressAtRef.current = now;
@@ -1304,6 +1356,10 @@ export function TVPlayerOverlay({
       },
       onEnded: () => {
         if (cancelled) return;
+        if (activeSource?.url) {
+          void evictNativePreDownload(activeSource.url);
+        }
+        void clearSharedHlsRollingCache();
         const dur = seekBarRef.current?.getPosition().duration ?? 0;
         if (onProgress && dur > 0) {
           lastSavedProgressAtRef.current = Date.now();
@@ -1771,6 +1827,8 @@ export function TVPlayerOverlay({
 
   const handleClose = useCallback(() => {
     flushCurrentProgress();
+    void cancelNativePreDownload();
+    void clearSharedHlsRollingCache();
     onClose();
   }, [flushCurrentProgress, onClose]);
 
@@ -2513,6 +2571,7 @@ export function TVPlayerOverlay({
           }
           seekBarRef.current?.syncTime(t, d);
           refreshActiveSubtitleOverlay(t);
+          maybePrewarmNextEpisode(t, d);
           const shouldShowSkip = seasons.length > 0 && t >= 5 && t <= 180;
           if (shouldShowSkip !== showSkipIntroRef.current) {
             setShowSkipIntro(shouldShowSkip);
@@ -2543,6 +2602,10 @@ export function TVPlayerOverlay({
           }
         }}
         onEnded={(e) => {
+          if (activeSource?.url) {
+            void evictNativePreDownload(activeSource.url);
+          }
+          void clearSharedHlsRollingCache();
           const d = e.currentTarget.duration || 0;
           if (onProgress && d > 0) {
             lastSavedProgressAtRef.current = Date.now();

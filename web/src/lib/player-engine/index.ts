@@ -5,6 +5,8 @@ export * from './platform-engines';
 export * from './html5-adapter';
 export * from './tizen-avplay-adapter';
 export * from './android-native-adapter';
+export * from './hls-rolling-cache';
+export * from './next-episode-prewarmer';
 
 function findMatchingTrack(
   candidates: PlayerTrack[],

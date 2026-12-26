@@ -1,6 +1,7 @@
 package br.com.cinematch.app;
 
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -45,8 +46,7 @@ import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.util.UnstableApi;
-import androidx.media3.datasource.DefaultDataSource;
-import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.DataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -118,6 +118,7 @@ public class NativePlayerActivity extends AppCompatActivity {
     private long lastKnownPositionMs = 0L;
     private long lastKnownDurationMs = 0L;
     private boolean playbackCompleted = false;
+    private boolean cacheEvicted = false;
     private boolean isUserSeeking = false;
     private boolean osdVisible = true;
     private boolean resultDelivered = false;
@@ -569,21 +570,19 @@ public class NativePlayerActivity extends AppCompatActivity {
         videoContainer.addView(exoPlayerView);
 
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15000, 50000, 1500, 3000)
+            .setBufferDurationsMs(20000, 60000, 1500, 3000)
             .build();
 
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             .setEnableDecoderFallback(true);
 
-        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(20000);
-        if (!requestHeaders.isEmpty()) {
-            httpFactory.setDefaultRequestProperties(requestHeaders);
-        }
-        DefaultDataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(this, httpFactory);
+        boolean isLocalFile = isLocalStream();
+        DataSource.Factory dataSourceFactory = ClaquetMediaCacheManager.buildPlaybackDataSourceFactory(
+            this,
+            requestHeaders,
+            isLocalFile
+        );
 
         exoPlayer = new ExoPlayer.Builder(this, renderersFactory)
             .setLoadControl(loadControl)
@@ -633,6 +632,7 @@ public class NativePlayerActivity extends AppCompatActivity {
                     if (lastKnownDurationMs > 0L) {
                         lastKnownPositionMs = lastKnownDurationMs;
                     }
+                    evictPreDownloadIfCompleted();
                     finishWithResult();
                 }
             }
@@ -764,6 +764,7 @@ public class NativePlayerActivity extends AppCompatActivity {
                             if (lastKnownDurationMs > 0L) {
                                 lastKnownPositionMs = lastKnownDurationMs;
                             }
+                            evictPreDownloadIfCompleted();
                             finishWithResult();
                         });
                         break;
@@ -1343,7 +1344,24 @@ public class NativePlayerActivity extends AppCompatActivity {
         mainHandler.removeCallbacksAndMessages(null);
         releaseExoPlayer();
         releaseLibVlc();
+        if (playbackCompleted && !isLocalStream()) {
+            evictPreDownloadIfCompleted();
+        }
         super.onDestroy();
+    }
+
+    private boolean isLocalStream() {
+        return streamUrl != null && (streamUrl.startsWith("file://") || streamUrl.startsWith("content://"));
+    }
+
+    private void evictPreDownloadIfCompleted() {
+        if (cacheEvicted || !playbackCompleted || isLocalStream() || TextUtils.isEmpty(streamUrl)) {
+            return;
+        }
+        cacheEvicted = true;
+        final Context appCtx = getApplicationContext();
+        final String urlToEvict = streamUrl;
+        ClaquetMediaCacheManager.evictUrlAsync(appCtx, urlToEvict);
     }
 
     private void finishWithResult() {

@@ -1,0 +1,453 @@
+import type {
+  HlsConfig,
+  Loader,
+  LoaderCallbacks,
+  LoaderConfiguration,
+  LoaderContext,
+  LoaderResponse,
+  LoaderStats,
+} from 'hls.js';
+import { detectPlayerPlatform } from './platform-engines';
+
+const CACHE_STORAGE_NAME = 'claquet-hls-rolling-v1';
+
+export const LOW_SPEC_TV_CACHE_BYTES = 40 * 1024 * 1024; // 40 MB
+export const STANDARD_TV_CACHE_BYTES = 110 * 1024 * 1024; // 110 MB
+export const DESKTOP_WEB_CACHE_BYTES = 160 * 1024 * 1024; // 160 MB
+
+export interface HlsRollingCacheEntry {
+  data: ArrayBuffer;
+  size: number;
+  createdAt: number;
+  url: string;
+}
+
+export interface HlsRollingCacheStats {
+  usedBytes: number;
+  maxBytes: number;
+  entryCount: number;
+  hits: number;
+  misses: number;
+  evictions: number;
+}
+
+export interface HlsRollingCacheOptions {
+  maxBytes?: number;
+  enableCacheStorage?: boolean;
+  cacheName?: string;
+}
+
+export function isSmartTv(): boolean {
+  const platform = detectPlayerPlatform();
+  if (platform === 'tizen' || platform === 'webos' || platform === 'android-tv') {
+    return true;
+  }
+  if (typeof navigator !== 'undefined') {
+    const ua = navigator.userAgent || '';
+    return /SmartTV|SMART-TV|Tizen|Web0S|webOS|NetCast|BRAVIA|AFT[A-Z0-9]|AndroidTV|Android TV|GoogleTV|HbbTV/i.test(
+      ua,
+    );
+  }
+  return false;
+}
+
+export function isLowSpecTv(): boolean {
+  if (!isSmartTv()) return false;
+  if (typeof navigator === 'undefined') return false;
+
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) {
+    return true;
+  }
+  if (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 2) {
+    return true;
+  }
+
+  const ua = nav.userAgent || '';
+  if (/Tizen\s+[1-5]\./i.test(ua) || /Web0S;\s*Linux\/SmartTV/i.test(ua)) {
+    const chromeMatch = ua.match(/Chrome\/(\d+)/i);
+    if (chromeMatch && Number(chromeMatch[1]) < 80) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function getDefaultRollingCacheBudgetBytes(): number {
+  if (isLowSpecTv()) return LOW_SPEC_TV_CACHE_BYTES;
+  if (isSmartTv()) return STANDARD_TV_CACHE_BYTES;
+  return DESKTOP_WEB_CACHE_BYTES;
+}
+
+function canUseCacheStorage(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.location?.protocol === 'file:') return false;
+  return typeof caches !== 'undefined' && typeof caches.open === 'function';
+}
+
+export class HlsRollingCache {
+  readonly maxBytes: number;
+  private readonly cacheName: string;
+  private readonly enableCacheStorage: boolean;
+  private readonly entries = new Map<string, HlsRollingCacheEntry>();
+  private readonly inFlight = new Set<string>();
+  private usedBytes = 0;
+  private hits = 0;
+  private misses = 0;
+  private evictions = 0;
+
+  constructor(options?: HlsRollingCacheOptions | number) {
+    if (typeof options === 'number') {
+      this.maxBytes = Math.max(1024, Math.floor(options));
+      this.enableCacheStorage = true;
+      this.cacheName = CACHE_STORAGE_NAME;
+    } else {
+      this.maxBytes = Math.max(
+        1024,
+        Math.floor(options?.maxBytes ?? getDefaultRollingCacheBudgetBytes()),
+      );
+      this.enableCacheStorage = options?.enableCacheStorage ?? true;
+      this.cacheName = options?.cacheName ?? CACHE_STORAGE_NAME;
+    }
+  }
+
+  has(url: string): boolean {
+    return this.entries.has(url);
+  }
+
+  get(url: string): ArrayBuffer | null {
+    const entry = this.entries.get(url);
+    if (!entry) {
+      this.misses += 1;
+      return null;
+    }
+    // Refresh LRU order
+    this.entries.delete(url);
+    this.entries.set(url, entry);
+    this.hits += 1;
+    return entry.data;
+  }
+
+  set(url: string, data: ArrayBuffer): boolean {
+    if (!url || !data) return false;
+    const size = data.byteLength;
+    if (size <= 0 || size > this.maxBytes) {
+      return false;
+    }
+
+    const existing = this.entries.get(url);
+    if (existing) {
+      this.usedBytes = Math.max(0, this.usedBytes - existing.size);
+      this.entries.delete(url);
+    }
+
+    while (this.usedBytes + size > this.maxBytes && this.entries.size > 0) {
+      const oldestKey = this.entries.keys().next().value;
+      if (typeof oldestKey !== 'string') break;
+      const oldest = this.entries.get(oldestKey);
+      this.entries.delete(oldestKey);
+      if (oldest) {
+        this.usedBytes = Math.max(0, this.usedBytes - oldest.size);
+      }
+      this.evictions += 1;
+      this.deleteFromCacheStorage(oldestKey);
+    }
+
+    this.entries.set(url, {
+      data,
+      size,
+      createdAt: Date.now(),
+      url,
+    });
+    this.usedBytes += size;
+    this.mirrorToCacheStorage(url, data);
+    return true;
+  }
+
+  evictWatched(url: string): boolean {
+    const existing = this.entries.get(url);
+    if (!existing) return false;
+    this.entries.delete(url);
+    this.usedBytes = Math.max(0, this.usedBytes - existing.size);
+    this.evictions += 1;
+    this.deleteFromCacheStorage(url);
+    return true;
+  }
+
+  async prefetchUrls(urls: string[], signal?: AbortSignal): Promise<number> {
+    if (!Array.isArray(urls) || urls.length === 0) return 0;
+    if (typeof fetch !== 'function') return 0;
+
+    let cachedCount = 0;
+    const uniqueUrls = Array.from(
+      new Set(urls.filter((u) => typeof u === 'string' && u.length > 0)),
+    );
+
+    const tasks = uniqueUrls.map(async (url) => {
+      if (signal?.aborted) return;
+      if (this.entries.has(url) || this.inFlight.has(url)) return;
+
+      this.inFlight.add(url);
+      try {
+        const response = await fetch(url, { signal });
+        if (!response.ok || signal?.aborted) return;
+        const buffer = await response.arrayBuffer();
+        if (signal?.aborted) return;
+        if (this.set(url, buffer)) {
+          cachedCount += 1;
+        }
+      } catch {
+        // Ignore network/abort/CORS errors during background prefetch
+      } finally {
+        this.inFlight.delete(url);
+      }
+    });
+
+    await Promise.all(tasks);
+    return cachedCount;
+  }
+
+  async clear(): Promise<void> {
+    this.entries.clear();
+    this.inFlight.clear();
+    this.usedBytes = 0;
+
+    if (this.enableCacheStorage && canUseCacheStorage()) {
+      try {
+        await caches.delete(this.cacheName);
+      } catch {
+        // Ignore CacheStorage teardown errors
+      }
+    }
+  }
+
+  getStats(): HlsRollingCacheStats {
+    return {
+      usedBytes: this.usedBytes,
+      maxBytes: this.maxBytes,
+      entryCount: this.entries.size,
+      hits: this.hits,
+      misses: this.misses,
+      evictions: this.evictions,
+    };
+  }
+
+  private mirrorToCacheStorage(url: string, data: ArrayBuffer): void {
+    if (!this.enableCacheStorage || !canUseCacheStorage()) return;
+    if (!/^https?:\/\//i.test(url)) return;
+
+    try {
+      const clone = data.slice(0);
+      void caches
+        .open(this.cacheName)
+        .then((cache) =>
+          cache.put(
+            url,
+            new Response(clone, {
+              headers: { 'Content-Type': 'application/octet-stream' },
+            }),
+          ),
+        )
+        .catch(() => {
+          // Ignore quota or opaque storage errors on Smart TVs
+        });
+    } catch {
+      // Ignore
+    }
+  }
+
+  private deleteFromCacheStorage(url: string): void {
+    if (!this.enableCacheStorage || !canUseCacheStorage()) return;
+    if (!/^https?:\/\//i.test(url)) return;
+
+    try {
+      void caches
+        .open(this.cacheName)
+        .then((cache) => cache.delete(url))
+        .catch(() => {
+          // ignore
+        });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+let sharedRollingCache: HlsRollingCache | null = null;
+
+export function getSharedHlsRollingCache(): HlsRollingCache {
+  if (!sharedRollingCache) {
+    sharedRollingCache = new HlsRollingCache();
+  }
+  return sharedRollingCache;
+}
+
+export async function clearSharedHlsRollingCache(): Promise<void> {
+  if (!sharedRollingCache) return;
+  await sharedRollingCache.clear();
+}
+
+export function parseHlsMediaPlaylistSegments(
+  playlistText: string,
+  baseUrl: string,
+): string[] {
+  if (!playlistText || typeof playlistText !== 'string') return [];
+
+  const segments: string[] = [];
+  const lines = playlistText.split(/\r?\n/);
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+
+    try {
+      const resolved = new URL(line, baseUrl).toString();
+      segments.push(resolved);
+    } catch {
+      // Skip malformed segment URI
+    }
+  }
+
+  return segments;
+}
+
+export interface CreateRollingCacheHlsConfigOptions {
+  lowSpec?: boolean;
+  startPosition?: number;
+  isFileProtocol?: boolean;
+  DefaultLoader?: new (config: HlsConfig) => Loader<LoaderContext>;
+  cache?: HlsRollingCache;
+  lookaheadSegments?: number;
+}
+
+export function createRollingCacheHlsConfig(
+  opts?: CreateRollingCacheHlsConfigOptions,
+): Partial<HlsConfig> {
+  const lowSpec = opts?.lowSpec ?? isLowSpecTv();
+  const isFileProtocol =
+    opts?.isFileProtocol ??
+    (typeof window !== 'undefined' && window.location?.protocol === 'file:');
+  const startPosition =
+    typeof opts?.startPosition === 'number' && Number.isFinite(opts.startPosition)
+      ? opts.startPosition
+      : -1;
+  const cache = opts?.cache ?? getSharedHlsRollingCache();
+  const lookaheadCount = Math.max(1, opts?.lookaheadSegments ?? 3);
+
+  const config: Partial<HlsConfig> = {
+    enableWorker: !isFileProtocol,
+    startPosition,
+    maxBufferLength: lowSpec ? 30 : 60,
+    maxMaxBufferLength: lowSpec ? 45 : 90,
+    backBufferLength: 15,
+    maxBufferSize: lowSpec ? 30 * 1024 * 1024 : 75 * 1024 * 1024,
+    startFragPrefetch: true,
+  };
+
+  const DefaultLoader = opts?.DefaultLoader;
+  if (typeof DefaultLoader === 'function') {
+    let knownSegments: string[] = [];
+
+    const prefetchUpcoming = (currentUrl: string) => {
+      if (knownSegments.length === 0) return;
+      const idx = knownSegments.indexOf(currentUrl);
+      if (idx < 0) return;
+      const upcoming = knownSegments.slice(idx + 1, idx + 1 + lookaheadCount);
+      if (upcoming.length > 0) {
+        void cache.prefetchUrls(upcoming);
+      }
+    };
+
+    class RollingCachePlaylistLoader extends DefaultLoader {
+      override load(
+        context: LoaderContext,
+        loaderConfig: LoaderConfiguration,
+        callbacks: LoaderCallbacks<LoaderContext>,
+      ): void {
+        const wrappedCallbacks: LoaderCallbacks<LoaderContext> = {
+          ...callbacks,
+          onSuccess: (
+            response: LoaderResponse,
+            stats: LoaderStats,
+            ctx: LoaderContext,
+            networkDetails: Parameters<LoaderCallbacks<LoaderContext>['onSuccess']>[3],
+          ) => {
+            if (typeof response?.data === 'string' && response.data.includes('#EXTINF')) {
+              const base = response.url || ctx.url;
+              const parsed = parseHlsMediaPlaylistSegments(response.data, base);
+              if (parsed.length > 0) {
+                knownSegments = parsed;
+              }
+            }
+            callbacks.onSuccess(response, stats, ctx, networkDetails);
+          },
+        };
+        super.load(context, loaderConfig, wrappedCallbacks);
+      }
+    }
+
+    class RollingCacheFragmentLoader extends DefaultLoader {
+      override load(
+        context: LoaderContext,
+        loaderConfig: LoaderConfiguration,
+        callbacks: LoaderCallbacks<LoaderContext>,
+      ): void {
+        const url = context?.url;
+        const cached = url ? cache.get(url) : null;
+
+        if (cached && url) {
+          const now =
+            typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const stats: LoaderStats = {
+            aborted: false,
+            loaded: cached.byteLength,
+            retry: 0,
+            total: cached.byteLength,
+            chunkCount: 1,
+            bwEstimate: 0,
+            loading: { start: now, first: now, end: now },
+            parsing: { start: now, end: now },
+            buffering: { start: now, first: now, end: now },
+          };
+
+          Promise.resolve().then(() => {
+            callbacks.onSuccess(
+              { url, data: cached.slice(0) },
+              stats,
+              context,
+              null,
+            );
+            prefetchUpcoming(url);
+          });
+          return;
+        }
+
+        const wrappedCallbacks: LoaderCallbacks<LoaderContext> = {
+          ...callbacks,
+          onSuccess: (
+            response: LoaderResponse,
+            stats: LoaderStats,
+            ctx: LoaderContext,
+            networkDetails: Parameters<LoaderCallbacks<LoaderContext>['onSuccess']>[3],
+          ) => {
+            if (url && response?.data instanceof ArrayBuffer) {
+              cache.set(url, response.data.slice(0));
+            }
+            callbacks.onSuccess(response, stats, ctx, networkDetails);
+            if (url) {
+              prefetchUpcoming(url);
+            }
+          },
+        };
+
+        super.load(context, loaderConfig, wrappedCallbacks);
+      }
+    }
+
+    config.pLoader = RollingCachePlaylistLoader as unknown as HlsConfig['pLoader'];
+    config.fLoader = RollingCacheFragmentLoader as unknown as HlsConfig['fLoader'];
+  }
+
+  return config;
+}

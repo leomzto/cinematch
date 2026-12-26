@@ -9,6 +9,7 @@ import {
   Cast,
   CheckCircle2,
   Copy,
+  Download,
   ExternalLink,
   Gauge,
   Info,
@@ -70,6 +71,7 @@ import {
 import { loadSubtitleTrack } from '@/lib/subtitle-loader';
 import {
   buildExternalWebPlayerUrl,
+  clearSharedHlsRollingCache,
   detectPlayerPlatform,
   getEngineDisplayLabel,
   hasAndroidNativePlayerBridge,
@@ -77,10 +79,25 @@ import {
   launchAndroidNativePlayer,
   type PlayerEngineId,
 } from '@/lib/player-engine';
+import {
+  cancelNativePreDownload,
+  evictNativePreDownload,
+  isNativeDownloadPluginAvailable,
+  isOfflineDownloadSupported,
+  startNativePreDownload,
+  startOfflineDownload,
+  subscribeOfflineDownloadProgress,
+  type OfflineDownloadItem,
+} from '@/lib/native-downloads';
 
 export interface CineStreamPlayerProps {
   title: string;
   subtitle?: string;
+  contentId?: string;
+  posterUrl?: string;
+  mediaType?: 'movie' | 'series';
+  seasonNumber?: number;
+  episodeNumber?: number;
   sources: CinestreamSource[];
   audioNotice?: string;
   initialPositionSeconds?: number;
@@ -111,6 +128,7 @@ export interface CineStreamPlayerProps {
     meta?: { platform: string; watchedAt: string },
   ) => void;
   onNextEpisode?: () => void;
+  onPrewarmNextEpisode?: () => void;
   hasNextEpisode?: boolean;
   cast?: Array<{
     id?: number;
@@ -187,6 +205,11 @@ function buildSubtitleTrackKeys(tracks: CinestreamSource['subtitleTracks']): str
 export function CineStreamPlayer({
   title,
   subtitle,
+  contentId,
+  posterUrl,
+  mediaType,
+  seasonNumber,
+  episodeNumber,
   sources,
   audioNotice,
   initialPositionSeconds = 0,
@@ -196,6 +219,7 @@ export function CineStreamPlayer({
   onProgress,
   onPlaybackComplete,
   onNextEpisode,
+  onPrewarmNextEpisode,
   hasNextEpisode = false,
   cast,
   onQuickRate,
@@ -350,6 +374,9 @@ export function CineStreamPlayer({
   const [playerMenuOpen, setPlayerMenuOpen] = useState(false);
   const [playerToast, setPlayerToast] = useState<string | null>(null);
   const playerToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prewarmTriggeredForRef = useRef<string | null>(null);
+  const [offlineSupported, setOfflineSupported] = useState(false);
+  const [offlineDownload, setOfflineDownload] = useState<OfflineDownloadItem | null>(null);
   const { session: castSession } = useClaquetCast();
 
   const showPlayerToast = useCallback((message: string) => {
@@ -368,6 +395,118 @@ export function CineStreamPlayer({
   }, []);
 
   const activeSource = sources[activeSourceIndex] ?? null;
+
+  const prewarmEpisodeKey = useMemo(
+    () =>
+      `${contentId ?? title}:${seasonNumber ?? expectedMedia?.seasonNumber ?? 0}:${episodeNumber ?? expectedMedia?.episodeNumber ?? 0}:${subtitle ?? ''}`,
+    [
+      contentId,
+      title,
+      seasonNumber,
+      episodeNumber,
+      expectedMedia?.seasonNumber,
+      expectedMedia?.episodeNumber,
+      subtitle,
+    ],
+  );
+
+  // Check Android Mobile offline download support on mount
+  useEffect(() => {
+    let cancelled = false;
+    void isOfflineDownloadSupported().then((supported) => {
+      if (!cancelled) setOfflineSupported(supported);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Subscribe to offline download progress events
+  useEffect(() => {
+    if (!offlineSupported) return undefined;
+    return subscribeOfflineDownloadProgress((item) => {
+      setOfflineDownload((prev) => {
+        if (
+          (prev?.id && item.id === prev.id) ||
+          (activeSource?.url && item.url === activeSource.url)
+        ) {
+          return item;
+        }
+        return prev;
+      });
+    });
+  }, [offlineSupported, activeSource?.url]);
+
+  // Reset tracked offline download status when switching to a different stream URL
+  useEffect(() => {
+    setOfflineDownload((prev) => {
+      if (!prev || !activeSource?.url) return null;
+      return prev.url === activeSource.url ? prev : null;
+    });
+  }, [activeSource?.url]);
+
+  // Automatic native pre-download for remote HTTP(S) streams on Android APK (Mobile & TV)
+  useEffect(() => {
+    if (
+      !activeSource ||
+      activeSource.format === 'IFRAME' ||
+      !/^https?:\/\//i.test(activeSource.url) ||
+      !isNativeDownloadPluginAvailable()
+    ) {
+      return undefined;
+    }
+    const sourceHeaders = (
+      activeSource as CinestreamSource & { headers?: Record<string, string> }
+    ).headers;
+    void startNativePreDownload({
+      url: activeSource.url,
+      headers: sourceHeaders,
+      contentId,
+    });
+    return undefined;
+  }, [activeSource, contentId]);
+
+  // Cancel any active native pre-download on unmount
+  useEffect(() => {
+    return () => {
+      void cancelNativePreDownload();
+    };
+  }, []);
+
+  const handleStartOfflineDownload = useCallback(async () => {
+    if (!activeSource?.url || activeSource.format === 'IFRAME') return;
+    const sourceHeaders = (
+      activeSource as CinestreamSource & { headers?: Record<string, string> }
+    ).headers;
+    const item = await startOfflineDownload({
+      contentId,
+      title,
+      subtitle,
+      posterUrl,
+      mediaType: mediaType === 'series' ? 'tv' : 'movie',
+      season: seasonNumber,
+      episode: episodeNumber,
+      url: activeSource.url,
+      headers: sourceHeaders,
+      format: activeSource.format,
+    });
+    setOfflineDownload(item);
+    if (item.status === 'failed') {
+      showPlayerToast(item.error || 'Falha ao iniciar download offline.');
+    } else {
+      showPlayerToast('Download offline iniciado!');
+    }
+  }, [
+    activeSource,
+    contentId,
+    title,
+    subtitle,
+    posterUrl,
+    mediaType,
+    seasonNumber,
+    episodeNumber,
+    showPlayerToast,
+  ]);
 
   // Load persisted subtitle customization & zoom mode on mount
   useEffect(() => {
@@ -1593,6 +1732,10 @@ export function CineStreamPlayer({
           });
           if (res.completed && !completedEmittedRef.current) {
             completedEmittedRef.current = true;
+            if (activeSource.url) {
+              void evictNativePreDownload(activeSource.url);
+            }
+            void clearSharedHlsRollingCache();
             onPlaybackComplete?.(durSec || posSec, {
               platform: detectPlaybackPlatform(),
               watchedAt: new Date().toISOString(),
@@ -1799,6 +1942,36 @@ export function CineStreamPlayer({
             >
               <MonitorPlay className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
               <span>Player: {getEngineDisplayLabel(activeEngine)}</span>
+            </button>
+          ) : null}
+
+          {/* Botão Baixar Offline (Android Mobile APK) */}
+          {offlineSupported && activeSource.format !== 'IFRAME' && activeSource.url ? (
+            <button
+              type="button"
+              data-testid="cinestream-offline-download-btn"
+              disabled={
+                offlineDownload?.status === 'downloading' ||
+                offlineDownload?.status === 'queued' ||
+                offlineDownload?.status === 'completed'
+              }
+              onClick={() => void handleStartOfflineDownload()}
+              aria-label="Baixar para assistir offline"
+              className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-75 ${
+                offlineDownload?.status === 'completed'
+                  ? 'border-emerald-500/40 bg-emerald-950/60 text-emerald-300'
+                  : 'border-white/15 bg-[#121928]/95 text-slate-100 hover:border-[var(--primary)]/60 hover:text-white'
+              }`}
+            >
+              <Download className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+              <span>
+                {offlineDownload?.status === 'completed'
+                  ? 'Salvo'
+                  : offlineDownload?.status === 'downloading' ||
+                      offlineDownload?.status === 'queued'
+                    ? `Baixando ${Math.round(offlineDownload.progress)}%`
+                    : 'Baixar'}
+              </span>
             </button>
           ) : null}
         </div>
@@ -2182,6 +2355,15 @@ export function CineStreamPlayer({
               }
               setCurrentTime(pos);
               setDuration(dur);
+              if (
+                hasNextEpisode &&
+                onPrewarmNextEpisode &&
+                prewarmTriggeredForRef.current !== prewarmEpisodeKey &&
+                ((dur > 60 && dur - pos <= 150) || (dur > 0 && pos / dur >= 0.85))
+              ) {
+                prewarmTriggeredForRef.current = prewarmEpisodeKey;
+                onPrewarmNextEpisode();
+              }
               const now = Date.now();
               if (now - lastTimeUpdateProgressRef.current >= 4000) {
                 lastTimeUpdateProgressRef.current = now;
@@ -2194,6 +2376,10 @@ export function CineStreamPlayer({
             onEnded={() => {
               if (isChangingEpisodeRef.current) return;
               setPlaying(false);
+              if (activeSource?.url) {
+                void evictNativePreDownload(activeSource.url);
+              }
+              void clearSharedHlsRollingCache();
               handleMarkComplete();
               if (sleepTimerMode === 'episode') {
                 setSleepTimerMode('off');

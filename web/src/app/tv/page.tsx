@@ -51,6 +51,12 @@ import {
   type CinestreamTrailerInfo,
 } from '@/lib/cinestream-api';
 import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
+import {
+  clearPrewarmedEpisodes,
+  getPrewarmedEpisode,
+  prewarmNextEpisode,
+  type PrewarmableStream,
+} from '@/lib/player-engine';
 import { MobileBottomNav, MobileTopBar } from '@/components/tv/MobileBottomNav';
 import { MediaCard } from '@/components/tv/MediaCard';
 import { MediaRail } from '@/components/tv/MediaRail';
@@ -263,6 +269,8 @@ export default function ClaquetTvPage() {
     episodeNumber?: number;
     cast?: Array<{ id?: number; name: string; character?: string | null; profilePath?: string | null }>;
   } | null>(null);
+  const activePlayerContentIdRef = useRef<number | null>(null);
+  activePlayerContentIdRef.current = playerState?.contentId ?? null;
 
   // Confirmação PT-BR -> Inglês quando disparado direto do Hero / Continuar Assistindo
   const [directEnglishModal, setDirectEnglishModal] = useState<{
@@ -1871,6 +1879,9 @@ export default function ClaquetTvPage() {
       overrideEpisode?: number,
       initialPos = 0,
     ) => {
+      if (activePlayerContentIdRef.current !== null && activePlayerContentIdRef.current !== item.id) {
+        clearPrewarmedEpisodes();
+      }
       setLoadingDirectPlay(true);
       try {
         let seasons: CinestreamSeasonInfo[] = [];
@@ -1893,11 +1904,21 @@ export default function ClaquetTvPage() {
           }));
         const castPayload = castList.length > 0 ? castList : undefined;
 
-        const streamsRes = await getCinestreamAddonStreams(item.id, {
-          season: item.type === 'SERIES' ? seasonNum : undefined,
-          episode: item.type === 'SERIES' ? episodeNum : undefined,
-        });
-        const sources = streamsRes.playableSources;
+        const prewarmKey =
+          item.type === 'SERIES' && seasonNum && episodeNum
+            ? `${item.id}:S${seasonNum}:E${episodeNum}`
+            : null;
+        const prewarmed = prewarmKey ? getPrewarmedEpisode(prewarmKey) : null;
+        let sources: CinestreamSource[];
+        if (prewarmed && prewarmed.streams.length > 0) {
+          sources = prewarmed.streams as unknown as CinestreamSource[];
+        } else {
+          const streamsRes = await getCinestreamAddonStreams(item.id, {
+            season: item.type === 'SERIES' ? seasonNum : undefined,
+            episode: item.type === 'SERIES' ? episodeNum : undefined,
+          });
+          sources = streamsRes.playableSources;
+        }
 
         if (sources.length === 0) {
           setDetailItem(item);
@@ -1954,6 +1975,29 @@ export default function ClaquetTvPage() {
       }
     },
     [preferences.preferredAudio, preferences.preferredAudioMode],
+  );
+
+  const handlePrewarmNextEpisode = useCallback(
+    (nextSeason: number, nextEp: number) => {
+      const contentId = activePlayerContentIdRef.current;
+      if (!contentId) return;
+      const key = `${contentId}:S${nextSeason}:E${nextEp}`;
+      void prewarmNextEpisode({
+        key,
+        preferredAudioMode: preferences.preferredAudioMode,
+        resolveStreams: async () => {
+          const streamsRes = await getCinestreamAddonStreams(contentId, {
+            season: nextSeason,
+            episode: nextEp,
+          });
+          return streamsRes.playableSources.map((s) => ({
+            ...s,
+            isDubbed: s.hasPtBrAudio,
+          })) as unknown as PrewarmableStream[];
+        },
+      });
+    },
+    [preferences.preferredAudioMode],
   );
 
   const handleSelectContinueItem = useCallback(
@@ -2866,6 +2910,12 @@ export default function ClaquetTvPage() {
           }}
           onStartPlayback={(payload) => {
             const currentDetail = detailItem;
+            if (
+              activePlayerContentIdRef.current !== null &&
+              activePlayerContentIdRef.current !== currentDetail.id
+            ) {
+              clearPrewarmedEpisodes();
+            }
             setDetailItem(null);
             setPlayerState({
               contentId: currentDetail.id,
@@ -2901,7 +2951,39 @@ export default function ClaquetTvPage() {
           cast={playerState.cast}
           preferences={preferences}
           screensaverBackdrops={allBackdrops}
+          onPrewarmNextEpisode={handlePrewarmNextEpisode}
           onSelectEpisode={(seasonNum, epNum) => {
+            const prewarmKey = `${playerState.contentId}:S${seasonNum}:E${epNum}`;
+            const prewarmed = getPrewarmedEpisode(prewarmKey);
+            if (prewarmed && prewarmed.streams.length > 0) {
+              const prewarmedSources = prewarmed.streams as unknown as CinestreamSource[];
+              const { ptBrSources, nonPtBrSources, hasPtBrAudio } =
+                partitionSourcesByPtBr(prewarmedSources);
+              const preferOriginal =
+                preferences.preferredAudioMode === 'legendado' ||
+                preferences.preferredAudio === 'en';
+              const orderedSources = preferOriginal
+                ? [...nonPtBrSources, ...ptBrSources]
+                : hasPtBrAudio
+                  ? [...ptBrSources, ...nonPtBrSources]
+                  : nonPtBrSources;
+              if (orderedSources.length > 0) {
+                setPlayerState((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        subtitle: `Temporada ${seasonNum} · Episódio ${epNum}`,
+                        sources: orderedSources,
+                        initialSourceIndex: 0,
+                        initialPositionSeconds: 0,
+                        seasonNumber: seasonNum,
+                        episodeNumber: epNum,
+                      }
+                    : null,
+                );
+                return;
+              }
+            }
             const targetItem: TVCatalogRailItem = {
               id: playerState.contentId,
               tmdbId: playerState.contentId,
@@ -3022,6 +3104,7 @@ export default function ClaquetTvPage() {
             pendingProgressSyncRef.current = syncPlaybackProgressToServer(entry);
           }}
           onClose={() => {
+            clearPrewarmedEpisodes();
             setPlayerState(null);
             setTimeout(() => {
               if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
@@ -3097,6 +3180,12 @@ export default function ClaquetTvPage() {
                 onClick={() => {
                   const modal = directEnglishModal;
                   if (!modal.item) return;
+                  if (
+                    activePlayerContentIdRef.current !== null &&
+                    activePlayerContentIdRef.current !== modal.item.id
+                  ) {
+                    clearPrewarmedEpisodes();
+                  }
                   setDirectEnglishModal({
                     open: false,
                     item: null,

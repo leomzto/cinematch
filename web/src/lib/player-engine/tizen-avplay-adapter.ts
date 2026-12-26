@@ -56,6 +56,7 @@ export interface TizenAvPlayApi {
   setSilentSubtitle?: (silent: boolean) => void;
   setExternalSubtitlePath?: (path: string) => void;
   setStreamingProperty?: (propertyType: string, param: string) => void;
+  setBufferingParam?: (option: string, unit: string, amount: number) => void;
 }
 
 interface TizenWindow extends Window {
@@ -142,6 +143,30 @@ export class TizenAvPlayAdapter implements PlayerEngine {
 
       avplay.setDisplayRect(0, 0, 1920, 1080);
       avplay.setDisplayMethod('PLAYER_DISPLAY_MODE_FULL_SCREEN');
+
+      try {
+        avplay.setBufferingParam?.(
+          'PLAYER_BUFFER_FOR_PLAY',
+          'PLAYER_BUFFER_SIZE_IN_SECOND',
+          6,
+        );
+      } catch {
+        // Alguns modelos Tizen antigos não suportam setBufferingParam
+      }
+      try {
+        avplay.setBufferingParam?.(
+          'PLAYER_BUFFER_FOR_RESUME',
+          'PLAYER_BUFFER_SIZE_IN_SECOND',
+          15,
+        );
+      } catch {
+        // Alguns modelos Tizen antigos não suportam setBufferingParam
+      }
+      try {
+        avplay.setStreamingProperty?.('PREBUFFER_MODE', '1');
+      } catch {
+        // Alguns modelos Tizen antigos não suportam PREBUFFER_MODE
+      }
 
       const userAgent =
         source.headers?.['User-Agent'] ?? source.headers?.['user-agent'];

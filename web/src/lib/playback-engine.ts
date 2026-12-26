@@ -6,6 +6,12 @@ import {
   isPtBrLanguage,
   normalizeStreamingLanguageCode,
 } from '@claquet/shared';
+import {
+  clearSharedHlsRollingCache,
+  createRollingCacheHlsConfig,
+} from './player-engine/hls-rolling-cache';
+
+export { clearSharedHlsRollingCache };
 
 export interface PlaybackAudioTrackOption {
   id: string;
@@ -22,6 +28,7 @@ export function cleanupMediaEngines(
   dashRef: { current: MediaPlayerClass | null },
   dashTracksRef?: { current: unknown[] },
   clearVideoSrc = true,
+  clearRollingCache = false,
 ): void {
   if (hlsRef.current) {
     try {
@@ -51,6 +58,9 @@ export function cleanupMediaEngines(
     if (typeof video.load === 'function') {
       video.load();
     }
+  }
+  if (clearRollingCache) {
+    void clearSharedHlsRollingCache();
   }
 }
 
@@ -97,7 +107,12 @@ export async function mountHlsPlayback(opts: MountHlsPlaybackOptions): Promise<v
         startPositionSeconds > 3
           ? startPositionSeconds
           : -1;
-      const hls = new Hls({ enableWorker: !isFileProtocol, startPosition });
+      const hlsConfig = createRollingCacheHlsConfig({
+        startPosition,
+        isFileProtocol,
+        DefaultLoader: Hls.DefaultConfig?.loader,
+      });
+      const hls = new Hls(hlsConfig);
       hlsRef.current = hls;
       let recoveredMediaOnce = false;
       let nativeFallbackTried = false;

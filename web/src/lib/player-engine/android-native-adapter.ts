@@ -33,6 +33,9 @@ interface RawNativePlayerResult {
 }
 
 interface CapacitorClaquetPlayerPlugin {
+  playNative?: (
+    options: AndroidNativePlayerLaunchOptions,
+  ) => Promise<RawNativePlayerResult>;
   play?: (
     options: AndroidNativePlayerLaunchOptions,
   ) => Promise<RawNativePlayerResult>;
@@ -138,9 +141,10 @@ export async function launchAndroidNativePlayer(
   const capPlugin = w?.Capacitor?.Plugins?.ClaquetPlayer;
   const jsBridge = w?.ClaquetNativePlayer;
 
-  if (capPlugin && typeof capPlugin.play === 'function') {
+  const playFn = capPlugin?.playNative ?? capPlugin?.play;
+  if (capPlugin && typeof playFn === 'function') {
     try {
-      const raw = await capPlugin.play(options);
+      const raw = await playFn.call(capPlugin, options);
       return normalizeNativeResult(raw, fallbackEngine, fallbackStartMs);
     } catch (err) {
       return {

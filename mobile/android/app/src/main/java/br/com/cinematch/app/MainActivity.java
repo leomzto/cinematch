@@ -43,6 +43,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ClaquetDlnaPlugin.class);
         registerPlugin(ClaquetUpdaterPlugin.class);
         registerPlugin(ClaquetPlayerPlugin.class);
+        registerPlugin(ClaquetDownloadPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Android TV fica sempre em paisagem; Mobile permite rotação automática/paisagem no player
