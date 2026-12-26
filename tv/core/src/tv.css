@@ -139,6 +139,52 @@ input:focus,
   box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px rgba(0, 100, 255, 0.95) !important;
 }
 
+/* Light Mode: anel de foco adaptativo com alto contraste */
+[data-tv-theme="light"] button:focus,
+[data-tv-theme="light"] a:focus,
+[data-tv-theme="light"] select:focus,
+[data-tv-theme="light"] input:focus,
+[data-tv-theme="light"] [data-tv-focusable="true"]:focus,
+[data-tv-theme="light"] [data-tv-nav]:focus,
+[data-tv-theme="light"] [data-tv-seekbar-focused="true"] {
+  outline: none !important;
+  box-shadow: 0 0 0 3px #0f172a, 0 0 0 6px rgba(0, 100, 255, 0.95) !important;
+}
+
+/* Modo Alto Contraste 10-Foot (webOS / Smart TVs a 3m de distância) */
+[data-tv-high-contrast="true"] button:focus,
+[data-tv-high-contrast="true"] a:focus,
+[data-tv-high-contrast="true"] select:focus,
+[data-tv-high-contrast="true"] input:focus,
+[data-tv-high-contrast="true"] [data-tv-focusable="true"]:focus,
+[data-tv-high-contrast="true"] [data-tv-nav]:focus,
+[data-tv-high-contrast="true"] [data-tv-seekbar-focused="true"],
+[data-tv-high-contrast="true"][data-tv-theme="light"] button:focus,
+[data-tv-high-contrast="true"][data-tv-theme="light"] a:focus,
+[data-tv-high-contrast="true"][data-tv-theme="light"] select:focus,
+[data-tv-high-contrast="true"][data-tv-theme="light"] input:focus,
+[data-tv-high-contrast="true"][data-tv-theme="light"] [data-tv-focusable="true"]:focus,
+[data-tv-high-contrast="true"][data-tv-theme="light"] [data-tv-nav]:focus,
+[data-tv-high-contrast="true"][data-tv-theme="light"] [data-tv-seekbar-focused="true"] {
+  outline: none !important;
+  box-shadow: 0 0 0 4px #ffd60a, 0 0 0 7px #0064ff !important;
+}
+
+[data-tv-high-contrast="true"] [data-tv-focusable="true"],
+[data-tv-high-contrast="true"] [role="dialog"] > div {
+  border-color: rgba(255, 255, 255, 0.45) !important;
+}
+
+[data-tv-high-contrast="true"][data-tv-theme="light"] [data-tv-focusable="true"],
+[data-tv-high-contrast="true"][data-tv-theme="light"] [role="dialog"] > div {
+  border-color: rgba(15, 23, 42, 0.55) !important;
+}
+
+[data-tv-high-contrast="true"] {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
 /* Magic Remote LG webOS: affordance de ponteiro quando cursor está visível */
 [data-webos-cursor="visible"] [data-tv-focusable="true"],
 [data-webos-cursor="visible"] [data-tv-nav],

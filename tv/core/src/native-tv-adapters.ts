@@ -408,9 +408,10 @@ export function initNativeTvAdapters(): void {
         }
       }
       if (
-        (isWebOsEnv && kc === 461 && ev.key !== 'GoBack') ||
-        ev.key === 'XF86Back' ||
-        (kc === 10009 && !ev.defaultPrevented)
+        !ev.defaultPrevented &&
+        ((isWebOsEnv && kc === 461 && ev.key !== 'GoBack') ||
+          ev.key === 'XF86Back' ||
+          kc === 10009)
       ) {
         ev.preventDefault();
         try {
@@ -436,12 +437,17 @@ export function initNativeTvAdapters(): void {
     });
     const clearPausedVideoBuffers = () => {
       try {
+        let cleared = false;
         document.querySelectorAll('video').forEach((v) => {
           if (v.paused && v.readyState > 0 && !v.currentSrc.startsWith('blob:')) {
             v.removeAttribute('src');
             v.load();
+            cleared = true;
           }
         });
+        if (cleared) {
+          window.dispatchEvent(new CustomEvent('claquet:tv-buffer-cleared'));
+        }
       } catch {
         // ignore
       }

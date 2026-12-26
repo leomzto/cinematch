@@ -31,6 +31,7 @@ import {
   RotateCcw,
   RotateCw,
   SkipForward,
+  Timer,
 } from 'lucide-react';
 import { getApiBaseUrl } from '@/lib/api';
 import {
@@ -76,6 +77,7 @@ type FocusZone = 'seekbar' | 'buttons' | 'drawer';
 type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes';
 type SubtitleSize = 'small' | 'medium' | 'large';
 type SubtitleColor = 'white' | 'yellow';
+type SleepTimerOption = 'off' | 15 | 30 | 60 | 'episode';
 
 const SEEK_COALESCE_MS = 150;
 const SEEK_HOLD_INITIAL_DELAY_MS = 260;
@@ -375,8 +377,13 @@ export function TVPlayerOverlay({
   const initialPositionRef = useRef(initialPositionSeconds);
   initialPositionRef.current = initialPositionSeconds;
   const resumeOverridePositionRef = useRef<number | null>(null);
+  const bufferClearedRef = useRef(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const playbackRateRef = useRef<number>(1);
+  playbackRateRef.current = playbackRate;
   const [nightModeAudio, setNightModeAudio] = useState(false);
+  const [sleepTimerOption, setSleepTimerOption] = useState<SleepTimerOption>('off');
+  const [sleepRemainingSeconds, setSleepRemainingSeconds] = useState<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const compressorRef = useRef<DynamicsCompressorNode | null>(null);
   const mediaSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
@@ -549,8 +556,9 @@ export function TVPlayerOverlay({
   const skipIntroBtnIndex = showSkipIntro ? (showEpisodesButton ? 6 : 5) : -1;
   const playbackRateBtnIndex = 5 + (showEpisodesButton ? 1 : 0) + (showSkipIntro ? 1 : 0);
   const nightModeBtnIndex = playbackRateBtnIndex + 1;
-  const nextEpisodeBtnIndex = showNextEpisodeButton ? nightModeBtnIndex + 1 : -1;
-  const totalButtons = nightModeBtnIndex + 1 + (showNextEpisodeButton ? 1 : 0);
+  const sleepTimerBtnIndex = nightModeBtnIndex + 1;
+  const nextEpisodeBtnIndex = showNextEpisodeButton ? sleepTimerBtnIndex + 1 : -1;
+  const totalButtons = sleepTimerBtnIndex + 1 + (showNextEpisodeButton ? 1 : 0);
 
   useEffect(() => {
     buttonRefs.current.length = totalButtons;
@@ -846,10 +854,24 @@ export function TVPlayerOverlay({
     if (!video || !activeSource) return;
 
     let cancelled = false;
+    let mp4OnMeta: (() => void) | null = null;
+    bufferClearedRef.current = false;
     setErrorMsg(null);
     setBuffering(true);
     setInternalAudioTracks([]);
     setSelectedInternalAudioIndex(null);
+
+    // Reset Night Mode ao trocar fonte para evitar áudio mudo em streams cross-origin sem CORS
+    setNightModeAudio(false);
+    try {
+      if (mediaSourceRef.current && audioCtxRef.current) {
+        mediaSourceRef.current.disconnect();
+        compressorRef.current?.disconnect();
+        mediaSourceRef.current.connect(audioCtxRef.current.destination);
+      }
+    } catch {
+      // ignore
+    }
 
     cleanupMediaEngines(video, hlsRef, dashRef, undefined, false);
 
@@ -917,6 +939,7 @@ export function TVPlayerOverlay({
         if (startPos > 3) {
           video.currentTime = startPos;
         }
+        video.playbackRate = playbackRateRef.current;
         const nativeTracks = (
           video as HTMLVideoElement & {
             audioTracks?: {
@@ -947,7 +970,9 @@ export function TVPlayerOverlay({
           setSelectedInternalAudioIndex(enabledIdx);
         }
         video.removeEventListener('loadedmetadata', onMeta);
+        mp4OnMeta = null;
       };
+      mp4OnMeta = onMeta;
       video.addEventListener('loadedmetadata', onMeta);
       void video.play().catch(() => {});
     };
@@ -956,6 +981,10 @@ export function TVPlayerOverlay({
 
     return () => {
       cancelled = true;
+      if (mp4OnMeta) {
+        video.removeEventListener('loadedmetadata', mp4OnMeta);
+        mp4OnMeta = null;
+      }
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -989,12 +1018,20 @@ export function TVPlayerOverlay({
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      void video.play().catch(() => {});
+      if (bufferClearedRef.current || (!video.currentSrc && !video.getAttribute('src') && activeSource)) {
+        bufferClearedRef.current = false;
+        if (lastKnownPositionRef.current > 3) {
+          resumeOverridePositionRef.current = lastKnownPositionRef.current;
+        }
+        setReloadNonce((n) => n + 1);
+      } else {
+        void video.play().catch(() => {});
+      }
     } else {
       video.pause();
     }
     showHudTemporarily();
-  }, [showHudTemporarily]);
+  }, [activeSource, showHudTemporarily]);
 
   const flushCurrentProgress = useCallback(() => {
     if (!onProgress) return;
@@ -1008,6 +1045,102 @@ export function TVPlayerOverlay({
     lastSavedProgressAtRef.current = Date.now();
     onProgress(pos, dur);
   }, [onProgress]);
+
+  const toggleNightMode = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const srcUrl = v.currentSrc || activeSource?.url || '';
+    let isSameOrigin = false;
+    try {
+      isSameOrigin = new URL(srcUrl, window.location.href).origin === window.location.origin;
+    } catch {
+      isSameOrigin = false;
+    }
+    // Nunca conectar createMediaElementSource em stream cross-origin sem CORS verificado (silenciaria o áudio)
+    if (!isSameOrigin && v.crossOrigin !== 'anonymous') {
+      try {
+        if (mediaSourceRef.current && audioCtxRef.current) {
+          mediaSourceRef.current.disconnect();
+          compressorRef.current?.disconnect();
+          mediaSourceRef.current.connect(audioCtxRef.current.destination);
+        }
+      } catch {
+        // ignore
+      }
+      setNightModeAudio(false);
+      return;
+    }
+    setNightModeAudio((prev) => {
+      const next = !prev;
+      try {
+        if (!audioCtxRef.current && typeof AudioContext !== 'undefined') {
+          const ctx = new AudioContext();
+          const srcNode = ctx.createMediaElementSource(v);
+          const comp = ctx.createDynamicsCompressor();
+          comp.threshold.value = -24;
+          comp.knee.value = 30;
+          comp.ratio.value = 8;
+          comp.attack.value = 0.003;
+          comp.release.value = 0.25;
+          audioCtxRef.current = ctx;
+          mediaSourceRef.current = srcNode;
+          compressorRef.current = comp;
+        }
+        const ctx = audioCtxRef.current;
+        const srcNode = mediaSourceRef.current;
+        const comp = compressorRef.current;
+        if (ctx && srcNode && comp) {
+          void ctx.resume().catch(() => {});
+          srcNode.disconnect();
+          comp.disconnect();
+          if (next) {
+            srcNode.connect(comp);
+            comp.connect(ctx.destination);
+          } else {
+            srcNode.connect(ctx.destination);
+          }
+        }
+      } catch {
+        return false;
+      }
+      return next;
+    });
+  }, [activeSource?.url]);
+
+  const cycleSleepTimer = useCallback(() => {
+    const order: SleepTimerOption[] = ['off', 15, 30, 60, 'episode'];
+    setSleepTimerOption((prev) => {
+      const next = order[(order.indexOf(prev) + 1) % order.length];
+      if (typeof next === 'number') {
+        setSleepRemainingSeconds(next * 60);
+      } else {
+        setSleepRemainingSeconds(null);
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof sleepTimerOption !== 'number') return undefined;
+    const timer = setInterval(() => {
+      setSleepRemainingSeconds((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          const video = videoRef.current;
+          if (video && !video.paused) {
+            video.pause();
+          }
+          setPlaying(false);
+          flushCurrentProgress();
+          setSleepTimerOption('off');
+          showHudTemporarily();
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [sleepTimerOption, flushCurrentProgress, showHudTemporarily]);
 
   const handleClose = useCallback(() => {
     flushCurrentProgress();
@@ -1030,6 +1163,31 @@ export function TVPlayerOverlay({
       showHudTemporarily();
       setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
     };
+    const onBufferCleared = () => {
+      bufferClearedRef.current = true;
+      if (lastKnownPositionRef.current > 3) {
+        resumeOverridePositionRef.current = lastKnownPositionRef.current;
+      }
+    };
+    const onShortcut = (ev: Event) => {
+      const color = (ev as CustomEvent<{ color?: string }>).detail?.color;
+      if (!color) return;
+      showHudTemporarily();
+      if (color === 'red') {
+        toggleNightMode();
+      } else if (color === 'green') {
+        setSubtitlesEnabled((v) => !v);
+      } else if (color === 'yellow') {
+        const speeds = [0.75, 1, 1.25, 1.5];
+        setPlaybackRate((prev) => {
+          const next = speeds[(speeds.indexOf(prev) + 1) % speeds.length];
+          if (videoRef.current) videoRef.current.playbackRate = next;
+          return next;
+        });
+      } else if (color === 'blue') {
+        setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
+      }
+    };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         flushCurrentProgress();
@@ -1039,15 +1197,19 @@ export function TVPlayerOverlay({
     window.addEventListener('claquet:tv-flush-progress', flushCurrentProgress);
     window.addEventListener('claquet:tv-toggle-captions', onToggleCaptions);
     window.addEventListener('claquet:tv-toggle-audio', onToggleAudio);
+    window.addEventListener('claquet:tv-buffer-cleared', onBufferCleared);
+    window.addEventListener('claquet:tv-shortcut', onShortcut);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('claquet:tv-pause-if-playing', onPauseIfPlaying);
       window.removeEventListener('claquet:tv-flush-progress', flushCurrentProgress);
       window.removeEventListener('claquet:tv-toggle-captions', onToggleCaptions);
       window.removeEventListener('claquet:tv-toggle-audio', onToggleAudio);
+      window.removeEventListener('claquet:tv-buffer-cleared', onBufferCleared);
+      window.removeEventListener('claquet:tv-shortcut', onShortcut);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [flushCurrentProgress, showHudTemporarily]);
+  }, [flushCurrentProgress, showHudTemporarily, toggleNightMode]);
 
   useEffect(() => {
     if (!nextEpisode || !preferences.autoplayNextEpisode) {
@@ -1200,6 +1362,7 @@ export function TVPlayerOverlay({
 
       if (isBack) {
         e.preventDefault();
+        e.stopPropagation();
         stopAndCommitSeekHold();
         if (activeDrawer !== 'none') {
           setActiveDrawer('none');
@@ -1273,8 +1436,15 @@ export function TVPlayerOverlay({
         e.preventDefault();
         const video = videoRef.current;
         if (video && video.paused) {
-          void video.play().catch(() => {});
-          setPlaying(true);
+          if (bufferClearedRef.current || (!video.currentSrc && !video.getAttribute('src') && activeSource)) {
+            bufferClearedRef.current = false;
+            if (lastKnownPositionRef.current > 3) {
+              resumeOverridePositionRef.current = lastKnownPositionRef.current;
+            }
+            setReloadNonce((n) => n + 1);
+          } else {
+            void video.play().catch(() => {});
+          }
         }
         showHudTemporarily();
         return;
@@ -1532,11 +1702,11 @@ export function TVPlayerOverlay({
       stopAndCommitSeekHold();
     };
 
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onWindowBlur);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);
     };
@@ -1655,6 +1825,14 @@ export function TVPlayerOverlay({
           if (onProgress && d > 0) {
             lastSavedProgressAtRef.current = Date.now();
             onProgress(d, d);
+          }
+          if (sleepTimerOption === 'episode') {
+            e.currentTarget.pause();
+            setPlaying(false);
+            setNextEpCountdown(null);
+            setSleepTimerOption('off');
+            setSleepRemainingSeconds(null);
+            showHudTemporarily();
           }
         }}
         onError={handleSourceFailure}
@@ -1845,11 +2023,24 @@ export function TVPlayerOverlay({
               </div>
             </div>
 
-            {activeBadge && (
-              <span className="rounded-full border border-white/25 bg-[#0d1424] px-4 py-1.5 text-xs font-bold text-emerald-400">
-                {activeBadge}
-              </span>
-            )}
+            <div className="flex items-center">
+              {sleepTimerOption !== 'off' && (
+                <span
+                  data-testid="tv-sleep-timer-badge"
+                  className="mr-2.5 inline-flex items-center rounded-full border border-amber-400/40 bg-amber-500/20 px-3.5 py-1.5 text-xs font-bold text-amber-200 tabular-nums"
+                >
+                  <Timer className="mr-1.5 h-3.5 w-3.5" />
+                  {sleepTimerOption === 'episode'
+                    ? 'Sleep: Fim do ep.'
+                    : `Sleep ${formatTime(sleepRemainingSeconds ?? 0)}`}
+                </span>
+              )}
+              {activeBadge && (
+                <span className="rounded-full border border-white/25 bg-[#0d1424] px-4 py-1.5 text-xs font-bold text-emerald-400">
+                  {activeBadge}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Base: Barra de Progresso Estrita + Botões */}
@@ -2047,55 +2238,7 @@ export function TVPlayerOverlay({
                     setFocusZone('buttons');
                     if (idx >= 0) setFocusedBtnIndex(idx);
                   }}
-                  onClick={() => {
-                    const v = videoRef.current;
-                    if (!v) return;
-                    const srcUrl = v.currentSrc || activeSource?.url || '';
-                    let isSameOrigin = false;
-                    try {
-                      isSameOrigin = new URL(srcUrl, window.location.href).origin === window.location.origin;
-                    } catch {
-                      isSameOrigin = false;
-                    }
-                    // Nunca conectar createMediaElementSource em stream cross-origin sem CORS verificado (silenciaria o áudio)
-                    if (!isSameOrigin && v.crossOrigin !== 'anonymous') {
-                      setNightModeAudio(false);
-                      return;
-                    }
-                    const next = !nightModeAudio;
-                    setNightModeAudio(next);
-                    try {
-                      if (!audioCtxRef.current && typeof AudioContext !== 'undefined') {
-                        const ctx = new AudioContext();
-                        const srcNode = ctx.createMediaElementSource(v);
-                        const comp = ctx.createDynamicsCompressor();
-                        comp.threshold.value = -24;
-                        comp.knee.value = 30;
-                        comp.ratio.value = 8;
-                        comp.attack.value = 0.003;
-                        comp.release.value = 0.25;
-                        audioCtxRef.current = ctx;
-                        mediaSourceRef.current = srcNode;
-                        compressorRef.current = comp;
-                      }
-                      const ctx = audioCtxRef.current;
-                      const srcNode = mediaSourceRef.current;
-                      const comp = compressorRef.current;
-                      if (ctx && srcNode && comp) {
-                        void ctx.resume().catch(() => {});
-                        srcNode.disconnect();
-                        comp.disconnect();
-                        if (next) {
-                          srcNode.connect(comp);
-                          comp.connect(ctx.destination);
-                        } else {
-                          srcNode.connect(ctx.destination);
-                        }
-                      }
-                    } catch {
-                      setNightModeAudio(false);
-                    }
-                  }}
+                  onClick={toggleNightMode}
                   className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white ${
                     nightModeAudio
                       ? 'border-amber-400 bg-amber-500/25 text-amber-200'
@@ -2103,6 +2246,36 @@ export function TVPlayerOverlay({
                   }`}
                 >
                   Modo Noturno
+                </button>
+
+                <button
+                  ref={(el) => {
+                    buttonRefs.current[sleepTimerBtnIndex] = el;
+                  }}
+                  type="button"
+                  data-testid="tv-sleep-timer-btn"
+                  onFocus={(e) => {
+                    const btns = hudButtonsBarRef.current
+                      ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+                      : [];
+                    const idx = btns.indexOf(e.currentTarget);
+                    setFocusZone('buttons');
+                    if (idx >= 0) setFocusedBtnIndex(idx);
+                  }}
+                  onClick={cycleSleepTimer}
+                  aria-label="Alternar Sleep Timer"
+                  className={`mr-2 sm:mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white ${
+                    sleepTimerOption !== 'off'
+                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                      : 'border-white/20 bg-white/10 text-white'
+                  }`}
+                >
+                  <Timer className="mr-1.5 h-4 w-4" />
+                  {sleepTimerOption === 'off'
+                    ? 'Sleep'
+                    : sleepTimerOption === 'episode'
+                      ? 'Sleep: Fim ep.'
+                      : `Sleep ${formatTime(sleepRemainingSeconds ?? 0)}`}
                 </button>
 
                 {showNextEpisodeButton && nextEpisode && onSelectEpisode && (
@@ -2236,11 +2409,11 @@ export function TVPlayerOverlay({
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     2ª Legenda Simultânea (Topo)
                   </p>
-                  <div data-drawer-group="subtitle-secondary" className="flex flex-wrap gap-2">
+                  <div data-drawer-group="subtitle-secondary" className="flex flex-wrap">
                     <button
                       type="button"
                       onClick={() => setSecondarySubtitleIndex(null)}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`mr-2 mb-2 rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         secondarySubtitleIndex === null
                           ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
                           : 'border-white/10 bg-white/5 text-slate-300'
@@ -2253,7 +2426,7 @@ export function TVPlayerOverlay({
                         key={`sec-sub-${track.code}-${i}`}
                         type="button"
                         onClick={() => setSecondarySubtitleIndex(i)}
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`mr-2 mb-2 rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           secondarySubtitleIndex === i
                             ? 'border-[#0064FF] bg-[#0064FF]/25 text-white'
                             : 'border-white/10 bg-white/5 text-slate-300'

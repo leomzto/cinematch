@@ -157,7 +157,13 @@ export default function ClaquetTvPage() {
     });
   }, []);
   const lastFocusedCardRef = useRef<HTMLButtonElement | null>(null);
-  const handleSelectDetailItem = useCallback((it: TVCatalogRailItem) => setDetailItem(it), []);
+  const detailReturnFocusRef = useRef<HTMLElement | null>(null);
+  const handleSelectDetailItem = useCallback((it: TVCatalogRailItem) => {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      detailReturnFocusRef.current = document.activeElement;
+    }
+    setDetailItem(it);
+  }, []);
   const handleFocusCard = useCallback((el: HTMLButtonElement) => {
     lastFocusedCardRef.current = el;
   }, []);
@@ -166,6 +172,17 @@ export default function ClaquetTvPage() {
   const [preferences, setPreferences] = useState<TVPreferences>(() => loadTVPreferences());
   const [introActive, setIntroActive] = useState(true);
   const isLight = preferences.theme === 'light';
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.dataset.tvTheme = preferences.theme;
+    try {
+      const hc = window.localStorage.getItem('claquet_tv_high_contrast') === 'true';
+      document.documentElement.dataset.tvHighContrast = hc ? 'true' : 'false';
+    } catch {
+      document.documentElement.dataset.tvHighContrast = 'false';
+    }
+  }, [preferences.theme]);
 
   const [smartDiscoveryItems, setSmartDiscoveryItems] = useState<CinestreamCatalogItem[]>([]);
   const [trendsItems, setTrendsItems] = useState<CinestreamCatalogItem[]>([]);
@@ -1817,6 +1834,7 @@ export default function ClaquetTvPage() {
 
   return (
     <div
+      data-tv-theme={preferences.theme}
       className={`min-h-screen transition-colors ${
         isLight ? 'bg-slate-100 text-slate-900' : 'bg-[#050811] text-white'
       }`}
@@ -1904,7 +1922,9 @@ export default function ClaquetTvPage() {
                 </div>
               ) : catalogError && heroItems.length === 0 && shelves.length === 0 ? (
                 <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-3xl border border-rose-500/30 bg-rose-500/10 p-6 text-center">
-                  <p className="text-sm font-bold text-rose-200">{catalogError}</p>
+                  <p className={`text-sm font-bold ${isLight ? 'text-rose-700' : 'text-rose-200'}`}>
+                    {catalogError}
+                  </p>
                   <button
                     type="button"
                     autoFocus
@@ -2215,7 +2235,12 @@ export default function ClaquetTvPage() {
                         catálogo do streaming...
                       </div>
                     ) : streamingError ? (
-                      <div data-tv-nav-row="streaming-error" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200">
+                      <div
+                        data-tv-nav-row="streaming-error"
+                        className={`flex items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-semibold ${
+                          isLight ? 'text-rose-700' : 'text-rose-200'
+                        }`}
+                      >
                         <span>{streamingError}</span>
                         <button
                           type="button"
@@ -2431,9 +2456,13 @@ export default function ClaquetTvPage() {
           }
           onClose={() => {
             setDetailItem(null);
+            const fallbackEl = detailReturnFocusRef.current;
+            detailReturnFocusRef.current = null;
             setTimeout(() => {
               if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
                 lastFocusedCardRef.current.focus({ preventScroll: true });
+              } else if (fallbackEl && document.body.contains(fallbackEl)) {
+                fallbackEl.focus({ preventScroll: true });
               }
             }, 30);
           }}
@@ -2956,6 +2985,27 @@ export default function ClaquetTvPage() {
                 onFocus={() => setResumeFocusIdx(2)}
                 onMouseEnter={() => setResumeFocusIdx(2)}
                 onClick={() => {
+                  const target = resumePrompt;
+                  setResumePrompt(null);
+                  void handleRemoveContinueWatching(target.item);
+                  const ret = target.returnFocusEl;
+                  if (ret && document.body.contains(ret)) {
+                    setTimeout(() => {
+                      if (document.body.contains(ret)) ret.focus();
+                    }, 20);
+                  }
+                }}
+                className={`w-full rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
+                  resumeFocusIdx === 2 ? 'ring-2 ring-rose-400 bg-rose-500/25 text-white' : ''
+                }`}
+              >
+                Remover de Continuar Assistindo
+              </button>
+              <button
+                type="button"
+                onFocus={() => setResumeFocusIdx(3)}
+                onMouseEnter={() => setResumeFocusIdx(3)}
+                onClick={() => {
                   const ret = resumePrompt.returnFocusEl;
                   setResumePrompt(null);
                   if (ret && document.body.contains(ret)) {
@@ -2965,7 +3015,7 @@ export default function ClaquetTvPage() {
                   }
                 }}
                 className={`w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
-                  resumeFocusIdx === 2 ? 'ring-2 ring-white bg-white/15 text-white' : ''
+                  resumeFocusIdx === 3 ? 'ring-2 ring-white bg-white/15 text-white' : ''
                 }`}
               >
                 Cancelar

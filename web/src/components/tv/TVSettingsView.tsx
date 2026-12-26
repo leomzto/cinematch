@@ -96,6 +96,37 @@ export function TVSettingsView({
   ]);
   const [dlnaDiag, setDlnaDiag] = useState<DlnaDiagnosticsInfo | null>(null);
   const [recentErrors, setRecentErrors] = useState<TVDiagnosticErrorEntry[]>([]);
+  const [highContrast, setHighContrast] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('claquet_tv_high_contrast') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.tvHighContrast = highContrast ? 'true' : 'false';
+    }
+  }, [highContrast]);
+
+  const toggleHighContrast = useCallback(() => {
+    setHighContrast((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('claquet_tv_high_contrast', next ? 'true' : 'false');
+        } catch {
+          // ignore
+        }
+      }
+      if (typeof document !== 'undefined') {
+        document.documentElement.dataset.tvHighContrast = next ? 'true' : 'false';
+      }
+      return next;
+    });
+  }, []);
 
   const isLight = preferences.theme === 'light';
 
@@ -731,6 +762,23 @@ export function TVSettingsView({
 
           <button
             type="button"
+            aria-pressed={highContrast}
+            onClick={toggleHighContrast}
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              highContrast
+                ? isLight
+                  ? 'border-[#0064FF] bg-[#0064FF]/15 text-[#0050cc]'
+                  : 'border-[#ffd60a] bg-[#ffd60a]/15 text-[#ffd60a]'
+                : isLight
+                  ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                  : 'border-white/15 bg-white/10'
+            }`}
+          >
+            Alto Contraste 10-Foot: {highContrast ? 'Ativado' : 'Desativado'}
+          </button>
+
+          <button
+            type="button"
             aria-pressed={preferences.introSplashEnabled}
             onClick={() =>
               onUpdatePreferences({
@@ -777,7 +825,7 @@ export function TVSettingsView({
           <p className="text-xs font-semibold text-[#3b82f6]">{updateFeedback}</p>
         )}
         {cacheClearedMsg && (
-          <p className="text-xs font-semibold text-emerald-400">
+          <p className={`text-xs font-semibold ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
             Cache local limpo com sucesso!
           </p>
         )}
@@ -793,10 +841,34 @@ export function TVSettingsView({
             Atalhos do Controle Remoto
           </p>
           <div className="flex flex-wrap gap-2 text-[11px]">
-            <span className="rounded bg-rose-500/20 px-2 py-0.5 font-semibold text-rose-300">Vermelho: Início</span>
-            <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">Verde: Minha Lista</span>
-            <span className="rounded bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-300">Amarelo: Buscar</span>
-            <span className="rounded bg-sky-500/20 px-2 py-0.5 font-semibold text-sky-300">Azul / Info: Perfil</span>
+            <span
+              className={`rounded bg-rose-500/20 px-2 py-0.5 font-semibold ${
+                isLight ? 'text-rose-700' : 'text-rose-300'
+              }`}
+            >
+              Vermelho: Início
+            </span>
+            <span
+              className={`rounded bg-emerald-500/20 px-2 py-0.5 font-semibold ${
+                isLight ? 'text-emerald-700' : 'text-emerald-300'
+              }`}
+            >
+              Verde: Minha Lista
+            </span>
+            <span
+              className={`rounded bg-amber-500/20 px-2 py-0.5 font-semibold ${
+                isLight ? 'text-amber-800' : 'text-amber-300'
+              }`}
+            >
+              Amarelo: Buscar
+            </span>
+            <span
+              className={`rounded bg-sky-500/20 px-2 py-0.5 font-semibold ${
+                isLight ? 'text-sky-700' : 'text-sky-300'
+              }`}
+            >
+              Azul / Info: Perfil
+            </span>
             <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>CH+/CH-: Pular 3 linhas</span>
             <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>[ / ]: Delay legenda</span>
             <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Captions: Legendas</span>
@@ -842,10 +914,16 @@ export function TVSettingsView({
                 <span
                   className={
                     item.status === 'online'
-                      ? 'text-emerald-400'
+                      ? isLight
+                        ? 'text-emerald-700'
+                        : 'text-emerald-400'
                       : item.status === 'checking'
-                        ? 'text-amber-400'
-                        : 'text-rose-400'
+                        ? isLight
+                          ? 'text-amber-700'
+                          : 'text-amber-400'
+                        : isLight
+                          ? 'text-rose-700'
+                          : 'text-rose-400'
                   }
                 >
                   {item.status === 'online'
@@ -875,8 +953,17 @@ export function TVSettingsView({
         </div>
 
         {recentErrors.length > 0 ? (
-          <div aria-live="polite" className="space-y-1 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-[11px]">
-            <p className="font-bold text-rose-300">Últimos erros recentes ({recentErrors.length}):</p>
+          <div
+            aria-live="polite"
+            className={`space-y-1 rounded-xl border p-3 text-[11px] ${
+              isLight
+                ? 'border-rose-500/35 bg-rose-500/10 text-rose-900'
+                : 'border-rose-500/25 bg-rose-500/10'
+            }`}
+          >
+            <p className={`font-bold ${isLight ? 'text-rose-700' : 'text-rose-300'}`}>
+              Últimos erros recentes ({recentErrors.length}):
+            </p>
             {recentErrors.slice(0, 4).map((err) => (
               <p key={err.id} className="truncate opacity-85">
                 [{err.source}] {err.message}

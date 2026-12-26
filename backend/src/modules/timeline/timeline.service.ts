@@ -30,6 +30,14 @@ export class TimelineService {
       userId,
       ...(query.includeDeleted ? {} : { deletedAt: null }),
       ...(query.type ? { type: query.type } : {}),
+      ...(query.platform
+        ? {
+            metadata: {
+              path: ['platform'],
+              equals: query.platform,
+            },
+          }
+        : {}),
       ...(query.contentId ? { contentId: query.contentId } : {}),
       ...(query.q
         ? {

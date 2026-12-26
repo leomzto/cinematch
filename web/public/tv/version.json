@@ -1,22 +1,22 @@
 {
-  "version": "1.10.31",
-  "versionCode": 172,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.31/Claquet-TV-v1.10.31-AndroidTV.apk",
-  "sha256": "7dcf659182dc72b9d602648aa33c4e75b2adb05a97eb911b073e2e5112f7f6b5",
+  "version": "1.10.32",
+  "versionCode": 173,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.32/Claquet-TV-v1.10.32-AndroidTV.apk",
+  "sha256": "abd2f0435252c630c2f7e72c42e3b21511145c7a07ea18aeaddc3e892612f5da",
   "mandatory": false,
-  "changelog": "v1.10.31 (Sprint 3 P2/P3 UX, DLNA & Polish): melhorias de UX/temas em Estatísticas, Histórico, Coleções, Configurações e Streaming Mobile; correções em TVPlayerOverlay, TVSettingsView, TVHeroBanner, MediaRail, TVUpdateModal e /tv/trailer; DLNA com token de sessão na LAN e limpeza de recursos, manifestos TV dedicados, adapters Tizen/webOS e limpeza de notificações no backend.",
+  "changelog": "v1.10.32 (Ciclo 10/10 — 4 Squads): Android/Android TV (DLNA HLS proxy com token, PiP 16:9 e pausa WebView segura, banner Leanback), Tizen/webOS/TV+ (Alto Contraste 10-Foot, foco em Light Mode, ErrorBoundary via D-Pad, transform CSS composto, buffer cleanup e melhorias no player/busca), Web & Backend (cache Redis em StatsService, filtros de plataforma no Histórico/Timeline, atalhos / e Esc na Biblioteca, throttle e limpeza os.tmpdir).",
   "tv": {
-    "version": "1.10.31",
-    "versionCode": 172,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.31/Claquet-TV-v1.10.31-AndroidTV.apk",
-    "sha256": "7dcf659182dc72b9d602648aa33c4e75b2adb05a97eb911b073e2e5112f7f6b5",
+    "version": "1.10.32",
+    "versionCode": 173,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.32/Claquet-TV-v1.10.32-AndroidTV.apk",
+    "sha256": "abd2f0435252c630c2f7e72c42e3b21511145c7a07ea18aeaddc3e892612f5da",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.31",
-    "versionCode": 172,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.31/Claquet-v1.10.31-Android-Mobile.apk",
-    "sha256": "a417b2a11a7c9d4f9c12e680c794ac83ff30c19219e331ee10867dda85eb366a",
+    "version": "1.10.32",
+    "versionCode": 173,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.32/Claquet-v1.10.32-Android-Mobile.apk",
+    "sha256": "c04f3d8e7dd2765d558d40fad05461747c0e64f9fc3ef5268d3efadde837242b",
     "mandatory": false
   }
 }

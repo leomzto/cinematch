@@ -17,6 +17,7 @@ import {
 import type { UserProfileDto } from '@claquet/shared';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import type { AppEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -1496,14 +1497,14 @@ export class AuthService {
     }
 
     const safeUuidFile = /^[0-9a-f-]+\.(png|jpe?g|webp|pdf|csv|json)$/i;
-    const coversDir = path.resolve(process.cwd(), 'uploads', 'covers');
+    const coversDir = path.join(os.tmpdir(), 'claquet-uploads', 'covers');
     for (const row of customCovers) {
       if (row.coverImageKey && safeUuidFile.test(row.coverImageKey)) {
         await fs.unlink(path.join(coversDir, row.coverImageKey)).catch(() => undefined);
       }
     }
 
-    const retrospectivesDir = path.resolve(process.cwd(), 'uploads', 'retrospectives');
+    const retrospectivesDir = path.join(os.tmpdir(), 'claquet-uploads', 'retrospectives');
     for (const row of retrospectives) {
       if (row.imageKey && safeUuidFile.test(row.imageKey)) {
         await fs.unlink(path.join(retrospectivesDir, row.imageKey)).catch(() => undefined);
@@ -1513,7 +1514,7 @@ export class AuthService {
       }
     }
 
-    const exportsDir = path.resolve(process.cwd(), 'uploads', 'exports');
+    const exportsDir = path.join(os.tmpdir(), 'claquet-uploads', 'exports');
     for (const row of exportsRows) {
       if (row.objectKey && safeUuidFile.test(row.objectKey)) {
         await fs.unlink(path.join(exportsDir, row.objectKey)).catch(() => undefined);

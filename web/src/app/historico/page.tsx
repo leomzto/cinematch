@@ -82,6 +82,20 @@ const ACTIVITY_TYPE_LABELS: Record<string, string> = Object.fromEntries(
   ACTIVITY_TYPE_OPTIONS.filter((opt) => opt.value !== '').map((opt) => [opt.value, opt.label]),
 );
 
+const PLATFORM_OPTIONS = [
+  { value: '', label: 'Todas' },
+  { value: 'Claquet Web', label: 'Claquet Web' },
+  { value: 'Android Mobile', label: 'Android Mobile' },
+  { value: 'Android TV', label: 'Android TV' },
+  { value: 'Claquet TV+ (Tizen)', label: 'Claquet TV+ (Tizen)' },
+  { value: 'Claquet TV+ (webOS)', label: 'Claquet TV+ (webOS)' },
+] as const;
+
+function getItemPlatform(item: TimelineItemDto): string | null {
+  const platform = item.metadata?.platform;
+  return typeof platform === 'string' && platform.trim().length > 0 ? platform.trim() : null;
+}
+
 const WATCH_ACTIVITY_TYPES = new Set([
   'MOVIE_WATCHED',
   'MOVIE_SESSION',
@@ -149,9 +163,11 @@ export default function HistoricoPage() {
   const [timelineTotal, setTimelineTotal] = useState(0);
   const [timelinePage, setTimelinePage] = useState(1);
   const [timelineType, setTimelineType] = useState('');
+  const [timelinePlatform, setTimelinePlatform] = useState('');
   const [timelineDateFrom, setTimelineDateFrom] = useState('');
   const [timelineDateTo, setTimelineDateTo] = useState('');
   const [includeDeleted, setIncludeDeleted] = useState(false);
+  const timelineSearchInputRef = useRef<HTMLInputElement | null>(null);
   const [loadingTimeline, setLoadingTimeline] = useState(false);
   const [busyActivityId, setBusyActivityId] = useState<string | null>(null);
   const [lastDeletedActivity, setLastDeletedActivity] = useState<{
@@ -283,6 +299,7 @@ export default function HistoricoPage() {
           q: debouncedTimelineSearch.trim() || undefined,
           order: timelineOrder,
           type: timelineType || undefined,
+          platform: timelinePlatform || undefined,
           dateFrom: timelineDateFrom || undefined,
           dateTo: timelineDateTo || undefined,
           includeDeleted: includeDeleted || undefined,
@@ -311,9 +328,51 @@ export default function HistoricoPage() {
     timelineDateTo,
     timelineOrder,
     timelinePage,
+    timelinePlatform,
     debouncedTimelineSearch,
     timelineType,
   ]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const modalOpen = addLogModalOpen || importModalOpen || createOpen || editingEntryId !== null;
+      if (modalOpen) return;
+
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName;
+      const isEditable =
+        tagName === 'INPUT' ||
+        tagName === 'TEXTAREA' ||
+        tagName === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+
+      if (event.key === '/' && !isEditable) {
+        if (activeTab === 'timeline' && timelineSearchInputRef.current) {
+          event.preventDefault();
+          timelineSearchInputRef.current.focus();
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        if (isEditable && target !== timelineSearchInputRef.current) return;
+        if (target === timelineSearchInputRef.current) {
+          timelineSearchInputRef.current?.blur();
+        }
+        setTimelineType('');
+        setTimelinePlatform('');
+        setTimelineDateFrom('');
+        setTimelineDateTo('');
+        setTimelineSearch('');
+        setIncludeDeleted(false);
+        setTimelinePage(1);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeTab, addLogModalOpen, createOpen, editingEntryId, importModalOpen]);
 
   const diarySeqRef = useRef(0);
 
@@ -816,6 +875,7 @@ export default function HistoricoPage() {
                 aria-hidden="true"
               />
               <input
+                ref={timelineSearchInputRef}
                 type="search"
                 value={timelineSearch}
                 onChange={(e) => {
@@ -890,7 +950,7 @@ export default function HistoricoPage() {
             </div>
           </div>
 
-          <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-1.5">
               <label htmlFor="timeline-type-filter" className="block text-xs font-medium text-[var(--text)]">
                 Tipo de atividade
@@ -905,6 +965,28 @@ export default function HistoricoPage() {
                 className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text)]"
               >
                 {ACTIVITY_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value || 'ALL'} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="timeline-platform-filter" className="block text-xs font-medium text-[var(--text)]">
+                Plataforma
+              </label>
+              <select
+                id="timeline-platform-filter"
+                aria-label="Plataforma"
+                value={timelinePlatform}
+                onChange={(event) => {
+                  setTimelinePlatform(event.target.value);
+                  setTimelinePage(1);
+                }}
+                className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text)]"
+              >
+                {PLATFORM_OPTIONS.map((opt) => (
                   <option key={opt.value || 'ALL'} value={opt.value}>
                     {opt.label}
                   </option>
@@ -935,22 +1017,53 @@ export default function HistoricoPage() {
             />
 
             <div className="flex flex-wrap items-end justify-between gap-2 sm:col-span-2 lg:col-span-1">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text-muted)]">
-                <input
-                  type="checkbox"
-                  checked={includeDeleted}
-                  onChange={(event) => {
-                    setIncludeDeleted(event.target.checked);
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const today = new Date().toISOString().slice(0, 10);
+                    const sevenDaysAgo = new Date(Date.now() - 6 * 86_400_000)
+                      .toISOString()
+                      .slice(0, 10);
+                    if (timelineDateFrom === sevenDaysAgo && timelineDateTo === today) {
+                      setTimelineDateFrom('');
+                      setTimelineDateTo('');
+                    } else {
+                      setTimelineDateFrom(sevenDaysAgo);
+                      setTimelineDateTo(today);
+                    }
                     setTimelinePage(1);
                   }}
-                  className="h-3.5 w-3.5 rounded border-[var(--border)] accent-[var(--primary)]"
-                />
-                Exibir na lixeira
-              </label>
+                  className={`rounded-[5px] border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    timelineDateFrom &&
+                    timelineDateTo &&
+                    timelineDateTo === new Date().toISOString().slice(0, 10) &&
+                    timelineDateFrom ===
+                      new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10)
+                      ? 'border-[var(--primary)] bg-[var(--primary-tint)] font-semibold text-[var(--text)]'
+                      : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  Últimos 7 dias
+                </button>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text-muted)]">
+                  <input
+                    type="checkbox"
+                    checked={includeDeleted}
+                    onChange={(event) => {
+                      setIncludeDeleted(event.target.checked);
+                      setTimelinePage(1);
+                    }}
+                    className="h-3.5 w-3.5 rounded border-[var(--border)] accent-[var(--primary)]"
+                  />
+                  Exibir na lixeira
+                </label>
+              </div>
               <Button
                 variant="ghost"
                 onClick={() => {
                   setTimelineType('');
+                  setTimelinePlatform('');
                   setTimelineDateFrom('');
                   setTimelineDateTo('');
                   setTimelineSearch('');
@@ -1041,6 +1154,9 @@ export default function HistoricoPage() {
                           {epLabel ? ` · ${epLabel}` : ''}
                           {item.episode?.name ? ` — ${item.episode.name}` : ''}
                         </p>
+                        {getItemPlatform(item) ? (
+                          <Badge className="mt-0.5 text-[10px]">{getItemPlatform(item)}</Badge>
+                        ) : null}
                       </div>
                     </div>
 
@@ -1116,8 +1232,13 @@ export default function HistoricoPage() {
                         </Link>
                       ) : null}
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <Badge>{typeLabel}</Badge>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge>{typeLabel}</Badge>
+                            {getItemPlatform(item) ? (
+                              <Badge className="text-[10px]">{getItemPlatform(item)}</Badge>
+                            ) : null}
+                          </div>
                           <span className="text-[10px] text-[var(--text-muted)]">
                             {formatRelativeActivityDate(item.occurredAt)}
                           </span>
@@ -1243,14 +1364,19 @@ export default function HistoricoPage() {
                             <p className="text-[15px] font-semibold text-[var(--text)]">{typeLabel}</p>
                           )}
 
-                          <p className="text-[11px] text-[var(--text-muted)]">
-                            {typeLabel}
-                            {epLabel
-                              ? ` · Episódio ${epLabel}${
-                                  item.episode?.name ? ` — ${item.episode.name}` : ''
-                                }`
-                              : ''}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                              {typeLabel}
+                              {epLabel
+                                ? ` · Episódio ${epLabel}${
+                                    item.episode?.name ? ` — ${item.episode.name}` : ''
+                                  }`
+                                : ''}
+                            </p>
+                            {getItemPlatform(item) ? (
+                              <Badge className="text-[10px]">{getItemPlatform(item)}</Badge>
+                            ) : null}
+                          </div>
 
                           {item.note ? (
                             <p className="text-[12px] text-[var(--text-muted)]">{item.note}</p>

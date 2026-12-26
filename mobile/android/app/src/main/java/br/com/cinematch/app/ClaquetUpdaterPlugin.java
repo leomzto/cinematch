@@ -216,6 +216,10 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 }
 
                 if (!ensureInstallPermission(activeActivity, appContext, webView, listener, call)) {
+                    if (apkFile.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        apkFile.delete();
+                    }
                     return;
                 }
 

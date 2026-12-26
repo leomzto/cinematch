@@ -11,6 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/optional-jwt-auth.guard';
@@ -28,6 +29,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Get('username-availability')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @UseGuards(OptionalJwtAuthGuard)
   async checkUsernameAvailability(
     @Query(new ZodValidationPipe(checkUsernameQuerySchema)) query: CheckUsernameQueryDto,

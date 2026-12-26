@@ -202,4 +202,22 @@ describe('BibliotecaPage', () => {
       });
     });
   });
+
+  it('foca o campo de busca ao pressionar "/" e aplica preset "5–6 baldes"', async () => {
+    render(<BibliotecaPage />);
+
+    expect(await screen.findByText('Matrix')).toBeInTheDocument();
+    const searchInput = screen.getByLabelText('Pesquisar filmes e séries na coleção');
+    expect(document.activeElement).not.toBe(searchInput);
+
+    fireEvent.keyDown(window, { key: '/' });
+    expect(document.activeElement).toBe(searchInput);
+
+    fireEvent.click(screen.getByRole('button', { name: '5–6 baldes' }));
+    await waitFor(() => {
+      expect(getLibraryMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ minRating: 5 }),
+      );
+    });
+  });
 });

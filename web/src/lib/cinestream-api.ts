@@ -372,8 +372,11 @@ export function detectPlaybackPlatform(): string {
   if (typeof window === 'undefined') return 'Claquet Web';
   const win = window as Window & {
     Capacitor?: { getPlatform?: () => string };
-    ClaquetNativeApp?: unknown;
+    ClaquetNativeApp?: { isTv?: () => boolean };
   };
+  if (win.ClaquetNativeApp?.isTv?.()) {
+    return 'Android TV';
+  }
   const capPlatform = win.Capacitor?.getPlatform?.();
   if (capPlatform === 'android' || Boolean(win.ClaquetNativeApp)) {
     return 'Android Mobile';

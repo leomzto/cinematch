@@ -786,14 +786,26 @@ export function TVTitleDetailModal({
           </div>
 
           {collectionsOpen && (
-            <div className="rounded-2xl border border-white/15 bg-white/5 p-4 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            <div
+              className={`rounded-2xl border p-4 space-y-3 ${
+                isLightTheme
+                  ? 'border-slate-300 bg-slate-100 text-slate-900'
+                  : 'border-white/15 bg-white/5'
+              }`}
+            >
+              <p
+                className={`text-xs font-bold uppercase tracking-wider ${
+                  isLightTheme ? 'text-slate-700' : 'text-slate-300'
+                }`}
+              >
                 Adicionar a uma coleção manual
               </p>
               {loadingCollections ? (
-                <p className="text-xs text-slate-400">Carregando coleções...</p>
+                <p className={`text-xs ${isLightTheme ? 'text-slate-600' : 'text-slate-400'}`}>
+                  Carregando coleções...
+                </p>
               ) : manualCollections.length === 0 ? (
-                <p className="text-xs text-slate-400">
+                <p className={`text-xs ${isLightTheme ? 'text-slate-600' : 'text-slate-400'}`}>
                   Nenhuma coleção manual encontrada. Crie uma na aba Perfil → Coleções.
                 </p>
               ) : (
@@ -818,8 +830,12 @@ export function TVTitleDetailModal({
                         }}
                         className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           added
-                            ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
-                            : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+                            ? isLightTheme
+                              ? 'border-emerald-600/60 bg-emerald-500/15 text-emerald-800'
+                              : 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                            : isLightTheme
+                              ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-200'
+                              : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
                         }`}
                       >
                         {added && <Check className="h-3.5 w-3.5" />}
@@ -830,13 +846,25 @@ export function TVTitleDetailModal({
                 </div>
               )}
               {collectionFeedback && (
-                <p className="text-xs font-semibold text-emerald-400">{collectionFeedback}</p>
+                <p
+                  className={`text-xs font-semibold ${
+                    isLightTheme ? 'text-emerald-700' : 'text-emerald-400'
+                  }`}
+                >
+                  {collectionFeedback}
+                </p>
               )}
             </div>
           )}
 
           {streamError && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-300">
+            <div
+              className={`rounded-xl border p-3 text-xs font-semibold ${
+                isLightTheme
+                  ? 'border-amber-600/40 bg-amber-500/15 text-amber-900'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+              }`}
+            >
               {streamError}
             </div>
           )}
@@ -844,13 +872,23 @@ export function TVTitleDetailModal({
           {!loadingStreams &&
             sources.length > 0 &&
             !partitionSourcesByPtBr(sources).hasPtBrAudio && (
-              <div className="flex flex-wrap items-center justify-between rounded-2xl border border-amber-500/55 bg-amber-500/12 p-4">
+              <div
+                className={`flex flex-wrap items-center justify-between rounded-2xl border p-4 ${
+                  isLightTheme
+                    ? 'border-amber-600/50 bg-amber-50'
+                    : 'border-amber-500/55 bg-amber-500/12'
+                }`}
+              >
                 <div className="mb-3 mr-4 space-y-1 sm:mb-0">
-                  <p className="flex items-center text-sm font-extrabold text-amber-400">
+                  <p
+                    className={`flex items-center text-sm font-extrabold ${
+                      isLightTheme ? 'text-amber-800' : 'text-amber-400'
+                    }`}
+                  >
                     <AlertTriangle className="mr-2 h-4 w-4 shrink-0" />
                     Áudio PT-BR indisponível. Buscar em inglês?
                   </p>
-                  <p className="text-xs text-slate-300">
+                  <p className={`text-xs ${isLightTheme ? 'text-slate-700' : 'text-slate-300'}`}>
                     Nenhuma fonte dublada em português foi encontrada nos seus add-ons ativos para
                     este título/episódio.
                   </p>

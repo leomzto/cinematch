@@ -64,13 +64,6 @@ const AUDIO_OPTIONS = [
   { id: 'ko', label: 'Coreano' },
 ] as const;
 
-const SUBTITLE_OPTIONS = [
-  { id: 'all', label: 'Qualquer' },
-  { id: 'pt-BR', label: 'PT-BR' },
-  { id: 'en', label: 'Inglês' },
-  { id: 'off', label: 'Sem' },
-] as const;
-
 const YEAR_RANGES = [
   { id: 'all', label: 'Todos', from: undefined, to: undefined },
   { id: '2026', label: '2026', from: 2026, to: 2026 },
@@ -90,6 +83,7 @@ const RATING_OPTIONS = [
   { id: 0, label: 'Qualquer' },
   { id: 6, label: '6.0+' },
   { id: 7, label: '7.0+' },
+  { id: 7.5, label: '7.5+' },
   { id: 8, label: '8.0+' },
 ] as const;
 
@@ -152,7 +146,6 @@ export function TVSearchView({
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [selectedGenreId, setSelectedGenreId] = useState<number | undefined>(undefined);
   const [audioFilter, setAudioFilter] = useState<(typeof AUDIO_OPTIONS)[number]['id']>('all');
-  const [subtitleFilter, setSubtitleFilter] = useState<(typeof SUBTITLE_OPTIONS)[number]['id']>('all');
   const [genrePickerOpen, setGenrePickerOpen] = useState(false);
   const [yearRangeId, setYearRangeId] = useState<string>('all');
   const [providerId, setProviderId] = useState<number>(0);
@@ -308,7 +301,6 @@ export function TVSearchView({
       minRating,
       maxBrAge,
       sortBy,
-      initialSuggestions,
     ],
   );
 
@@ -362,7 +354,6 @@ export function TVSearchView({
     setTypeFilter('ALL');
     setSelectedGenreId(undefined);
     setAudioFilter('all');
-    setSubtitleFilter('all');
     setYearRangeId('all');
     setProviderId(0);
     setMinRating(0);
@@ -383,7 +374,6 @@ export function TVSearchView({
   }, [selectedGenreId, genres]);
 
   const audioLabel = AUDIO_OPTIONS.find((o) => o.id === audioFilter)?.label ?? 'Qualquer';
-  const subtitleLabel = SUBTITLE_OPTIONS.find((o) => o.id === subtitleFilter)?.label ?? 'Qualquer';
   const yearLabel = YEAR_RANGES.find((y) => y.id === yearRangeId)?.label ?? 'Todos';
   const providerLabel = STREAMING_PROVIDERS.find((p) => p.id === providerId)?.name ?? 'Todos';
   const ratingLabel = RATING_OPTIONS.find((r) => r.id === minRating)?.label ?? 'Qualquer';
@@ -393,10 +383,6 @@ export function TVSearchView({
   const cycleAudio = () => {
     const idx = AUDIO_OPTIONS.findIndex((o) => o.id === audioFilter);
     setAudioFilter(AUDIO_OPTIONS[(idx + 1) % AUDIO_OPTIONS.length].id);
-  };
-  const cycleSubtitle = () => {
-    const idx = SUBTITLE_OPTIONS.findIndex((o) => o.id === subtitleFilter);
-    setSubtitleFilter(SUBTITLE_OPTIONS[(idx + 1) % SUBTITLE_OPTIONS.length].id);
   };
   const cycleYear = () => {
     const idx = YEAR_RANGES.findIndex((o) => o.id === yearRangeId);
@@ -430,7 +416,7 @@ export function TVSearchView({
   };
 
   const filterChipCls = (active: boolean) =>
-    `inline-flex touch-manipulation items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+    `inline-flex touch-manipulation items-center [&>svg]:mr-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
       active
         ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#60a5fa]'
         : isLightTheme
@@ -485,13 +471,13 @@ export function TVSearchView({
         </div>
 
         {/* Limpar + Voz (Android TV) + Autocompletar instantâneo (Smart Typeahead TV) */}
-        <div data-tv-nav-row="search-actions" data-tv-nav-wrap="true" className="flex flex-wrap items-center gap-1.5">
+        <div data-tv-nav-row="search-actions" data-tv-nav-wrap="true" className="flex flex-wrap items-center">
           <button
             id="tv-search-clear-btn"
             type="button"
             aria-label="Limpar busca"
             onClick={() => setQuery('')}
-            className="inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+            className="mr-1.5 mb-1.5 inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300 transition-colors duration-75 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
           >
             <X className="mr-1.5 h-3.5 w-3.5" />
             Limpar
@@ -503,7 +489,7 @@ export function TVSearchView({
               onClick={() => {
                 (window as Window & { ClaquetNativeApp?: { startVoiceSearch?: () => void } }).ClaquetNativeApp?.startVoiceSearch?.();
               }}
-              className="inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 transition-colors duration-75 hover:bg-sky-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+              className="mr-1.5 mb-1.5 inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 transition-colors duration-75 hover:bg-sky-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
             >
               <Mic className="mr-1.5 h-3.5 w-3.5" />
               Voz
@@ -633,23 +619,48 @@ export function TVSearchView({
               className="flex flex-wrap"
             >
               {(recentSearches.length > 0 ? recentSearches : QUICK_SUGGESTIONS).map((term) => (
-                <button
-                  key={term}
-                  type="button"
-                  onClick={() => {
-                    setQuery(term);
-                    window.requestAnimationFrame(() => {
-                      document.getElementById('tv-search-clear-btn')?.focus();
-                    });
-                  }}
-                  className={`mr-1.5 mb-1.5 touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                    isLightTheme
-                      ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-200'
-                      : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
-                  }`}
-                >
-                  {term}
-                </button>
+                <div key={term} className="mr-1.5 mb-1.5 inline-flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery(term);
+                      window.requestAnimationFrame(() => {
+                        document.getElementById('tv-search-clear-btn')?.focus();
+                      });
+                    }}
+                    className={`touch-manipulation border px-3 py-1 text-xs font-semibold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      recentSearches.length > 0 ? 'rounded-l-full' : 'rounded-full'
+                    } ${
+                      isLightTheme
+                        ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-200'
+                        : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/15'
+                    }`}
+                  >
+                    {term}
+                  </button>
+                  {recentSearches.length > 0 && (
+                    <button
+                      type="button"
+                      aria-label={`Remover busca recente ${term}`}
+                      onClick={() => {
+                        const next = recentSearches.filter((t) => t !== term);
+                        setRecentSearches(next);
+                        try {
+                          window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className={`touch-manipulation rounded-r-full border border-l-0 px-2 py-1 text-xs font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        isLightTheme
+                          ? 'border-slate-300 bg-slate-100 text-slate-500 hover:text-rose-600'
+                          : 'border-white/15 bg-white/[0.04] text-slate-400 hover:text-rose-300'
+                      }`}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           </div>
@@ -669,8 +680,8 @@ export function TVSearchView({
             isLightTheme ? 'border-slate-200 bg-white' : 'border-white/10 bg-[#0d1424]'
           }`}
         >
-          <div data-tv-nav-row="search-types" data-tv-nav-wrap="true" className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center">
+          <div data-tv-nav-row="search-types" data-tv-nav-wrap="true" className="flex flex-wrap items-center justify-between">
+            <div className="mr-2 flex flex-wrap items-center">
               {(
                 [
                   { id: 'ALL', label: 'Todos' },
@@ -696,7 +707,7 @@ export function TVSearchView({
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center">
               <button
                 type="button"
                 onClick={() => {
@@ -705,7 +716,7 @@ export function TVSearchView({
                   );
                   kbBtn?.focus();
                 }}
-                className={`mb-2 rounded-full border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`mr-2 mb-2 rounded-full border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-700'
                     : 'border-white/15 bg-white/10 text-slate-200'
@@ -717,13 +728,61 @@ export function TVSearchView({
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="mb-2 inline-flex touch-manipulation items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                  className="mb-2 inline-flex touch-manipulation items-center rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                 Limpar filtros ({activeFilterCount})
               </button>
               )}
             </div>
+          </div>
+
+          {/* Atalhos rápidos 1-clique */}
+          <div
+            data-tv-nav-row="search-presets"
+            data-tv-nav-wrap="true"
+            className="flex flex-wrap items-center"
+          >
+            <button
+              type="button"
+              aria-pressed={audioFilter === 'pt-BR'}
+              onClick={() => setAudioFilter((prev) => (prev === 'pt-BR' ? 'all' : 'pt-BR'))}
+              className={`mr-2 mb-2 ${filterChipCls(audioFilter === 'pt-BR')}`}
+            >
+              Dublados PT-BR
+            </button>
+            <button
+              type="button"
+              aria-pressed={minRating === 7.5}
+              onClick={() => setMinRating((prev) => (prev === 7.5 ? 0 : 7.5))}
+              className={`mr-2 mb-2 ${filterChipCls(minRating === 7.5)}`}
+            >
+              Nota 7.5+
+            </button>
+            <button
+              type="button"
+              aria-pressed={yearRangeId === '2026' && sortBy === 'releaseDate'}
+              onClick={() => {
+                if (yearRangeId === '2026' && sortBy === 'releaseDate') {
+                  setYearRangeId('all');
+                  setSortBy('popularity');
+                } else {
+                  setYearRangeId('2026');
+                  setSortBy('releaseDate');
+                }
+              }}
+              className={`mr-2 mb-2 ${filterChipCls(yearRangeId === '2026' && sortBy === 'releaseDate')}`}
+            >
+              Lançamentos
+            </button>
+            <button
+              type="button"
+              aria-pressed={maxBrAge === 10}
+              onClick={() => setMaxBrAge((prev) => (prev === 10 ? -1 : 10))}
+              className={`mr-2 mb-2 ${filterChipCls(maxBrAge === 10)}`}
+            >
+              Família
+            </button>
           </div>
 
           <div
@@ -777,7 +836,7 @@ export function TVSearchView({
             <div
               data-tv-nav-row="search-genre-grid"
               data-tv-nav-wrap="true"
-              className="flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-[#0a1020] p-3"
+              className="flex flex-wrap rounded-2xl border border-white/10 bg-[#0a1020] p-3"
             >
               <button
                 type="button"
@@ -788,7 +847,7 @@ export function TVSearchView({
                     document.getElementById('tv-search-genre-btn')?.focus(),
                   );
                 }}
-                className={`rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`mr-2 mb-2 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   selectedGenreId === undefined ? 'bg-[#0064FF] text-white' : 'bg-white/10 text-slate-200'
                 }`}
               >
@@ -805,7 +864,7 @@ export function TVSearchView({
                       document.getElementById('tv-search-genre-btn')?.focus(),
                     );
                   }}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-2 mb-2 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     selectedGenreId === g.id ? 'bg-[#0064FF] text-white' : 'bg-white/10 text-slate-200'
                   }`}
                 >
@@ -827,8 +886,8 @@ export function TVSearchView({
           </div>
 
           {searchError && (
-            <div data-tv-nav-row="search-error" className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
-              <span>{searchError}</span>
+            <div data-tv-nav-row="search-error" className="mb-4 flex items-center justify-between rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
+              <span className="mr-3">{searchError}</span>
               <button
                 type="button"
                 onClick={() => void fetchSearchPage(1, false)}
@@ -850,9 +909,9 @@ export function TVSearchView({
                       setQuery('');
                       resetAllFilters();
                     }}
-                    className="inline-flex touch-manipulation items-center gap-1.5 rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2 text-xs font-bold text-white hover:bg-[#0064FF]/35 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                    className="inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2 text-xs font-bold text-white hover:bg-[#0064FF]/35 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                     Limpar busca e filtros
                   </button>
                 </div>

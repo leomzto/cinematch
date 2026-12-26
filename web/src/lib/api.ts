@@ -1392,13 +1392,14 @@ export async function markUpToEpisode(contentId: number, episodeId: number): Pro
 // =====================================================================
 
 export async function getTimeline(
-  params: TimelineQueryParams = {},
+  params: TimelineQueryParams & { platform?: string } = {},
   options?: { signal?: AbortSignal },
 ): Promise<TimelineResponseDto> {
   const query = new URLSearchParams();
   if (params.q && params.q.trim()) query.set('q', params.q.trim());
   if (params.order) query.set('order', params.order);
   if (params.type && params.type.trim()) query.set('type', params.type.trim());
+  if (params.platform && params.platform.trim()) query.set('platform', params.platform.trim());
   if (params.contentId !== undefined) query.set('contentId', String(params.contentId));
   if (params.dateFrom) query.set('dateFrom', params.dateFrom);
   if (params.dateTo) query.set('dateTo', params.dateTo);

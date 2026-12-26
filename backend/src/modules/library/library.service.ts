@@ -130,23 +130,28 @@ export class LibraryService {
         : {}),
     };
 
-    const [rows, sessions] = await Promise.all([
-      this.prisma.userContent.findMany({
-        where,
-        include: {
-          content: {
-            include: {
-              translations: true,
-              genres: { include: { genre: true } },
+    const rows = await this.prisma.userContent.findMany({
+      where,
+      include: {
+        content: {
+          include: {
+            translations: {
+              where: { language: { in: ['pt-BR', 'pt', 'en'] } },
             },
+            genres: { include: { genre: true } },
           },
         },
-      }),
-      this.prisma.watchSession.findMany({
-        where: { userId },
-        select: { contentId: true, rating: true },
-      }),
-    ]);
+      },
+    });
+
+    const contentIds = rows.map((row) => row.contentId);
+    const sessions =
+      contentIds.length > 0
+        ? await this.prisma.watchSession.findMany({
+            where: { userId, contentId: { in: contentIds } },
+            select: { contentId: true, rating: true },
+          })
+        : [];
 
     const sessionsByContent = new Map<number, Array<number | null>>();
     for (const s of sessions) {

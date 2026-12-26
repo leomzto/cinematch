@@ -722,4 +722,52 @@ describe('AuthService & CORS', () => {
       });
     });
   });
+
+  describe('permanentlyDeleteUser cleanup paths (Vercel Serverless safe)', () => {
+    it('remove arquivos temporários usando os.tmpdir()/claquet-uploads em vez de process.cwd()/uploads', async () => {
+      const os = await import('node:os');
+      const path = await import('node:path');
+      const fs = await import('node:fs/promises');
+      const unlinkSpy = jest.spyOn(fs.default, 'unlink').mockResolvedValue(undefined);
+
+      const coverKey = '11111111-1111-4111-8111-111111111111.png';
+      const retroImgKey = '22222222-2222-4222-8222-222222222222.webp';
+      const retroPdfKey = '33333333-3333-4333-8333-333333333333.pdf';
+      const exportKey = '44444444-4444-4444-8444-444444444444.json';
+
+      const txMock = {
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        user: { delete: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma = {
+        collection: {
+          findMany: jest.fn().mockResolvedValue([{ coverImageKey: coverKey }]),
+        },
+        yearlyRetrospective: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([{ imageKey: retroImgKey, pdfKey: retroPdfKey }]),
+        },
+        dataExport: {
+          findMany: jest.fn().mockResolvedValue([{ objectKey: exportKey }]),
+        },
+        $transaction: jest.fn(async (cb: (tx: typeof txMock) => Promise<unknown>) => cb(txMock)),
+      } as unknown as PrismaService;
+
+      const service = new AuthService(prisma, createMockConfig());
+      await service.permanentlyDeleteUser('00000000-0000-4000-8000-000000000001');
+
+      const expectedBase = path.default.join(os.default.tmpdir(), 'claquet-uploads');
+      expect(unlinkSpy).toHaveBeenCalledWith(path.default.join(expectedBase, 'covers', coverKey));
+      expect(unlinkSpy).toHaveBeenCalledWith(
+        path.default.join(expectedBase, 'retrospectives', retroImgKey),
+      );
+      expect(unlinkSpy).toHaveBeenCalledWith(
+        path.default.join(expectedBase, 'retrospectives', retroPdfKey),
+      );
+      expect(unlinkSpy).toHaveBeenCalledWith(path.default.join(expectedBase, 'exports', exportKey));
+
+      unlinkSpy.mockRestore();
+    });
+  });
 });

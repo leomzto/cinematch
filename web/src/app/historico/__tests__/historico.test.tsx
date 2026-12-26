@@ -159,4 +159,72 @@ describe('HistoricoPage', () => {
       );
     });
   });
+
+  it('exibe badge de plataforma nos itens, filtra por plataforma e aplica preset Últimos 7 dias', async () => {
+    getTimelineMock.mockResolvedValue({
+      items: [
+        {
+          id: 'act-platform-1',
+          type: 'EPISODE_WATCHED',
+          occurredAt: '2026-12-20T21:00:00Z',
+          hasTime: true,
+          rating: null,
+          note: null,
+          metadata: { platform: 'Android TV' },
+          deletedAt: null,
+          content: {
+            id: 102,
+            type: 'SERIES',
+            tmdbId: 1396,
+            title: 'Breaking Bad',
+            originalTitle: 'Breaking Bad',
+            overview: null,
+            releaseYear: 2008,
+            releaseDate: '2008-01-20',
+            status: 'ENDED',
+            runtimeMinutes: 45,
+            posterPath: '/bb.jpg',
+            backdropPath: null,
+            tmdbRating: 8.9,
+            tmdbVoteCount: 14000,
+            imdbRating: 9.5,
+            effectiveBrAge: 16,
+            genres: [],
+          },
+          episode: null,
+          sessionId: 'sess-tv-1',
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+
+    render(<HistoricoPage />);
+
+    expect(await screen.findByText(/Breaking Bad \(2008\)/)).toBeInTheDocument();
+    expect(screen.getAllByText('Android TV').length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText('Plataforma'), {
+      target: { value: 'Android TV' },
+    });
+
+    await waitFor(() => {
+      expect(getTimelineMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ platform: 'Android TV' }),
+        expect.any(Object),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Últimos 7 dias' }));
+    await waitFor(() => {
+      expect(getTimelineMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          dateFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          dateTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+        expect.any(Object),
+      );
+    });
+  });
 });

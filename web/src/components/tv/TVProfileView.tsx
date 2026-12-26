@@ -166,6 +166,7 @@ export function TVProfileView({
   const [profileError, setProfileError] = useState<string | null>(null);
   const libraryFetchedRef = useRef(false);
   const logoutTriggerRef = useRef<HTMLElement | null>(null);
+  const drawTriggerRef = useRef<HTMLElement | null>(null);
   const lastCollectionBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const loadSummary = useCallback(() => {
@@ -277,7 +278,13 @@ export function TVProfileView({
   }, [activeSubPage, activeCoopRoom?.code]);
 
   useEffect(() => {
-    if (!drawModalOpen) return undefined;
+    if (!drawModalOpen) {
+      if (drawTriggerRef.current && document.body.contains(drawTriggerRef.current)) {
+        drawTriggerRef.current.focus();
+        drawTriggerRef.current = null;
+      }
+      return undefined;
+    }
     const onKey = (e: KeyboardEvent) => {
       const code = e.keyCode || e.which;
       if (
@@ -619,7 +626,12 @@ export function TVProfileView({
           ) : loadingCollections || loadingCollectionDetail ? (
             <div className="py-12 text-center text-sm opacity-70">Carregando coleções...</div>
           ) : collectionsError ? (
-            <div data-tv-nav-row="profile-col-error" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
+            <div
+              data-tv-nav-row="profile-col-error"
+              className={`flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 px-4 py-3 text-xs font-semibold ${
+                isLightTheme ? 'bg-rose-500/10 text-rose-800' : 'bg-rose-500/15 text-rose-200'
+              }`}
+            >
               <span>{collectionsError}</span>
               <button
                 type="button"
@@ -718,12 +730,22 @@ export function TVProfileView({
         {activeSubPage === 'coop' && (
           <div className="space-y-5">
             {coopError && (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-200">
+              <div
+                className={`rounded-xl border border-rose-500/40 px-4 py-2.5 text-xs font-semibold ${
+                  isLightTheme ? 'bg-rose-500/10 text-rose-800' : 'bg-rose-500/15 text-rose-200'
+                }`}
+              >
                 {coopError}
               </div>
             )}
             {coopNotice && (
-              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-200">
+              <div
+                className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+                  isLightTheme
+                    ? 'border-emerald-600/40 bg-emerald-500/10 text-emerald-800'
+                    : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                }`}
+              >
                 {coopNotice}
               </div>
             )}
@@ -744,7 +766,11 @@ export function TVProfileView({
                     }}
                     onBlur={() => setCoopImeUnlocked(false)}
                     placeholder="Código da sala (OK para editar)"
-                    className="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm font-bold text-white placeholder:text-slate-400 focus:border-[#0064FF] focus:outline-none"
+                    className={`min-w-[200px] flex-1 rounded-xl border px-4 py-2.5 text-sm font-bold focus:border-[#0064FF] focus:outline-none ${
+                      isLightTheme
+                        ? 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-500'
+                        : 'border-white/15 bg-black/30 text-white placeholder:text-slate-400'
+                    }`}
                   />
                   <button
                     type="button"
@@ -780,7 +806,11 @@ export function TVProfileView({
                         setCoopLoading(false);
                       }
                     }}
-                    className="rounded-xl border border-white/20 bg-white/10 px-5 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-50"
+                    className={`rounded-xl border px-5 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-50 ${
+                      isLightTheme
+                        ? 'border-slate-300 bg-slate-100 text-slate-800'
+                        : 'border-white/20 bg-white/10 text-white'
+                    }`}
                   >
                     Criar Nova Sala
                   </button>
@@ -835,7 +865,11 @@ export function TVProfileView({
                           ? `${activeCoopRoom.activeRound.matchCount} match(es)`
                           : 'Aguardando rodada'}
                       </p>
-                      <p className="mt-1 text-[11px] font-mono text-sky-300">
+                      <p
+                        className={`mt-1 text-[11px] font-mono ${
+                          isLightTheme ? 'text-sky-700' : 'text-sky-300'
+                        }`}
+                      >
                         Escaneie para votar pelo celular: /coop/{activeCoopRoom.code}
                       </p>
                     </div>
@@ -851,7 +885,11 @@ export function TVProfileView({
                           });
                         }
                       }}
-                      className="rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-200 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                      className={`rounded-xl border px-3.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        isLightTheme
+                          ? 'border-emerald-600/40 bg-emerald-500/15 text-emerald-800'
+                          : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                      }`}
                     >
                       Copiar Link
                     </button>
@@ -865,7 +903,11 @@ export function TVProfileView({
                           })
                           .catch(() => {});
                       }}
-                      className="rounded-xl border border-sky-400/35 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-200 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                      className={`rounded-xl border px-3.5 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        isLightTheme
+                          ? 'border-sky-600/40 bg-sky-500/15 text-sky-800'
+                          : 'border-sky-400/35 bg-sky-500/15 text-sky-200'
+                      }`}
                     >
                       Atualizar Sala
                     </button>
@@ -875,7 +917,11 @@ export function TVProfileView({
                         setActiveCoopRoom(null);
                         setCoopNotice(null);
                       }}
-                      className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+                      className={`rounded-xl border px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        isLightTheme
+                          ? 'border-slate-300 bg-slate-100 text-slate-800'
+                          : 'border-white/15 bg-white/10'
+                      }`}
                     >
                       Trocar Sala
                     </button>
@@ -1084,7 +1130,12 @@ export function TVProfileView({
         </div>
       )}
       {profileError && (
-        <div data-tv-nav-row="profile-error" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-semibold text-rose-200">
+        <div
+          data-tv-nav-row="profile-error"
+          className={`flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 px-4 py-3 text-xs font-semibold ${
+            isLightTheme ? 'bg-rose-500/10 text-rose-800' : 'bg-rose-500/15 text-rose-200'
+          }`}
+        >
           <span>{profileError}</span>
           <button
             type="button"
@@ -1247,7 +1298,8 @@ export function TVProfileView({
             <button
               type="button"
               aria-label="Sortear título da Minha Lista com filtros"
-              onClick={() => {
+              onClick={(e) => {
+                drawTriggerRef.current = e.currentTarget;
                 setDrawFeedback(null);
                 setDrawModalOpen(true);
               }}

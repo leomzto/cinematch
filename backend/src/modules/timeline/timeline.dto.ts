@@ -48,6 +48,12 @@ export const timelineQuerySchema = z.object({
     .transform((v) => (v && v.length > 0 ? v : undefined)),
   order: z.enum(['desc', 'asc']).default('desc'),
   type: z.enum(ACTIVITY_TYPES).optional(),
+  platform: z
+    .string()
+    .trim()
+    .max(100)
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
   contentId: z.coerce.number().int().positive().optional(),
   dateFrom: dateSchema('start').optional(),
   dateTo: dateSchema('end').optional(),

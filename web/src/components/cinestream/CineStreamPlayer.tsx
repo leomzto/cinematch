@@ -15,15 +15,18 @@ import {
   Lock,
   Maximize,
   Minimize,
+  Moon,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
+  SkipForward,
   SlidersHorizontal,
   Smartphone,
   Unlock,
   Volume2,
   VolumeX,
+  Wifi,
 } from 'lucide-react';
 import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@claquet/shared';
 import {
@@ -229,11 +232,18 @@ export function CineStreamPlayer({
   }, [nextEpCountdown, hasNextEpisode, onNextEpisode, triggerNextEpisode]);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isNativePip, setIsNativePip] = useState(false);
   const [screenLocked, setScreenLocked] = useState(false);
   const [tapSeekBadge, setTapSeekBadge] = useState<string | null>(null);
   const tapSeekTimerRef = useRef<number | null>(null);
   const [brightnessLevel, setBrightnessLevel] = useState(1);
+  const lastBrightnessCallRef = useRef<number>(0);
   const [gestureHud, setGestureHud] = useState<string | null>(null);
+  const [sleepTimerMode, setSleepTimerMode] = useState<'off' | '15' | '30' | '45' | '60' | 'episode'>('off');
+  const [sleepRemainingSeconds, setSleepRemainingSeconds] = useState<number | null>(null);
+  const [introDismissed, setIntroDismissed] = useState(false);
+  const [networkHealth, setNetworkHealth] = useState<'good' | 'buffering' | 'stalled'>('good');
+  const reconnectTimerRef = useRef<number | null>(null);
   const lastTouchTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
   const touchGestureRef = useRef<{
     startX: number;
@@ -506,13 +516,23 @@ export function CineStreamPlayer({
       const video = videoRef.current;
       const cur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
       const attempts = reconnectAttemptsRef.current[activeSourceIndex] ?? 0;
-      if (attempts < 1 && cur > 5) {
-        reconnectAttemptsRef.current[activeSourceIndex] = attempts + 1;
+      if (attempts < 3 && cur > 5) {
+        const nextAttempt = attempts + 1;
+        reconnectAttemptsRef.current[activeSourceIndex] = nextAttempt;
+        const delayMs = 1000 * Math.pow(2, attempts);
         pendingResumeTimeRef.current = cur;
         resumedOnceRef.current = false;
         emitProgressNow();
-        setPlayerError('Conexão interrompida após pausa. Reconectando fonte...');
-        setSourceReloadNonce((n) => n + 1);
+        setPlayerError(
+          `Conexão interrompida. Reconectando fonte (tentativa ${nextAttempt}/3)...`,
+        );
+        if (reconnectTimerRef.current !== null) {
+          window.clearTimeout(reconnectTimerRef.current);
+        }
+        reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = null;
+          setSourceReloadNonce((n) => n + 1);
+        }, delayMs);
         return;
       }
       tryFallbackSource(reason);
@@ -522,6 +542,10 @@ export function CineStreamPlayer({
 
   const handleSelectSourceIndex = useCallback(
     (nextIdx: number) => {
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
       const video = videoRef.current;
       const cur = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
       if (cur > 0) {
@@ -532,10 +556,20 @@ export function CineStreamPlayer({
       reconnectAttemptsRef.current[nextIdx] = 0;
       failedSourcesRef.current.delete(nextIdx);
       setFailedSourceCount(failedSourcesRef.current.size);
+      setBrokenSourceIndices((prev) => {
+        if (!prev.has(nextIdx)) return prev;
+        const next = new Set(prev);
+        next.delete(nextIdx);
+        return next;
+      });
       setPlayerError(null);
-      setActiveSourceIndex(nextIdx);
+      if (nextIdx === activeSourceIndex) {
+        setSourceReloadNonce((n) => n + 1);
+      } else {
+        setActiveSourceIndex(nextIdx);
+      }
     },
-    [currentTime, emitProgressNow],
+    [activeSourceIndex, currentTime, emitProgressNow],
   );
 
   // Configure playback engine per active source format (MP4, HLS via hls.js + native fallback, DASH via dash.js)
@@ -1240,6 +1274,48 @@ export function CineStreamPlayer({
   const canSwitchAudio =
     internalAudioTracks.length > 1 || alternativeAudioSources.length > 0;
 
+  useEffect(() => {
+    const onPipChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ active?: boolean }>).detail;
+      setIsNativePip(Boolean(detail?.active));
+    };
+    window.addEventListener('claquet:pip-changed', onPipChanged);
+    return () => {
+      window.removeEventListener('claquet:pip-changed', onPipChanged);
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (sleepTimerMode === 'off' || sleepTimerMode === 'episode') {
+      setSleepRemainingSeconds(null);
+      return;
+    }
+    setSleepRemainingSeconds(Number(sleepTimerMode) * 60);
+  }, [sleepTimerMode]);
+
+  const isSleepExpired = sleepRemainingSeconds !== null && sleepRemainingSeconds <= 0;
+  const hasSleepCountdown = sleepRemainingSeconds !== null && sleepRemainingSeconds > 0;
+
+  useEffect(() => {
+    if (!hasSleepCountdown || !playing) return;
+    const interval = window.setInterval(() => {
+      setSleepRemainingSeconds((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [hasSleepCountdown, playing]);
+
+  useEffect(() => {
+    if (!isSleepExpired) return;
+    videoRef.current?.pause();
+    setPlaying(false);
+    emitProgressNow();
+    setSleepTimerMode('off');
+    setSleepRemainingSeconds(null);
+  }, [isSleepExpired, emitProgressNow]);
+
   return (
     <>
     <div
@@ -1247,6 +1323,7 @@ export function CineStreamPlayer({
       className="overflow-hidden rounded-[18px] border border-white/10 bg-[#050810] text-[#f4f6fc] shadow-[0_24px_64px_-20px_rgba(0,0,0,0.8)]"
     >
       {/* Top title & selector bar */}
+      {!isNativePip ? (
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0a101e]/95 px-4 py-3.5 backdrop-blur-md sm:px-5">
         <div className="min-w-0">
           <p className="truncate text-sm font-bold text-white">{title}</p>
@@ -1384,6 +1461,7 @@ export function CineStreamPlayer({
           ) : null}
         </div>
       </div>
+      ) : null}
 
       {/* Audio confirmation notice (PT-BR) */}
       {audioNotice || activeInternalAudio || activeDeclaredAudio ? (
@@ -1425,7 +1503,15 @@ export function CineStreamPlayer({
             >
               Próxima fonte ({failedSourceCount}/{sources.length} falhou)
             </Button>
-          ) : null}
+          ) : (
+            <Button
+              variant="secondary"
+              className="px-3 py-1.5 text-xs"
+              onClick={() => handleSelectSourceIndex(activeSourceIndex)}
+            >
+              Tentar novamente
+            </Button>
+          )}
         </div>
       ) : null}
 
@@ -1480,6 +1566,31 @@ export function CineStreamPlayer({
       ) : (
         <div
           ref={viewportRef}
+          tabIndex={0}
+          onKeyDown={(e) => {
+            const target = e.target as HTMLElement | null;
+            const tag = target?.tagName?.toLowerCase();
+            if (tag === 'input' || tag === 'select' || tag === 'textarea' || target?.isContentEditable) {
+              return;
+            }
+            const key = e.key;
+            if (key === ' ' || key === 'k' || key === 'K') {
+              e.preventDefault();
+              togglePlay();
+            } else if (key === 'ArrowLeft') {
+              e.preventDefault();
+              seekBy(-10);
+            } else if (key === 'ArrowRight') {
+              e.preventDefault();
+              seekBy(10);
+            } else if (key === 'f' || key === 'F') {
+              e.preventDefault();
+              void toggleFullscreen();
+            } else if (key === 'm' || key === 'M') {
+              e.preventDefault();
+              toggleMute();
+            }
+          }}
           onMouseMove={() => {
             if (typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse)').matches) {
               revealControlsTemporarily();
@@ -1539,7 +1650,11 @@ export function CineStreamPlayer({
                     ClaquetNativeApp?: { setScreenBrightness?: (v: number) => void };
                   }
                 ).ClaquetNativeApp;
-                nativeBridge?.setScreenBrightness?.(nextVal);
+                const now = Date.now();
+                if (now - lastBrightnessCallRef.current >= 50) {
+                  lastBrightnessCallRef.current = now;
+                  nativeBridge?.setScreenBrightness?.(nextVal);
+                }
               } else if (videoRef.current) {
                 videoRef.current.volume = nextVal;
                 videoRef.current.muted = nextVal === 0;
@@ -1643,13 +1758,21 @@ export function CineStreamPlayer({
               restorePlaybackPosition(video);
             }}
             onCanPlay={(e) => {
+              setNetworkHealth('good');
               restorePlaybackPosition(e.currentTarget);
+            }}
+            onWaiting={() => {
+              setNetworkHealth('buffering');
+            }}
+            onStalled={() => {
+              setNetworkHealth('stalled');
             }}
             onPlay={() => {
               setPlaying(true);
               setPlayerError(null);
             }}
             onPlaying={() => {
+              setNetworkHealth('good');
               setPlaying(true);
               setPlayerError(null);
             }}
@@ -1676,6 +1799,10 @@ export function CineStreamPlayer({
               if (isChangingEpisodeRef.current) return;
               setPlaying(false);
               handleMarkComplete();
+              if (sleepTimerMode === 'episode') {
+                setSleepTimerMode('off');
+                return;
+              }
               if (hasNextEpisode && onNextEpisode) {
                 setNextEpCountdown(5);
               }
@@ -1699,6 +1826,77 @@ export function CineStreamPlayer({
             ))}
           </video>
 
+          {/* Compact Network Health & Sleep Timer HUD */}
+          {!isNativePip && (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-wrap items-center gap-1.5">
+              <span
+                role="status"
+                aria-label="Status de rede do player"
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold backdrop-blur-md ${
+                  networkHealth === 'good'
+                    ? 'border-emerald-500/35 bg-black/60 text-emerald-300'
+                    : networkHealth === 'buffering'
+                      ? 'border-amber-500/40 bg-black/70 text-amber-200'
+                      : 'border-red-500/45 bg-black/75 text-red-200'
+                }`}
+              >
+                <Wifi className="h-3 w-3" aria-hidden="true" />
+                {networkHealth === 'good'
+                  ? 'Rede OK'
+                  : networkHealth === 'buffering'
+                    ? 'Bufferizando...'
+                    : 'Conexão lenta'}
+              </span>
+              {sleepTimerMode !== 'off' && (
+                <span
+                  role="status"
+                  aria-label="Contagem do timer de sono"
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--primary)]/45 bg-black/70 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#c5d0ff] backdrop-blur-md"
+                >
+                  <Moon className="h-3 w-3" aria-hidden="true" />
+                  {sleepTimerMode === 'episode'
+                    ? 'Fim do ep.'
+                    : sleepRemainingSeconds !== null
+                      ? formatClock(sleepRemainingSeconds)
+                      : `${sleepTimerMode}m`}
+                </span>
+              )}
+            </div>
+          )}
+          {/* Skip Intro button */}
+          {!isNativePip &&
+            !screenLocked &&
+            !introDismissed &&
+            currentTime >= 30 &&
+            currentTime <= 180 &&
+            (duration <= 0 || currentTime + 85 < duration) && (
+              <div className="absolute bottom-4 right-4 z-20 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    seekBy(85);
+                    setIntroDismissed(true);
+                  }}
+                  aria-label="Pular abertura em 85 segundos"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-3.5 py-2 text-xs font-bold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[var(--primary)]"
+                >
+                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                  Pular Abertura (+85s)
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIntroDismissed(true);
+                  }}
+                  aria-label="Dispensar botão pular abertura"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-black/70 text-xs text-white/80 hover:bg-black/90"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           {/* Custom styled subtitle overlay (always confined inside the video frame) */}
           {(tapSeekBadge || gestureHud) && (
             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
@@ -1801,6 +1999,7 @@ export function CineStreamPlayer({
           ) : null}
 
           {/* Responsive control bar: below video when not fullscreen (never covers video), floating overlay in fullscreen */}
+          {!isNativePip ? (
           <div
             onClick={(e) => e.stopPropagation()}
             className={
@@ -1915,6 +2114,38 @@ export function CineStreamPlayer({
                   <Gauge className="hidden h-3.5 w-3.5 text-[var(--gold)] sm:block" aria-hidden="true" />
                   {playbackRate}x
                 </button>
+                <label className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-black/40 px-2 text-[11px] font-medium text-slate-100 backdrop-blur-sm sm:h-9">
+                  <Moon className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+                  <select
+                    aria-label="Timer de sono"
+                    value={sleepTimerMode}
+                    onChange={(e) =>
+                      setSleepTimerMode(
+                        e.target.value as 'off' | '15' | '30' | '45' | '60' | 'episode',
+                      )
+                    }
+                    className="bg-transparent text-[11px] font-semibold text-slate-100 focus:outline-none sm:text-xs"
+                  >
+                    <option value="off" className="bg-[#0a101e] text-white">
+                      Sono: Off
+                    </option>
+                    <option value="15" className="bg-[#0a101e] text-white">
+                      15 min
+                    </option>
+                    <option value="30" className="bg-[#0a101e] text-white">
+                      30 min
+                    </option>
+                    <option value="45" className="bg-[#0a101e] text-white">
+                      45 min
+                    </option>
+                    <option value="60" className="bg-[#0a101e] text-white">
+                      60 min
+                    </option>
+                    <option value="episode" className="bg-[#0a101e] text-white">
+                      Fim do ep.
+                    </option>
+                  </select>
+                </label>
                 <button
                   type="button"
                   onClick={() => setSubtitlePanelOpen((prev) => !prev)}
@@ -2046,6 +2277,7 @@ export function CineStreamPlayer({
               </div>
             </div>
           </div>
+          ) : null}
 
           <CineStreamDlnaModal
             open={dlnaModalOpen}

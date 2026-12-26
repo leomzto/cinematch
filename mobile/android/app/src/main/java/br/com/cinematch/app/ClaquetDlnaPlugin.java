@@ -492,6 +492,17 @@ public class ClaquetDlnaPlugin extends Plugin {
                 ResolvedStream resolved = resolveRedirectAndMime(streamUrl, mimeType, Collections.emptyMap());
                 String targetUrl = resolved.url;
                 String targetMime = resolved.mimeType;
+                boolean requiresProxy = targetMime != null && targetMime.toLowerCase(Locale.ROOT).contains("mpegurl");
+                if (requiresProxy) {
+                    String targetHost = null;
+                    try {
+                        targetHost = URI.create(controlUrl).getHost();
+                    } catch (Exception ignored) {}
+                    String proxyUrl = startOrUpdateLocalProxy(targetUrl, targetMime, targetHost, Collections.emptyMap());
+                    if (proxyUrl != null) {
+                        targetUrl = proxyUrl;
+                    }
+                }
                 String didl = buildDidlLiteMetadata(
                     title,
                     targetUrl,
@@ -549,7 +560,7 @@ public class ClaquetDlnaPlugin extends Plugin {
                 : this.proxiedMimeType.contains("matroska")
                     ? "mkv"
                     : "mp4";
-            return "http://" + lanIp + ":" + port + "/claquet-stream." + ext;
+            return "http://" + lanIp + ":" + port + "/claquet-stream." + ext + "?t=" + this.proxySessionToken;
         } catch (Exception ignored) {
             return null;
         }
@@ -619,7 +630,7 @@ public class ClaquetDlnaPlugin extends Plugin {
 
             String target = resolveProxyTargetFromPath(reqPath);
             if (target == null || target.isEmpty()) {
-                if (reqPath != null && reqPath.startsWith("/proxy")) {
+                if (reqPath != null && (reqPath.startsWith("/proxy") || reqPath.startsWith("/claquet-stream."))) {
                     OutputStream out = client.getOutputStream();
                     String forbidden = "HTTP/1.1 403 Forbidden\r\n"
                         + "Content-Length: 0\r\n"
@@ -719,7 +730,11 @@ public class ClaquetDlnaPlugin extends Plugin {
     }
 
     private String resolveProxyTargetFromPath(String reqPath) {
-        if (reqPath != null && reqPath.startsWith("/proxy?")) {
+        if (reqPath == null) return null;
+        String expectedToken = this.proxySessionToken;
+        if (expectedToken == null || expectedToken.isEmpty()) return null;
+
+        if (reqPath.startsWith("/proxy?")) {
             String query = reqPath.substring(7);
             String token = null;
             String rawTarget = null;
@@ -734,10 +749,7 @@ public class ClaquetDlnaPlugin extends Plugin {
                     } catch (Exception ignored) {}
                 }
             }
-            String expectedToken = this.proxySessionToken;
             if (
-                expectedToken == null ||
-                expectedToken.isEmpty() ||
                 token == null ||
                 !MessageDigest.isEqual(
                     token.getBytes(StandardCharsets.UTF_8),
@@ -751,7 +763,32 @@ public class ClaquetDlnaPlugin extends Plugin {
             }
             return null;
         }
-        return isAllowedProxyTarget(this.proxiedTargetUrl) ? this.proxiedTargetUrl : null;
+
+        if (reqPath.startsWith("/claquet-stream.")) {
+            int qIdx = reqPath.indexOf('?');
+            if (qIdx < 0) return null;
+            String query = reqPath.substring(qIdx + 1);
+            String token = null;
+            for (String param : query.split("&")) {
+                if (param.startsWith("t=")) {
+                    try {
+                        token = URLDecoder.decode(param.substring(2), "UTF-8");
+                    } catch (Exception ignored) {}
+                }
+            }
+            if (
+                token == null ||
+                !MessageDigest.isEqual(
+                    token.getBytes(StandardCharsets.UTF_8),
+                    expectedToken.getBytes(StandardCharsets.UTF_8)
+                )
+            ) {
+                return null;
+            }
+            return isAllowedProxyTarget(this.proxiedTargetUrl) ? this.proxiedTargetUrl : null;
+        }
+
+        return null;
     }
 
     private static boolean isAllowedProxyTarget(String rawUrl) {
@@ -774,7 +811,8 @@ public class ClaquetDlnaPlugin extends Plugin {
                     addr.isLoopbackAddress() ||
                     addr.isLinkLocalAddress() ||
                     addr.isAnyLocalAddress() ||
-                    addr.isMulticastAddress()
+                    addr.isMulticastAddress() ||
+                    addr.isSiteLocalAddress()
                 ) {
                     return false;
                 }
@@ -1324,6 +1362,7 @@ public class ClaquetDlnaPlugin extends Plugin {
         boolean acceptsRange = false;
         String currentReferer = null;
         for (int i = 0; i < 6; i++) {
+            if (!isAllowedProxyTarget(current)) break;
             HttpURLConnection conn = null;
             try {
                 URL u = new URL(current);
@@ -1355,7 +1394,9 @@ public class ClaquetDlnaPlugin extends Plugin {
                     String loc = conn.getHeaderField("Location");
                     if (loc == null || loc.trim().isEmpty()) break;
                     if (currentReferer == null) currentReferer = current;
-                    current = URI.create(current).resolve(loc.trim()).toString();
+                    String nextUrl = URI.create(current).resolve(loc.trim()).toString();
+                    if (!isAllowedProxyTarget(nextUrl)) break;
+                    current = nextUrl;
                     continue;
                 }
                 String ct = conn.getContentType();

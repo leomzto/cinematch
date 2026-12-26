@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CineStreamPlayer } from '../CineStreamPlayer';
 import { convertSrtToVtt } from '@/lib/cinestream-player-utils';
-import type { CinestreamSource } from '@/lib/cinestream-api';
+import { detectPlaybackPlatform, type CinestreamSource } from '@/lib/cinestream-api';
 import { buildAndroidDlnaIntentUrl, buildM3uPlaylist } from '@/lib/dlna-cast';
 
 const hlsMockState = vi.hoisted(() => ({
@@ -641,5 +641,110 @@ describe('CineStreamPlayer', () => {
       streamUrl: 'https://cdn.example.com/movie-1080p.mp4',
     });
     expect(m3u).toBe('#EXTM3U\n#EXTINF:-1,Interestelar\nhttps://cdn.example.com/movie-1080p.mp4\n');
+  });
+
+  it('detectPlaybackPlatform retorna Android TV quando ClaquetNativeApp.isTv() é true', () => {
+    const win = window as unknown as { ClaquetNativeApp?: { isTv?: () => boolean } };
+    const prev = win.ClaquetNativeApp;
+    win.ClaquetNativeApp = { isTv: () => true };
+    expect(detectPlaybackPlatform()).toBe('Android TV');
+    win.ClaquetNativeApp = prev;
+  });
+
+  it('exibe botão Pular Abertura (+85s) entre 30s e 180s e avança o tempo ao clicar', () => {
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'fenixflix',
+        providerName: 'FenixFlix',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/ep1.mp4',
+        quality: '1080p',
+        audioTracks: [{ code: 'pt-BR', label: 'Português (Brasil)', isDubbed: true }],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container } = render(<CineStreamPlayer title="Série Teste" sources={sources} />);
+    const video = container.querySelector('video') as HTMLVideoElement;
+    expect(video).not.toBeNull();
+
+    Object.defineProperty(video, 'duration', { configurable: true, value: 1800 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 45 });
+    fireEvent.timeUpdate(video);
+
+    const skipBtn = screen.getByRole('button', { name: /Pular abertura em 85 segundos/i });
+    expect(skipBtn).toBeInTheDocument();
+
+    fireEvent.click(skipBtn);
+    expect(video.currentTime).toBe(130);
+    expect(screen.queryByRole('button', { name: /Pular abertura em 85 segundos/i })).not.toBeInTheDocument();
+  });
+
+  it('ativa Sleep Timer, exibe badge regressivo e pausa o vídeo ao expirar', () => {
+    vi.useFakeTimers();
+    const onProgress = vi.fn();
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'fenixflix',
+        providerName: 'FenixFlix',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/movie.mp4',
+        quality: '1080p',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container } = render(
+      <CineStreamPlayer title="Filme Sleep" sources={sources} onProgress={onProgress} />,
+    );
+    const video = container.querySelector('video') as HTMLVideoElement;
+    const pauseSpy = vi.spyOn(video, 'pause').mockImplementation(() => {});
+    Object.defineProperty(video, 'duration', { configurable: true, value: 3600 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 120 });
+
+    fireEvent.play(video);
+
+    const sleepSelect = screen.getByLabelText(/Timer de sono/i);
+    fireEvent.change(sleepSelect, { target: { value: '15' } });
+
+    const badge = screen.getByLabelText(/Contagem do timer de sono/i);
+    expect(badge).toHaveTextContent('15:00');
+
+    act(() => {
+      vi.advanceTimersByTime(15 * 60 * 1000 + 1000);
+    });
+
+    expect(pauseSpy).toHaveBeenCalled();
+    expect(onProgress).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('exibe botão Tentar novamente quando ocorre erro fatal sem outra fonte alternativa', () => {
+    const sources: CinestreamSource[] = [
+      {
+        providerId: 'fenixflix',
+        providerName: 'FenixFlix',
+        kind: 'DIRECT_PLAYBACK',
+        format: 'MP4',
+        url: 'https://cdn.example.com/broken.mp4',
+        quality: '1080p',
+        audioTracks: [],
+        subtitleTracks: [],
+      },
+    ];
+
+    const { container } = render(<CineStreamPlayer title="Filme Erro" sources={sources} />);
+    const video = container.querySelector('video') as HTMLVideoElement;
+
+    fireEvent.error(video);
+
+    const retryBtn = screen.getByRole('button', { name: /Tentar novamente/i });
+    expect(retryBtn).toBeInTheDocument();
+
+    fireEvent.click(retryBtn);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

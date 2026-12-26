@@ -220,6 +220,7 @@ export default function BibliotecaPage() {
   const [tab, setTab] = useState<LibraryTab>('watched');
   const [likedFilter, setLikedFilter] = useState<LikedFilter>('ALL');
   const [highRatedOnly, setHighRatedOnly] = useState(false);
+  const [fiveToSixOnly, setFiveToSixOnly] = useState(false);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [sortBy, setSortBy] = useState<LibrarySortBy>('addedAt');
   const [order, setOrder] = useState<SortOrder>('desc');
@@ -249,6 +250,7 @@ export default function BibliotecaPage() {
   const [summary, setSummary] = useState<LibrarySummaryDto | null>(null);
   const [collections, setCollections] = useState<CollectionSummaryDto[]>([]);
   const listingSectionRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const uiPrefs = useMemo(
     () => (settings ? extractUiPrefsFromSettings(settings) : loadLocalUiPrefs()),
@@ -351,7 +353,7 @@ export default function BibliotecaPage() {
         providerIds: selectedProviderIds.length > 0 ? selectedProviderIds : undefined,
         q: debouncedSearchQuery || undefined,
         liked: tab === 'watched' && likedFilter !== 'ALL' ? likedFilter === 'LIKED' : undefined,
-        minRating: tab === 'watched' && highRatedOnly ? 4 : undefined,
+        minRating: tab === 'watched' ? (fiveToSixOnly ? 5 : highRatedOnly ? 4 : undefined) : undefined,
         signal: controller.signal,
       });
       if (seq !== seqRef.current || controller.signal.aborted) return;
@@ -379,6 +381,7 @@ export default function BibliotecaPage() {
     debouncedSearchQuery,
     likedFilter,
     highRatedOnly,
+    fiveToSixOnly,
   ]);
 
   useEffect(() => {
@@ -386,8 +389,49 @@ export default function BibliotecaPage() {
     if (tab !== 'watched') {
       setLikedFilter('ALL');
       setHighRatedOnly(false);
+      setFiveToSixOnly(false);
     }
-  }, [tab, typeFilter, sortBy, order, selectedProviderIds, debouncedSearchQuery, likedFilter, highRatedOnly]);
+  }, [tab, typeFilter, sortBy, order, selectedProviderIds, debouncedSearchQuery, likedFilter, highRatedOnly, fiveToSixOnly]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const modalOpen = Boolean(pendingMarkWatched || pendingRemoval || quickActionItem);
+      if (modalOpen) return;
+
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName;
+      const isEditable =
+        tagName === 'INPUT' ||
+        tagName === 'TEXTAREA' ||
+        tagName === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+
+      if (event.key === '/' && !isEditable) {
+        if (searchInputRef.current) {
+          event.preventDefault();
+          searchInputRef.current.focus();
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        if (isEditable && target !== searchInputRef.current) return;
+        if (target === searchInputRef.current) {
+          searchInputRef.current?.blur();
+        }
+        setSearchQuery('');
+        setLikedFilter('ALL');
+        setHighRatedOnly(false);
+        setFiveToSixOnly(false);
+        setTypeFilter('ALL');
+        setSelectedProviderIds([]);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pendingMarkWatched, pendingRemoval, quickActionItem]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -606,6 +650,9 @@ export default function BibliotecaPage() {
     }
     const effectiveRating = item.rating ?? item.effectiveRating;
     if (tab === 'watched' && highRatedOnly && (typeof effectiveRating !== 'number' || effectiveRating < 4)) {
+      return false;
+    }
+    if (tab === 'watched' && fiveToSixOnly && (typeof effectiveRating !== 'number' || effectiveRating < 5)) {
       return false;
     }
     return true;
@@ -905,6 +952,7 @@ export default function BibliotecaPage() {
           aria-hidden="true"
         />
         <input
+          ref={searchInputRef}
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -1090,7 +1138,10 @@ export default function BibliotecaPage() {
             <button
               type="button"
               aria-pressed={highRatedOnly}
-              onClick={() => setHighRatedOnly((prev) => !prev)}
+              onClick={() => {
+                setHighRatedOnly((prev) => !prev);
+                setFiveToSixOnly(false);
+              }}
               className={`inline-flex items-center gap-1 rounded-[5px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
                 highRatedOnly
                   ? 'border-[var(--gold)]/60 bg-[var(--gold-tint)] text-[var(--gold)]'
@@ -1098,6 +1149,21 @@ export default function BibliotecaPage() {
               }`}
             >
               Nota ≥ 4/6
+            </button>
+            <button
+              type="button"
+              aria-pressed={fiveToSixOnly}
+              onClick={() => {
+                setFiveToSixOnly((prev) => !prev);
+                setHighRatedOnly(false);
+              }}
+              className={`inline-flex items-center gap-1 rounded-[5px] border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                fiveToSixOnly
+                  ? 'border-[var(--gold)]/60 bg-[var(--gold-tint)] text-[var(--gold)]'
+                  : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              5–6 baldes
             </button>
           </div>
         ) : null}

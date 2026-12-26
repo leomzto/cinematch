@@ -15,8 +15,21 @@ export class RedisService implements OnModuleDestroy {
   private client: Redis | null = null;
   private connectAttempted = false;
   private redisAvailable = false;
+  private fallbackWarned = false;
 
   constructor(private readonly config: ConfigService<AppEnv, true>) {}
+
+  private warnProductionFallbackOnce(reason: string): void {
+    if (this.fallbackWarned) {
+      return;
+    }
+    if (this.config.get('NODE_ENV', { infer: true }) === 'production') {
+      this.fallbackWarned = true;
+      this.logger.warn(
+        `Redis indisponível em produção (${reason}); usando fallback em memória.`,
+      );
+    }
+  }
 
   private getOrCreateClient(): Redis | null {
     if (this.client) {
@@ -29,6 +42,7 @@ export class RedisService implements OnModuleDestroy {
 
     const redisUrl = this.config.get('REDIS_URL', { infer: true });
     if (!redisUrl) {
+      this.warnProductionFallbackOnce('REDIS_URL não configurada');
       return null;
     }
 
@@ -51,14 +65,17 @@ export class RedisService implements OnModuleDestroy {
 
       client.on('error', (err: Error) => {
         this.redisAvailable = false;
+        this.warnProductionFallbackOnce(err.message);
         this.logger.debug(`Redis indisponível, usando fallback em memória: ${err.message}`);
       });
 
       this.client = client;
       return client;
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.warnProductionFallbackOnce(msg);
       this.logger.debug(
-        `Falha ao inicializar cliente Redis, usando fallback em memória: ${err instanceof Error ? err.message : String(err)}`,
+        `Falha ao inicializar cliente Redis, usando fallback em memória: ${msg}`,
       );
       return null;
     }
@@ -78,8 +95,9 @@ export class RedisService implements OnModuleDestroy {
         await client.connect();
         this.redisAvailable = (client.status as string) === 'ready';
         return this.redisAvailable ? client : null;
-      } catch {
+      } catch (err) {
         this.redisAvailable = false;
+        this.warnProductionFallbackOnce(err instanceof Error ? err.message : String(err));
         if ((client.status as string) !== 'end') {
           client.disconnect(false);
         }

@@ -85,7 +85,6 @@ export function ClaquetCastMiniController() {
     if (scrubTimerRef.current) clearTimeout(scrubTimerRef.current);
     scrubTimerRef.current = setTimeout(() => {
       void seek(nextSeconds);
-      setScrubValue(null);
     }, 220);
   };
 
@@ -203,7 +202,14 @@ export function ClaquetCastMiniController() {
 
           <button
             type="button"
-            onClick={() => void seek(displayedPosition + 30)}
+            onClick={() =>
+              void seek(
+                Math.min(
+                  session.durationSeconds > 0 ? session.durationSeconds : Infinity,
+                  displayedPosition + 30,
+                ),
+              )
+            }
             aria-label="Avançar 30 segundos na TV"
             title="+30s"
             className="hidden h-8 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-white/5 px-2 text-[10px] font-bold text-slate-100 hover:bg-white/15 sm:inline-flex"

@@ -189,7 +189,15 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       ref={sidebarRef}
       data-tv-sidebar="true"
       onMouseEnter={() => onExpandedChange(true)}
-      onMouseLeave={() => onExpandedChange(false)}
+      onMouseLeave={() => {
+        onExpandedChange(false);
+        if (
+          typeof document !== 'undefined' &&
+          sidebarRef.current?.contains(document.activeElement)
+        ) {
+          onReturnFocus?.();
+        }
+      }}
       style={{ contain: 'layout style paint' }}
       className={`hidden md:flex fixed left-0 top-0 bottom-0 z-40 flex-col justify-between border-r select-none ${surfaceBg} ${
         expanded ? 'w-[260px]' : 'w-[80px]'

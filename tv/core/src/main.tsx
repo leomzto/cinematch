@@ -24,6 +24,24 @@ class TVErrorBoundary extends React.Component<
     (window as { ClaquetNativeApp?: { hideSplash?: () => void } }).ClaquetNativeApp?.hideSplash?.();
   }
 
+  componentDidUpdate(_prevProps: { children: React.ReactNode }, prevState: TVErrorBoundaryState): void {
+    if (this.state.hasError && !prevState.hasError) {
+      window.addEventListener('keydown', this.handleErrorKeyDown, true);
+    }
+  }
+
+  componentWillUnmount(): void {
+    window.removeEventListener('keydown', this.handleErrorKeyDown, true);
+  }
+
+  private handleErrorKeyDown = (e: KeyboardEvent): void => {
+    const code = e.keyCode || e.which;
+    if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+      e.preventDefault();
+      window.location.reload();
+    }
+  };
+
   render() {
     if (this.state.hasError) {
       return (

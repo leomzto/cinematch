@@ -31,17 +31,32 @@ export const TVHeroBanner = memo(function TVHeroBanner({
   );
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [docHidden, setDocHidden] = useState(
+    () => typeof document !== 'undefined' && document.hidden,
+  );
 
   useEffect(() => {
-    if (candidates.length <= 1 || paused) return;
+    if (typeof document === 'undefined') return undefined;
+    const onVisibilityChange = () => {
+      setDocHidden(document.hidden);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    if (candidates.length <= 1 || paused || docHidden) return;
     const timer = setInterval(() => {
-      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"][aria-modal="true"]')) {
+      if (
+        typeof document !== 'undefined' &&
+        (document.hidden || document.querySelector('[role="dialog"][aria-modal="true"]'))
+      ) {
         return;
       }
       setActiveIndex((prev) => (prev + 1) % candidates.length);
     }, 10_000);
     return () => clearInterval(timer);
-  }, [candidates.length, paused]);
+  }, [candidates.length, paused, docHidden]);
 
   useEffect(() => {
     if (candidates.length > 0 && activeIndex >= candidates.length) {

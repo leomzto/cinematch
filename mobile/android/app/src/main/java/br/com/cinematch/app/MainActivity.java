@@ -1,15 +1,18 @@
 package br.com.cinematch.app;
 
+import android.app.PictureInPictureParams;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Rational;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
@@ -261,13 +264,29 @@ public class MainActivity extends BridgeActivity {
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed()) {
                         try {
-                            enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().build());
+                            enterPictureInPictureMode(
+                                new PictureInPictureParams.Builder()
+                                    .setAspectRatio(new Rational(16, 9))
+                                    .build()
+                            );
                         } catch (Exception ignored) {}
                     }
                 });
                 return true;
             }
             return false;
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        if (getBridge() != null && getBridge().getWebView() != null && !isDestroyed()) {
+            WebView wv = getBridge().getWebView();
+            String js = "window.dispatchEvent(new CustomEvent('claquet:pip-changed', { detail: { active: "
+                + (isInPictureInPictureMode ? "true" : "false")
+                + " } }));";
+            wv.post(() -> wv.evaluateJavascript(js, null));
         }
     }
 
@@ -336,7 +355,13 @@ public class MainActivity extends BridgeActivity {
                                     + "window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));",
                                 null
                             );
-                            webView.onPause();
+                            webView.postDelayed(() -> {
+                                try {
+                                    if (!isDestroyed() && webView.isAttachedToWindow()) {
+                                        webView.onPause();
+                                    }
+                                } catch (Throwable ignored) {}
+                            }, 120L);
                         }
                     }
                 } catch (Throwable ignored) {}

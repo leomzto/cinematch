@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { type ExportFormat, type ExportKind } from '@claquet/database';
 import { computeEffectiveRating, MAX_RATING_BUCKETS } from '@claquet/shared';
@@ -10,6 +11,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { resolveLocalizedTranslation } from '../../common/content-helpers';
+import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { CreateExportDto } from './stats.dto';
 import {
@@ -182,13 +184,67 @@ const contentIncludeForStats = {
 export class StatsService {
   private readonly exportsDir = path.join(os.tmpdir(), 'claquet-uploads', 'exports');
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly redisService?: RedisService,
+  ) {}
 
   private isInYear(date: Date | null | undefined, year: number): boolean {
     return Boolean(date && date.getUTCFullYear() === year);
   }
 
+  private rehydrateLoadedUserActivityData(
+    cached: LoadedUserActivityData,
+  ): LoadedUserActivityData {
+    const toDate = (v: Date | string | null | undefined): Date | null =>
+      v ? (v instanceof Date ? v : new Date(v)) : null;
+
+    return {
+      ...cached,
+      userContents: cached.userContents.map((uc) => ({
+        ...uc,
+        watchedAddedAt: toDate(uc.watchedAddedAt),
+        wishlistAddedAt: toDate(uc.wishlistAddedAt),
+        favoriteAddedAt: toDate(uc.favoriteAddedAt),
+        ratedAt: toDate(uc.ratedAt),
+      })),
+      sessions: cached.sessions.map((s) => ({
+        ...s,
+        watchedAt: new Date(s.watchedAt),
+      })),
+      activities: cached.activities.map((a) => ({
+        ...a,
+        occurredAt: new Date(a.occurredAt),
+      })),
+      userSeries: cached.userSeries.map((us) => ({
+        ...us,
+        lastInteractionAt: new Date(us.lastInteractionAt),
+        completedAt: toDate(us.completedAt),
+      })),
+      episodeProgress: cached.episodeProgress.map((ep) => ({
+        ...ep,
+        watchedAt: toDate(ep.watchedAt),
+      })),
+      diaryEntries: cached.diaryEntries.map((d) => ({
+        ...d,
+        entryDate: new Date(d.entryDate),
+      })),
+    };
+  }
+
   private async loadUserStatsData(userId: string): Promise<LoadedUserActivityData> {
+    const cacheKey = `stats:user:${userId}:activity-data`;
+    if (this.redisService) {
+      try {
+        const cached = await this.redisService.getJson<LoadedUserActivityData>(cacheKey);
+        if (cached) {
+          return this.rehydrateLoadedUserActivityData(cached);
+        }
+      } catch {
+        // Ignore cache read failure and fall back to Prisma
+      }
+    }
+
     const [
       user,
       settings,
@@ -334,7 +390,7 @@ export class StatsService {
       ];
     });
 
-    return {
+    const result: LoadedUserActivityData = {
       preferredLanguage: settings?.languageContent ?? 'pt-BR',
       displayName: user?.displayName ?? null,
       userContents,
@@ -345,6 +401,16 @@ export class StatsService {
       episodeProgress,
       diaryEntries,
     };
+
+    if (this.redisService) {
+      try {
+        await this.redisService.setJson(cacheKey, result, 30);
+      } catch {
+        // Ignore cache write failure
+      }
+    }
+
+    return result;
   }
 
   private computeEffectiveRatingMap(data: LoadedUserActivityData): Map<number, number> {

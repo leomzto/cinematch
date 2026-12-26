@@ -432,18 +432,49 @@ function replaceColorMix(value: string): string {
         }
 
         if (decl.prop === 'translate' || decl.prop === 'scale' || decl.prop === 'rotate') {
-          const val = decl.value.trim();
-          if (val && val !== 'none' && val !== 'initial' && val !== 'inherit') {
+          return;
+        }
+      });
+
+      root.walkRules((rule) => {
+        const transformParts: string[] = [];
+        let existingTransformDecl: any = null;
+        let firstIndividualDecl: any = null;
+
+        rule.each((node) => {
+          if (node.type !== 'decl') return;
+          if (node.prop === 'transform') {
+            existingTransformDecl = node;
+            return;
+          }
+          if (node.prop === 'translate' || node.prop === 'scale' || node.prop === 'rotate') {
+            const val = node.value.trim();
+            if (!val || val === 'none' || val === 'initial' || val === 'inherit') return;
             const args = splitCssArgs(val);
             let transformVal = '';
-            if (decl.prop === 'translate') {
+            if (node.prop === 'translate') {
               transformVal = args.length >= 2 ? `translate(${args[0]}, ${args[1]})` : `translateX(${args[0]})`;
-            } else if (decl.prop === 'scale') {
+            } else if (node.prop === 'scale') {
               transformVal = args.length >= 2 ? `scale(${args[0]}, ${args[1]})` : `scale(${args[0]})`;
             } else {
               transformVal = `rotate(${args[0]})`;
             }
-            decl.cloneBefore({ prop: 'transform', value: transformVal });
+            if (!firstIndividualDecl) firstIndividualDecl = node;
+            transformParts.push(transformVal);
+          }
+        });
+
+        if (transformParts.length > 0) {
+          const existingVal = existingTransformDecl?.value?.trim();
+          const hasExisting =
+            existingVal && existingVal !== 'none' && existingVal !== 'initial' && existingVal !== 'inherit';
+          const merged = hasExisting
+            ? `${existingVal} ${transformParts.join(' ')}`
+            : transformParts.join(' ');
+          if (existingTransformDecl) {
+            existingTransformDecl.value = merged;
+          } else if (firstIndividualDecl) {
+            firstIndividualDecl.cloneBefore({ prop: 'transform', value: merged });
           }
         }
       });
