@@ -104,12 +104,11 @@ function MediaCardImpl({
     item.progressSeconds >= 0
       ? Math.max(1, Math.round((item.durationSeconds - item.progressSeconds) / 60))
       : null;
-  const progressPct =
-    episodePct > 0
-      ? episodePct
-      : isContinue && item.type === 'SERIES' && typeof item.seriesCompletionPercent === 'number'
-        ? Math.min(100, Math.max(0, Math.round(item.seriesCompletionPercent)))
-        : 0;
+  const progressPct = episodePct;
+  const seriesPct =
+    isContinue && item.type === 'SERIES' && typeof item.seriesCompletionPercent === 'number'
+      ? Math.min(100, Math.max(0, Math.round(item.seriesCompletionPercent)))
+      : null;
 
   const widthClass = fullWidth
     ? 'w-full'
@@ -294,7 +293,7 @@ function MediaCardImpl({
             </div>
           )}
 
-          {isContinue && (
+          {isContinue && progressPct > 0 && (
             <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-white/25">
               <div
                 className="h-full bg-[#0064FF] transition-all"
@@ -308,7 +307,9 @@ function MediaCardImpl({
           <p className="truncate text-xs sm:text-sm font-bold">{item.title}</p>
           <p className="mt-0.5 truncate text-[11px] opacity-65">
             {isContinue && item.type === 'SERIES' && item.seasonNumber && item.episodeNumber
-              ? `T${item.seasonNumber} · E${item.episodeNumber}${remainingMinutes ? ` · Faltam ${remainingMinutes}m` : ` · ${progressPct}%`}`
+              ? episodePct > 0
+                ? `T${item.seasonNumber} · E${item.episodeNumber}${remainingMinutes ? ` · Faltam ${remainingMinutes}m` : ` · ${episodePct}%`}`
+                : `Próximo: T${item.seasonNumber} · E${item.episodeNumber}${seriesPct !== null ? ` · Série ${seriesPct}%` : ''}`
               : isContinue && remainingMinutes
                 ? `Faltam ${remainingMinutes}m · ${progressPct}%`
                 : `${item.type === 'SERIES' ? 'Série' : 'Filme'}${item.releaseYear ? ` · ${item.releaseYear}` : ''}`}

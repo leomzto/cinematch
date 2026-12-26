@@ -1796,9 +1796,13 @@ export class CinestreamService {
               seasonNumber,
             },
           },
-          select: { id: true },
+          select: { id: true, name: true },
         });
         if (epRow) {
+          const epCode = `T${String(seasonNumber).padStart(2, '0')}E${String(episodeNumber).padStart(2, '0')}`;
+          const epNote = epRow.name
+            ? `${epCode} — ${epRow.name} · ${platformLabel}`
+            : `${epCode} · ${platformLabel}`;
           await this.prisma.userEpisodeProgress.upsert({
             where: {
               userId_episodeId: { userId, episodeId: epRow.id },
@@ -1843,7 +1847,7 @@ export class CinestreamService {
                   status: 'FINISHED',
                   watchedAt: effectiveWatchedAt,
                   hasTime: true,
-                  note: platformLabel,
+                  note: epNote,
                 },
                 select: { id: true },
               });
@@ -1856,11 +1860,13 @@ export class CinestreamService {
                   sessionId: session.id,
                   occurredAt: effectiveWatchedAt,
                   hasTime: true,
-                  note: platformLabel,
+                  note: epNote,
                   metadata: {
                     platform: platformLabel,
                     seasonNumber,
                     episodeNumber,
+                    episodeCode: epCode,
+                    episodeTitle: epRow.name ?? null,
                     source: 'cinestream',
                   },
                 },

@@ -649,12 +649,33 @@ describe('CineStreamPlayer', () => {
     expect(m3u).toBe('#EXTM3U\n#EXTINF:-1,Interestelar\nhttps://cdn.example.com/movie-1080p.mp4\n');
   });
 
-  it('detectPlaybackPlatform retorna Android TV quando ClaquetNativeApp.isTv() é true', () => {
-    const win = window as unknown as { ClaquetNativeApp?: { isTv?: () => boolean } };
-    const prev = win.ClaquetNativeApp;
+  it('detectPlaybackPlatform identifica Android TV, LG webOS e Samsung Tizen corretamente sem cair em Android Mobile', () => {
+    const win = window as unknown as {
+      ClaquetNativeApp?: { isTv?: () => boolean; getFlavor?: () => string };
+      webOS?: unknown;
+      tizen?: unknown;
+    };
+    const prevNative = win.ClaquetNativeApp;
+    const prevWebOS = win.webOS;
+    const prevTizen = win.tizen;
+
     win.ClaquetNativeApp = { isTv: () => true };
-    expect(detectPlaybackPlatform()).toBe('Android TV');
-    win.ClaquetNativeApp = prev;
+    expect(detectPlaybackPlatform()).toBe('Claquet TV+ (Android TV)');
+
+    // LG webOS com polyfill ClaquetNativeApp (mesmo sem isTv) nunca pode cair em Android Mobile
+    win.webOS = {};
+    win.ClaquetNativeApp = { getFlavor: () => 'tv' };
+    expect(detectPlaybackPlatform()).toBe('Claquet TV+ (webOS)');
+    delete win.webOS;
+
+    // Samsung Tizen
+    win.tizen = {};
+    expect(detectPlaybackPlatform()).toBe('Claquet TV+ (Tizen)');
+    delete win.tizen;
+
+    win.ClaquetNativeApp = prevNative;
+    if (prevWebOS !== undefined) win.webOS = prevWebOS;
+    if (prevTizen !== undefined) win.tizen = prevTizen;
   });
 
   it('exibe botão Pular Abertura (+85s) entre 30s e 180s e avança o tempo ao clicar', () => {

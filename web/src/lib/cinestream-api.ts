@@ -441,17 +441,47 @@ export function getSavedPlaybackProgress(
 export function detectPlaybackPlatform(): string {
   if (typeof window === 'undefined') return 'Claquet Web';
   const win = window as Window & {
+    tizen?: unknown;
+    webOS?: unknown;
+    webOSSystem?: unknown;
+    PalmSystem?: unknown;
     Capacitor?: { getPlatform?: () => string };
-    ClaquetNativeApp?: { isTv?: () => boolean };
+    ClaquetNativeApp?: { isTv?: () => boolean; getFlavor?: () => string };
   };
-  if (win.ClaquetNativeApp?.isTv?.()) {
-    return 'Android TV';
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const dsPlatform =
+    typeof document !== 'undefined' ? document.documentElement?.dataset?.tvPlatform : undefined;
+
+  if (win.tizen || dsPlatform === 'tizen' || /Tizen/i.test(ua)) {
+    return 'Claquet TV+ (Tizen)';
+  }
+  if (
+    win.webOS ||
+    win.webOSSystem ||
+    win.PalmSystem ||
+    dsPlatform === 'webos' ||
+    /webOS|Web0S|NetCast/i.test(ua)
+  ) {
+    return 'Claquet TV+ (webOS)';
+  }
+  if (
+    win.ClaquetNativeApp?.isTv?.() ||
+    win.ClaquetNativeApp?.getFlavor?.() === 'tv' ||
+    dsPlatform === 'android-tv' ||
+    dsPlatform === 'androidtv' ||
+    /Android.*TV|AFT[A-Z0-9]|BRAVIA|GoogleTV|SMART-TV|SmartTV/i.test(ua)
+  ) {
+    return 'Claquet TV+ (Android TV)';
   }
   const capPlatform = win.Capacitor?.getPlatform?.();
-  if (capPlatform === 'android' || Boolean(win.ClaquetNativeApp)) {
+  if (
+    capPlatform === 'android' ||
+    win.ClaquetNativeApp?.getFlavor?.() === 'mobile' ||
+    /Android/i.test(ua)
+  ) {
     return 'Android Mobile';
   }
-  if (capPlatform === 'ios') {
+  if (capPlatform === 'ios' || /iPhone|iPad|iPod/i.test(ua)) {
     return 'iOS Mobile';
   }
   return 'Claquet Web';

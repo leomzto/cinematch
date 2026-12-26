@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TVHeroBanner } from '../TVHeroBanner';
 import { TVNavigationSidebar } from '../TVNavigationSidebar';
 import { TVProfileView } from '../TVProfileView';
+import { MediaCard } from '../MediaCard';
 import { TVSettingsView } from '../TVSettingsView';
 import { TVTitleDetailModal } from '../TVTitleDetailModal';
 import { DEFAULT_TV_PREFERENCES, type TVCatalogRailItem } from '../tv-types';
@@ -332,5 +333,28 @@ describe('Squad 3 — LG webOS 10-Foot & Lifecycle Features', () => {
     // Fallback keyCode 23 (DPadCenter)
     fireEvent.keyDown(window, { key: 'Unidentified', keyCode: 23, which: 23 });
     expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('MediaCard: episódio novo (0%) não exibe progresso da série (77%) como barra ou percentual do episódio', () => {
+    const { container } = render(
+      <MediaCard
+        variant="continue"
+        item={{
+          ...makeItem(99, 'Série Teste'),
+          type: 'SERIES',
+          seasonNumber: 1,
+          episodeNumber: 9,
+          progressSeconds: 0,
+          durationSeconds: 0,
+          seriesCompletionPercent: 77,
+        }}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Próximo: T1 · E9 · Série 77%')).toBeTruthy();
+    expect(screen.queryByText('T1 · E9 · 77%')).toBeNull();
+    // Sem barra de progresso quando o episódio ainda está em 0%
+    expect(container.querySelector('.h-1\\.5')).toBeNull();
   });
 });

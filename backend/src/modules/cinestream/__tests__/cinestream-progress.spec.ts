@@ -589,7 +589,7 @@ describe('CinestreamService Playback Progress Sync', () => {
 
     const prismaMock = {
       content: { findUnique: jest.fn().mockResolvedValue({ id: 2522 }) },
-      episode: { findFirst: jest.fn().mockResolvedValue({ id: 101 }) },
+      episode: { findFirst: jest.fn().mockResolvedValue({ id: 101, name: 'Piloto' }) },
       season: { findMany: jest.fn().mockResolvedValue([]) },
       cineStreamPlaybackProgress: { upsert: upsertProgress },
       userEpisodeProgress: { upsert: upsertEpisodeProgress },
@@ -609,7 +609,7 @@ describe('CinestreamService Playback Progress Sync', () => {
       durationSeconds: 2700,
       completed: true,
       watchedAt: '2026-12-26T12:00:00.000Z',
-      platform: 'Claquet Android TV',
+      platform: 'Claquet TV+ (webOS)',
     };
 
     await service.upsertPlaybackProgress('user-1', payload);
@@ -623,7 +623,7 @@ describe('CinestreamService Playback Progress Sync', () => {
           userId: 'user-1',
           contentId: 2522,
           status: 'FINISHED',
-          note: 'Claquet Android TV',
+          note: 'T01E01 — Piloto · Claquet TV+ (webOS)',
         }),
       }),
     );
@@ -635,10 +635,13 @@ describe('CinestreamService Playback Progress Sync', () => {
           type: 'EPISODE_WATCHED',
           episodeId: 101,
           sessionId: 'ws-1',
+          note: 'T01E01 — Piloto · Claquet TV+ (webOS)',
           metadata: expect.objectContaining({
-            platform: 'Claquet Android TV',
+            platform: 'Claquet TV+ (webOS)',
             seasonNumber: 1,
             episodeNumber: 1,
+            episodeCode: 'T01E01',
+            episodeTitle: 'Piloto',
           }),
         }),
       }),

@@ -730,6 +730,7 @@ export default function CineStreamTitlePage() {
           className="rounded-[20px] bg-gradient-to-b from-[#0b101b]/50 to-transparent p-1 sm:p-1.5"
         >
           <CineStreamPlayer
+            key={`${content.id}-${currentSeasonObj?.seasonNumber ?? 0}-${currentEpisodeObj?.episodeNumber ?? 0}`}
             title={content.title}
             subtitle={
               content.type === 'SERIES' && currentSeasonObj && currentEpisodeObj

@@ -206,12 +206,12 @@ describe('HistoricoPage', () => {
     expect(screen.getAllByText('Android TV').length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText('Plataforma'), {
-      target: { value: 'Android TV' },
+      target: { value: 'Claquet TV+ (Android TV)' },
     });
 
     await waitFor(() => {
       expect(getTimelineMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({ platform: 'Android TV' }),
+        expect.objectContaining({ platform: 'Claquet TV+ (Android TV)' }),
         expect.any(Object),
       );
     });
@@ -233,8 +233,8 @@ describe('HistoricoPage', () => {
     expect(await screen.findByText(/Interestelar \(2014\)/)).toBeInTheDocument();
 
     const platformSelect = screen.getByLabelText('Plataforma') as HTMLSelectElement;
-    fireEvent.change(platformSelect, { target: { value: 'Android TV' } });
-    expect(platformSelect.value).toBe('Android TV');
+    fireEvent.change(platformSelect, { target: { value: 'Claquet TV+ (Android TV)' } });
+    expect(platformSelect.value).toBe('Claquet TV+ (Android TV)');
 
     const searchInput = screen.getByLabelText('Filtrar histórico por título') as HTMLInputElement;
     searchInput.focus();
@@ -243,7 +243,7 @@ describe('HistoricoPage', () => {
 
     fireEvent.keyDown(searchInput, { key: 'Escape' });
     expect(searchInput.value).toBe('');
-    expect(platformSelect.value).toBe('Android TV');
+    expect(platformSelect.value).toBe('Claquet TV+ (Android TV)');
 
     // Alterna para visualização em Calendário
     fireEvent.click(screen.getByRole('button', { name: 'Calendário' }));

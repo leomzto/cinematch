@@ -1656,9 +1656,24 @@ export default function ConteudoDetailPage() {
                             {session.rating ? (
                               <PopcornRating size="sm" value={session.rating} readOnly />
                             ) : null}
-                            {session.note ? (
-                              <p className="text-xs text-[var(--text-muted)]">{session.note}</p>
-                            ) : null}
+                            {session.note ? (() => {
+                              const epMatch = session.note.match(/^(T\d+E\d+)\s*(?:—\s*([^·]+?))?\s*(?:·\s*(.+))?$/);
+                              if (epMatch) {
+                                const [, epCode, epTitle, epPlatform] = epMatch;
+                                return (
+                                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                                    <Badge variant="primary">{epCode}</Badge>
+                                    {epTitle ? (
+                                      <span className="font-medium text-[var(--text)]">{epTitle.trim()}</span>
+                                    ) : null}
+                                    {epPlatform ? (
+                                      <Badge variant="default">{epPlatform.trim()}</Badge>
+                                    ) : null}
+                                  </div>
+                                );
+                              }
+                              return <p className="text-xs text-[var(--text-muted)]">{session.note}</p>;
+                            })() : null}
                           </div>
                         )}
                       </li>

@@ -23,6 +23,7 @@ export function initNativeTvAdapters(): void {
       exitApp?: () => void;
       hideSplash?: () => void;
       getFlavor?: () => string;
+      isTv?: () => boolean;
     };
   };
 
@@ -469,6 +470,7 @@ export function initNativeTvAdapters(): void {
   if (!w.ClaquetNativeApp) {
     w.ClaquetNativeApp = {
       getFlavor: () => 'tv',
+      isTv: () => true,
       hideSplash: () => {},
       exitApp: () => {
         try {

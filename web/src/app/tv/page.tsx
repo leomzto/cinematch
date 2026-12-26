@@ -31,6 +31,7 @@ import {
 import type { CoopRoomDetailDto } from '@/lib/types';
 import {
   deleteRemotePlaybackProgress,
+  detectPlaybackPlatform,
   fetchRemotePlaybackProgress,
   getCinestreamCatalog,
   getCinestreamTitleDetail,
@@ -2802,6 +2803,7 @@ export default function ClaquetTvPage() {
       {/* Player 10-Foot UI */}
       {playerState && (
         <TVPlayerOverlay
+          key={`${playerState.contentId}-${playerState.seasonNumber ?? 0}-${playerState.episodeNumber ?? 0}`}
           title={playerState.title}
           subtitle={playerState.subtitle}
           sources={playerState.sources}
@@ -2841,23 +2843,8 @@ export default function ClaquetTvPage() {
             const safeDur = Math.max(0, Math.round(dur));
             const safePos = Math.max(0, Math.round(pos));
             const nowIso = new Date().toISOString();
-            const win = typeof window !== 'undefined'
-              ? (window as Window & {
-                  tizen?: unknown;
-                  webOS?: unknown;
-                  webOSSystem?: unknown;
-                  ClaquetNativeApp?: unknown;
-                  Capacitor?: { getPlatform?: () => string };
-                })
-              : null;
-            const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-            const tvPlatform = win?.tizen || /Tizen/i.test(ua)
-              ? 'Claquet TV+ (Tizen)'
-              : win?.webOS || win?.webOSSystem || /webOS|Web0S/i.test(ua)
-                ? 'Claquet TV+ (webOS)'
-                : win?.ClaquetNativeApp || win?.Capacitor?.getPlatform?.() === 'android' || /Android/i.test(ua)
-                  ? 'Claquet TV+ (Android TV)'
-                  : 'Claquet TV+ (Web)';
+            const detected = detectPlaybackPlatform();
+            const tvPlatform = detected === 'Claquet Web' ? 'Claquet TV+ (Web)' : detected;
             const baseEntry: Omit<CinestreamContinueWatchingEntry, 'completed'> = {
               userId: user.id,
               contentId: playerState.contentId,

@@ -86,9 +86,11 @@ const PLATFORM_OPTIONS = [
   { value: '', label: 'Todas' },
   { value: 'Claquet Web', label: 'Claquet Web' },
   { value: 'Android Mobile', label: 'Android Mobile' },
-  { value: 'Android TV', label: 'Android TV' },
-  { value: 'Claquet TV+ (Tizen)', label: 'Claquet TV+ (Tizen)' },
-  { value: 'Claquet TV+ (webOS)', label: 'Claquet TV+ (webOS)' },
+  { value: 'iOS Mobile', label: 'iOS Mobile' },
+  { value: 'Claquet TV+ (Android TV)', label: 'Android TV' },
+  { value: 'Claquet TV+ (Tizen)', label: 'Samsung Tizen' },
+  { value: 'Claquet TV+ (webOS)', label: 'LG webOS' },
+  { value: 'Claquet TV+ (Web)', label: 'Claquet TV+ (Web)' },
 ] as const;
 
 function getItemPlatform(item: TimelineItemDto): string | null {
