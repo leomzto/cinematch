@@ -110,7 +110,8 @@ export const duplicateCollectionSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
   })
-  .strict();
+  .strict()
+  .default({});
 
 export type UpdateCollectionDto = z.infer<typeof updateCollectionSchema>;
 

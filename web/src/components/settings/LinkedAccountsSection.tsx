@@ -98,6 +98,10 @@ export function LinkedAccountsSection() {
     const linked = params.get('linked');
     if (linked) {
       setFeedback(`Conta ${linked === 'apple' ? 'Apple' : 'Google'} vinculada com segurança!`);
+      params.delete('linked');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
       void refreshMe();
     }
   }, [refreshMe]);

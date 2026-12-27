@@ -106,10 +106,10 @@ export class WatchmodeClient {
       const data = (await res.json()) as T;
       return { ok: true, data };
     } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const safeMsg = rawMsg.replace(/apiKey=[^&\s]+/gi, 'apiKey=[REDACTED]');
       this.logger.warn(
-        `Falha de rede/timeout ao consultar Watchmode em ${endpointPath}: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `Falha de rede/timeout ao consultar Watchmode em ${endpointPath}: ${safeMsg}`,
       );
       return { ok: false, status: null };
     }

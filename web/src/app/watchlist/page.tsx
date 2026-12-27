@@ -48,6 +48,7 @@ import {
   getTmdbBackdropUrl,
   getTmdbPosterUrl,
   searchCatalog,
+  syncTmdbContent,
   updateLibraryItem,
 } from '@/lib/api';
 import type {
@@ -465,7 +466,12 @@ export default function WatchlistPage() {
     setTotal((prev) => prev + 1);
     setFeedback(`"${card.title}" adicionado à Watchlist.`);
     try {
-      await updateLibraryItem(card.id, { inWishlist: true });
+      let targetId = card.id;
+      if (targetId <= 0 && card.tmdbId > 0) {
+        const synced = await syncTmdbContent(card.type, card.tmdbId);
+        targetId = synced.id;
+      }
+      await updateLibraryItem(targetId, { inWishlist: true });
       window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
     } catch (err) {
       setItems((prev) => prev.filter((it) => it.content.id !== card.id));

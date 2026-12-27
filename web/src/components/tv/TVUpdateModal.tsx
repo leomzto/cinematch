@@ -175,7 +175,10 @@ export async function checkAndroidAppUpdate(
     const mandatory = Boolean(target.mandatory ?? data.mandatory ?? false);
     const changelog = data.changelog || '';
 
-    if (!latestVersion || !apkUrl) return null;
+    if (!latestVersion || !apkUrl || !sha256) return null;
+    if (!apkUrl.startsWith('https://github.com/leomzto/cinematch/releases/download/')) {
+      return null;
+    }
 
     const currentCode = Number(appInfo.versionCode || 0);
     const currentVersion = appInfo.versionName || '0.0.0';

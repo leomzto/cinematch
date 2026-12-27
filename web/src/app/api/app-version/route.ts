@@ -25,12 +25,19 @@ const GITHUB_RAW_VERSION_URL =
 async function resolveLatestManifest(): Promise<typeof versionManifest> {
   try {
     const res = await fetch(GITHUB_RAW_VERSION_URL, {
-      cache: 'no-store',
+      next: { revalidate: 60 },
       signal: AbortSignal.timeout(2500),
     });
     if (res.ok) {
       const remote = (await res.json()) as Partial<typeof versionManifest>;
-      if (remote && typeof remote.version === 'string' && remote.tv?.apkUrl && remote.mobile?.apkUrl) {
+      if (
+        remote &&
+        typeof remote.version === 'string' &&
+        remote.tv?.apkUrl &&
+        typeof remote.tv?.version === 'string' &&
+        remote.mobile?.apkUrl &&
+        typeof remote.mobile?.version === 'string'
+      ) {
         return remote as typeof versionManifest;
       }
     }

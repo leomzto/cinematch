@@ -6,8 +6,11 @@ import {
   Param,
   Post,
   Query,
+  Req,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { RATE_LIMIT_POLICIES } from '@claquet/shared';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
@@ -40,8 +43,12 @@ export class SearchController {
   })
   async search(
     @Query(new ZodValidationPipe(searchQuerySchema)) query: SearchQueryDto,
+    @Req() req: Request,
     @CurrentUser() user?: AuthenticatedUser,
   ) {
+    if (req.headers.authorization && !user) {
+      throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+    }
     return this.searchService.search(query, user?.id);
   }
 
@@ -55,8 +62,12 @@ export class SearchController {
   })
   async suggestions(
     @Query(new ZodValidationPipe(suggestionsQuerySchema)) query: SuggestionsQueryDto,
+    @Req() req: Request,
     @CurrentUser() user?: AuthenticatedUser,
   ) {
+    if (req.headers.authorization && !user) {
+      throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+    }
     return this.searchService.getSuggestions(query, user?.id);
   }
 
@@ -109,8 +120,12 @@ export class SearchController {
   @UseGuards(OptionalJwtAuthGuard)
   async getPerson(
     @Param('id', new ZodValidationPipe(positiveIntParamSchema)) id: number,
+    @Req() req: Request,
     @CurrentUser() user?: AuthenticatedUser,
   ) {
+    if (req.headers.authorization && !user) {
+      throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+    }
     return this.searchService.getPersonById(id, user?.id);
   }
 
@@ -118,8 +133,12 @@ export class SearchController {
   @UseGuards(OptionalJwtAuthGuard)
   async getFranchise(
     @Param('id', new ZodValidationPipe(positiveIntParamSchema)) id: number,
+    @Req() req: Request,
     @CurrentUser() user?: AuthenticatedUser,
   ) {
+    if (req.headers.authorization && !user) {
+      throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+    }
     return this.searchService.getFranchiseById(id, user?.id);
   }
 }

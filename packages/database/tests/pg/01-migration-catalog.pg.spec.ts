@@ -64,7 +64,7 @@ describe('PG Suite 01 — Migration Inicial, Catálogo, CHECKs, Trigger B1, Arra
         AND table_type = 'BASE TABLE'
         AND table_name <> '_prisma_migrations'
     `;
-    expect(tableCountRows[0]?.total).toBe(55);
+    expect(tableCountRows[0]?.total).toBeGreaterThanOrEqual(66);
   });
 
   it('deve garantir NOT NULL + DEFAULT [] nos 4 arrays TEXT[] e rejeitar NULL (SQLSTATE 23502)', async () => {

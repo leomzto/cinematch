@@ -321,7 +321,7 @@ export function ShareProfileCardModal({
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       setShareNote('Cartão PNG salvo no seu dispositivo.');
     } finally {
       setExporting(false);
@@ -387,14 +387,16 @@ export function ShareProfileCardModal({
               <img
                 src={coverBackdrop}
                 alt="Capa do cartão"
-                style={{ objectPosition: `50% ${user.coverPositionY ?? 50}%` }}
+                style={{
+                  objectPosition: `${user.coverPositionX ?? 50}% ${user.coverPositionY ?? 50}%`,
+                }}
                 className="h-full w-full object-cover opacity-80"
               />
             ) : null}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b101b] via-[#0b101b]/55 to-transparent" />
             <span className="absolute left-4 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#687bff]/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#9ba8ff] backdrop-blur-sm">
               <Sparkles className="h-3 w-3" aria-hidden="true" />
-              CINEMATCH
+              CLAQUET
             </span>
           </div>
 

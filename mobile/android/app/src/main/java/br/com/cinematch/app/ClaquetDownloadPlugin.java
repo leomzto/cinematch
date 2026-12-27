@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -1148,8 +1149,12 @@ public class ClaquetDownloadPlugin extends Plugin {
                     throw new IOException("Redirecionamento HTTP sem header Location.");
                 }
                 String next = ClaquetMediaCacheManager.resolveUrl(currentUrl, location);
-                if (TextUtils.isEmpty(next)) {
-                    throw new IOException("URL de redirecionamento invalida.");
+                if (TextUtils.isEmpty(next) || !isSafeDownloadRedirectTarget(next)) {
+                    throw new IOException("URL de redirecionamento inválida ou não permitida.");
+                }
+                if (!isSameOrigin(currentUrl, next)) {
+                    // Remove credenciais sensíveis em redirecionamento cross-origin
+                    headers = stripSensitiveHeaders(headers);
                 }
                 currentUrl = next;
                 continue;
@@ -1157,6 +1162,65 @@ public class ClaquetDownloadPlugin extends Plugin {
             return conn;
         }
         throw new IOException("Muitos redirecionamentos ao baixar stream.");
+    }
+
+    private static boolean isSafeDownloadRedirectTarget(String rawUrl) {
+        try {
+            URI uri = URI.create(rawUrl);
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
+            String host = uri.getHost();
+            if ((!"http".equals(scheme) && !"https".equals(scheme)) || TextUtils.isEmpty(host)) {
+                return false;
+            }
+            String cleanHost = host.startsWith("[") && host.endsWith("]")
+                ? host.substring(1, host.length() - 1)
+                : host;
+            java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(cleanHost);
+            if (addrs == null || addrs.length == 0) return false;
+            for (java.net.InetAddress addr : addrs) {
+                if (
+                    addr.isLoopbackAddress() ||
+                    addr.isLinkLocalAddress() ||
+                    addr.isAnyLocalAddress() ||
+                    addr.isMulticastAddress() ||
+                    addr.isSiteLocalAddress()
+                ) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isSameOrigin(String urlA, String urlB) {
+        try {
+            URI a = URI.create(urlA);
+            URI b = URI.create(urlB);
+            return TextUtils.equals(a.getScheme(), b.getScheme())
+                && TextUtils.equals(a.getHost(), b.getHost())
+                && a.getPort() == b.getPort();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static Map<String, String> stripSensitiveHeaders(@Nullable Map<String, String> headers) {
+        if (headers == null || headers.isEmpty()) return Collections.emptyMap();
+        Map<String, String> filtered = new HashMap<>();
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            String k = entry.getKey();
+            if (
+                "authorization".equalsIgnoreCase(k) ||
+                "cookie".equalsIgnoreCase(k) ||
+                "proxy-authorization".equalsIgnoreCase(k)
+            ) {
+                continue;
+            }
+            filtered.put(k, entry.getValue());
+        }
+        return filtered;
     }
 
     private static long parseTotalFromContentRange(@Nullable String contentRange) {

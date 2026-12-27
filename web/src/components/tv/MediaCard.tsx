@@ -207,17 +207,25 @@ function MediaCardImpl({
             e.preventDefault();
             return;
           }
+          // Evita disparo duplicado quando o clique sintético vem logo após onKeyUp de Enter/DPadCenter
+          if (e.detail === 0) {
+            return;
+          }
           onSelect(item);
         }}
-        className={`group relative flex h-full touch-manipulation flex-col overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-transform duration-150 focus:scale-105 focus:z-20 focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
+        className={`group relative block touch-manipulation overflow-hidden rounded-xl sm:rounded-2xl border text-left transition-transform duration-150 focus:scale-105 focus:z-20 focus:outline-none focus:ring-2 focus:ring-white ${widthClass} ${
           isLightTheme
             ? 'border-slate-200 bg-white text-slate-900 shadow-sm hover:shadow-xl'
             : 'border-white/10 bg-[#0d1424] text-white hover:border-white/30'
         }`}
       >
         <div
-          className="relative w-full shrink-0 overflow-hidden bg-slate-900"
-          style={{ paddingBottom: isContinue ? '56.25%' : '150%' }}
+          className="relative block w-full overflow-hidden bg-slate-900"
+          style={{
+            width: '100%',
+            height: 0,
+            paddingBottom: isContinue ? '56.25%' : '150%',
+          }}
         >
           {imageUrl ? (
             <img
@@ -225,7 +233,16 @@ function MediaCardImpl({
               alt={item.title}
               loading="lazy"
               decoding="async"
-              className="absolute inset-0 h-full w-full object-cover object-center"
+              className="object-cover object-center"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: 'center',
+              }}
             />
           ) : (
             <div className="absolute inset-0 flex h-full w-full items-center justify-center p-3 text-center text-sm font-semibold text-slate-300">

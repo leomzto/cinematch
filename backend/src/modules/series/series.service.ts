@@ -630,6 +630,14 @@ export class SeriesService {
             watchedAddedAt: now,
           },
         });
+      } else if (existing?.status === 'COMPLETED') {
+        await tx.userContent.updateMany({
+          where: { userId, contentId },
+          data: {
+            isWatched: false,
+            watchedAddedAt: null,
+          },
+        });
       }
 
       await tx.activity.create({
@@ -816,22 +824,43 @@ export class SeriesService {
         },
         select: { episodeId: true, watchedAt: true },
       });
-      const existingByEpId = new Map(
-        existingProgress.map((p) => [p.episodeId, p.watchedAt]),
-      );
-
-      for (const ep of airedEpisodes) {
-        const watchedAt = existingByEpId.get(ep.id) ?? now;
-        await tx.userEpisodeProgress.upsert({
-          where: { userId_episodeId: { userId, episodeId: ep.id } },
-          update: { watched: true, watchedAt },
-          create: {
-            userId,
-            episodeId: ep.id,
-            watched: true,
-            watchedAt,
-          },
-        });
+      const existingIds = new Set(existingProgress.map((p) => p.episodeId));
+      const toCreate = airedEpisodes.filter((ep) => !existingIds.has(ep.id));
+      const toUpdate = airedEpisodes.filter((ep) => existingIds.has(ep.id));
+      if (typeof tx.userEpisodeProgress.createMany === 'function' && typeof tx.userEpisodeProgress.updateMany === 'function') {
+        if (toCreate.length > 0) {
+          await tx.userEpisodeProgress.createMany({
+            data: toCreate.map((ep) => ({
+              userId,
+              episodeId: ep.id,
+              watched: true,
+              watchedAt: now,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        if (toUpdate.length > 0) {
+          await tx.userEpisodeProgress.updateMany({
+            where: { userId, episodeId: { in: toUpdate.map((ep) => ep.id) }, watched: false },
+            data: { watched: true },
+          });
+          await tx.userEpisodeProgress.updateMany({
+            where: { userId, episodeId: { in: toUpdate.map((ep) => ep.id) }, watchedAt: null },
+            data: { watchedAt: now },
+          });
+        }
+      } else {
+        const existingByEpId = new Map(existingProgress.map((p) => [p.episodeId, p.watchedAt]));
+        await Promise.all(
+          airedEpisodes.map((ep) => {
+            const watchedAt = existingByEpId.get(ep.id) ?? now;
+            return tx.userEpisodeProgress.upsert({
+              where: { userId_episodeId: { userId, episodeId: ep.id } },
+              update: { watched: true, watchedAt },
+              create: { userId, episodeId: ep.id, watched: true, watchedAt },
+            });
+          }),
+        );
       }
 
       await this.recalculateSeriesStateInTx(
@@ -905,7 +934,7 @@ export class SeriesService {
     const [settings, trackedSeries, wishlistSeries] = await Promise.all([
       this.prisma.userSettings.findUnique({
         where: { userId },
-        select: { languageContent: true },
+        select: { languageContent: true, strictSpoilerProtection: true },
       }),
       this.prisma.userSeries.findMany({
         where: {
@@ -989,6 +1018,8 @@ export class SeriesService {
       const airDateIso = ep.airDate ? ep.airDate.toISOString().slice(0, 10) : todayStr;
       const diffMs = new Date(`${airDateIso}T00:00:00.000Z`).getTime() - startDate.getTime();
       const daysUntil = Math.max(0, Math.round(diffMs / (24 * 60 * 60 * 1000)));
+      const hideOverview =
+        Boolean(settings?.strictSpoilerProtection) && !(ep.userProgress[0]?.watched ?? false);
       return {
         episodeId: ep.id,
         seriesId: content.id,
@@ -997,8 +1028,8 @@ export class SeriesService {
         backdropPath: content.backdropPath,
         seasonNumber: ep.season.seasonNumber,
         episodeNumber: ep.episodeNumber,
-        episodeName: ep.name,
-        overview: ep.overview,
+        episodeName: hideOverview ? `Episódio ${ep.episodeNumber}` : ep.name,
+        overview: hideOverview ? null : ep.overview,
         airDate: airDateIso,
         daysUntil,
         watched: ep.userProgress[0]?.watched ?? false,
@@ -1032,20 +1063,43 @@ export class SeriesService {
         where: { userId, episodeId: { in: airedEpisodes } },
         select: { episodeId: true, watchedAt: true },
       });
-      const existingByEpId = new Map(existingProgress.map((p) => [p.episodeId, p.watchedAt]));
-
-      for (const epId of airedEpisodes) {
-        const watchedAt = existingByEpId.get(epId) ?? now;
-        await tx.userEpisodeProgress.upsert({
-          where: { userId_episodeId: { userId, episodeId: epId } },
-          update: { watched: true, watchedAt },
-          create: {
-            userId,
-            episodeId: epId,
-            watched: true,
-            watchedAt,
-          },
-        });
+      const existingIds = new Set(existingProgress.map((p) => p.episodeId));
+      const toCreate = airedEpisodes.filter((epId) => !existingIds.has(epId));
+      const toUpdate = airedEpisodes.filter((epId) => existingIds.has(epId));
+      if (typeof tx.userEpisodeProgress.createMany === 'function' && typeof tx.userEpisodeProgress.updateMany === 'function') {
+        if (toCreate.length > 0) {
+          await tx.userEpisodeProgress.createMany({
+            data: toCreate.map((epId) => ({
+              userId,
+              episodeId: epId,
+              watched: true,
+              watchedAt: now,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        if (toUpdate.length > 0) {
+          await tx.userEpisodeProgress.updateMany({
+            where: { userId, episodeId: { in: toUpdate }, watched: false },
+            data: { watched: true },
+          });
+          await tx.userEpisodeProgress.updateMany({
+            where: { userId, episodeId: { in: toUpdate }, watchedAt: null },
+            data: { watchedAt: now },
+          });
+        }
+      } else {
+        const existingByEpId = new Map(existingProgress.map((p) => [p.episodeId, p.watchedAt]));
+        await Promise.all(
+          airedEpisodes.map((epId) => {
+            const watchedAt = existingByEpId.get(epId) ?? now;
+            return tx.userEpisodeProgress.upsert({
+              where: { userId_episodeId: { userId, episodeId: epId } },
+              update: { watched: true, watchedAt },
+              create: { userId, episodeId: epId, watched: true, watchedAt },
+            });
+          }),
+        );
       }
 
       await this.recalculateSeriesStateInTx(
@@ -1113,22 +1167,43 @@ export class SeriesService {
         where: { userId, episodeId: { in: episodesToMark } },
         select: { episodeId: true, watchedAt: true },
       });
-      const existingByEpId = new Map(
-        existingProgress.map((p) => [p.episodeId, p.watchedAt]),
-      );
-
-      for (const epId of episodesToMark) {
-        const watchedAt = existingByEpId.get(epId) ?? now;
-        await tx.userEpisodeProgress.upsert({
-          where: { userId_episodeId: { userId, episodeId: epId } },
-          update: { watched: true, watchedAt },
-          create: {
-            userId,
-            episodeId: epId,
-            watched: true,
-            watchedAt,
-          },
-        });
+      const existingIds = new Set(existingProgress.map((p) => p.episodeId));
+      const toCreate = episodesToMark.filter((epId) => !existingIds.has(epId));
+      const toUpdate = episodesToMark.filter((epId) => existingIds.has(epId));
+      if (typeof tx.userEpisodeProgress.createMany === 'function' && typeof tx.userEpisodeProgress.updateMany === 'function') {
+        if (toCreate.length > 0) {
+          await tx.userEpisodeProgress.createMany({
+            data: toCreate.map((epId) => ({
+              userId,
+              episodeId: epId,
+              watched: true,
+              watchedAt: now,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        if (toUpdate.length > 0) {
+          await tx.userEpisodeProgress.updateMany({
+            where: { userId, episodeId: { in: toUpdate }, watched: false },
+            data: { watched: true },
+          });
+          await tx.userEpisodeProgress.updateMany({
+            where: { userId, episodeId: { in: toUpdate }, watchedAt: null },
+            data: { watchedAt: now },
+          });
+        }
+      } else {
+        const existingByEpId = new Map(existingProgress.map((p) => [p.episodeId, p.watchedAt]));
+        await Promise.all(
+          episodesToMark.map((epId) => {
+            const watchedAt = existingByEpId.get(epId) ?? now;
+            return tx.userEpisodeProgress.upsert({
+              where: { userId_episodeId: { userId, episodeId: epId } },
+              update: { watched: true, watchedAt },
+              create: { userId, episodeId: epId, watched: true, watchedAt },
+            });
+          }),
+        );
       }
 
       await this.recalculateSeriesStateInTx(

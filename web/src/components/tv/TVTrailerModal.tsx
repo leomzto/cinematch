@@ -62,6 +62,32 @@ export function TVTrailerModal({
     firstBtn?.focus();
   }, []);
 
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (typeof e.data !== 'string') return;
+      const origin = e.origin || '';
+      const allowedOrigin =
+        origin === window.location.origin ||
+        origin === 'https://cinematch-azure.vercel.app' ||
+        origin === 'https://localhost' ||
+        origin === 'http://localhost' ||
+        origin === 'capacitor://localhost' ||
+        origin === 'null';
+      if (!allowedOrigin) return;
+      if (iframeRef.current?.contentWindow && e.source !== iframeRef.current.contentWindow) return;
+      try {
+        const parsed = JSON.parse(e.data) as { event?: string };
+        if (parsed?.event === 'claquet_trailer_back') {
+          handleClose();
+        }
+      } catch {
+        // ignore non-JSON messages
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [handleClose]);
+
   const togglePlay = useCallback(() => {
     setPaused((prev) => {
       if (prev) {

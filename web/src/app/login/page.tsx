@@ -16,7 +16,7 @@ function resolveSafeRedirectTarget(): string | null {
   if (typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
   const candidate = params.get('next') ?? params.get('redirect') ?? params.get('redirect_url');
-  if (candidate && candidate.startsWith('/') && !candidate.startsWith('//')) {
+  if (candidate && /^\/[^/\\]/.test(candidate)) {
     return candidate;
   }
   return null;
@@ -65,12 +65,12 @@ export default function LoginPage() {
   const { user, isAuthenticated, isLoading, authError: sessionAuthError, logout } = useAuth();
   const { signIn, errors, fetchStatus } = useSignIn();
 
-  const [safeTarget, setSafeTarget] = useState<string | null>(null);
+  const [safeTarget, setSafeTarget] = useState<string | null>(() => resolveSafeRedirectTarget());
   const [queryAuthError, setQueryAuthError] = useState<{
     title: string;
     message: string;
     showVerifyLink: boolean;
-  } | null>(null);
+  } | null>(() => resolveQueryAuthError());
 
   const [loginMode, setLoginMode] = useState<'username' | 'email'>('username');
   const [identifierInput, setIdentifierInput] = useState('');
@@ -362,7 +362,7 @@ export default function LoginPage() {
                 Reenviar código
               </button>
               {mfaNotice ? (
-                <span className="text-[11px] text-emerald-400">{mfaNotice}</span>
+                <span className="text-[11px] text-[var(--success-text)]">{mfaNotice}</span>
               ) : null}
               <button
                 type="button"
@@ -370,6 +370,7 @@ export default function LoginPage() {
                 onClick={() => {
                   void signIn.reset();
                   setMfaCode('');
+                  setMfaNotice(null);
                   setLocalError(null);
                 }}
                 className="touch-manipulation text-[var(--text-muted)] hover:text-[var(--text)]"

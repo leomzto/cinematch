@@ -250,6 +250,7 @@ export default function ClaquetTvPage() {
   const streamingFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchLoadMoreRef = useRef<(() => void) | null>(null);
   const pendingProgressSyncRef = useRef<Promise<unknown> | null>(null);
+  const completedEpisodeKeysRef = useRef<Set<string>>(new Set());
   const [backToTopProgress, setBackToTopProgress] = useState<number | null>(null);
 
   // Detalhes & Player
@@ -970,20 +971,52 @@ export default function ClaquetTvPage() {
 
   useEffect(() => {
     const onShortcut = (ev: Event) => {
+      // Ignora atalhos globais de cor enquanto player, detalhes ou modais estiverem abertos
+      if (
+        introActive ||
+        playerState ||
+        detailItem ||
+        pairModalOpen ||
+        directEnglishModal.open ||
+        heroTrailer ||
+        resumePrompt ||
+        updateModalInfo ||
+        exitModalOpen ||
+        cardActionsState ||
+        sofaModalOpen ||
+        threeTapsOpen
+      ) {
+        return;
+      }
       const color = (ev as CustomEvent<{ color?: string }>).detail?.color;
-      if (color === 'yellow') {
-        navigateToSection('search');
+      // Mapeamento alinhado à legenda de TVSettingsView.tsx
+      if (color === 'red') {
+        navigateToSection('home');
       } else if (color === 'green') {
-        navigateToSection('profile');
-      } else if (color === 'blue') {
         navigateToSection('watchlist');
-      } else if (color === 'red' && heroItems[0]) {
-        void handleToggleWatchlist(heroItems[0]);
+      } else if (color === 'yellow') {
+        navigateToSection('search');
+      } else if (color === 'blue') {
+        navigateToSection('profile');
       }
     };
     window.addEventListener('claquet:tv-shortcut', onShortcut);
     return () => window.removeEventListener('claquet:tv-shortcut', onShortcut);
-  }, [heroItems, navigateToSection]);
+  }, [
+    introActive,
+    playerState,
+    detailItem,
+    pairModalOpen,
+    directEnglishModal.open,
+    heroTrailer,
+    resumePrompt,
+    updateModalInfo,
+    exitModalOpen,
+    cardActionsState,
+    sofaModalOpen,
+    threeTapsOpen,
+    navigateToSection,
+  ]);
 
   useEffect(() => {
     const onDeepLink = (ev: Event) => {
@@ -2855,7 +2888,7 @@ export default function ClaquetTvPage() {
                 void loadContinueWatching();
               }}
               onUpdateAvailable={(info) => {
-                if (!info.apkUrl) return;
+                if (!info.apkUrl || !info.sha256) return;
                 setUpdateModalInfo({
                   platform: 'tv',
                   currentVersion: CLAQUET_APP_VERSION,
@@ -2863,6 +2896,7 @@ export default function ClaquetTvPage() {
                   version: info.version,
                   versionCode: info.versionCode ?? 0,
                   apkUrl: info.apkUrl,
+                  sha256: info.sha256,
                   mandatory: Boolean(info.mandatory),
                   changelog: info.notes ?? '',
                 });
@@ -3033,6 +3067,11 @@ export default function ClaquetTvPage() {
             if (playerState.type === 'SERIES') {
               const episodeFinished = safeDur > 0 && safePos / safeDur >= 0.9;
               if (episodeFinished) {
+                const epKey = `${user.id}:${playerState.contentId}:${playerState.seasonNumber ?? 0}:${playerState.episodeNumber ?? 0}`;
+                if (completedEpisodeKeysRef.current.has(epKey)) {
+                  return;
+                }
+                completedEpisodeKeysRef.current.add(epKey);
                 const nextEp = findNextEpisodeInSeasons(
                   playerState.seasons,
                   playerState.seasonNumber,
@@ -3686,10 +3725,13 @@ export default function ClaquetTvPage() {
                   sofaRoom.activeRound?.chosenContent ??
                   sofaRoom.activeRound?.matches?.[0]?.content ??
                   null;
-                const joinUrl =
-                  typeof window !== 'undefined'
-                    ? `${window.location.origin}/coop?code=${encodeURIComponent(sofaRoom.code)}`
-                    : `https://claquet.app/coop?code=${encodeURIComponent(sofaRoom.code)}`;
+                const origin =
+                  typeof window !== 'undefined' &&
+                  window.location.protocol.startsWith('http') &&
+                  !/localhost|127\.0\.0\.1/i.test(window.location.hostname)
+                    ? window.location.origin
+                    : 'https://cinematch-azure.vercel.app';
+                const joinUrl = `${origin}/coop/${encodeURIComponent(sofaRoom.code)}`;
                 const activeParticipants = sofaRoom.participants.filter((p) => !p.leftAt);
                 return (
                   <div className="space-y-5">

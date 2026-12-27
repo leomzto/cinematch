@@ -1000,7 +1000,7 @@ export default function DescobertaPage() {
             onClick={() => setShortSessionOnly((prev) => !prev)}
             className={`inline-flex h-[38px] touch-manipulation items-center gap-1.5 rounded-[6px] border px-3 text-[12px] font-semibold transition-colors ${
               shortSessionOnly
-                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400'
+                ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]'
                 : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}
           >
@@ -1378,7 +1378,7 @@ export default function DescobertaPage() {
                 style={{ willChange: 'transform' }}
                 className={`${
                   swipeEnabled
-                    ? 'touch-none select-none cursor-grab active:cursor-grabbing'
+                    ? 'touch-pan-y select-none cursor-grab active:cursor-grabbing'
                     : 'touch-auto cursor-pointer'
                 } relative mx-auto w-[232px] overflow-hidden rounded-[9px] border border-[var(--border)]/70 bg-[var(--bg-muted)] shadow-2xl sm:w-[270px] lg:w-full`}
               >
@@ -1412,7 +1412,7 @@ export default function DescobertaPage() {
                   <div
                     className={`pointer-events-none absolute top-4 left-4 z-10 rounded-[8px] border bg-[#0b101b]/90 px-3 py-1 text-xs font-bold ${
                       dragIntent === 'WATCHED_LIKED'
-                        ? 'border-emerald-400 text-emerald-400'
+                        ? 'border-[var(--success-border)] text-[var(--success-text)]'
                         : dragIntent === 'WATCHED_DISLIKED'
                           ? 'border-[var(--danger-text)]/50 text-[var(--danger-text)]'
                           : dragIntent === 'WISHLIST'

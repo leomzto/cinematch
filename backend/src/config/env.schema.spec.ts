@@ -51,7 +51,7 @@ describe('validateEnv', () => {
     expect(deriveClerkIssuerFromPublishableKey('not-a-key')).toBeUndefined();
   });
 
-  it('exige CLERK_SECRET_KEY e valida RESEND_API_KEY e CORS_ORIGIN="*" em produção', () => {
+  it('exige CLERK_SECRET_KEY, TV_SESSION_SECRET e valida RESEND_API_KEY e CORS_ORIGIN="*" em produção', () => {
     expect(() =>
       validateEnv({
         NODE_ENV: 'production',
@@ -63,7 +63,9 @@ describe('validateEnv', () => {
       validateEnv({
         NODE_ENV: 'production',
         CORS_ORIGIN: '*',
+        DATABASE_URL: 'postgresql://user:pass@db:5432/prod',
         CLERK_SECRET_KEY: 'sk_live_example_123',
+        TV_SESSION_SECRET: 'super-secret-tv-key-12345',
       }),
     ).toThrow(/CORS_ORIGIN/);
 
@@ -71,25 +73,38 @@ describe('validateEnv', () => {
       validateEnv({
         NODE_ENV: 'production',
         CORS_ORIGIN: 'https://cinematch.app',
+        DATABASE_URL: 'postgresql://user:pass@db:5432/prod',
         CLERK_SECRET_KEY: 'sk_live_example_123',
+        TV_SESSION_SECRET: 'super-secret-tv-key-12345',
         RESEND_API_KEY: 'invalid_resend_key',
       }),
     ).toThrow(/RESEND_API_KEY/);
+
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        CORS_ORIGIN: 'https://cinematch.app',
+        DATABASE_URL: 'postgresql://user:pass@db:5432/prod',
+        CLERK_SECRET_KEY: 'sk_live_example_123',
+      }),
+    ).toThrow(/TV_SESSION_SECRET/);
   });
 
-  it('aceita configuração válida em produção mesmo sem RESEND_API_KEY (boot seguro)', () => {
+  it('aceita configuração válida em produção mesmo sem RESEND_API_KEY ou REDIS_URL (boot seguro)', () => {
     const env = validateEnv({
       NODE_ENV: 'production',
       PORT: '4000',
       CORS_ORIGIN: 'https://cinematch.app',
-      DATABASE_URL: 'postgresql://user:pass@db:5432/cinematch',
-      REDIS_URL: 'redis://redis:6379',
+      DATABASE_URL: 'postgresql://user:pass@db:5432/prod',
+      REDIS_URL: '',
+      TV_SESSION_SECRET: 'super-secret-tv-key-12345',
       CLERK_PUBLISHABLE_KEY: 'pk_live_Y3V0ZS1maXJlZmx5LTYyNTQuY2xlcmsuYWNjb3VudHMuZGV2JA',
       CLERK_SECRET_KEY: 'sk_live_example_123',
       RESEND_API_KEY: '',
     });
     expect(env.PORT).toBe(4000);
     expect(env.NODE_ENV).toBe('production');
+    expect(env.REDIS_URL).toBeUndefined();
     expect(env.CLERK_ISSUER).toBe('https://cute-firefly-6254.clerk.accounts.dev');
     expect(env.RESEND_API_KEY).toBeUndefined();
   });

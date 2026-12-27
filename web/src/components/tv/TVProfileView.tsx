@@ -165,6 +165,7 @@ export function TVProfileView({
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const libraryFetchedRef = useRef(false);
+  const historyFetchedRef = useRef(false);
   const logoutTriggerRef = useRef<HTMLElement | null>(null);
   const drawTriggerRef = useRef<HTMLElement | null>(null);
   const lastCollectionBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -183,6 +184,7 @@ export function TVProfileView({
 
   useEffect(() => {
     libraryFetchedRef.current = false;
+    historyFetchedRef.current = false;
     setCollections(null);
   }, [userEmail, userName]);
 
@@ -253,10 +255,11 @@ export function TVProfileView({
   }, []);
 
   useEffect(() => {
-    if (activeSubPage === 'history' && historyItems.length === 0 && !loadingHistory) {
+    if (activeSubPage === 'history' && !historyFetchedRef.current && !loadingHistory) {
+      historyFetchedRef.current = true;
       void loadHistoryPage(1, false);
     }
-  }, [activeSubPage, historyItems.length, loadHistoryPage, loadingHistory]);
+  }, [activeSubPage, loadHistoryPage, loadingHistory]);
 
   useEffect(() => {
     if (activeSubPage !== 'coop') return;

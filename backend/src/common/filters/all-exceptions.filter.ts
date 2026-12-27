@@ -39,30 +39,46 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       if (exception.code === 'P2002') {
         statusCode = HttpStatus.CONFLICT;
-        error = 'Conflict';
+        error = 'Conflito';
         message = 'Conflito com registro existente.';
       } else if (exception.code === 'P2025') {
         statusCode = HttpStatus.NOT_FOUND;
-        error = 'Not Found';
+        error = 'Não encontrado';
         message = 'Registro não encontrado.';
+      } else if (exception.code === 'P2023') {
+        statusCode = HttpStatus.BAD_REQUEST;
+        error = 'Requisição inválida';
+        message = 'Identificador informado é inválido.';
+      } else if (exception.code === 'P1001' || exception.code === 'P2024') {
+        statusCode = HttpStatus.SERVICE_UNAVAILABLE;
+        error = 'Serviço indisponível';
+        message = 'Banco de dados temporariamente indisponível. Tente novamente em instantes.';
       } else {
         statusCode = HttpStatus.BAD_REQUEST;
-        error = 'Bad Request';
+        error = 'Requisição inválida';
         message = 'Os dados informados violam uma regra de integridade.';
       }
     } else if (exception instanceof Error && exception.name === 'MulterError') {
       statusCode = HttpStatus.BAD_REQUEST;
-      error = 'Bad Request';
-      message = exception.message || 'Falha ao processar o arquivo enviado.';
+      error = 'Arquivo inválido';
+      const rawMsg = exception.message || '';
+      if (/file too large/i.test(rawMsg)) {
+        message = 'O arquivo enviado excede o tamanho máximo permitido.';
+      } else if (/unexpected field/i.test(rawMsg)) {
+        message = 'Campo de arquivo inesperado no envio.';
+      } else {
+        message = 'Falha ao processar o arquivo enviado.';
+      }
     } else if (!this.isProduction && exception instanceof Error) {
       message = exception.message;
     }
 
+    const cleanPath = (request.url || '/').split('?')[0];
     if (statusCode >= 500) {
       this.logger.error(
         {
           requestId: request.id,
-          path: request.url,
+          path: cleanPath,
           method: request.method,
           statusCode,
         },
@@ -74,7 +90,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode,
       error,
       message,
-      path: request.url,
+      path: cleanPath,
       timestamp: new Date().toISOString(),
       ...(request.id ? { requestId: String(request.id) } : {}),
     };

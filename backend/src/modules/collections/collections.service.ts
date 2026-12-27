@@ -364,6 +364,7 @@ export class CollectionsService {
           where: { state: 'INCLUDED' },
           orderBy: [{ position: 'asc' }, { addedAt: 'asc' }],
           select: {
+            contentId: true,
             content: { select: { posterPath: true } },
           },
         },
@@ -394,6 +395,7 @@ export class CollectionsService {
           sortOrder: c.sortOrder,
           shareToken: c.shareToken,
           itemCount: c.items.length,
+          itemContentIds: c.items.map((i) => i.contentId),
           previewPosters,
           deletedAt: c.deletedAt ? c.deletedAt.toISOString() : null,
           createdAt: c.createdAt.toISOString(),
@@ -859,12 +861,14 @@ export class CollectionsService {
     const finalOrder = [...dto.orderedContentIds, ...remainingIds];
 
     await this.prisma.$transaction(async (tx) => {
-      for (let i = 0; i < finalOrder.length; i++) {
-        await tx.collectionItem.update({
-          where: { collectionId_contentId: { collectionId, contentId: finalOrder[i] } },
-          data: { position: i },
-        });
-      }
+      await Promise.all(
+        finalOrder.map((cid, i) =>
+          tx.collectionItem.update({
+            where: { collectionId_contentId: { collectionId, contentId: cid } },
+            data: { position: i },
+          }),
+        ),
+      );
     });
 
     return this.buildCollectionDetail(userId, collectionId);
@@ -908,7 +912,24 @@ export class CollectionsService {
     const safeKey = `${randomUUID()}.${detected.ext}`;
     const destPath = this.resolveSafeCoverPath(coversDir, safeKey);
 
-    await fs.writeFile(destPath, file.buffer);
+    await fs.writeFile(destPath, file.buffer).catch(() => undefined);
+
+    let blobPersisted = false;
+    if (typeof this.prisma.collectionCoverBlob?.upsert === 'function') {
+      await this.prisma.collectionCoverBlob.upsert({
+        where: { key: safeKey },
+        create: {
+          key: safeKey,
+          mimeType: detected.mimeType,
+          data: new Uint8Array(file.buffer),
+        },
+        update: {
+          mimeType: detected.mimeType,
+          data: new Uint8Array(file.buffer),
+        },
+      });
+      blobPersisted = true;
+    }
 
     try {
       await this.prisma.collection.update({
@@ -921,6 +942,9 @@ export class CollectionsService {
       });
     } catch (err) {
       await fs.unlink(destPath).catch(() => undefined);
+      if (blobPersisted && typeof this.prisma.collectionCoverBlob?.deleteMany === 'function') {
+        await this.prisma.collectionCoverBlob.deleteMany({ where: { key: safeKey } }).catch(() => undefined);
+      }
       throw err;
     }
 
@@ -943,12 +967,28 @@ export class CollectionsService {
       const buffer = await fs.readFile(targetPath);
       return { buffer, mimeType };
     } catch {
+      if (typeof this.prisma.collectionCoverBlob?.findUnique === 'function') {
+        const blob = await this.prisma.collectionCoverBlob.findUnique({
+          where: { key },
+          select: { data: true, mimeType: true },
+        });
+        if (blob?.data) {
+          const buffer = Buffer.from(blob.data);
+          // Repopulate ephemeral /tmp L1 cache best-effort
+          await fs.mkdir(this.getCoversDir(), { recursive: true }).catch(() => undefined);
+          await fs.writeFile(targetPath, buffer).catch(() => undefined);
+          return { buffer, mimeType: blob.mimeType || mimeType };
+        }
+      }
       throw new NotFoundException('Imagem de capa não encontrada.');
     }
   }
 
   private async safeUnlinkCover(key: string): Promise<void> {
     if (!isSafeCoverKey(key) || path.basename(key) !== key) return;
+    if (typeof this.prisma.collectionCoverBlob?.deleteMany === 'function') {
+      await this.prisma.collectionCoverBlob.deleteMany({ where: { key } }).catch(() => undefined);
+    }
     let targetPath: string;
     try {
       targetPath = this.resolveSafeCoverPath(this.getCoversDir(), key);

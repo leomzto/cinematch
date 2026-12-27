@@ -56,6 +56,12 @@ export function RadarCarousel({ alerts, autoPlayMs = 4500 }: RadarCarouselProps)
 
   useEffect(() => {
     if (slides.length <= 1 || paused) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % slides.length);
     }, autoPlayMs);

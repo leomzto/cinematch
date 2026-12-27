@@ -215,7 +215,11 @@ export default function CadastroPage() {
       }
 
       if (signUp.unverifiedFields?.includes('email_address')) {
-        await signUp.verifications.sendEmailCode();
+        const { error: sendErr } = await signUp.verifications.sendEmailCode();
+        if (sendErr) {
+          setLocalError(translateClerkError(sendErr));
+          return;
+        }
         setResendCooldown(30);
         setStep('verify_email');
       }

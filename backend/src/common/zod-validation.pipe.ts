@@ -13,7 +13,7 @@ export class ZodValidationPipe<T = unknown> implements PipeTransform<unknown, T>
         return `${path}: ${issue.message}`;
       });
       throw new BadRequestException({
-        error: 'Validation Error',
+        error: 'Erro de validação',
         message: messages,
       });
     }

@@ -107,7 +107,7 @@ export class HlsRollingCache {
         1024,
         Math.floor(options?.maxBytes ?? getDefaultRollingCacheBudgetBytes()),
       );
-      this.enableCacheStorage = options?.enableCacheStorage ?? true;
+      this.enableCacheStorage = options?.enableCacheStorage ?? false;
       this.cacheName = options?.cacheName ?? CACHE_STORAGE_NAME;
     }
   }
@@ -347,13 +347,17 @@ export function createRollingCacheHlsConfig(
 
   const DefaultLoader = opts?.DefaultLoader;
   if (typeof DefaultLoader === 'function') {
-    let knownSegments: string[] = [];
+    const knownSegmentsByPlaylist = new Map<string, string[]>();
+    const segmentToPlaylist = new Map<string, string>();
 
     const prefetchUpcoming = (currentUrl: string) => {
-      if (knownSegments.length === 0) return;
-      const idx = knownSegments.indexOf(currentUrl);
+      const playlistUrl = segmentToPlaylist.get(currentUrl);
+      if (!playlistUrl) return;
+      const list = knownSegmentsByPlaylist.get(playlistUrl);
+      if (!list || list.length === 0) return;
+      const idx = list.indexOf(currentUrl);
       if (idx < 0) return;
-      const upcoming = knownSegments.slice(idx + 1, idx + 1 + lookaheadCount);
+      const upcoming = list.slice(idx + 1, idx + 1 + lookaheadCount);
       if (upcoming.length > 0) {
         void cache.prefetchUrls(upcoming);
       }
@@ -377,7 +381,10 @@ export function createRollingCacheHlsConfig(
               const base = response.url || ctx.url;
               const parsed = parseHlsMediaPlaylistSegments(response.data, base);
               if (parsed.length > 0) {
-                knownSegments = parsed;
+                knownSegmentsByPlaylist.set(base, parsed);
+                for (const seg of parsed) {
+                  segmentToPlaylist.set(seg, base);
+                }
               }
             }
             callbacks.onSuccess(response, stats, ctx, networkDetails);
@@ -388,11 +395,19 @@ export function createRollingCacheHlsConfig(
     }
 
     class RollingCacheFragmentLoader extends DefaultLoader {
+      private aborted = false;
+
+      override abort(): void {
+        this.aborted = true;
+        super.abort();
+      }
+
       override load(
         context: LoaderContext,
         loaderConfig: LoaderConfiguration,
         callbacks: LoaderCallbacks<LoaderContext>,
       ): void {
+        this.aborted = false;
         const url = context?.url;
         const cached = url ? cache.get(url) : null;
 
@@ -412,6 +427,7 @@ export function createRollingCacheHlsConfig(
           };
 
           Promise.resolve().then(() => {
+            if (this.aborted) return;
             callbacks.onSuccess(
               { url, data: cached.slice(0) },
               stats,

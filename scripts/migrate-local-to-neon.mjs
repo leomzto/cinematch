@@ -638,7 +638,15 @@ async function main() {
   await createManyChunked(
     target.notification,
     localNotifs
-      .map(({ userId, ...rest }) => (userIdMap.has(userId) ? { ...rest, userId: userIdMap.get(userId) } : null))
+      .map(({ userId, contentId, ...rest }) =>
+        userIdMap.has(userId)
+          ? {
+              ...rest,
+              userId: userIdMap.get(userId),
+              contentId: contentId != null ? (contentIdMap.get(contentId) ?? null) : null,
+            }
+          : null,
+      )
       .filter(Boolean),
   );
   await createManyChunked(

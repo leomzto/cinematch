@@ -33,6 +33,16 @@ loadEnvFileIfPresent(path.join(repoRoot, '.env.local'));
 if (!process.env.DIRECT_URL) {
   const fallback = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (fallback) {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      !process.env.DATABASE_URL_UNPOOLED &&
+      fallback.includes('-pooler.')
+    ) {
+      console.error(
+        '[migrate-deploy-safe] ERRO: DATABASE_URL usa endpoint Neon -pooler. Configure DIRECT_URL ou DATABASE_URL_UNPOOLED em produção.',
+      );
+      process.exit(1);
+    }
     process.env.DIRECT_URL = fallback;
   }
 }

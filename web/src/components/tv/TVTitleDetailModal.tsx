@@ -33,7 +33,9 @@ import { useTVGridNavigation } from './useTVGridNavigation';
 import {
   DEFAULT_TV_PREFERENCES,
   formatTVDurationHms,
+  loadTVPreferences,
   recordTVDiagnosticError,
+  saveTVPreferences,
   tmdbImageUrl,
   type TVPreferences,
   type TVUserTitleBadge,
@@ -162,22 +164,12 @@ export function TVTitleDetailModal({
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const [preferPtBrAudio, setPreferPtBrAudio] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem('claquet_tv_prefs');
-        if (raw) {
-          const parsed = JSON.parse(raw) as Record<string, unknown>;
-          if (parsed.preferredAudioMode === 'legendado' || parsed.preferredAudio === 'en') {
-            return false;
-          }
-          if (parsed.preferredAudioMode === 'dublado') {
-            return true;
-          }
-          if (typeof parsed.autoSelectPtBr === 'boolean') {
-            return parsed.autoSelectPtBr;
-          }
-        }
-      } catch {
-        // ignore
+      const saved = loadTVPreferences();
+      if (saved.preferredAudioMode === 'legendado' || saved.preferredAudio === 'en') {
+        return false;
+      }
+      if (saved.preferredAudioMode === 'dublado') {
+        return true;
       }
     }
     if (preferences?.preferredAudioMode === 'legendado' || preferences?.preferredAudio === 'en') {
@@ -717,21 +709,12 @@ export function TVTitleDetailModal({
               onClick={() => {
                 const next = !preferPtBrAudio;
                 setPreferPtBrAudio(next);
-                try {
-                  const raw = window.localStorage.getItem('claquet_tv_prefs');
-                  const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-                  window.localStorage.setItem(
-                    'claquet_tv_prefs',
-                    JSON.stringify({
-                      ...parsed,
-                      autoSelectPtBr: next,
-                      preferredAudioMode: next ? 'dublado' : 'legendado',
-                      preferredAudio: next ? 'pt-BR' : 'en',
-                    }),
-                  );
-                } catch {
-                  // ignore
-                }
+                const current = loadTVPreferences();
+                saveTVPreferences({
+                  ...current,
+                  preferredAudioMode: next ? 'dublado' : 'legendado',
+                  preferredAudio: next ? 'pt-BR' : 'en',
+                });
               }}
               className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 isLightTheme
@@ -929,6 +912,7 @@ export function TVTitleDetailModal({
                             : undefined,
                         sources: nonPtBrSources,
                         initialSourceIndex: 0,
+                        initialPositionSeconds: resumeSeconds > 0 ? resumeSeconds : undefined,
                         seasons,
                         seasonNumber: item.type === 'SERIES' ? selectedSeason : undefined,
                         episodeNumber: item.type === 'SERIES' ? selectedEpisode : undefined,
@@ -1193,6 +1177,7 @@ export function TVTitleDetailModal({
                         : undefined,
                     sources: payload.nonPtSources,
                     initialSourceIndex: 0,
+                    initialPositionSeconds: resumeSeconds > 0 ? resumeSeconds : undefined,
                     seasons,
                     seasonNumber: payload.seasonNumber,
                     episodeNumber: payload.episodeNumber,

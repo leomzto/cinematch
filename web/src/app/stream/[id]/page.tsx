@@ -378,6 +378,7 @@ export default function CineStreamTitlePage() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pagehide', flushProgress);
     return () => {
+      flushProgress();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', flushProgress);
     };
@@ -387,7 +388,7 @@ export default function CineStreamTitlePage() {
     (
       positionSeconds: number,
       durationSeconds: number,
-      meta?: { platform?: string; watchedAt?: string },
+      meta?: { platform?: string; watchedAt?: string; force?: boolean },
     ) => {
       if (!content) return;
       const nowIso = new Date().toISOString();
@@ -411,11 +412,11 @@ export default function CineStreamTitlePage() {
       latestProgressEntryRef.current = entry;
 
       const now = Date.now();
-      if (now - lastSavedTickRef.current < 3000) return;
+      if (!meta?.force && now - lastSavedTickRef.current < 3000) return;
       lastSavedTickRef.current = now;
       savePlaybackProgress(entry);
 
-      if (isAuthenticated && user?.id && now - lastRemoteSyncRef.current >= 10000) {
+      if (isAuthenticated && user?.id && (meta?.force || now - lastRemoteSyncRef.current >= 10000)) {
         lastRemoteSyncRef.current = now;
         void syncPlaybackProgressToServer(entry);
       }
@@ -471,9 +472,9 @@ export default function CineStreamTitlePage() {
       }
 
       if (sessionRecordedKeysRef.current.has(key)) return;
-      sessionRecordedKeysRef.current.add(key);
 
       if (!isAuthenticated) {
+        sessionRecordedKeysRef.current.add(key);
         setFeedback('Reprodução concluída! Entre na sua conta para salvar histórico e avaliações.');
         return;
       }
@@ -485,6 +486,15 @@ export default function CineStreamTitlePage() {
           });
         }
         if (content.type === 'SERIES' && nextEpisodeTarget) {
+          await syncPlaybackProgressToServer({
+            ...completedEntry,
+            seasonNumber: nextEpisodeTarget.seasonNumber,
+            episodeNumber: nextEpisodeTarget.episodeNumber,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+          });
+          sessionRecordedKeysRef.current.add(key);
           setFeedback(
             `Episódio T${currentSeasonObj?.seasonNumber ?? 1}E${currentEpisodeObj?.episodeNumber ?? 1} concluído! Próximo: T${nextEpisodeTarget.seasonNumber}E${nextEpisodeTarget.episodeNumber}.`,
           );
@@ -493,12 +503,13 @@ export default function CineStreamTitlePage() {
         // Registra WatchSession concluída sem atribuir nota automática
         await createSession(content.id, {
           status: 'FINISHED',
-          watchedAt: new Date().toISOString(),
+          watchedAt: completedEntry.watchedAt,
           note:
             content.type === 'SERIES' && currentSeasonObj && currentEpisodeObj
               ? `Claquet TV+ · T${currentSeasonObj.seasonNumber}E${currentEpisodeObj.episodeNumber}`
               : 'Assistido via Claquet TV+',
         });
+        sessionRecordedKeysRef.current.add(key);
         setFeedback('Sessão registrada no Claquet com sucesso!');
         setPendingRating(content.userState?.rating ?? null);
         setRatingModalOpen(true);

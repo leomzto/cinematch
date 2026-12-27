@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -23,10 +27,20 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.URI;
 import java.net.URL;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONObject;
 
 @CapacitorPlugin(name = "ClaquetUpdater")
@@ -65,8 +79,8 @@ public class ClaquetUpdaterPlugin extends Plugin {
             return;
         }
         String trimmedUrl = apkUrl.trim();
-        if (!trimmedUrl.startsWith("https://")) {
-            call.reject("URL do APK inválida: apenas HTTPS é permitido.");
+        if (!isAllowedApkUrl(trimmedUrl)) {
+            call.reject("URL do APK não autorizada. Apenas releases oficiais HTTPS são permitidas.");
             return;
         }
 
@@ -138,7 +152,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 sha = prefs.getString(KEY_PENDING_SHA256, null);
             } catch (Exception ignored) {}
         }
-        if (url == null || !url.startsWith("https://") || sha == null || sha.trim().isEmpty()) {
+        if (url == null || !isAllowedApkUrl(url) || sha == null || sha.trim().isEmpty()) {
             return;
         }
         clearPendingUpdate(appContext);
@@ -167,9 +181,10 @@ public class ClaquetUpdaterPlugin extends Plugin {
             if (call != null) call.reject("Contexto indisponível.");
             return;
         }
-        if (apkUrl == null || !apkUrl.startsWith("https://")) {
-            emitProgress(webView, listener, 0, "error", "URL do APK inválida: apenas HTTPS é permitido.");
-            if (call != null) call.reject("URL do APK inválida: apenas HTTPS é permitido.");
+        if (apkUrl == null || !isAllowedApkUrl(apkUrl.trim())) {
+            String msg = "URL do APK não autorizada. Apenas releases oficiais HTTPS são permitidas.";
+            emitProgress(webView, listener, 0, "error", msg);
+            if (call != null) call.reject(msg);
             return;
         }
         String normalizedSha256 = expectedSha256 != null ? expectedSha256.trim() : "";
@@ -284,6 +299,8 @@ public class ClaquetUpdaterPlugin extends Plugin {
                     }
                 }
 
+                verifyApkPackageAndSignature(appContext, apkFile);
+
                 if (!ensureInstallPermission(activeActivity, appContext, webView, listener, call)) {
                     if (apkFile.exists()) {
                         //noinspection ResultOfMethodCallIgnored
@@ -390,11 +407,140 @@ public class ClaquetUpdaterPlugin extends Plugin {
         return false;
     }
 
+    static boolean isTrustedWebViewOrigin(WebView webView) {
+        if (webView == null) return false;
+        String currentUrl;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            currentUrl = webView.getUrl();
+        } else {
+            AtomicReference<String> ref = new AtomicReference<>(null);
+            CountDownLatch latch = new CountDownLatch(1);
+            MAIN_HANDLER.post(() -> {
+                try {
+                    ref.set(webView.getUrl());
+                } catch (Exception ignored) {
+                    // ignore
+                } finally {
+                    latch.countDown();
+                }
+            });
+            try {
+                if (!latch.await(300L, TimeUnit.MILLISECONDS)) {
+                    return false;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            currentUrl = ref.get();
+        }
+        if (currentUrl == null || currentUrl.trim().isEmpty()) return false;
+        String lower = currentUrl.trim().toLowerCase(Locale.ROOT);
+        if ("tv".equals(BuildConfig.FLAVOR) && lower.startsWith("file://")) {
+            return true;
+        }
+        try {
+            URI uri = URI.create(currentUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+            if ("https".equals(scheme) && "cinematch-azure.vercel.app".equals(host)) return true;
+            if (("https".equals(scheme) || "http".equals(scheme)) && "localhost".equals(host)) return true;
+            if ("capacitor".equals(scheme) && "localhost".equals(host)) return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+        return false;
+    }
+
+    private static boolean isAllowedApkUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+            String path = uri.getPath() != null ? uri.getPath() : "";
+            if (!"https".equals(scheme) || host.isEmpty()) return false;
+            if (host.equals("github.com")) {
+                if (!path.startsWith("/leomzto/cinematch/releases/download/")) return false;
+            } else if (
+                !host.equals("objects.githubusercontent.com") &&
+                !host.equals("release-assets.githubusercontent.com") &&
+                !host.equals("cinematch-azure.vercel.app")
+            ) {
+                return false;
+            }
+            InetAddress[] addrs = InetAddress.getAllByName(host);
+            if (addrs == null || addrs.length == 0) return false;
+            for (InetAddress addr : addrs) {
+                if (
+                    addr.isLoopbackAddress() ||
+                    addr.isLinkLocalAddress() ||
+                    addr.isAnyLocalAddress() ||
+                    addr.isMulticastAddress() ||
+                    addr.isSiteLocalAddress()
+                ) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static Set<String> collectSignatureDigests(PackageInfo info) throws Exception {
+        Set<String> digests = new HashSet<>();
+        if (info == null) return digests;
+        Signature[] signatures = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            SigningInfo signingInfo = info.signingInfo;
+            if (signingInfo != null) {
+                signatures = signingInfo.hasMultipleSigners()
+                    ? signingInfo.getApkContentsSigners()
+                    : signingInfo.getSigningCertificateHistory();
+            }
+        }
+        if ((signatures == null || signatures.length == 0) && info.signatures != null) {
+            signatures = info.signatures;
+        }
+        if (signatures == null) return digests;
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        for (Signature sig : signatures) {
+            if (sig == null) continue;
+            byte[] hash = md.digest(sig.toByteArray());
+            md.reset();
+            digests.add(Arrays.toString(hash));
+        }
+        return digests;
+    }
+
+    private static void verifyApkPackageAndSignature(Context appContext, File apkFile) throws Exception {
+        PackageManager pm = appContext.getPackageManager();
+        int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+            ? PackageManager.GET_SIGNING_CERTIFICATES
+            : PackageManager.GET_SIGNATURES;
+        PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), flags);
+        if (archiveInfo == null || !BuildConfig.APPLICATION_ID.equals(archiveInfo.packageName)) {
+            //noinspection ResultOfMethodCallIgnored
+            apkFile.delete();
+            throw new IllegalStateException("Pacote APK inválido ou incompatível com o aplicativo instalado.");
+        }
+        PackageInfo installedInfo = pm.getPackageInfo(BuildConfig.APPLICATION_ID, flags);
+        Set<String> archiveDigests = collectSignatureDigests(archiveInfo);
+        Set<String> installedDigests = collectSignatureDigests(installedInfo);
+        archiveDigests.retainAll(installedDigests);
+        if (archiveDigests.isEmpty()) {
+            //noinspection ResultOfMethodCallIgnored
+            apkFile.delete();
+            throw new IllegalStateException("Assinatura do pacote APK incompatível com o aplicativo instalado.");
+        }
+    }
+
     private static HttpURLConnection openWithRedirects(String startUrl, int maxRedirects) throws Exception {
         String currentUrl = startUrl;
         for (int i = 0; i <= maxRedirects; i++) {
-            if (currentUrl == null || !currentUrl.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
-                throw new IllegalArgumentException("URL de atualização deve usar HTTPS.");
+            if (!isAllowedApkUrl(currentUrl)) {
+                throw new IllegalArgumentException("URL ou redirect de atualização não autorizado.");
             }
             URL url = new URL(currentUrl);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -502,6 +648,10 @@ public class ClaquetUpdaterPlugin extends Plugin {
 
         @JavascriptInterface
         public void downloadAndInstallWithHash(String apkUrl, String expectedSha256) {
+            if (!isTrustedWebViewOrigin(webView)) {
+                emitProgress(webView, null, 0, "error", "Origem não autorizada para atualização do aplicativo.");
+                return;
+            }
             String normalized = expectedSha256 != null ? expectedSha256.trim() : "";
             if (normalized.isEmpty()) {
                 emitProgress(webView, null, 0, "error", "SHA-256 obrigatório para atualizar o aplicativo.");

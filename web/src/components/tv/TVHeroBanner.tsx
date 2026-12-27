@@ -67,7 +67,7 @@ export const TVHeroBanner = memo(function TVHeroBanner({
   const current = candidates[activeIndex] ?? items[0] ?? null;
   if (!current) return null;
 
-  const backdrop = tmdbImageUrl(current.backdropPath ?? current.posterPath, 'original');
+  const backdrop = tmdbImageUrl(current.backdropPath ?? current.posterPath, 'w1280');
   const inWatchlist = watchlistIds.has(current.id) || Boolean(current.inWatchlist);
 
   return (

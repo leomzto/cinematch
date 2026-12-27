@@ -107,6 +107,8 @@ describe('OfflineDownloadsPage (/downloads)', () => {
 
     const deleteBtn = screen.getByRole('button', { name: /Excluir/i });
     fireEvent.click(deleteBtn);
+    const confirmBtn = await screen.findByRole('button', { name: /Confirmar/i });
+    fireEvent.click(confirmBtn);
     await waitFor(() => {
       expect(nativeDownloadsMocks.deleteOfflineDownload).toHaveBeenCalledWith('dl-done-1');
     });

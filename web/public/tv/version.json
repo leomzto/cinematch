@@ -1,32 +1,32 @@
 {
-  "version": "1.10.41",
-  "versionCode": 182,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.41/Claquet-TV-v1.10.41-AndroidTV.apk",
-  "sha256": "e3188ef1238a987e8d42263c124c1d4d219bc27b7396e59395103079c8da9556",
+  "version": "1.10.42",
+  "versionCode": 183,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/Claquet-TV-v1.10.42-AndroidTV.apk",
+  "sha256": "dfdb493cfb81d05a6b180759107fa0b3d84a61d2e54dcacc233db56dca5af550",
   "mandatory": false,
-  "changelog": "v1.10.41 (Native Offline Downloads Mobile, Media3 Pre-Download Mobile/TV, Tizen/webOS Rolling Cache & Next-Episode Pre-Render): Android Mobile com Downloads Offline (/downloads + botão Baixar no player, suporte MP4/MKV e HLS local, reprodução 100% offline no player nativo), Pré-Download nativo em background (Media3 SimpleCache LRU 1 GB com limpeza automática pós-reprodução) e Pré-Render do próximo episódio; Android TV com Pré-Download nativo (Media3 SimpleCache LRU 350 MB com limpeza automática) e Pré-Render/Pré-Aquecimento do próximo episódio; Samsung Tizen com tuning nativo do buffer AVPlay (setBufferingParam + PREBUFFER_MODE), Cache Circular HLS no fallback HTML5 e Pré-Render do próximo episódio; LG webOS com Cache Circular de segmentos HLS (hls-rolling-cache com janela deslizante segura para RAM, prefetch de 3 segmentos à frente e limpeza automática), buffer elástico inteligente e Pré-Render do próximo episódio; Web com Cache Circular HLS, Pré-Render do próximo episódio e entrada /downloads no menu.",
+  "changelog": "v1.10.42 (Full Audit Hardening, MediaCard TV Poster Fix, Playback & Stability): Correção de enquadramento das capas 16:9 e 2:3 no Claquet TV+ (MediaCard.tsx sem distorção/encolhimento em WebViews de Smart TV); blindagem de segurança (CORS, deviceSecret/TV pairing, DLNA SSRF/DNS rebinding, XSS, AES-256-GCM em tokens Trakt, lockout Redis, headers Next.js); proteção contra perda de progresso no AVPlay/ExoPlayer/libVLC/Web e correção de loops infinitos (Perfil TV e Co-op); trava de Wi-Fi no pré-download Mobile, FileProvider no player externo, correções de D-Pad/controles de mídia no Tizen/webOS/Android TV e melhorias de performance e UX em Web/Backend.",
   "tv": {
-    "version": "1.10.41",
-    "versionCode": 182,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.41/Claquet-TV-v1.10.41-AndroidTV.apk",
-    "sha256": "e3188ef1238a987e8d42263c124c1d4d219bc27b7396e59395103079c8da9556",
+    "version": "1.10.42",
+    "versionCode": 183,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/Claquet-TV-v1.10.42-AndroidTV.apk",
+    "sha256": "dfdb493cfb81d05a6b180759107fa0b3d84a61d2e54dcacc233db56dca5af550",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.41",
-    "versionCode": 182,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.41/Claquet-v1.10.41-Android-Mobile.apk",
-    "sha256": "aef0a0864cdf99f1ac168aa4b3cc27d3b763e3531f3b4783710e57145443daef",
+    "version": "1.10.42",
+    "versionCode": 183,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/Claquet-v1.10.42-Android-Mobile.apk",
+    "sha256": "6933974f58cc95509cf487128248fd02b262c87d0819e645aa445903516939a4",
     "mandatory": false
   },
   "webos": {
-    "version": "1.10.41",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.41/br.com.claquet.tv_1.10.41_all.ipk",
-    "sha256": "57cb8414bc27dbb222d8fecf4d1f0b60764b94ec50cb3cf1a211f0fe101cf40c"
+    "version": "1.10.42",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/br.com.claquet.tv_1.10.42_all.ipk",
+    "sha256": "2fad4b9fd586d464a9527ab970d974f57d2d86414f939fda854922f686fedd9d"
   },
   "tizen": {
-    "version": "1.10.41",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.41/Claquet-TV-v1.10.41-Tizen.wgt",
-    "sha256": "9994068fa368c4734a9b33c9da0a57a09dc80a9833d4ec21d410fc2ecb114eb0"
+    "version": "1.10.42",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/Claquet-TV-v1.10.42-Tizen.wgt",
+    "sha256": "83ed19ce5787f99f46676ca16c4b694a8410d7b51303ea8ccfdef7b69f4527ad"
   }
 }

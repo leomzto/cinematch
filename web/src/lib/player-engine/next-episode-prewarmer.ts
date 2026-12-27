@@ -181,13 +181,18 @@ async function prewarmDirectRange(
   if (typeof fetch !== 'function' || signal?.aborted) return false;
 
   try {
-    await fetch(streamUrl, {
+    const res = await fetch(streamUrl, {
       headers: {
         ...(headers ?? {}),
         Range: 'bytes=0-1048575',
       },
       signal,
     });
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => {});
+      return false;
+    }
+    void res.body?.cancel().catch(() => {});
     return true;
   } catch {
     // Safely ignore CORS or abort errors

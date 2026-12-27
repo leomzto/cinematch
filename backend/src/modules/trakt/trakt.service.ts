@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import type { ContentType, Prisma } from '@claquet/database';
 import { randomBytes } from 'node:crypto';
 import { hasExcludedRealityGenre } from '../../common/content-helpers';
+import { decryptSecretToken, encryptSecretToken } from '../../common/secret-crypto.util';
 import { RedisService } from '../../common/redis.service';
 import type { AppEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -493,13 +494,16 @@ export class TraktService {
       ? new Date(Date.now() + token.expires_in * 1000)
       : null;
 
+    const encAccessToken = encryptSecretToken(token.access_token);
+    const encRefreshToken = token.refresh_token ? encryptSecretToken(token.refresh_token) : null;
+
     await this.prisma.traktConnection.upsert({
       where: { userId: stateData.userId },
       update: {
         traktUsername: profile?.user?.username ?? null,
         traktSlug: profile?.user?.ids?.slug ?? null,
-        accessToken: token.access_token,
-        refreshToken: token.refresh_token ?? null,
+        accessToken: encAccessToken,
+        refreshToken: encRefreshToken,
         scope: token.scope ?? null,
         expiresAt,
       },
@@ -507,8 +511,8 @@ export class TraktService {
         userId: stateData.userId,
         traktUsername: profile?.user?.username ?? null,
         traktSlug: profile?.user?.ids?.slug ?? null,
-        accessToken: token.access_token,
-        refreshToken: token.refresh_token ?? null,
+        accessToken: encAccessToken,
+        refreshToken: encRefreshToken,
         scope: token.scope ?? null,
         expiresAt,
       },
@@ -529,16 +533,17 @@ export class TraktService {
       throw new BadRequestException('Conecte sua conta Trakt antes de importar histórico.');
     }
 
-    let accessToken = conn.accessToken;
-    if (conn.expiresAt && conn.expiresAt.getTime() < Date.now() + 60_000 && conn.refreshToken) {
-      const refreshed = await this.trakt.refreshAccessToken(conn.refreshToken);
+    let accessToken = decryptSecretToken(conn.accessToken);
+    const plainRefreshToken = conn.refreshToken ? decryptSecretToken(conn.refreshToken) : null;
+    if (conn.expiresAt && conn.expiresAt.getTime() < Date.now() + 60_000 && plainRefreshToken) {
+      const refreshed = await this.trakt.refreshAccessToken(plainRefreshToken);
       if (refreshed?.access_token) {
         accessToken = refreshed.access_token;
         await this.prisma.traktConnection.update({
           where: { userId },
           data: {
-            accessToken: refreshed.access_token,
-            refreshToken: refreshed.refresh_token ?? conn.refreshToken,
+            accessToken: encryptSecretToken(refreshed.access_token),
+            refreshToken: encryptSecretToken(refreshed.refresh_token ?? plainRefreshToken),
             expiresAt: refreshed.expires_in
               ? new Date(Date.now() + refreshed.expires_in * 1000)
               : conn.expiresAt,
@@ -588,8 +593,13 @@ export class TraktService {
       }
     };
 
-    await processEntries('MOVIE', movies ?? []);
-    await processEntries('SERIES', shows ?? []);
+    const movieList = movies ?? [];
+    const showList = shows ?? [];
+    const totalAvailable = movieList.length + showList.length;
+    const truncated = movieList.length > 40 || showList.length > 40;
+
+    await processEntries('MOVIE', movieList);
+    await processEntries('SERIES', showList);
 
     await this.prisma.traktConnection.update({
       where: { userId },
@@ -598,6 +608,8 @@ export class TraktService {
 
     return {
       importedCount,
+      totalAvailable,
+      truncated,
       lastSyncedAt: new Date().toISOString(),
     };
   }

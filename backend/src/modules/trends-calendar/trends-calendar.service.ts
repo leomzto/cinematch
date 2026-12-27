@@ -234,6 +234,7 @@ export class TrendsCalendarService {
       meta:
         | {
             status: ProductionStatus | null;
+            effectiveBrAge?: number | null;
             traktRating: number | null;
             traktVotes: number | null;
             traktWatchers: number | null;
@@ -421,7 +422,7 @@ export class TrendsCalendarService {
     }
 
     const idList = [...allContentIds];
-    const [cardMap, metaRows, userSettings] = await Promise.all([
+    const [cardMap, metaRows, userSettings, blockedRows] = await Promise.all([
       loadContentCardMap(this.prisma, idList, userId),
       idList.length > 0 && typeof this.prisma.content?.findMany === 'function'
         ? this.prisma.content.findMany({
@@ -429,6 +430,7 @@ export class TrendsCalendarService {
             select: {
               id: true,
               status: true,
+              effectiveBrAge: true,
               traktRating: true,
               traktVotes: true,
               traktWatchers: true,
@@ -440,19 +442,62 @@ export class TrendsCalendarService {
       userId && typeof this.prisma.userSettings?.findUnique === 'function'
         ? this.prisma.userSettings.findUnique({
             where: { userId },
-            select: { languageContent: true },
+            select: {
+              languageContent: true,
+              maxCertificationMovie: true,
+              maxCertificationSeries: true,
+            },
           })
         : Promise.resolve(null),
+      userId && typeof this.prisma.blockedEntity?.findMany === 'function'
+        ? this.prisma.blockedEntity.findMany({
+            where: { userId },
+            select: { contentId: true, personId: true, franchiseId: true },
+          })
+        : Promise.resolve([]),
     ]);
 
-    // Se usuário preferir idioma diferente, loadContentCardMap usa pt-BR por padrão; já suficiente e consistente
-    void userSettings;
+    const maxAgeMovie = userSettings?.maxCertificationMovie ?? null;
+    const maxAgeSeries = userSettings?.maxCertificationSeries ?? null;
+    const blockedContentIds = new Set<number>();
+    const blockedPersonIds = new Set<number>();
+    const blockedFranchiseIds = new Set<number>();
+    for (const row of blockedRows ?? []) {
+      if (typeof row.contentId === 'number') blockedContentIds.add(row.contentId);
+      if (typeof row.personId === 'number') blockedPersonIds.add(row.personId);
+      if (typeof row.franchiseId === 'number') blockedFranchiseIds.add(row.franchiseId);
+    }
+
+    if (
+      idList.length > 0 &&
+      (blockedPersonIds.size > 0 || blockedFranchiseIds.size > 0) &&
+      typeof this.prisma.content?.findMany === 'function'
+    ) {
+      const blockedRelRows = await this.prisma.content.findMany({
+        where: {
+          id: { in: idList },
+          OR: [
+            ...(blockedFranchiseIds.size > 0
+              ? [{ franchises: { some: { franchiseId: { in: [...blockedFranchiseIds] } } } }]
+              : []),
+            ...(blockedPersonIds.size > 0
+              ? [{ credits: { some: { personId: { in: [...blockedPersonIds] } } } }]
+              : []),
+          ],
+        },
+        select: { id: true },
+      });
+      for (const row of blockedRelRows ?? []) {
+        blockedContentIds.add(row.id);
+      }
+    }
 
     const metaMap = new Map(
       metaRows.map((row) => [
         row.id,
         {
           status: row.status ?? null,
+          effectiveBrAge: row.effectiveBrAge ?? null,
           traktRating: row.traktRating,
           traktVotes: row.traktVotes,
           traktWatchers: row.traktWatchers,
@@ -461,6 +506,20 @@ export class TrendsCalendarService {
         },
       ]),
     );
+
+    const isAllowedForUser = (
+      card: ContentCardDto,
+      meta?: { effectiveBrAge?: number | null },
+    ): boolean => {
+      if (!userId) return true;
+      if (blockedContentIds.has(card.id)) return false;
+      const cap = card.type === 'MOVIE' ? maxAgeMovie : maxAgeSeries;
+      if (cap !== null) {
+        const effAge = card.effectiveBrAge ?? meta?.effectiveBrAge ?? null;
+        if (effAge === null || effAge > cap) return false;
+      }
+      return true;
+    };
 
     const now = new Date();
     const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -473,7 +532,9 @@ export class TrendsCalendarService {
       cardMap,
       metaMap,
       query.limit,
-      (_card, meta) => !isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null),
+      (card, meta) =>
+        isAllowedForUser(card, meta) &&
+        !isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null),
     );
     const popularItems = this.mergeSources(
       tmdbPopular,
@@ -481,7 +542,9 @@ export class TrendsCalendarService {
       cardMap,
       metaMap,
       query.limit,
-      (_card, meta) => !isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null),
+      (card, meta) =>
+        isAllowedForUser(card, meta) &&
+        !isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null),
     );
     const anticipatedItems = this.mergeSources(
       tmdbUpcomingMovies,
@@ -489,9 +552,10 @@ export class TrendsCalendarService {
       cardMap,
       metaMap,
       query.limit,
-      (_card, meta) =>
-        isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null) ||
-        (meta?.releaseDate != null && meta.releaseDate.getTime() > todayUtc.getTime()),
+      (card, meta) =>
+        isAllowedForUser(card, meta) &&
+        (isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null) ||
+          (meta?.releaseDate != null && meta.releaseDate.getTime() > todayUtc.getTime())),
     );
     const nowPlayingItems = this.mergeSources(
       tmdbNowPlaying,
@@ -500,6 +564,7 @@ export class TrendsCalendarService {
       metaMap,
       query.limit,
       (card, meta) => {
+        if (!isAllowedForUser(card, meta)) return false;
         if (isContentUnreleased(meta?.status ?? 'UNKNOWN', meta?.releaseDate ?? null)) {
           return false;
         }
@@ -528,7 +593,8 @@ export class TrendsCalendarService {
       username: list.username,
       sampleItems: list.contentIds
         .map((id) => cardMap.get(id))
-        .filter((item): item is ContentCardDto => Boolean(item)),
+        .filter((item): item is ContentCardDto => Boolean(item))
+        .filter((item) => isAllowedForUser(item, metaMap.get(item.id))),
     }));
 
     return {
@@ -655,6 +721,8 @@ export class TrendsCalendarService {
 
     const applyCompatibility = Boolean(query.onlyCompatible && userId);
     const blockedContentIds = new Set<number>();
+    const blockedPersonIds = new Set<number>();
+    const blockedFranchiseIds = new Set<number>();
     const avoidGenreIds = new Set<number>();
     const preferredGenreIds = new Set<number>();
     let maxAgeMovie: number | null = null;
@@ -689,16 +757,16 @@ export class TrendsCalendarService {
             category: { in: ['UPCOMING_RELEASE', 'NEW_EPISODE', 'NEW_SEASON'] },
           },
         }),
-        applyCompatibility && typeof this.prisma.userSettings?.findUnique === 'function'
+        typeof this.prisma.userSettings?.findUnique === 'function'
           ? this.prisma.userSettings.findUnique({
               where: { userId },
               select: { maxCertificationMovie: true, maxCertificationSeries: true },
             })
           : Promise.resolve(null),
-        applyCompatibility && typeof this.prisma.blockedEntity?.findMany === 'function'
+        typeof this.prisma.blockedEntity?.findMany === 'function'
           ? this.prisma.blockedEntity.findMany({
-              where: { userId, contentId: { not: null } },
-              select: { contentId: true },
+              where: { userId },
+              select: { contentId: true, personId: true, franchiseId: true },
             })
           : Promise.resolve([]),
         applyCompatibility && typeof this.prisma.userGenrePreference?.findMany === 'function'
@@ -734,12 +802,16 @@ export class TrendsCalendarService {
         (p) => (p.category === 'NEW_EPISODE' || p.category === 'NEW_SEASON') && p.enabled,
       );
 
+      // N7/S3 e bloqueios individuais aplicam-se sempre para usuário autenticado
+      maxAgeMovie = userSettings?.maxCertificationMovie ?? null;
+      maxAgeSeries = userSettings?.maxCertificationSeries ?? null;
+      for (const row of blockedRows ?? []) {
+        if (typeof row.contentId === 'number') blockedContentIds.add(row.contentId);
+        if (typeof row.personId === 'number') blockedPersonIds.add(row.personId);
+        if (typeof row.franchiseId === 'number') blockedFranchiseIds.add(row.franchiseId);
+      }
+
       if (applyCompatibility) {
-        maxAgeMovie = userSettings?.maxCertificationMovie ?? null;
-        maxAgeSeries = userSettings?.maxCertificationSeries ?? null;
-        for (const row of blockedRows ?? []) {
-          if (typeof row.contentId === 'number') blockedContentIds.add(row.contentId);
-        }
         for (const pref of genrePrefRows ?? []) {
           if (pref.mode === 'AVOID') avoidGenreIds.add(pref.genreId);
           else if (pref.mode === 'EXPLORE') preferredGenreIds.add(pref.genreId);
@@ -875,6 +947,41 @@ export class TrendsCalendarService {
         : Promise.resolve([]),
     ]);
 
+    if (
+      userId &&
+      (blockedPersonIds.size > 0 || blockedFranchiseIds.size > 0) &&
+      typeof this.prisma.content?.findMany === 'function'
+    ) {
+      const candidateIds = Array.from(
+        new Set<number>([
+          ...datedContents.map((c) => c.id),
+          ...tbaContents.map((c) => c.id),
+          ...upcomingEpisodes
+            .map((ep) => ep.season?.series?.content?.id)
+            .filter((id): id is number => typeof id === 'number'),
+        ]),
+      );
+      if (candidateIds.length > 0) {
+        const blockedRelRows = await this.prisma.content.findMany({
+          where: {
+            id: { in: candidateIds },
+            OR: [
+              ...(blockedFranchiseIds.size > 0
+                ? [{ franchises: { some: { franchiseId: { in: [...blockedFranchiseIds] } } } }]
+                : []),
+              ...(blockedPersonIds.size > 0
+                ? [{ credits: { some: { personId: { in: [...blockedPersonIds] } } } }]
+                : []),
+            ],
+          },
+          select: { id: true },
+        });
+        for (const row of blockedRelRows ?? []) {
+          blockedContentIds.add(row.id);
+        }
+      }
+    }
+
     const isEligibleCalendarContent = (content: {
       id: number;
       type: ContentType;
@@ -883,14 +990,16 @@ export class TrendsCalendarService {
     }): boolean => {
       const genreIds = (content.genres ?? []).map((g) => g.genreId);
       if (hasExcludedRealityGenre(genreIds)) return false;
-      if (!applyCompatibility) return true;
-      if (blockedContentIds.has(content.id)) return false;
 
-      const cap = content.type === 'MOVIE' ? maxAgeMovie : maxAgeSeries;
-      if (cap !== null && (content.effectiveBrAge === null || content.effectiveBrAge > cap)) {
-        return false;
+      if (userId) {
+        if (blockedContentIds.has(content.id)) return false;
+        const cap = content.type === 'MOVIE' ? maxAgeMovie : maxAgeSeries;
+        if (cap !== null && (content.effectiveBrAge === null || content.effectiveBrAge > cap)) {
+          return false;
+        }
       }
 
+      if (!applyCompatibility) return true;
       if (trackedIds.has(content.id)) return true;
       if (genreIds.some((gid) => avoidGenreIds.has(gid))) return false;
       if (preferredGenreIds.size > 0) {

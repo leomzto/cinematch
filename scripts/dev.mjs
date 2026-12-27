@@ -33,7 +33,11 @@ function shutdown(code = 0) {
 
   for (const child of children) {
     if (child.exitCode === null && child.signalCode === null) {
-      child.kill();
+      if (process.platform === 'win32' && child.pid) {
+        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      } else {
+        child.kill();
+      }
     }
   }
 

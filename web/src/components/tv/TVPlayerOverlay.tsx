@@ -700,13 +700,15 @@ export function TVPlayerOverlay({
     }
     const seasonObj = seasons.find((s) => s.seasonNumber === currentSeasonNumber);
     if (!seasonObj) return null;
-    const nextInSeason = seasonObj.episodes.find((ep) => ep.episodeNumber === currentEpisodeNumber + 1);
+    const sortedEpisodes = [...seasonObj.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber);
+    const nextInSeason = sortedEpisodes.find((ep) => ep.episodeNumber > currentEpisodeNumber);
     if (nextInSeason) {
       return { seasonNumber: currentSeasonNumber, episodeNumber: nextInSeason.episodeNumber, name: nextInSeason.name };
     }
-    const nextSeason = seasons.find((s) => s.seasonNumber === currentSeasonNumber + 1 && s.episodes.length > 0);
+    const sortedSeasons = [...seasons].sort((a, b) => a.seasonNumber - b.seasonNumber);
+    const nextSeason = sortedSeasons.find((s) => s.seasonNumber > currentSeasonNumber && s.episodes.length > 0);
     if (nextSeason) {
-      const firstEp = nextSeason.episodes[0];
+      const firstEp = [...nextSeason.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber)[0];
       return { seasonNumber: nextSeason.seasonNumber, episodeNumber: firstEp.episodeNumber, name: firstEp.name };
     }
     return null;
@@ -1703,14 +1705,28 @@ export function TVPlayerOverlay({
     if (!onProgress) return;
     const video = videoRef.current;
     const fallback = seekBarRef.current?.getPosition();
-    const pos = Math.max(0, video ? video.currentTime : (fallback?.currentTime ?? 0));
+    const useExternalEngine = isTizenAvPlayActive || isAndroidNativeActive;
+    const pos = useExternalEngine
+      ? Math.max(0, lastKnownPositionRef.current > 0 ? lastKnownPositionRef.current : (fallback?.currentTime ?? 0))
+      : Math.max(
+          0,
+          video && video.currentTime > 0
+            ? video.currentTime
+            : lastKnownPositionRef.current > 0
+              ? lastKnownPositionRef.current
+              : (fallback?.currentTime ?? 0),
+        );
+    // Evita sobrescrever retomada salva com 0–2s antes do seek inicial assentar
+    if (pendingSeekTargetRef.current !== null && pos < 3) return;
     const dur = Math.max(
       0,
-      video && Number.isFinite(video.duration) ? video.duration : (fallback?.duration ?? 0),
+      !useExternalEngine && video && Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : (fallback?.duration ?? 0),
     );
     lastSavedProgressAtRef.current = Date.now();
     onProgress(pos, dur);
-  }, [onProgress]);
+  }, [onProgress, isTizenAvPlayActive, isAndroidNativeActive]);
 
   const toggleNightMode = useCallback(() => {
     const v = videoRef.current;
@@ -1807,23 +1823,29 @@ export function TVPlayerOverlay({
     if (typeof sleepTimerOption !== 'number') return undefined;
     const timer = setInterval(() => {
       setSleepRemainingSeconds((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          const video = videoRef.current;
-          if (video && !video.paused) {
-            video.pause();
-          }
-          setPlaying(false);
-          flushCurrentProgress();
-          setSleepTimerOption('off');
-          showHudTemporarily();
-          return null;
-        }
+        if (prev === null || prev <= 0) return prev;
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [sleepTimerOption, flushCurrentProgress, showHudTemporarily]);
+  }, [sleepTimerOption]);
+
+  useEffect(() => {
+    if (typeof sleepTimerOption !== 'number' || sleepRemainingSeconds !== 0) return;
+    if (isTizenAvPlayActive && avplayRef.current) {
+      avplayRef.current.pause();
+    } else {
+      const video = videoRef.current;
+      if (video && !video.paused) {
+        video.pause();
+      }
+    }
+    setPlaying(false);
+    flushCurrentProgress();
+    setSleepRemainingSeconds(null);
+    setSleepTimerOption('off');
+    showHudTemporarily();
+  }, [sleepTimerOption, sleepRemainingSeconds, isTizenAvPlayActive, flushCurrentProgress, showHudTemporarily]);
 
   const handleClose = useCallback(() => {
     flushCurrentProgress();
@@ -1834,9 +1856,14 @@ export function TVPlayerOverlay({
 
   useEffect(() => {
     const onPauseIfPlaying = () => {
-      const video = videoRef.current;
-      if (video && !video.paused) {
-        video.pause();
+      if (isTizenAvPlayActive && avplayRef.current) {
+        avplayRef.current.pause();
+        setPlaying(false);
+      } else {
+        const video = videoRef.current;
+        if (video && !video.paused) {
+          video.pause();
+        }
       }
       flushCurrentProgress();
     };
@@ -1895,7 +1922,7 @@ export function TVPlayerOverlay({
       window.removeEventListener('claquet:tv-shortcut', onShortcut);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [flushCurrentProgress, showHudTemporarily, toggleNightMode]);
+  }, [flushCurrentProgress, isTizenAvPlayActive, showHudTemporarily, toggleNightMode]);
 
   useEffect(() => {
     if (!nextEpisode || !preferences.autoplayNextEpisode || sleepTimerOption === 'episode') {
@@ -2161,19 +2188,29 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaPlay' || key === 'Play' || keyCode === 415) {
         e.preventDefault();
-        const video = videoRef.current;
-        if (video && video.paused) {
-          resumePlaybackWithLongPauseGuard(video);
+        if (isTizenAvPlayActive && avplayRef.current) {
+          avplayRef.current.play();
+          setPlaying(true);
+        } else {
+          const video = videoRef.current;
+          if (video && video.paused) {
+            resumePlaybackWithLongPauseGuard(video);
+          }
         }
         showHudTemporarily();
         return;
       }
       if (key === 'MediaPause' || key === 'Pause' || keyCode === 19) {
         e.preventDefault();
-        const video = videoRef.current;
-        if (video && !video.paused) {
-          video.pause();
+        if (isTizenAvPlayActive && avplayRef.current) {
+          avplayRef.current.pause();
           setPlaying(false);
+        } else {
+          const video = videoRef.current;
+          if (video && !video.paused) {
+            video.pause();
+            setPlaying(false);
+          }
         }
         showHudTemporarily();
         return;
@@ -2182,10 +2219,15 @@ export function TVPlayerOverlay({
         e.preventDefault();
         e.stopPropagation();
         stopAndCommitSeekHold();
-        const video = videoRef.current;
-        if (video && !video.paused) {
-          video.pause();
+        if (isTizenAvPlayActive && avplayRef.current) {
+          avplayRef.current.pause();
           setPlaying(false);
+        } else {
+          const video = videoRef.current;
+          if (video && !video.paused) {
+            video.pause();
+            setPlaying(false);
+          }
         }
         showHudTemporarily();
         setExitConfirmIndex(0);
@@ -2618,7 +2660,12 @@ export function TVPlayerOverlay({
             setSleepTimerOption('off');
             setSleepRemainingSeconds(null);
             showHudTemporarily();
-          } else if (!nextEpisode) {
+          } else if (nextEpisode) {
+            setPlaying(false);
+            if (!isChangingEpisodeRef.current && nextEpCountdown === null) {
+              setNextEpCountdown(5);
+            }
+          } else {
             setPlaying(false);
             setHudVisible(false);
             setPostPlayOpen(true);

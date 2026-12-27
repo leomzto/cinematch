@@ -17,6 +17,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -24,7 +25,9 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
 import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.MulticastSocket;
 import java.net.NetworkInterface;
@@ -47,11 +50,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
 
 @CapacitorPlugin(name = "ClaquetDlna")
 public class ClaquetDlnaPlugin extends Plugin {
@@ -60,6 +66,7 @@ public class ClaquetDlnaPlugin extends Plugin {
     private static final int SSDP_PORT = 1900;
     private static final String AV_TRANSPORT_SERVICE = "urn:schemas-upnp-org:service:AVTransport:1";
     private static final int MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_ALLOWED_PROXY_URLS = 4096;
     private static final ThreadPoolExecutor EXECUTOR = new ThreadPoolExecutor(
         4,
         16,
@@ -68,6 +75,19 @@ public class ClaquetDlnaPlugin extends Plugin {
         new LinkedBlockingQueue<>(64),
         new ThreadPoolExecutor.CallerRunsPolicy()
     );
+    private static final ThreadPoolExecutor CONTROL_EXECUTOR = new ThreadPoolExecutor(
+        2,
+        8,
+        60L,
+        TimeUnit.SECONDS,
+        new LinkedBlockingQueue<>(32),
+        new ThreadPoolExecutor.CallerRunsPolicy()
+    );
+
+    private static String sanitizeHeaderValue(String value) {
+        if (value == null) return "";
+        return value.replace('\r', ' ').replace('\n', ' ').replace('\0', ' ').trim();
+    }
 
     private volatile ServerSocket localProxyServer = null;
     private PowerManager.WakeLock proxyWakeLock = null;
@@ -77,6 +97,7 @@ public class ClaquetDlnaPlugin extends Plugin {
     private volatile String proxiedMimeType = "video/mp4";
     private volatile String proxiedLanIp = null;
     private volatile Map<String, String> proxiedHeaders = Collections.emptyMap();
+    private final Set<String> allowedProxyUrls = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private volatile String lastDeviceName = null;
     private volatile String lastControlUrl = null;
@@ -541,6 +562,10 @@ public class ClaquetDlnaPlugin extends Plugin {
         this.proxiedTargetUrl = targetUrl;
         this.proxiedMimeType = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "video/mp4";
         this.proxiedHeaders = headers != null ? new HashMap<>(headers) : Collections.emptyMap();
+        this.allowedProxyUrls.clear();
+        if (targetUrl != null && !targetUrl.isEmpty()) {
+            this.allowedProxyUrls.add(targetUrl);
+        }
 
         String lanIp = getLocalWifiIpv4(targetHost);
         if (lanIp == null || lanIp.isEmpty()) {
@@ -552,10 +577,16 @@ public class ClaquetDlnaPlugin extends Plugin {
         try {
             if (localProxyServer == null || localProxyServer.isClosed()) {
                 this.proxySessionToken = UUID.randomUUID().toString().replace("-", "");
-                ServerSocket server = new ServerSocket(0);
-                localProxyServer = server;
+                ServerSocket server;
+                try {
+                    server = new ServerSocket(0, 50, InetAddress.getByName(lanIp));
+                } catch (Exception ignored) {
+                    server = new ServerSocket(0);
+                }
+                final ServerSocket boundServer = server;
+                localProxyServer = boundServer;
                 acquireProxyLocks();
-                EXECUTOR.execute(() -> acceptProxyClients(server));
+                CONTROL_EXECUTOR.execute(() -> acceptProxyClients(boundServer));
             } else if (this.proxySessionToken == null || this.proxySessionToken.isEmpty()) {
                 this.proxySessionToken = UUID.randomUUID().toString().replace("-", "");
                 acquireProxyLocks();
@@ -634,6 +665,10 @@ public class ClaquetDlnaPlugin extends Plugin {
 
     private synchronized void stopLocalProxy() {
         releaseProxyLocks();
+        this.allowedProxyUrls.clear();
+        this.proxySessionToken = null;
+        this.proxiedTargetUrl = null;
+        this.proxiedHeaders = Collections.emptyMap();
         if (localProxyServer != null) {
             try {
                 localProxyServer.close();
@@ -723,7 +758,10 @@ public class ClaquetDlnaPlugin extends Plugin {
                 }
             }
             long contentLength = upstream.getContentLengthLong();
-            String contentRange = upstream.getHeaderField("Content-Range");
+            String contentRange = sanitizeHeaderValue(upstream.getHeaderField("Content-Range"));
+            String upstreamAcceptRanges = sanitizeHeaderValue(upstream.getHeaderField("Accept-Ranges"));
+            boolean supportsByteRanges = status == 206 || "bytes".equalsIgnoreCase(upstreamAcceptRanges);
+            contentType = sanitizeHeaderValue(contentType);
             boolean isHlsPlaylist = (contentType != null && contentType.toLowerCase(Locale.ROOT).contains("mpegurl"))
                 || finalUrl.toLowerCase(Locale.ROOT).contains(".m3u8");
 
@@ -732,14 +770,16 @@ public class ClaquetDlnaPlugin extends Plugin {
             if (isHlsPlaylist && !"HEAD".equals(method) && status >= 200 && status < 300) {
                 String playlistRaw = readStream(upstream.getInputStream(), MAX_PLAYLIST_BYTES);
                 String proxyBase = buildProxyBaseUrl();
-                String rewritten = rewriteHlsPlaylist(playlistRaw, finalUrl, proxyBase);
+                String rewritten = rewriteHlsPlaylist(playlistRaw, finalUrl, proxyBase, this.allowedProxyUrls);
                 byte[] bodyBytes = rewritten.getBytes(StandardCharsets.UTF_8);
 
                 StringBuilder respHeaders = new StringBuilder();
                 respHeaders.append("HTTP/1.1 200 OK\r\n");
                 respHeaders.append("Content-Type: application/vnd.apple.mpegurl; charset=utf-8\r\n");
                 respHeaders.append("Access-Control-Allow-Origin: *\r\n");
-                respHeaders.append("Accept-Ranges: bytes\r\n");
+                if (supportsByteRanges) {
+                    respHeaders.append("Accept-Ranges: bytes\r\n");
+                }
                 respHeaders.append("transferMode.dlna.org: Streaming\r\n");
                 respHeaders.append("contentFeatures.dlna.org: DLNA.ORG_OP=10;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n");
                 respHeaders.append("Content-Length: ").append(bodyBytes.length).append("\r\n");
@@ -754,7 +794,9 @@ public class ClaquetDlnaPlugin extends Plugin {
             respHeaders.append("HTTP/1.1 ").append(status).append(" ").append(statusText).append("\r\n");
             respHeaders.append("Content-Type: ").append(contentType).append("\r\n");
             respHeaders.append("Access-Control-Allow-Origin: *\r\n");
-            respHeaders.append("Accept-Ranges: bytes\r\n");
+            if (supportsByteRanges) {
+                respHeaders.append("Accept-Ranges: bytes\r\n");
+            }
             respHeaders.append("transferMode.dlna.org: Streaming\r\n");
             String dlnaOp = isHlsPlaylist
                 ? "DLNA.ORG_OP=10;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
@@ -819,7 +861,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             ) {
                 return null;
             }
-            if (rawTarget != null && isAllowedProxyTarget(rawTarget)) {
+            if (rawTarget != null && this.allowedProxyUrls.contains(rawTarget) && resolveAllowedPublicAddress(rawTarget) != null) {
                 return rawTarget;
             }
             return null;
@@ -846,13 +888,70 @@ public class ClaquetDlnaPlugin extends Plugin {
             ) {
                 return null;
             }
-            return isAllowedProxyTarget(this.proxiedTargetUrl) ? this.proxiedTargetUrl : null;
+            return resolveAllowedPublicAddress(this.proxiedTargetUrl) != null ? this.proxiedTargetUrl : null;
         }
 
         return null;
     }
 
-    private static boolean isAllowedProxyTarget(String rawUrl) {
+    private static boolean isDisallowedPublicIp(InetAddress addr) {
+        if (
+            addr == null ||
+            addr.isLoopbackAddress() ||
+            addr.isLinkLocalAddress() ||
+            addr.isAnyLocalAddress() ||
+            addr.isMulticastAddress() ||
+            addr.isSiteLocalAddress()
+        ) {
+            return true;
+        }
+        byte[] bytes = addr.getAddress();
+        if (bytes.length == 4) {
+            int b0 = bytes[0] & 0xFF;
+            int b1 = bytes[1] & 0xFF;
+            // CGNAT 100.64.0.0/10
+            if (b0 == 100 && b1 >= 64 && b1 <= 127) return true;
+        } else if (bytes.length == 16) {
+            int b0 = bytes[0] & 0xFF;
+            int b1 = bytes[1] & 0xFF;
+            // IPv6 ULA fc00::/7 or link-local fe80::/10
+            if ((b0 & 0xFE) == 0xFC) return true;
+            if (b0 == 0xFE && (b1 & 0xC0) == 0x80) return true;
+        }
+        return false;
+    }
+
+    private static InetAddress resolveAllowedPublicAddress(String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty()) return null;
+        String lower = rawUrl.toLowerCase(Locale.ROOT);
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            return null;
+        }
+        try {
+            URI uri = URI.create(rawUrl);
+            String host = uri.getHost();
+            if (host == null || host.trim().isEmpty()) return null;
+            String cleanHost = host.startsWith("[") && host.endsWith("]")
+                ? host.substring(1, host.length() - 1)
+                : host;
+            InetAddress[] addrs = InetAddress.getAllByName(cleanHost);
+            if (addrs == null || addrs.length == 0) return null;
+            InetAddress selected = null;
+            for (InetAddress addr : addrs) {
+                if (isDisallowedPublicIp(addr)) {
+                    return null;
+                }
+                if (selected == null || (!(selected instanceof Inet4Address) && addr instanceof Inet4Address)) {
+                    selected = addr;
+                }
+            }
+            return selected;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isAllowedPrivateLanDeviceUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.isEmpty()) return false;
         String lower = rawUrl.toLowerCase(Locale.ROOT);
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
@@ -868,13 +967,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             InetAddress[] addrs = InetAddress.getAllByName(cleanHost);
             if (addrs == null || addrs.length == 0) return false;
             for (InetAddress addr : addrs) {
-                if (
-                    addr.isLoopbackAddress() ||
-                    addr.isLinkLocalAddress() ||
-                    addr.isAnyLocalAddress() ||
-                    addr.isMulticastAddress() ||
-                    addr.isSiteLocalAddress()
-                ) {
+                if (!(addr instanceof Inet4Address) || !addr.isSiteLocalAddress()) {
                     return false;
                 }
             }
@@ -882,6 +975,103 @@ public class ClaquetDlnaPlugin extends Plugin {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private static String extractOriginKey(URI uri) {
+        if (uri == null || uri.getScheme() == null || uri.getHost() == null) return "";
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        if (port == -1) {
+            port = "https".equals(scheme) ? 443 : 80;
+        }
+        return scheme + "://" + host + ":" + port;
+    }
+
+    private static HttpURLConnection openPinnedConnection(
+        URI originalUri,
+        InetAddress pinnedAddr,
+        int connectTimeoutMs,
+        int readTimeoutMs
+    ) throws Exception {
+        String scheme = originalUri.getScheme().toLowerCase(Locale.ROOT);
+        String originalHost = originalUri.getHost();
+        int port = originalUri.getPort();
+        int effectivePort = port > 0 ? port : ("https".equals(scheme) ? 443 : 80);
+
+        if ("https".equals(scheme)) {
+            HttpsURLConnection conn = (HttpsURLConnection) originalUri.toURL().openConnection();
+            final SSLSocketFactory delegate = HttpsURLConnection.getDefaultSSLSocketFactory();
+            final String tlsHost = originalHost.startsWith("[") && originalHost.endsWith("]")
+                ? originalHost.substring(1, originalHost.length() - 1)
+                : originalHost;
+            conn.setSSLSocketFactory(new SSLSocketFactory() {
+                private Socket connectPinned(int targetPort) throws IOException {
+                    Socket raw = new Socket();
+                    raw.connect(new InetSocketAddress(pinnedAddr, targetPort), connectTimeoutMs);
+                    raw.setSoTimeout(readTimeoutMs);
+                    return delegate.createSocket(raw, tlsHost, targetPort, true);
+                }
+
+                @Override
+                public String[] getDefaultCipherSuites() {
+                    return delegate.getDefaultCipherSuites();
+                }
+
+                @Override
+                public String[] getSupportedCipherSuites() {
+                    return delegate.getSupportedCipherSuites();
+                }
+
+                @Override
+                public Socket createSocket(Socket s, String host, int p, boolean autoClose) throws IOException {
+                    return delegate.createSocket(s, tlsHost, p, autoClose);
+                }
+
+                @Override
+                public Socket createSocket() throws IOException {
+                    return connectPinned(effectivePort);
+                }
+
+                @Override
+                public Socket createSocket(String host, int p) throws IOException {
+                    return connectPinned(p);
+                }
+
+                @Override
+                public Socket createSocket(String host, int p, InetAddress localHost, int localPort) throws IOException {
+                    return connectPinned(p);
+                }
+
+                @Override
+                public Socket createSocket(InetAddress host, int p) throws IOException {
+                    return connectPinned(p);
+                }
+
+                @Override
+                public Socket createSocket(InetAddress address, int p, InetAddress localAddress, int localPort) throws IOException {
+                    return connectPinned(p);
+                }
+            });
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            return conn;
+        }
+
+        String literalIp = pinnedAddr instanceof Inet6Address
+            ? ("[" + pinnedAddr.getHostAddress() + "]")
+            : pinnedAddr.getHostAddress();
+        String rawPath = originalUri.getRawPath();
+        if (rawPath == null || rawPath.isEmpty()) rawPath = "/";
+        String rawQuery = originalUri.getRawQuery();
+        String pinnedUrlStr = "http://" + literalIp + (port > 0 ? ":" + port : "") + rawPath
+            + (rawQuery != null && !rawQuery.isEmpty() ? "?" + rawQuery : "");
+        HttpURLConnection conn = (HttpURLConnection) new URL(pinnedUrlStr).openConnection();
+        String hostHeader = port > 0 ? (originalHost + ":" + port) : originalHost;
+        conn.setRequestProperty("Host", hostHeader);
+        conn.setConnectTimeout(connectTimeoutMs);
+        conn.setReadTimeout(readTimeoutMs);
+        return conn;
     }
 
     private String buildProxyBaseUrl() {
@@ -892,7 +1082,12 @@ public class ClaquetDlnaPlugin extends Plugin {
         return "http://" + ip + ":" + port + "/proxy?t=" + token + "&u=";
     }
 
-    private static String rewriteHlsPlaylist(String playlist, String baseUrl, String proxyPrefix) {
+    private static String rewriteHlsPlaylist(
+        String playlist,
+        String baseUrl,
+        String proxyPrefix,
+        Set<String> allowedUrls
+    ) {
         if (playlist == null || proxyPrefix == null) return playlist != null ? playlist : "";
         URI baseUri;
         try {
@@ -916,7 +1111,7 @@ public class ClaquetDlnaPlugin extends Plugin {
                     m.reset();
                     while (m.find()) {
                         String rawAttr = m.group(1);
-                        String proxied = toProxiedUrl(baseUri, rawAttr, proxyPrefix);
+                        String proxied = toProxiedUrl(baseUri, rawAttr, proxyPrefix, allowedUrls);
                         m.appendReplacement(sb, Matcher.quoteReplacement("URI=\"" + proxied + "\""));
                     }
                     m.appendTail(sb);
@@ -925,15 +1120,23 @@ public class ClaquetDlnaPlugin extends Plugin {
                     out.append(line).append("\n");
                 }
             } else {
-                out.append(toProxiedUrl(baseUri, trimmed, proxyPrefix)).append("\n");
+                out.append(toProxiedUrl(baseUri, trimmed, proxyPrefix, allowedUrls)).append("\n");
             }
         }
         return out.toString();
     }
 
-    private static String toProxiedUrl(URI baseUri, String rawRef, String proxyPrefix) {
+    private static String toProxiedUrl(
+        URI baseUri,
+        String rawRef,
+        String proxyPrefix,
+        Set<String> allowedUrls
+    ) {
         try {
             String abs = baseUri.resolve(rawRef).toString();
+            if (allowedUrls != null && allowedUrls.size() < MAX_ALLOWED_PROXY_URLS) {
+                allowedUrls.add(abs);
+            }
             return proxyPrefix + URLEncoder.encode(abs, "UTF-8");
         } catch (Exception ignored) {
             return rawRef;
@@ -1179,12 +1382,15 @@ public class ClaquetDlnaPlugin extends Plugin {
     }
 
     private JSObject fetchDeviceDescription(String locationUrl) {
+        if (!isAllowedPrivateLanDeviceUrl(locationUrl)) {
+            return null;
+        }
         HttpURLConnection conn = null;
         try {
             URL url = new URL(locationUrl);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
-            conn.setInstanceFollowRedirects(true);
+            conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
             conn.setConnectTimeout(2500);
             conn.setReadTimeout(2500);
@@ -1201,6 +1407,9 @@ public class ClaquetDlnaPlugin extends Plugin {
                 return null;
             }
             String resolvedControlUrl = URI.create(locationUrl).resolve(controlPath.trim()).toString();
+            if (!isAllowedPrivateLanDeviceUrl(resolvedControlUrl)) {
+                return null;
+            }
             String friendlyName = extractTag(xml, "friendlyName");
             String manufacturer = extractTag(xml, "manufacturer");
             String modelName = extractTag(xml, "modelName");
@@ -1230,6 +1439,9 @@ public class ClaquetDlnaPlugin extends Plugin {
     }
 
     private String sendSoapAction(String controlUrl, String action, String innerBody) throws Exception {
+        if (!isAllowedPrivateLanDeviceUrl(controlUrl)) {
+            throw new SecurityException("Endereço de controle DLNA fora da rede local privada.");
+        }
         String envelope =
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
             "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" " +
@@ -1246,6 +1458,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             URL url = new URL(controlUrl);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
+            conn.setInstanceFollowRedirects(false);
             conn.setDoOutput(true);
             conn.setConnectTimeout(5000);
             conn.setReadTimeout(6000);
@@ -1349,27 +1562,40 @@ public class ClaquetDlnaPlugin extends Plugin {
     ) throws Exception {
         String current = rawUrl;
         String currentReferer = null;
+        String initialOrigin = null;
         for (int hop = 0; hop <= maxHops; hop++) {
-            if (!isAllowedProxyTarget(current)) {
+            InetAddress pinnedAddr = resolveAllowedPublicAddress(current);
+            if (pinnedAddr == null) {
                 return null;
             }
-            URL u = new URL(current);
-            HttpURLConnection conn = (HttpURLConnection) u.openConnection();
+            URI currentUri = URI.create(current);
+            String currentOrigin = extractOriginKey(currentUri);
+            if (initialOrigin == null) {
+                initialOrigin = currentOrigin;
+            }
+            boolean sameOrigin = initialOrigin.equals(currentOrigin);
+            HttpURLConnection conn = openPinnedConnection(currentUri, pinnedAddr, 10000, 20000);
             conn.setRequestMethod(method);
             conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(20000);
 
             String ua = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36";
             if (customHeaders != null) {
                 for (Map.Entry<String, String> entry : customHeaders.entrySet()) {
-                    if ("user-agent".equalsIgnoreCase(entry.getKey())) {
+                    String headerName = entry.getKey();
+                    if ("user-agent".equalsIgnoreCase(headerName)) {
                         ua = entry.getValue();
-                    } else if ("referer".equalsIgnoreCase(entry.getKey())) {
+                    } else if ("referer".equalsIgnoreCase(headerName)) {
                         currentReferer = entry.getValue();
+                    } else if (
+                        !sameOrigin &&
+                        ("authorization".equalsIgnoreCase(headerName) ||
+                            "cookie".equalsIgnoreCase(headerName) ||
+                            "proxy-authorization".equalsIgnoreCase(headerName))
+                    ) {
+                        continue;
                     } else {
-                        conn.setRequestProperty(entry.getKey(), entry.getValue());
+                        conn.setRequestProperty(headerName, entry.getValue());
                     }
                 }
             }
@@ -1422,26 +1648,39 @@ public class ClaquetDlnaPlugin extends Plugin {
         long contentLength = -1;
         boolean acceptsRange = false;
         String currentReferer = null;
+        String initialOrigin = null;
         for (int i = 0; i < 6; i++) {
-            if (!isAllowedProxyTarget(current)) break;
+            InetAddress pinnedAddr = resolveAllowedPublicAddress(current);
+            if (pinnedAddr == null) break;
             HttpURLConnection conn = null;
             try {
-                URL u = new URL(current);
-                conn = (HttpURLConnection) u.openConnection();
+                URI currentUri = URI.create(current);
+                String currentOrigin = extractOriginKey(currentUri);
+                if (initialOrigin == null) {
+                    initialOrigin = currentOrigin;
+                }
+                boolean sameOrigin = initialOrigin.equals(currentOrigin);
+                conn = openPinnedConnection(currentUri, pinnedAddr, 2500, 2500);
                 conn.setRequestMethod("HEAD");
                 conn.setInstanceFollowRedirects(false);
                 conn.setUseCaches(false);
-                conn.setConnectTimeout(2500);
-                conn.setReadTimeout(2500);
                 String ua = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36";
                 if (headers != null) {
                     for (Map.Entry<String, String> entry : headers.entrySet()) {
-                        if ("user-agent".equalsIgnoreCase(entry.getKey())) {
+                        String headerName = entry.getKey();
+                        if ("user-agent".equalsIgnoreCase(headerName)) {
                             ua = entry.getValue();
-                        } else if ("referer".equalsIgnoreCase(entry.getKey())) {
+                        } else if ("referer".equalsIgnoreCase(headerName)) {
                             currentReferer = entry.getValue();
+                        } else if (
+                            !sameOrigin &&
+                            ("authorization".equalsIgnoreCase(headerName) ||
+                                "cookie".equalsIgnoreCase(headerName) ||
+                                "proxy-authorization".equalsIgnoreCase(headerName))
+                        ) {
+                            continue;
                         } else {
-                            conn.setRequestProperty(entry.getKey(), entry.getValue());
+                            conn.setRequestProperty(headerName, entry.getValue());
                         }
                     }
                 }
@@ -1456,7 +1695,7 @@ public class ClaquetDlnaPlugin extends Plugin {
                     if (loc == null || loc.trim().isEmpty()) break;
                     if (currentReferer == null) currentReferer = current;
                     String nextUrl = URI.create(current).resolve(loc.trim()).toString();
-                    if (!isAllowedProxyTarget(nextUrl)) break;
+                    if (resolveAllowedPublicAddress(nextUrl) == null) break;
                     current = nextUrl;
                     continue;
                 }

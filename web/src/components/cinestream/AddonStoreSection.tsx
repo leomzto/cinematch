@@ -930,7 +930,7 @@ export function AddonStoreSection({
             ) : null}
 
             {/* Fluxo de configuração quando houver configureUrl */}
-            {activeDetail.configureUrl ? (
+            {activeDetail.configureUrl && /^https?:\/\//i.test(activeDetail.configureUrl) ? (
               <div className="space-y-2.5 rounded-[8px] border border-[#0064FF]/30 bg-[#0064FF]/10 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white">
@@ -964,7 +964,7 @@ export function AddonStoreSection({
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-              {activeDetail.directoryUrl ? (
+              {activeDetail.directoryUrl && /^https?:\/\//i.test(activeDetail.directoryUrl) ? (
                 <a
                   href={activeDetail.directoryUrl}
                   target="_blank"

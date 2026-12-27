@@ -56,3 +56,9 @@ mobile/ios/
 mobile/build/
 mobile/*.apk
 mobile/*.idsig
+
+# Releases e binários empacotados
+releases/
+*.apk
+*.ipk
+*.wgt

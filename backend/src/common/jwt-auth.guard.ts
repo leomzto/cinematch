@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Inject,
   Injectable,
+  Optional,
   UnauthorizedException,
   forwardRef,
 } from '@nestjs/common';
@@ -10,6 +11,7 @@ import { AuthService } from '../modules/auth/auth.service';
 import { ClerkTokenVerifierService } from '../modules/auth/clerk-token-verifier.service';
 import { verifyTvSessionTokenPayload } from './tv-token.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from './redis.service';
 import type { AuthenticatedRequest } from './current-user.decorator';
 
 export function extractBearerToken(authHeader: string | undefined): string | null {
@@ -29,6 +31,7 @@ export class JwtAuthGuard implements CanActivate {
     @Inject(forwardRef(() => AuthService))
     private readonly authService: AuthService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -39,6 +42,10 @@ export class JwtAuthGuard implements CanActivate {
       const tvToken = Array.isArray(tvHeader) ? tvHeader[0] : tvHeader;
       const tvPayload = verifyTvSessionTokenPayload(tvToken);
       if (tvPayload) {
+        const revokedRemote = await this.redis?.get(`tv:revoked:${tvPayload.jti}`);
+        if (revokedRemote === '1') {
+          throw new UnauthorizedException('Sessão de TV revogada.');
+        }
         const dbUser = await this.prisma.user.findUnique({
           where: { id: tvPayload.sub },
           select: { id: true, email: true, clerkUserId: true },

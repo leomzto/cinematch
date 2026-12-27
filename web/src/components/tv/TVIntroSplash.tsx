@@ -141,7 +141,11 @@ export function TVIntroSplash({
     let audioEl: HTMLAudioElement | null = null;
     let cueTimer: ReturnType<typeof setTimeout> | null = null;
     try {
-      audioEl = new Audio('/sounds/claquet-intro.mp3');
+      audioEl = new Audio(
+        typeof window !== 'undefined' && window.location.protocol === 'file:'
+          ? './sounds/claquet-intro.mp3'
+          : '/sounds/claquet-intro.mp3',
+      );
       audioEl.volume = 0.75;
       const playPromise = audioEl.play();
       if (playPromise && typeof playPromise.catch === 'function') {
@@ -252,7 +256,7 @@ export function TVIntroSplash({
       {/* Luz sutil de projetor de cinema */}
       <div
         aria-hidden="true"
-        className="claquet-intro-beam pointer-events-none absolute h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(0,100,255,0.34)_0%,rgba(104,123,255,0.14)_38%,rgba(9,9,11,0)_72%)] blur-2xl"
+        className="claquet-intro-beam pointer-events-none absolute h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(0,100,255,0.34)_0%,rgba(104,123,255,0.14)_38%,rgba(9,9,11,0)_72%)]"
       />
 
       <div className="claquet-intro-stage relative flex flex-col items-center space-y-5 px-6 text-center">

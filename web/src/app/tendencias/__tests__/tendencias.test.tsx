@@ -8,6 +8,10 @@ const updateLibraryItemMock = vi.fn();
 const activateReleaseAlertMock = vi.fn();
 const getReleaseAlertsMock = vi.fn();
 
+vi.mock('@/context/AuthContext', () => ({
+  useOptionalAuth: () => ({ isAuthenticated: true, isLoaded: true, user: { id: 'u1' } }),
+}));
+
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {

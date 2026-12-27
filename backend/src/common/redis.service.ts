@@ -8,12 +8,15 @@ interface MemoryEntry {
   expiresAt: number | null;
 }
 
+const MAX_MEMORY_ENTRIES = 5000;
+
 @Injectable()
 export class RedisService implements OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
   private readonly memoryFallback = new Map<string, MemoryEntry>();
   private client: Redis | null = null;
   private connectAttempted = false;
+  private connectPromise: Promise<Redis | null> | null = null;
   private redisAvailable = false;
   private fallbackWarned = false;
 
@@ -52,7 +55,7 @@ export class RedisService implements OnModuleDestroy {
         maxRetriesPerRequest: 1,
         enableOfflineQueue: false,
         connectTimeout: 1000,
-        retryStrategy: () => null,
+        retryStrategy: (times: number) => (times <= 2 ? Math.min(times * 250, 1000) : null),
       });
 
       client.on('ready', () => {
@@ -91,20 +94,50 @@ export class RedisService implements OnModuleDestroy {
       return client;
     }
     if (client.status === 'wait') {
-      try {
-        await client.connect();
-        this.redisAvailable = (client.status as string) === 'ready';
-        return this.redisAvailable ? client : null;
-      } catch (err) {
-        this.redisAvailable = false;
-        this.warnProductionFallbackOnce(err instanceof Error ? err.message : String(err));
-        if ((client.status as string) !== 'end') {
-          client.disconnect(false);
-        }
-        return null;
+      if (!this.connectPromise) {
+        this.connectPromise = (async () => {
+          try {
+            await client.connect();
+            this.redisAvailable = (client.status as string) === 'ready';
+            return this.redisAvailable ? client : null;
+          } catch (err) {
+            this.redisAvailable = false;
+            this.warnProductionFallbackOnce(err instanceof Error ? err.message : String(err));
+            if ((client.status as string) !== 'end') {
+              client.disconnect(false);
+            }
+            return null;
+          } finally {
+            this.connectPromise = null;
+          }
+        })();
       }
+      return this.connectPromise;
+    }
+    if (client.status === 'connecting' || client.status === 'reconnecting') {
+      return this.connectPromise;
     }
     return null;
+  }
+
+  private setMemoryFallback(key: string, entry: MemoryEntry): void {
+    if (this.memoryFallback.has(key)) {
+      this.memoryFallback.delete(key);
+    } else if (this.memoryFallback.size >= MAX_MEMORY_ENTRIES) {
+      const now = Date.now();
+      for (const [k, existing] of this.memoryFallback.entries()) {
+        if (existing.expiresAt !== null && now >= existing.expiresAt) {
+          this.memoryFallback.delete(k);
+        }
+        if (this.memoryFallback.size < MAX_MEMORY_ENTRIES) break;
+      }
+      while (this.memoryFallback.size >= MAX_MEMORY_ENTRIES) {
+        const oldestKey = this.memoryFallback.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.memoryFallback.delete(oldestKey);
+      }
+    }
+    this.memoryFallback.set(key, entry);
   }
 
   isRedisConnected(): boolean {
@@ -141,6 +174,7 @@ export class RedisService implements OnModuleDestroy {
         } else {
           await client.set(key, value);
         }
+        this.memoryFallback.delete(key);
         return;
       } catch {
         this.redisAvailable = false;
@@ -148,7 +182,7 @@ export class RedisService implements OnModuleDestroy {
     }
 
     const expiresAt = ttlSeconds && ttlSeconds > 0 ? Date.now() + ttlSeconds * 1000 : null;
-    this.memoryFallback.set(key, { value, expiresAt });
+    this.setMemoryFallback(key, { value, expiresAt });
   }
 
   async del(key: string): Promise<void> {

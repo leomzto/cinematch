@@ -88,8 +88,7 @@ function Test-NgrokAuthConfigured {
 }
 
 $backendRoot = Split-Path -Parent $PSScriptRoot
-$appsRoot = Split-Path -Parent $backendRoot
-$repoRoot = Split-Path -Parent $appsRoot
+$repoRoot = Split-Path -Parent $backendRoot
 $rootEnvPath = Join-Path $repoRoot '.env'
 $envMap = Read-RootEnvMap -EnvFilePath $rootEnvPath
 

@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { PopcornRating } from '@/components/ui/PopcornRating';
-import { ApiError, createSession, getTmdbPosterUrl, searchCatalog } from '@/lib/api';
+import { ApiError, createSession, getTmdbPosterUrl, searchCatalog, syncTmdbContent } from '@/lib/api';
 import type { ContentCardDto } from '@/lib/types';
 
 export interface AddWatchLogModalProps {
@@ -114,7 +114,12 @@ export function AddWatchLogModal({
     setSubmitting(true);
     setError(null);
     try {
-      await createSession(selectedContent.id, {
+      let targetContentId = selectedContent.id;
+      if (targetContentId <= 0 && selectedContent.tmdbId > 0) {
+        const synced = await syncTmdbContent(selectedContent.type, selectedContent.tmdbId);
+        targetContentId = synced.id;
+      }
+      await createSession(targetContentId, {
         status: 'FINISHED',
         watchedAt: watchedAtPayload,
         hasTime,

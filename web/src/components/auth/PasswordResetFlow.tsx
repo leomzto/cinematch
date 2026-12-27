@@ -266,7 +266,17 @@ export function PasswordResetFlow({ title, subtitle, eyebrow }: PasswordResetFlo
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void signIn.resetPasswordEmailCode.sendCode()}
+                onClick={async () => {
+                  setLocalError(null);
+                  try {
+                    const res = await signIn.resetPasswordEmailCode.sendCode();
+                    if (res?.error) {
+                      setLocalError(res.error.message || 'Não foi possível reenviar o código.');
+                    }
+                  } catch {
+                    setLocalError('Não foi possível reenviar o código. Tente novamente em instantes.');
+                  }
+                }}
                 className="font-medium text-[var(--gold)] hover:underline disabled:opacity-50"
               >
                 Reenviar código

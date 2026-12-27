@@ -102,7 +102,7 @@ function TrendGrid({
 
 export default function TendenciasPage() {
   const auth = useOptionalAuth();
-  const isAuthenticated = auth ? auth.isAuthenticated : true;
+  const isAuthenticated = auth ? auth.isAuthenticated : false;
   const [typeFilter, setTypeFilter] = useState<'ALL' | ContentType>('ALL');
   const [category, setCategory] = useState<TrendsCategory>('ALL');
   const [data, setData] = useState<TrendsResponseDto | null>(null);

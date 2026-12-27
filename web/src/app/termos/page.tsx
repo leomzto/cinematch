@@ -108,12 +108,15 @@ export default function TermosPage() {
 
         <Card className="space-y-3 p-6">
           <h2 className="font-display text-xl font-semibold text-[var(--text)]">
-            3. Alterações e disponibilidade do serviço
+            3. Claquet TV+, add-ons de terceiros e disponibilidade
           </h2>
           <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-            Recursos podem evoluir continuamente entre versões para melhorar precisão de filtros,
-            recomendações e acessibilidade. Sempre que alterações relevantes ocorrerem, os termos
-            serão atualizados nesta página com a versão correspondente do aplicativo.
+            O módulo Claquet TV+ funciona como agregador de metadados e reprodutor de fontes
+            configuradas pelo próprio usuário ou add-ons de terceiros, sem hospedar nem distribuir
+            arquivos de vídeo protegidos. Recursos podem evoluir continuamente entre versões para
+            melhorar precisão de filtros, recomendações e acessibilidade. Sempre que alterações
+            relevantes ocorrerem, os termos serão atualizados nesta página com a versão
+            correspondente do aplicativo.
           </p>
         </Card>
       </div>

@@ -1,7 +1,11 @@
 package br.com.cinematch.app;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.Build;
 import android.text.TextUtils;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
@@ -92,6 +96,25 @@ public final class ClaquetMediaCacheManager {
         return "tv".equals(BuildConfig.FLAVOR) ? DEFAULT_PREDOWNLOAD_TV : DEFAULT_PREDOWNLOAD_MOBILE;
     }
 
+    private static boolean isWifiOrUnmeteredNetwork(Context context) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network network = cm.getActiveNetwork();
+                if (network == null) return false;
+                NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+                if (caps == null) return false;
+                return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+            }
+            return !cm.isActiveNetworkMetered();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static SimpleCache getCache(Context context) {
         synchronized (CACHE_LOCK) {
             if (simpleCache == null) {
@@ -154,6 +177,9 @@ public final class ClaquetMediaCacheManager {
         }
 
         final Context appCtx = context.getApplicationContext();
+        if (!"tv".equals(BuildConfig.FLAVOR) && !isWifiOrUnmeteredNetwork(appCtx)) {
+            return;
+        }
         final Map<String, String> safeHeaders = headers != null ? new HashMap<>(headers) : Collections.emptyMap();
         long requested = maxBytes > 0L ? maxBytes : getDefaultPreDownloadBytes();
         final long budgetBytes = Math.min(requested, getMaxCacheBytes());
@@ -228,16 +254,24 @@ public final class ClaquetMediaCacheManager {
 
     public static void clearAll(Context context) {
         cancelPreDownload();
-        try {
-            SimpleCache cache = getCache(context);
-            Set<String> keys = new HashSet<>(cache.getKeys());
-            for (String key : keys) {
-                try {
-                    cache.removeResource(key);
-                } catch (Throwable ignored) {}
-            }
-            playlistSegmentKeys.clear();
-        } catch (Throwable ignored) {}
+        final Context appCtx = context.getApplicationContext();
+        Runnable task = () -> {
+            try {
+                SimpleCache cache = getCache(appCtx);
+                Set<String> keys = new HashSet<>(cache.getKeys());
+                for (String key : keys) {
+                    try {
+                        cache.removeResource(key);
+                    } catch (Throwable ignored) {}
+                }
+                playlistSegmentKeys.clear();
+            } catch (Throwable ignored) {}
+        };
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            maintenanceExecutor.execute(task);
+        } else {
+            task.run();
+        }
     }
 
     public static long getCacheBytes(Context context) {

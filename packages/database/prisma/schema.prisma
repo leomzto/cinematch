@@ -1598,7 +1598,7 @@ model CineStreamAddon {
   createdAt       DateTime                  @default(now())
   updatedAt       DateTime                  @updatedAt
 
-  owner       User?                           @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  owner       User?                           @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
   preferences UserCineStreamAddonPreference[]
 
   @@index([isGlobalDefault, isBlocked])
@@ -1659,4 +1659,13 @@ model TvPairSession {
   expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
 
   @@map("tv_pair_sessions")
+}
+
+model CollectionCoverBlob {
+  key       String   @id @db.VarChar(80)
+  mimeType  String   @map("mime_type") @db.VarChar(32)
+  data      Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("collection_cover_blobs")
 }

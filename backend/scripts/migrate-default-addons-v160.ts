@@ -32,7 +32,7 @@ function loadEnvFileIfPresent(filePath: string): void {
 async function main(): Promise<void> {
   if (!process.env.DATABASE_URL) {
     loadEnvFileIfPresent(path.resolve(__dirname, '../.env'));
-    loadEnvFileIfPresent(path.resolve(__dirname, '../../../.env'));
+    loadEnvFileIfPresent(path.resolve(__dirname, '../../.env'));
   }
 
   if (!process.env.DATABASE_URL) {

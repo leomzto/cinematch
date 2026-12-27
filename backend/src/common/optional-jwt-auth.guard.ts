@@ -4,11 +4,13 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { AuthService } from '../modules/auth/auth.service';
 import { ClerkTokenVerifierService } from '../modules/auth/clerk-token-verifier.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from './redis.service';
 import type { AuthenticatedRequest } from './current-user.decorator';
 import { extractBearerToken } from './jwt-auth.guard';
 import { verifyTvSessionTokenPayload } from './tv-token.util';
@@ -23,6 +25,7 @@ export class OptionalJwtAuthGuard implements CanActivate {
     @Inject(forwardRef(() => AuthService))
     private readonly authService: AuthService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -33,6 +36,11 @@ export class OptionalJwtAuthGuard implements CanActivate {
       const tvToken = Array.isArray(tvHeader) ? tvHeader[0] : tvHeader;
       const tvPayload = verifyTvSessionTokenPayload(tvToken);
       if (tvPayload) {
+        const revokedRemote = await this.redis?.get(`tv:revoked:${tvPayload.jti}`);
+        if (revokedRemote === '1') {
+          request.user = undefined;
+          return true;
+        }
         const dbUser = await this.prisma.user.findUnique({
           where: { id: tvPayload.sub },
           select: { id: true, email: true, clerkUserId: true },

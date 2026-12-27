@@ -412,11 +412,19 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
-  async closeExpiredRooms(now = new Date()): Promise<number> {
+  async closeExpiredRooms(now = new Date(), scopedUserId?: string): Promise<number> {
     const dueRooms = await this.prisma.coopRoom.findMany({
       where: {
         status: 'OPEN',
         autoCloseAt: { lte: now },
+        ...(scopedUserId
+          ? {
+              OR: [
+                { ownerId: scopedUserId },
+                { participants: { some: { userId: scopedUserId, leftAt: null, anonymizedAt: null } } },
+              ],
+            }
+          : {}),
       },
       select: { id: true },
       take: 50,
@@ -542,7 +550,7 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
   }
 
   async listRooms(userId: string) {
-    await this.closeExpiredRooms();
+    await this.closeExpiredRooms(new Date(), userId);
     const serverNow = new Date().toISOString();
 
     const rooms = await this.prisma.coopRoom.findMany({

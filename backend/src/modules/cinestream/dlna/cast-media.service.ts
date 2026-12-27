@@ -94,8 +94,10 @@ export class CastMediaService {
     let redirected = false;
 
     for (let hop = 0; hop <= 5; hop += 1) {
-      if (this.security) {
+      if (this.security && currentUrl.toLowerCase().startsWith('https://')) {
         await this.security.validateExternalUrl(currentUrl);
+      } else if (this.security && currentUrl.toLowerCase().startsWith('http://')) {
+        await this.security.validateExternalUrl(`https://${currentUrl.slice('http://'.length)}`);
       }
 
       const controller = new AbortController();
@@ -117,6 +119,7 @@ export class CastMediaService {
         });
 
         if (res.status >= 300 && res.status < 400) {
+          await res.body?.cancel().catch(() => undefined);
           const loc = res.headers.get('location');
           if (!loc) break;
           currentUrl = new URL(loc, currentUrl).toString();
@@ -126,6 +129,7 @@ export class CastMediaService {
 
         // Fallback para Range GET 0-0 se o CDN recusar HEAD (403 / 405 / 501)
         if (res.status === 403 || res.status === 405 || res.status === 501) {
+          await res.body?.cancel().catch(() => undefined);
           res = await fetch(currentUrl, {
             method: 'GET',
             redirect: 'manual',
@@ -138,6 +142,7 @@ export class CastMediaService {
             },
           });
           if (res.status >= 300 && res.status < 400) {
+            await res.body?.cancel().catch(() => undefined);
             const loc = res.headers.get('location');
             if (!loc) break;
             currentUrl = new URL(loc, currentUrl).toString();
@@ -145,6 +150,8 @@ export class CastMediaService {
             continue;
           }
         }
+
+        await res.body?.cancel().catch(() => undefined);
 
         // Só confia no Content-Type se o servidor respondeu 2xx; páginas 403/503 de proteção anti-bot
         // ao IP do servidor não significam que a URL é HTML na rede do usuário.

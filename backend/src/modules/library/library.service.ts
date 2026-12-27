@@ -720,34 +720,40 @@ export class LibraryService {
       });
 
       if (dto.status === 'FINISHED' && existing.status === 'OPEN') {
-        const now = new Date();
-        const existingUc = await tx.userContent.findUnique({
-          where: { userId_contentId: { userId, contentId: session.contentId } },
-          select: { watchedAddedAt: true, liked: true },
+        const contentRow = await tx.content.findUnique({
+          where: { id: session.contentId },
+          select: { type: true },
         });
-        const sessionLiked =
-          existingUc?.liked !== null && existingUc?.liked !== undefined
-            ? existingUc.liked
-            : typeof session.rating === 'number'
-              ? classifyRatingBucket(session.rating)
-              : null;
-        await tx.userContent.upsert({
-          where: { userId_contentId: { userId, contentId: session.contentId } },
-          update: {
-            isWatched: true,
-            watchedAddedAt: existingUc?.watchedAddedAt ?? now,
-            ...(existingUc?.liked === null && sessionLiked !== null
-              ? { liked: sessionLiked }
-              : {}),
-          },
-          create: {
-            userId,
-            contentId: session.contentId,
-            isWatched: true,
-            watchedAddedAt: now,
-            liked: sessionLiked,
-          },
-        });
+        if (contentRow?.type === 'MOVIE') {
+          const now = new Date();
+          const existingUc = await tx.userContent.findUnique({
+            where: { userId_contentId: { userId, contentId: session.contentId } },
+            select: { watchedAddedAt: true, liked: true },
+          });
+          const sessionLiked =
+            existingUc?.liked !== null && existingUc?.liked !== undefined
+              ? existingUc.liked
+              : typeof session.rating === 'number'
+                ? classifyRatingBucket(session.rating)
+                : null;
+          await tx.userContent.upsert({
+            where: { userId_contentId: { userId, contentId: session.contentId } },
+            update: {
+              isWatched: true,
+              watchedAddedAt: existingUc?.watchedAddedAt ?? now,
+              ...(existingUc?.liked === null && sessionLiked !== null
+                ? { liked: sessionLiked }
+                : {}),
+            },
+            create: {
+              userId,
+              contentId: session.contentId,
+              isWatched: true,
+              watchedAddedAt: now,
+              liked: sessionLiked,
+            },
+          });
+        }
       }
 
       // N3: editing WatchSession updates ONLY non-deleted linked Activity rows
@@ -1484,19 +1490,62 @@ export class LibraryService {
     let skippedCount = 0;
     let tmdbLookupsUsed = 0;
 
+    // Pré-carrega sessões e conteúdos existentes por IMDb/TMDB para evitar duplicatas e N+1
+    const candidateImdbIds = Array.from(
+      new Set(itemsToProcess.map((i) => i.imdbId).filter((v): v is string => Boolean(v))),
+    );
+    const candidateTmdbIds = Array.from(
+      new Set(itemsToProcess.map((i) => i.tmdbId).filter((v): v is number => typeof v === 'number')),
+    );
+    const [preloadedByImdb, preloadedByTmdb] = await Promise.all([
+      candidateImdbIds.length > 0 && typeof this.prisma.content?.findMany === 'function'
+        ? this.prisma.content.findMany({
+            where: { imdbId: { in: candidateImdbIds } },
+            select: { id: true, type: true, imdbId: true },
+          })
+        : Promise.resolve([]),
+      candidateTmdbIds.length > 0 && typeof this.prisma.content?.findMany === 'function'
+        ? this.prisma.content.findMany({
+            where: { tmdbId: { in: candidateTmdbIds } },
+            select: { id: true, type: true, tmdbId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const contentByImdb = new Map(
+      preloadedByImdb.filter((c) => c.imdbId).map((c) => [c.imdbId!, { id: c.id, type: c.type }]),
+    );
+    const contentByTypeTmdb = new Map(
+      preloadedByTmdb.map((c) => [`${c.type}:${c.tmdbId}`, { id: c.id, type: c.type }]),
+    );
+
+    const existingSessionsSet = new Set<string>();
+    if (!dto.dryRun && typeof this.prisma.watchSession?.findMany === 'function') {
+      const existingSessions = await this.prisma.watchSession.findMany({
+        where: { userId },
+        select: { contentId: true, watchedAt: true },
+      });
+      for (const s of existingSessions) {
+        if (s.watchedAt) {
+          existingSessionsSet.add(`${s.contentId}:${s.watchedAt.toISOString().slice(0, 10)}`);
+        }
+      }
+    }
+
     for (const item of itemsToProcess) {
       let matched =
         (item.imdbId
-          ? await this.prisma.content.findFirst({
+          ? (contentByImdb.get(item.imdbId) ??
+            (await this.prisma.content.findFirst({
               where: { imdbId: item.imdbId },
               select: { id: true, type: true },
-            })
+            })))
           : null) ??
         (item.tmdbId && item.type
-          ? await this.prisma.content.findUnique({
+          ? (contentByTypeTmdb.get(`${item.type}:${item.tmdbId}`) ??
+            (await this.prisma.content.findUnique({
               where: { type_tmdbId: { type: item.type, tmdbId: item.tmdbId } },
               select: { id: true, type: true },
-            })
+            })))
           : null) ??
         (await this.prisma.content.findFirst({
           where: {
@@ -1513,7 +1562,7 @@ export class LibraryService {
       if (
         !matched &&
         !dto.dryRun &&
-        tmdbLookupsUsed < 25 &&
+        tmdbLookupsUsed < 15 &&
         this.tmdb?.isConfigured() &&
         this.catalogService
       ) {
@@ -1595,17 +1644,21 @@ export class LibraryService {
           });
 
           if (isWatched && item.watchedAt) {
-            await tx.watchSession.create({
-              data: {
-                userId,
-                contentId: matched!.id,
-                status: 'FINISHED',
-                watchedAt: item.watchedAt,
-                hasTime: false,
-                rating: item.rating,
-                note: item.note,
-              },
-            });
+            const sessionKey = `${matched!.id}:${item.watchedAt.toISOString().slice(0, 10)}`;
+            if (!existingSessionsSet.has(sessionKey)) {
+              existingSessionsSet.add(sessionKey);
+              await tx.watchSession.create({
+                data: {
+                  userId,
+                  contentId: matched!.id,
+                  status: 'FINISHED',
+                  watchedAt: item.watchedAt,
+                  hasTime: false,
+                  rating: item.rating,
+                  note: item.note,
+                },
+              });
+            }
           }
         });
         importedCount += 1;

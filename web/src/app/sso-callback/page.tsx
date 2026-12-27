@@ -27,17 +27,26 @@ export default function SsoCallbackPage() {
 
         <HandleSSOCallback
           navigateToApp={({ session, decorateUrl }) => {
-            const destination = session?.currentTask ? '/configuracoes' : '/perfil';
+            let safeNext: string | null = null;
+            if (typeof window !== 'undefined') {
+              const params = new URLSearchParams(window.location.search);
+              const candidate = params.get('next') ?? params.get('redirect_url') ?? params.get('redirect');
+              if (candidate && /^\/[^/\\]/.test(candidate)) {
+                safeNext = candidate;
+              }
+            }
+            const destination = session?.currentTask ? '/configuracoes' : (safeNext ?? '/perfil');
             const url = decorateUrl(destination);
             if (typeof window !== 'undefined') {
               const isAndroidExternalBrowser =
                 /Android/i.test(navigator.userAgent) &&
                 !(window as Window & { Capacitor?: unknown }).Capacitor;
               if (isAndroidExternalBrowser) {
+                const host = window.location.host || 'cinematch-azure.vercel.app';
                 const targetPath = url.startsWith('http')
                   ? new URL(url).pathname + new URL(url).search
                   : url;
-                window.location.href = `intent://cinematch-azure.vercel.app${targetPath}#Intent;scheme=https;package=br.com.cinematch.app;S.browser_fallback_url=${encodeURIComponent(`https://cinematch-azure.vercel.app${targetPath}`)};end`;
+                window.location.href = `intent://${host}${targetPath}#Intent;scheme=https;package=br.com.cinematch.app;S.browser_fallback_url=${encodeURIComponent(`https://${host}${targetPath}`)};end`;
                 return;
               }
             }

@@ -192,8 +192,10 @@ export function SeriesTrackerSection({
     });
   }, []);
 
-  const loadProgress = useCallback(async () => {
-    setLoading(true);
+  const loadProgress = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     setRequiresAuthFallback(false);
 
@@ -267,7 +269,7 @@ export function SeriesTrackerSection({
     setGuestPrompt(null);
     try {
       await fn();
-      const updated = await loadProgress();
+      const updated = await loadProgress(true);
       if (
         uiPrefs.celebrateCompletedSeries &&
         updated &&

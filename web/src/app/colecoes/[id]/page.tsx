@@ -331,6 +331,11 @@ export default function ColecaoDetailPage() {
     setBusy(true);
     setError(null);
     try {
+      if (collection.kind === 'SMART') {
+        await updateCollection(collection.id, {
+          smartCriteria: criteriaDraft,
+        });
+      }
       const updated = await recalculateCollection(collection.id);
       const hydrated =
         updated.kind === 'SMART'

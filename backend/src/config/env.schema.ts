@@ -47,7 +47,8 @@ export const envSchema = z
       .default('postgresql://cinematch:cinematch@localhost:5432/cinematch?schema=public'),
     DATABASE_URL_UNPOOLED: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     DIRECT_URL: z.preprocess(emptyToUndefined, z.string().trim().optional()),
-    REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+    REDIS_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    TV_SESSION_SECRET: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     CLERK_PUBLISHABLE_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     CLERK_SECRET_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
@@ -138,6 +139,30 @@ export const envSchema = z
           code: 'custom',
           path: ['CLERK_SECRET_KEY'],
           message: 'CLERK_SECRET_KEY é obrigatória em produção.',
+        });
+      }
+      if (!env.TV_SESSION_SECRET || env.TV_SESSION_SECRET.length < 16) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['TV_SESSION_SECRET'],
+          message: 'TV_SESSION_SECRET é obrigatória (mínimo 16 caracteres) em produção.',
+        });
+      }
+      if (env.DATABASE_URL.includes('localhost:5432/cinematch')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DATABASE_URL'],
+          message: 'DATABASE_URL padrão local não é permitida em produção.',
+        });
+      }
+      if (
+        env.CINESTREAM_ADDON_ENCRYPTION_KEY !== undefined &&
+        env.CINESTREAM_ADDON_ENCRYPTION_KEY.length < 16
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CINESTREAM_ADDON_ENCRYPTION_KEY'],
+          message: 'CINESTREAM_ADDON_ENCRYPTION_KEY deve ter ao menos 16 caracteres.',
         });
       }
       if (env.RESEND_API_KEY && !env.RESEND_API_KEY.startsWith('re_')) {

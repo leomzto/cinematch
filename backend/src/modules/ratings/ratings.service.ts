@@ -155,8 +155,9 @@ export class RatingsService {
     const contentType = mediaType === 'series' ? 'SERIES' : 'MOVIE';
 
     if (/^tt\d+$/i.test(trimmed)) {
+      const normalizedImdb = trimmed.toLowerCase();
       const existing = await this.prisma.content.findFirst({
-        where: { imdbId: trimmed },
+        where: { imdbId: normalizedImdb },
         select: {
           id: true,
           tmdbId: true,
@@ -167,7 +168,7 @@ export class RatingsService {
         },
       });
       return {
-        imdbId: trimmed,
+        imdbId: normalizedImdb,
         tmdbId: existing?.tmdbId ?? null,
         contentId: existing?.id ?? null,
         ttlMs: this.computeTtlMs({

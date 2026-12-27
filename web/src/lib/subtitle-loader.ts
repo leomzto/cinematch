@@ -38,7 +38,7 @@ export async function loadSubtitleTrack(
   let rawText: string;
   try {
     let res = await fetch(primaryUrl, signal ? { signal } : undefined);
-    if (!res.ok) {
+    if (!res.ok && options?.fallbackProxyOnError) {
       const proxyUrl = buildSubtitleProxyFallbackUrl(primaryUrl, apiBaseUrl);
       if (proxyUrl) {
         res = await fetch(proxyUrl, signal ? { signal } : undefined);

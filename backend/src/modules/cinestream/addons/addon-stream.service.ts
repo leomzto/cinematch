@@ -122,6 +122,7 @@ export class AddonStreamService {
         this.inFlight.delete(key);
       }
     }
+    void this.redis?.set(`addon:streams:ver:${userId}`, String(Date.now()), 3600).catch(() => {});
   }
 
   private isClientSideIpBoundAddon(addon: ResolvedActiveAddon): boolean {
@@ -234,8 +235,9 @@ export class AddonStreamService {
       };
     }
 
+    const cacheVer = userId ? ((await this.redis?.get(`addon:streams:ver:${userId}`)) ?? '0') : '0';
     const cacheKey = `${userId ?? 'anon'}:${stremioType}:${contentId}:${params.season ?? 0}:${params.episode ?? 0}`;
-    const redisCacheKey = `addon:streams:${cacheKey}`;
+    const redisCacheKey = `addon:streams:v${cacheVer}:${cacheKey}`;
     const cached = this.responseCache.get(cacheKey);
     if (cached) {
       if (cached.expiresAt > Date.now()) {

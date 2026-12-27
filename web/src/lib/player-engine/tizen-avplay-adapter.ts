@@ -248,6 +248,20 @@ export class TizenAvPlayAdapter implements PlayerEngine {
 
           this.syncTracks(avplay);
 
+          const externalSubs = source.subtitles ?? [];
+          if (externalSubs.length > 0 && typeof avplay.setExternalSubtitlePath === 'function') {
+            const preferredSub =
+              externalSubs.find((s) => /pt-br|por|portugu/i.test(`${s.language ?? ''} ${s.label ?? ''}`)) ??
+              externalSubs[0];
+            if (preferredSub?.url && /^https?:\/\//i.test(preferredSub.url)) {
+              try {
+                avplay.setExternalSubtitlePath(preferredSub.url);
+              } catch {
+                // Ignora se firmware Tizen não suportar legenda externa no formato
+              }
+            }
+          }
+
           if (
             typeof startPositionMs === 'number' &&
             Number.isFinite(startPositionMs) &&
@@ -492,7 +506,7 @@ export class TizenAvPlayAdapter implements PlayerEngine {
           index: track.index,
           label: info.label || `Áudio ${audio.length + 1}`,
           language: info.language,
-          active: audio.length === 0,
+          active: false,
         });
       } else if (track.type === 'TEXT') {
         subtitles.push({
@@ -503,6 +517,24 @@ export class TizenAvPlayAdapter implements PlayerEngine {
           active: false,
         });
       }
+    }
+
+    let preferredAudioIndex = audio[0]?.index ?? null;
+    const ptAudio = audio.find((t) =>
+      /pt-br|por|pt|portugu|dub/i.test(`${t.language ?? ''} ${t.label ?? ''}`),
+    );
+    if (ptAudio) {
+      preferredAudioIndex = ptAudio.index;
+      if (ptAudio.index !== audio[0]?.index && typeof avplay.setSelectTrack === 'function') {
+        try {
+          avplay.setSelectTrack('AUDIO', ptAudio.index);
+        } catch {
+          preferredAudioIndex = audio[0]?.index ?? null;
+        }
+      }
+    }
+    for (const track of audio) {
+      track.active = track.index === preferredAudioIndex;
     }
 
     this.audioTracks = audio;

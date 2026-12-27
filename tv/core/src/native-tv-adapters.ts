@@ -341,7 +341,7 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-      if (ev.key === 'Search' || ev.key === 'BrowserSearch' || (!isTextInputFocused && kc === 84)) {
+      if (ev.key === 'Search' || ev.key === 'BrowserSearch') {
         const bridge = w.ClaquetNativeApp as
           | (Record<string, unknown> & { startVoiceSearch?: () => void })
           | undefined;
@@ -379,7 +379,7 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-      if (ev.key === 'Favorites' || ev.key === 'Bookmarks' || (!isTextInputFocused && kc === 174)) {
+      if (ev.key === 'Favorites' || ev.key === 'Bookmarks') {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'green' } }));
         } catch {
@@ -393,7 +393,7 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-      if (ev.key === 'AudioTrack' || ev.key === 'MediaAudioTrack' || kc === 10209 || (!isTextInputFocused && kc === 222)) {
+      if (ev.key === 'AudioTrack' || ev.key === 'MediaAudioTrack' || kc === 10209) {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-toggle-audio'));
         } catch {

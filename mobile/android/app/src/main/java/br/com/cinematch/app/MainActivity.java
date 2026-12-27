@@ -210,13 +210,20 @@ public class MainActivity extends BridgeActivity {
             return "tv".equals(BuildConfig.FLAVOR);
         }
 
+        private boolean isBridgeOriginTrusted() {
+            WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+            return ClaquetUpdaterPlugin.isTrustedWebViewOrigin(wv);
+        }
+
         @JavascriptInterface
         public void hideSplash() {
+            if (!isBridgeOriginTrusted()) return;
             hideNativeSplashSafe();
         }
 
         @JavascriptInterface
         public void exitApp() {
+            if (!isBridgeOriginTrusted()) return;
             runOnUiThread(() -> {
                 if (!isFinishing() && !isDestroyed()) {
                     finishAffinity();
@@ -226,6 +233,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void setSoftInputSuppressed(boolean suppressed) {
+            if (!isBridgeOriginTrusted()) return;
             runOnUiThread(() -> {
                 WebView wv = getBridge() != null ? getBridge().getWebView() : null;
                 if (wv instanceof ClaquetWebView) {
@@ -236,6 +244,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void hideSoftKeyboard() {
+            if (!isBridgeOriginTrusted()) return;
             runOnUiThread(() -> {
                 WebView wv = getBridge() != null ? getBridge().getWebView() : null;
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -247,11 +256,13 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void startVoiceSearch() {
+            if (!isBridgeOriginTrusted()) return;
             launchVoiceSearch();
         }
 
         @JavascriptInterface
         public void setScreenBrightness(float level) {
+            if (!isBridgeOriginTrusted()) return;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
@@ -262,6 +273,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void setPlaybackActive(boolean active) {
+            if (!isBridgeOriginTrusted()) return;
             playbackActive = active;
             if ("tv".equals(BuildConfig.FLAVOR)) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -282,6 +294,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean enterPip() {
+            if (!isBridgeOriginTrusted()) return false;
             if ("tv".equals(BuildConfig.FLAVOR)) return false;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 runOnUiThread(() -> {
@@ -619,7 +632,11 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !isFinishing() && !isDestroyed() && getBridge() != null && getBridge().getWebView() != null) {
+        boolean isRealMemoryPressure =
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                || level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE;
+        if (isRealMemoryPressure && !isFinishing() && !isDestroyed() && getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.post(() -> {
                 try {

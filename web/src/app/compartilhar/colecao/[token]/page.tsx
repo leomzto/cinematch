@@ -184,8 +184,8 @@ export default function SharedCollectionPage() {
                       initialContentIds: allIds.slice(0, 200),
                     })
                       .then(async (created) => {
-                        for (let i = 200; i < allIds.length; i += 200) {
-                          const chunk = allIds.slice(i, i + 200);
+                        for (let i = 200; i < allIds.length; i += 15) {
+                          const chunk = allIds.slice(i, i + 15);
                           await Promise.all(chunk.map((cid) => addCollectionItem(created.id, cid)));
                         }
                         router.push(`/colecoes/${created.id}`);

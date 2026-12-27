@@ -70,6 +70,8 @@ function downloadCalendarIcs(entry: {
   if (!/^\d{8}$/.test(compactDate)) return;
   const summary = entry.episodeInfo ? `${entry.title} (${entry.episodeInfo})` : entry.title;
   const desc = entry.streamingNote ?? 'Lançamento acompanhado no Claquet';
+  const escapeIcs = (str: string) =>
+    str.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -77,8 +79,8 @@ function downloadCalendarIcs(entry: {
     'BEGIN:VEVENT',
     `UID:claquet-${entry.contentId}-${compactDate}@claquet.app`,
     `DTSTART;VALUE=DATE:${compactDate}`,
-    `SUMMARY:${summary.replace(/[\r\n,;]/g, ' ')}`,
-    `DESCRIPTION:${desc.replace(/[\r\n,;]/g, ' ')}`,
+    `SUMMARY:${escapeIcs(summary)}`,
+    `DESCRIPTION:${escapeIcs(desc)}`,
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n');
@@ -90,7 +92,7 @@ function downloadCalendarIcs(entry: {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function CalendarioPage() {
@@ -103,7 +105,7 @@ export default function CalendarioPage() {
 
   const [data, setData] = useState<CalendarResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busyAlertId, setBusyAlertId] = useState<number | null>(null);
+  const [busyAlertIds, setBusyAlertIds] = useState<Set<number>>(() => new Set());
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -141,8 +143,8 @@ export default function CalendarioPage() {
   }, [authLoading, loadCalendar]);
 
   async function handleToggleAlert(entry: CalendarEntryDto) {
-    if (!isAuthenticated || busyAlertId !== null) return;
-    setBusyAlertId(entry.contentId);
+    if (!isAuthenticated || busyAlertIds.has(entry.contentId)) return;
+    setBusyAlertIds((prev) => new Set(prev).add(entry.contentId));
     setError(null);
     try {
       if (entry.releaseAlertActive) {
@@ -173,7 +175,11 @@ export default function CalendarioPage() {
         err instanceof ApiError ? err.message : 'Não foi possível atualizar o alerta.',
       );
     } finally {
-      setBusyAlertId(null);
+      setBusyAlertIds((prev) => {
+        const next = new Set(prev);
+        next.delete(entry.contentId);
+        return next;
+      });
     }
   }
 
@@ -427,34 +433,7 @@ export default function CalendarioPage() {
                                 Em breve
                               </span>
                             ) : null}
-                            <div className="flex shrink-0 items-center gap-2">
-                      {entry.isTracked ? <Badge>Acompanhado</Badge> : null}
-                      {isAuthenticated ? (
-                        <button
-                          type="button"
-                          disabled={busyAlertId === entry.contentId}
-                          onClick={() => void handleToggleAlert(entry)}
-                          title={entry.releaseAlertActive ? 'Desativar alerta de estreia' : 'Avisar na estreia'}
-                          className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                            entry.releaseAlertActive
-                              ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--gold)]'
-                              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:border-[var(--gold)]/55 hover:text-[var(--text)]'
-                          }`}
-                        >
-                          {entry.releaseAlertActive ? (
-                            <>
-                              <Bell className="h-3 w-3" aria-hidden="true" />
-                              <span>Alerta</span>
-                            </>
-                          ) : (
-                            <>
-                              <BellOff className="h-3 w-3" aria-hidden="true" />
-                              <span>Avisar</span>
-                            </>
-                          )}
-                        </button>
-                      ) : null}
-                    </div>
+                            {entry.isTracked ? <Badge>Acompanhado</Badge> : null}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
@@ -477,7 +456,7 @@ export default function CalendarioPage() {
                         {isAuthenticated ? (
                           <button
                             type="button"
-                            disabled={busyAlertId === entry.contentId}
+                            disabled={busyAlertIds.has(entry.contentId)}
                             onClick={() => void handleToggleAlert(entry)}
                             className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-3 py-2 text-xs font-semibold transition-colors ${
                               entry.releaseAlertActive
@@ -577,7 +556,7 @@ export default function CalendarioPage() {
                       {isAuthenticated ? (
                         <button
                           type="button"
-                          disabled={busyAlertId === entry.contentId}
+                          disabled={busyAlertIds.has(entry.contentId)}
                           onClick={() => void handleToggleAlert(entry)}
                           title={entry.releaseAlertActive ? 'Desativar alerta de estreia' : 'Avisar na estreia'}
                           className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${

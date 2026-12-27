@@ -113,9 +113,14 @@ export default function PrivacidadePage() {
       </div>
 
       <Card className="flex flex-wrap items-center justify-between gap-4 border-[var(--border)] bg-[var(--bg-muted)]/40 p-5">
-        <p className="text-xs text-[var(--text-muted)]">
-          Ao utilizar o Claquet, você também concorda com os nossos termos e atribuições de catálogo.
-        </p>
+        <div className="space-y-1">
+          <p className="text-xs text-[var(--text-muted)]">
+            Ao utilizar o Claquet, você também concorda com os nossos termos e atribuições de catálogo.
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Encarregado de Dados (DPO · LGPD Art. 41): <strong className="text-[var(--text)]">privacidade@claquet.app</strong>
+          </p>
+        </div>
         <div className="flex items-center gap-4 text-xs font-semibold">
           <Link href="/termos" className="text-[var(--primary)] hover:underline">
             Ver Termos de Uso →

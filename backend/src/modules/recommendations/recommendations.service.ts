@@ -818,25 +818,30 @@ export class RecommendationsService {
         data: { learnedWeight: 0 },
       });
 
-      for (const entry of aggregated.values()) {
-        await tx.tasteWeight.upsert({
-          where: {
-            profileId_dimension_refKey: {
-              profileId,
-              dimension: entry.dimension,
-              refKey: entry.refKey,
-            },
-          },
-          update: {
-            learnedWeight: entry.weight,
-          },
-          create: {
-            profileId,
-            dimension: entry.dimension,
-            refKey: entry.refKey,
-            learnedWeight: entry.weight,
-          },
-        });
+      const entries = Array.from(aggregated.values());
+      if (entries.length > 0) {
+        await Promise.all(
+          entries.map((entry) =>
+            tx.tasteWeight.upsert({
+              where: {
+                profileId_dimension_refKey: {
+                  profileId,
+                  dimension: entry.dimension,
+                  refKey: entry.refKey,
+                },
+              },
+              update: {
+                learnedWeight: entry.weight,
+              },
+              create: {
+                profileId,
+                dimension: entry.dimension,
+                refKey: entry.refKey,
+                learnedWeight: entry.weight,
+              },
+            }),
+          ),
+        );
       }
 
       const currentWeights = await tx.tasteWeight.findMany({
@@ -1057,7 +1062,7 @@ export class RecommendationsService {
         this.prisma.userContent.findMany({
           where: {
             userId,
-            isWatched: true,
+            OR: [{ isWatched: true }, { inWishlist: true }],
           },
           select: { contentId: true },
         }),
@@ -1137,7 +1142,14 @@ export class RecommendationsService {
     ]);
     const feedbackMap = new Map(feedbackRows.map((f) => [f.contentId, f.value]));
 
-    const defaultSectionOrder = ['BEST_MATCH', 'BECAUSE_YOU_LIKED', 'EXPLORE_GENRES', 'HIDDEN_GEMS'];
+    const defaultSectionOrder = [
+      'BEST_MATCH',
+      'BECAUSE_YOU_LIKED',
+      'EXPLORE_GENRES',
+      'HIDDEN_GEMS',
+      'SOCIAL_AFFINITY',
+      'COMMUNITY_DISCOVERY',
+    ];
     const layoutObj =
       settings.recommendationSectionLayout &&
       typeof settings.recommendationSectionLayout === 'object' &&

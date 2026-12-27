@@ -426,7 +426,7 @@ export default function ConteudoDetailPage() {
     if (!detail) return false;
     if (detail.releaseDate) {
       const todayIso = new Date().toISOString().slice(0, 10);
-      return detail.releaseDate.slice(0, 10) > todayIso;
+      return detail.releaseDate.slice(0, 10) >= todayIso;
     }
     if (
       detail.status &&

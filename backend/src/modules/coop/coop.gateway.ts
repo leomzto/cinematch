@@ -75,10 +75,6 @@ export class CoopGateway
     if (typeof authToken === 'string' && authToken.trim().length > 0) {
       return authToken.startsWith('Bearer ') ? authToken.slice(7).trim() : authToken.trim();
     }
-    const queryToken = client.handshake.query?.token;
-    if (typeof queryToken === 'string' && queryToken.trim().length > 0) {
-      return queryToken.startsWith('Bearer ') ? queryToken.slice(7).trim() : queryToken.trim();
-    }
     const header = client.handshake.headers?.authorization;
     if (typeof header === 'string') {
       return extractBearerToken(header);

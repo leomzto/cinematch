@@ -924,23 +924,26 @@ export class SearchService {
     );
     const filterKey = hasTmdbScopedFilter ? this.getBrowseTmdbFilterKey(effectiveQuery) : '';
 
-    if (hasTmdbScopedFilter && !effectiveQuery.q && this.tmdb.isConfigured()) {
+    if (hasTmdbScopedFilter && this.tmdb.isConfigured()) {
       const cached = this.browseTmdbIdsCache.get(filterKey);
       if (!cached || cached.expiresAt <= Date.now()) {
         await this.tryReplenishBrowseFromTmdb(effectiveQuery, resolvedTmdbProviderIds);
       }
     }
 
-    const tmdbIdsFilter =
-      hasTmdbScopedFilter && filterKey
-        ? this.browseTmdbIdsCache.get(filterKey)?.tmdbIds
-        : undefined;
+    const cachedScoped =
+      hasTmdbScopedFilter && filterKey ? this.browseTmdbIdsCache.get(filterKey) : undefined;
+    const tmdbIdsFilter = hasTmdbScopedFilter
+      ? cachedScoped && cachedScoped.tmdbIds.length > 0
+        ? cachedScoped.tmdbIds
+        : [-1]
+      : undefined;
 
     let pageResult = await this.queryContentPage(ctx, effectiveQuery, userId, tmdbIdsFilter);
 
     if (effectiveQuery.page === 1 && this.tmdb.isConfigured()) {
       let replenished = false;
-      if (effectiveQuery.q && effectiveQuery.q.trim().length >= 2) {
+      if (effectiveQuery.q && effectiveQuery.q.trim().length >= 2 && pageResult.total < 8) {
         replenished = await this.tryReplenishSearchFromTmdb(effectiveQuery);
       } else if (!effectiveQuery.q && !hasTmdbScopedFilter && pageResult.total < 12) {
         replenished = await this.tryReplenishBrowseFromTmdb(effectiveQuery, resolvedTmdbProviderIds);
@@ -1465,6 +1468,7 @@ export class SearchService {
                 type: true,
                 effectiveBrAge: true,
                 releaseDate: true,
+                genres: { select: { genreId: true } },
                 credits: { select: { personId: true } },
                 franchises: { select: { franchiseId: true } },
               },

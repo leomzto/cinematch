@@ -146,7 +146,11 @@ export function loadGoogleCastSdk(timeoutMs = 5000): Promise<boolean> {
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
-      if (ok) ensureCastContextInitialized();
+      if (ok) {
+        ensureCastContextInitialized();
+      } else {
+        sdkPromise = null;
+      }
       resolve(ok);
     };
 

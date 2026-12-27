@@ -730,7 +730,17 @@ export function QuickActionsSheet({
       const list = await getCollections({ kind: 'MANUAL' });
       setCollections(list);
       const preselected = new Set<string>();
-      if (typeof getCollectionDetail === 'function' && currentItem.id > 0) {
+      const hasEmbeddedIds =
+        list.length > 0 &&
+        list.every((col) => Array.isArray((col as { itemContentIds?: unknown }).itemContentIds));
+      if (hasEmbeddedIds && currentItem.id > 0) {
+        for (const col of list) {
+          const ids = (col as { itemContentIds?: number[] }).itemContentIds;
+          if (ids?.includes(currentItem.id)) {
+            preselected.add(col.id);
+          }
+        }
+      } else if (typeof getCollectionDetail === 'function' && currentItem.id > 0) {
         const details = await Promise.all(
           list.map((col) => getCollectionDetail(col.id).catch(() => null)),
         );

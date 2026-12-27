@@ -530,4 +530,207 @@ describe('TrendsCalendarService', () => {
     // NowPlaying inclui filme recente (id 1) e série em exibição (id 4), excluindo filme antigo (2) e futuro (3)
     expect(res.sections.nowPlaying.items.map((i) => i.id).sort()).toEqual([1, 4]);
   });
+
+  it('aplica N7 (classificação indicativa BR) e BlockedEntity em getTrends para usuário autenticado', async () => {
+    const expiresAt = new Date(Date.now() + 3600_000);
+    const catalogRows = [
+      {
+        id: 1,
+        type: 'MOVIE',
+        tmdbId: 101,
+        originalTitle: 'Livre Movie',
+        releaseYear: 2025,
+        releaseDate: new Date('2025-01-10T00:00:00.000Z'),
+        status: 'RELEASED',
+        runtimeMinutes: 100,
+        posterPath: '/1.jpg',
+        backdropPath: null,
+        tmdbRating: 7.5,
+        tmdbVoteCount: 500,
+        tmdbPopularity: 100,
+        effectiveBrAge: 10,
+        translations: [{ language: 'pt-BR', title: 'Filme 10+', overview: '' }],
+        genres: [],
+      },
+      {
+        id: 2,
+        type: 'MOVIE',
+        tmdbId: 102,
+        originalTitle: 'Adult Movie',
+        releaseYear: 2025,
+        releaseDate: new Date('2025-01-10T00:00:00.000Z'),
+        status: 'RELEASED',
+        runtimeMinutes: 110,
+        posterPath: '/2.jpg',
+        backdropPath: null,
+        tmdbRating: 8.0,
+        tmdbVoteCount: 500,
+        tmdbPopularity: 120,
+        effectiveBrAge: 18,
+        translations: [{ language: 'pt-BR', title: 'Filme 18+', overview: '' }],
+        genres: [],
+      },
+      {
+        id: 3,
+        type: 'MOVIE',
+        tmdbId: 103,
+        originalTitle: 'Blocked Movie',
+        releaseYear: 2025,
+        releaseDate: new Date('2025-01-10T00:00:00.000Z'),
+        status: 'RELEASED',
+        runtimeMinutes: 95,
+        posterPath: '/3.jpg',
+        backdropPath: null,
+        tmdbRating: 7.0,
+        tmdbVoteCount: 400,
+        tmdbPopularity: 110,
+        effectiveBrAge: 0,
+        translations: [{ language: 'pt-BR', title: 'Filme Bloqueado', overview: '' }],
+        genres: [],
+      },
+      {
+        id: 4,
+        type: 'MOVIE',
+        tmdbId: 104,
+        originalTitle: 'Unknown Age Movie',
+        releaseYear: 2025,
+        releaseDate: new Date('2025-01-10T00:00:00.000Z'),
+        status: 'RELEASED',
+        runtimeMinutes: 95,
+        posterPath: '/4.jpg',
+        backdropPath: null,
+        tmdbRating: 7.0,
+        tmdbVoteCount: 400,
+        tmdbPopularity: 90,
+        effectiveBrAge: null,
+        translations: [{ language: 'pt-BR', title: 'Sem Classificação', overview: '' }],
+        genres: [],
+      },
+    ];
+
+    const prisma = {
+      externalApiCache: {
+        findUnique: jest.fn().mockResolvedValue({
+          key: 'tmdb:feed:trending_week:MOVIE:10',
+          payload: [
+            { contentId: 1, type: 'MOVIE', tmdbPopularity: 100 },
+            { contentId: 2, type: 'MOVIE', tmdbPopularity: 120 },
+            { contentId: 3, type: 'MOVIE', tmdbPopularity: 110 },
+            { contentId: 4, type: 'MOVIE', tmdbPopularity: 90 },
+          ],
+          expiresAt,
+        }),
+      },
+      content: { findMany: jest.fn().mockResolvedValue(catalogRows) },
+      userContent: { findMany: jest.fn().mockResolvedValue([]) },
+      watchSession: { findMany: jest.fn().mockResolvedValue([]) },
+      userSettings: {
+        findUnique: jest.fn().mockResolvedValue({
+          languageContent: 'pt-BR',
+          maxCertificationMovie: 12,
+          maxCertificationSeries: 12,
+        }),
+      },
+      blockedEntity: {
+        findMany: jest.fn().mockResolvedValue([{ contentId: 3, personId: null, franchiseId: null }]),
+      },
+    } as unknown as PrismaService;
+
+    const redis = {
+      getJson: jest.fn().mockResolvedValue(null),
+      setJson: jest.fn().mockResolvedValue(undefined),
+    } as unknown as RedisService;
+    const tmdb = { isConfigured: jest.fn().mockReturnValue(true) } as unknown as TmdbClient;
+
+    const service = new TrendsCalendarService(prisma, redis, tmdb);
+    const res = await service.getTrends(
+      { type: 'MOVIE', category: 'TRENDING', limit: 10 },
+      'user-restricted',
+    );
+
+    expect(res.sections.trending.items.map((i) => i.id)).toEqual([1]);
+  });
+
+  it('aplica N7 e BlockedEntity em getCalendar mesmo com onlyCompatible=false', async () => {
+    const tomorrow = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const prisma = {
+      content: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            {
+              id: 70,
+              type: 'MOVIE',
+              originalTitle: 'Safe Release',
+              posterPath: null,
+              backdropPath: null,
+              effectiveBrAge: 10,
+              releaseDate: tomorrow,
+              tmdbPopularity: 100,
+              translations: [{ language: 'pt-BR', title: 'Estreia 10+' }],
+              genres: [],
+              series: null,
+              availability: [],
+            },
+            {
+              id: 71,
+              type: 'MOVIE',
+              originalTitle: 'Adult Release',
+              posterPath: null,
+              backdropPath: null,
+              effectiveBrAge: 18,
+              releaseDate: tomorrow,
+              tmdbPopularity: 150,
+              translations: [{ language: 'pt-BR', title: 'Estreia 18+' }],
+              genres: [],
+              series: null,
+              availability: [],
+            },
+            {
+              id: 72,
+              type: 'MOVIE',
+              originalTitle: 'Blocked Release',
+              posterPath: null,
+              backdropPath: null,
+              effectiveBrAge: 0,
+              releaseDate: tomorrow,
+              tmdbPopularity: 120,
+              translations: [{ language: 'pt-BR', title: 'Estreia Bloqueada' }],
+              genres: [],
+              series: null,
+              availability: [],
+            },
+          ])
+          .mockResolvedValueOnce([]),
+      },
+      userContent: { findMany: jest.fn().mockResolvedValue([]) },
+      userSeries: { findMany: jest.fn().mockResolvedValue([]) },
+      userReleaseAlert: { findMany: jest.fn().mockResolvedValue([]) },
+      notificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
+      userSettings: {
+        findUnique: jest.fn().mockResolvedValue({
+          maxCertificationMovie: 12,
+          maxCertificationSeries: 12,
+        }),
+      },
+      blockedEntity: {
+        findMany: jest.fn().mockResolvedValue([{ contentId: 72, personId: null, franchiseId: null }]),
+      },
+      episode: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const redis = {
+      getJson: jest.fn().mockResolvedValue(null),
+      setJson: jest.fn().mockResolvedValue(undefined),
+    } as unknown as RedisService;
+    const tmdb = { isConfigured: jest.fn().mockReturnValue(false) } as unknown as TmdbClient;
+
+    const service = new TrendsCalendarService(prisma, redis, tmdb);
+    const cal = await service.getCalendar(
+      { type: 'ALL', period: 'MONTH', onlyTracked: false, onlyCompatible: false, limit: 20 },
+      'user-restricted',
+    );
+
+    expect(cal.items.map((i) => i.contentId)).toEqual([70]);
+  });
 });

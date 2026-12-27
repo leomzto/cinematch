@@ -40,11 +40,8 @@ export const updateSettingsSchema = z.object({
   boldness: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
   externalRatingInfluence: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
   externalRatingSources: z
-    .array(z.enum(['tmdb', 'trakt', 'imdb', 'metascore', 'rt']))
-    .max(5)
-    .transform((sources) =>
-      sources.filter((s): s is 'tmdb' | 'trakt' | 'imdb' => s === 'tmdb' || s === 'trakt' || s === 'imdb'),
-    )
+    .array(z.enum(['tmdb', 'trakt', 'imdb']))
+    .max(3)
     .optional(),
   minExternalRating: z
     .number()

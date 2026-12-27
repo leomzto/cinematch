@@ -24,7 +24,7 @@ describe('ZodValidationPipe', () => {
         error: string;
         message: string[];
       };
-      expect(response.error).toBe('Validation Error');
+      expect(response.error).toBe('Erro de validação');
       expect(Array.isArray(response.message)).toBe(true);
       expect(response.message.length).toBeGreaterThanOrEqual(2);
     }

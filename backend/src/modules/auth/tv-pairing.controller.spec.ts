@@ -75,6 +75,15 @@ describe('TvPairingController (RFC 8628 deviceSecret)', () => {
         dbStore.set(where.code, next);
         return next;
       }),
+      updateMany: jest.fn().mockImplementation(async ({ where, data }: { where: { code: string; status?: string; expiresAt?: { gt: Date } }; data: Record<string, unknown> }) => {
+        const prev = dbStore.get(where.code);
+        if (!prev) return { count: 0 };
+        if (where.status && prev.status !== where.status) return { count: 0 };
+        if (where.expiresAt?.gt && prev.expiresAt <= where.expiresAt.gt) return { count: 0 };
+        const next = { ...prev, ...data };
+        dbStore.set(where.code, next);
+        return { count: 1 };
+      }),
       deleteMany: jest.fn().mockImplementation(async ({ where }: { where: { code?: string } }) => {
         if (where?.code) {
           dbStore.delete(where.code);

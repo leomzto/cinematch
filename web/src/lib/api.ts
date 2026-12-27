@@ -401,6 +401,10 @@ export function getTvSessionToken(): string | null {
 
 export function setTvSessionToken(token: string | null): void {
   const normalized = token && token.trim() ? token.trim() : null;
+  if (inMemoryTvToken !== normalized) {
+    getResponseCache.clear();
+    inFlightGetRequests.clear();
+  }
   inMemoryTvToken = normalized;
   if (typeof window === 'undefined') {
     return;
@@ -587,7 +591,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
   }
 
-  if (dedupeKey) {
+  if (dedupeKey && !options.signal) {
     const existing = inFlightGetRequests.get(dedupeKey);
     if (existing) {
       return existing as Promise<T>;

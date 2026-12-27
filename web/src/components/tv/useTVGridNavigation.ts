@@ -770,8 +770,24 @@ export function useTVGridNavigation({
     const observer =
       typeof MutationObserver !== 'undefined'
         ? new MutationObserver((mutations) => {
-            invalidateMatrixCache();
+            let needsInvalidate = false;
             for (const m of mutations) {
+              if (m.type === 'attributes') {
+                needsInvalidate = true;
+              } else if (m.type === 'childList') {
+                const changedNodes = [...Array.from(m.addedNodes), ...Array.from(m.removedNodes)];
+                if (
+                  changedNodes.some(
+                    (n) =>
+                      n instanceof HTMLElement &&
+                      (n.matches('button, a, [data-tv-nav-row], [tabindex]') ||
+                        Boolean(n.querySelector('button, a, [data-tv-nav-row], [tabindex]'))),
+                  )
+                ) {
+                  needsInvalidate = true;
+                }
+              }
+              if (!needsInvalidate) continue;
               const targetEl =
                 m.target instanceof HTMLElement ? m.target : m.target.parentElement;
               const rowEl = targetEl?.closest<HTMLElement>('[data-tv-nav-row]');
@@ -780,6 +796,9 @@ export function useTVGridNavigation({
               } else {
                 rowCache = new WeakMap();
               }
+            }
+            if (needsInvalidate) {
+              invalidateMatrixCache();
             }
           })
         : null;

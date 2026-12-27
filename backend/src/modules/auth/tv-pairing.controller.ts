@@ -243,7 +243,7 @@ export class TvPairingController {
     }
 
     const existingSession = await this.prisma.tvPairSession.findFirst({
-      where: { code, expiresAt: { gt: new Date() } },
+      where: { code, status: 'pending', expiresAt: { gt: new Date() } },
       select: { code: true, signInToken: true },
     });
     if (!existingSession) {
@@ -314,8 +314,8 @@ export class TvPairingController {
         ? JSON.stringify({ h: preservedSecretHash, t: data.token })
         : data.token;
 
-      await this.prisma.tvPairSession.update({
-        where: { code },
+      const updated = await this.prisma.tvPairSession.updateMany({
+        where: { code, status: 'pending', expiresAt: { gt: new Date() } },
         data: {
           status: 'approved',
           signInToken: storedSignInToken,
@@ -324,6 +324,9 @@ export class TvPairingController {
           email,
         },
       });
+      if (updated.count === 0) {
+        throw new BadRequestException('Código expirado ou já utilizado. Gere um novo código na TV.');
+      }
 
       return { ok: true, code };
     } catch (err) {
@@ -352,6 +355,15 @@ export class TvPairingController {
       throw new ServiceUnavailableException('Autenticação indisponível no momento.');
     }
 
+    const lockKey = `tv:pwlock:${identifier.toLowerCase()}`;
+    const currentLockRaw = await this.redis?.get(lockKey);
+    const currentFailures = currentLockRaw ? Number(currentLockRaw) : 0;
+    if (Number.isFinite(currentFailures) && currentFailures >= 5) {
+      throw new UnauthorizedException(
+        'Muitas tentativas inválidas. Aguarde 15 minutos antes de tentar novamente.',
+      );
+    }
+
     const dbUser = await this.prisma.user.findFirst({
       where: {
         OR: [
@@ -369,6 +381,7 @@ export class TvPairingController {
     });
 
     if (!dbUser?.clerkUserId) {
+      await this.redis?.set(lockKey, String(currentFailures + 1), 15 * 60);
       throw new UnauthorizedException('Usuário ou senha inválidos.');
     }
 
@@ -388,10 +401,12 @@ export class TvPairingController {
         },
       ).finally(() => clearTimeout(timeout));
       if (!clerkRes.ok) {
+        await this.redis?.set(lockKey, String(currentFailures + 1), 15 * 60);
         throw new UnauthorizedException('Usuário ou senha inválidos.');
       }
       const data = (await clerkRes.json()) as { verified?: boolean };
       if (!data.verified) {
+        await this.redis?.set(lockKey, String(currentFailures + 1), 15 * 60);
         throw new UnauthorizedException('Usuário ou senha inválidos.');
       }
     } catch (err) {
@@ -401,6 +416,8 @@ export class TvPairingController {
       this.logger.warn(`Erro ao verificar senha na Clerk: ${err instanceof Error ? err.message : String(err)}`);
       throw new ServiceUnavailableException('Não foi possível validar suas credenciais agora.');
     }
+
+    await this.redis?.del(lockKey);
 
     return {
       tvSessionToken: signTvSessionToken(dbUser.id),

@@ -301,17 +301,41 @@ export default function HistoricoPage() {
     setLoadingTimeline(true);
     setError(null);
     try {
+      let effectiveDateFrom = timelineDateFrom || undefined;
+      let effectiveDateTo = timelineDateTo || undefined;
+      let effectivePage = timelinePage;
+      let effectiveLimit = limit;
+
+      if (timelineView === 'calendar' && /^\d{4}-\d{2}$/.test(calendarMonth)) {
+        const [yrStr, moStr] = calendarMonth.split('-');
+        const yr = Number(yrStr);
+        const mo = Number(moStr);
+        if (Number.isInteger(yr) && Number.isInteger(mo) && mo >= 1 && mo <= 12) {
+          const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+          const monthStart = `${calendarMonth}-01`;
+          const monthEnd = `${calendarMonth}-${String(lastDay).padStart(2, '0')}`;
+          if (!effectiveDateFrom || effectiveDateFrom < monthStart) {
+            effectiveDateFrom = monthStart;
+          }
+          if (!effectiveDateTo || effectiveDateTo > monthEnd) {
+            effectiveDateTo = monthEnd;
+          }
+          effectivePage = 1;
+          effectiveLimit = 200;
+        }
+      }
+
       const res = await getTimeline(
         {
           q: debouncedTimelineSearch.trim() || undefined,
           order: timelineOrder,
           type: timelineType || undefined,
           platform: timelinePlatform || undefined,
-          dateFrom: timelineDateFrom || undefined,
-          dateTo: timelineDateTo || undefined,
+          dateFrom: effectiveDateFrom,
+          dateTo: effectiveDateTo,
           includeDeleted: includeDeleted || undefined,
-          page: timelinePage,
-          limit,
+          page: effectivePage,
+          limit: effectiveLimit,
         },
         { signal: controller.signal },
       );
@@ -331,6 +355,8 @@ export default function HistoricoPage() {
   }, [
     isAuthenticated,
     includeDeleted,
+    timelineView,
+    calendarMonth,
     timelineDateFrom,
     timelineDateTo,
     timelineOrder,

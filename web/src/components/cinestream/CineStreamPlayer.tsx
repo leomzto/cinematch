@@ -121,7 +121,7 @@ export interface CineStreamPlayerProps {
   onProgress?: (
     positionSeconds: number,
     durationSeconds: number,
-    meta?: { platform: string; watchedAt: string },
+    meta?: { platform: string; watchedAt: string; force?: boolean },
   ) => void;
   onPlaybackComplete?: (
     durationSeconds: number,
@@ -722,10 +722,12 @@ export function CineStreamPlayer({
     const pos = video.currentTime;
     const dur = Number.isFinite(video.duration) ? video.duration : 0;
     if (!Number.isFinite(pos) || pos <= 0) return;
+    if (pendingSeekTargetRef.current !== null && pos < 3) return;
     lastTimeUpdateProgressRef.current = Date.now();
     onProgress?.(pos, dur, {
       platform: detectPlaybackPlatform(),
       watchedAt: new Date().toISOString(),
+      force: true,
     });
   }, [onProgress]);
 
@@ -787,6 +789,7 @@ export function CineStreamPlayer({
         );
         setActiveSourceIndex(nextIdx);
       } else {
+        isChangingEpisodeRef.current = false;
         setPlayerError(`${reason} Nenhuma outra fonte direta compatível disponível.`);
       }
     },
@@ -1708,6 +1711,9 @@ export function CineStreamPlayer({
                 title,
                 subtitle,
                 format: activeSource.format,
+                headers: (
+                  activeSource as CinestreamSource & { headers?: Record<string, string> }
+                ).headers,
                 startPositionMs,
                 subtitles,
               });
@@ -1715,8 +1721,10 @@ export function CineStreamPlayer({
         const posSec = Math.max(0, (res.positionMs ?? 0) / 1000);
         const durSec = Math.max(0, (res.durationMs ?? 0) / 1000);
 
-        if (res.returnedProgress || posSec > 0 || durSec > 0) {
-          setCurrentTime(posSec);
+        if (res.returnedProgress || posSec > 0 || res.completed) {
+          if (posSec > 0) {
+            setCurrentTime(posSec);
+          }
           if (durSec > 0) setDuration(durSec);
           if (video && Number.isFinite(posSec) && posSec > 0) {
             try {
@@ -1726,10 +1734,13 @@ export function CineStreamPlayer({
               pendingSeekTargetRef.current = posSec;
             }
           }
-          onProgress?.(res.completed && durSec > 0 ? durSec : posSec, durSec, {
-            platform: detectPlaybackPlatform(),
-            watchedAt: new Date().toISOString(),
-          });
+          if (posSec > 0 || res.completed) {
+            onProgress?.(res.completed && durSec > 0 ? durSec : posSec, durSec, {
+              platform: detectPlaybackPlatform(),
+              watchedAt: new Date().toISOString(),
+              force: true,
+            });
+          }
           if (res.completed && !completedEmittedRef.current) {
             completedEmittedRef.current = true;
             if (activeSource.url) {

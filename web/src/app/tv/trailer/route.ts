@@ -74,9 +74,27 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hid
   window.onYouTubeIframeAPIReady = function () { apiReady = true; if (keys.length) load(); else fail(); };
   window.addEventListener('message', function (e) {
     if (typeof e.data !== 'string' || !player) return;
+    var origin = e.origin || '';
+    var isAllowedOrigin =
+      origin === window.location.origin ||
+      origin === 'https://cinematch-azure.vercel.app' ||
+      origin === 'https://localhost' ||
+      origin === 'http://localhost' ||
+      origin === 'capacitor://localhost' ||
+      origin === 'null';
+    if (!isAllowedOrigin || e.source !== window.parent) return;
+    var ALLOWED_FUNCS = { playVideo: 1, pauseVideo: 1, mute: 1, unMute: 1 };
     try {
       var p = JSON.parse(e.data);
-      if (p && p.event === 'command' && p.func && typeof player[p.func] === 'function') player[p.func]();
+      if (
+        p &&
+        p.event === 'command' &&
+        typeof p.func === 'string' &&
+        ALLOWED_FUNCS[p.func] &&
+        typeof player[p.func] === 'function'
+      ) {
+        player[p.func]();
+      }
     } catch (x) {}
   });
   window.addEventListener('keydown', function (e) {

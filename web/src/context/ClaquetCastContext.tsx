@@ -438,6 +438,64 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
     };
   }, [session.protocol, session.status, session.device?.id, syncProgressNow]);
 
+  // Sincronização periódica e autoplay de próximo episódio também para Google Cast
+  useEffect(() => {
+    if (session.protocol !== 'google_cast' || session.status !== 'connected') {
+      return undefined;
+    }
+
+    const currentSnap = sessionRef.current;
+    const media = currentSnap.media;
+    const episodeKey = media?.contentId
+      ? `${media.contentId}:${media.seasonNumber ?? 0}:${media.episodeNumber ?? 0}`
+      : '';
+
+    if (maxPositionSeenRef.current.key !== episodeKey) {
+      maxPositionSeenRef.current = { key: episodeKey, maxPos: 0 };
+    }
+    if (session.positionSeconds > maxPositionSeenRef.current.maxPos) {
+      maxPositionSeenRef.current.maxPos = session.positionSeconds;
+    }
+
+    if (
+      media?.contentId &&
+      (lastSyncedPosRef.current.key !== episodeKey ||
+        Math.abs(session.positionSeconds - lastSyncedPosRef.current.pos) >= 10)
+    ) {
+      syncProgressNow(currentSnap);
+    }
+
+    if (
+      session.playbackState === 'STOPPED' &&
+      currentSnap.autoplayNextEpisode &&
+      !currentSnap.loadingEpisode &&
+      session.durationSeconds >= 60 &&
+      maxPositionSeenRef.current.maxPos >= session.durationSeconds * 0.94 &&
+      episodeKey &&
+      autoAdvancedKeyRef.current !== episodeKey &&
+      findNextCastEpisode(media)
+    ) {
+      autoAdvancedKeyRef.current = episodeKey;
+      syncProgressNow(
+        {
+          ...currentSnap,
+          positionSeconds: session.durationSeconds,
+        },
+        true,
+      );
+      void playNextEpisodeRef.current();
+    }
+
+    return undefined;
+  }, [
+    session.protocol,
+    session.status,
+    session.playbackState,
+    session.positionSeconds,
+    session.durationSeconds,
+    syncProgressNow,
+  ]);
+
   const scanDlnaDevices = useCallback(async () => {
     setDlnaScan((prev) => ({ ...prev, scanning: true, message: null }));
     try {

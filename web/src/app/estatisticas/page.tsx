@@ -221,7 +221,7 @@ export default function EstatisticasPage() {
                   document.body.appendChild(a);
                   a.click();
                   a.remove();
-                  URL.revokeObjectURL(url);
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
                 }}
               >
                 Exportar JSON
@@ -724,32 +724,42 @@ export default function EstatisticasPage() {
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12">
-              {Array.from({ length: 12 }, (_, idx) => {
-                const monthRow = overview.monthlyActivity?.[idx];
-                const total = monthRow ? monthRow.movies + monthRow.episodes + monthRow.sessions : 0;
-                const ratio = maxMonthlyTotal > 0 ? total / maxMonthlyTotal : 0;
-                const intensityClass =
-                  total === 0
-                    ? 'bg-[var(--bg-muted)] text-[var(--text-muted)]'
-                    : ratio < 0.34
-                      ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/30'
-                      : ratio < 0.67
-                        ? 'bg-emerald-500/55 text-white border-emerald-500/50'
-                        : 'bg-emerald-500 text-slate-950 border-emerald-400';
-                const shortName = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
-                  .format(new Date(Date.UTC(2025, idx, 1)))
-                  .replace('.', '');
-                return (
-                  <div
-                    key={`heat-m-${idx}`}
-                    title={`${shortName}: ${total} atividade(s)`}
-                    className={`flex flex-col items-center justify-center rounded-[8px] border border-[var(--border)] px-2 py-3 text-center transition-colors ${intensityClass}`}
-                  >
-                    <span className="text-[11px] font-bold uppercase">{shortName}</span>
-                    <span className="mt-1 text-base font-extrabold">{total}</span>
-                  </div>
-                );
-              })}
+              {(() => {
+                const activityByMonthNum = new Map<number, (typeof overview.monthlyActivity)[number]>();
+                for (const row of overview.monthlyActivity ?? []) {
+                  const parts = String(row.month || '').split('-');
+                  const mNum = Number(parts[1]);
+                  if (Number.isInteger(mNum) && mNum >= 1 && mNum <= 12) {
+                    activityByMonthNum.set(mNum, row);
+                  }
+                }
+                return Array.from({ length: 12 }, (_, idx) => {
+                  const monthRow = activityByMonthNum.get(idx + 1);
+                  const total = monthRow ? monthRow.movies + monthRow.episodes + monthRow.sessions : 0;
+                  const ratio = maxMonthlyTotal > 0 ? total / maxMonthlyTotal : 0;
+                  const intensityClass =
+                    total === 0
+                      ? 'bg-[var(--bg-muted)] text-[var(--text-muted)]'
+                      : ratio < 0.34
+                        ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/30'
+                        : ratio < 0.67
+                          ? 'bg-emerald-500/55 text-white border-emerald-500/50'
+                          : 'bg-emerald-500 text-slate-950 border-emerald-400';
+                  const shortName = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
+                    .format(new Date(Date.UTC(2025, idx, 1)))
+                    .replace('.', '');
+                  return (
+                    <div
+                      key={`heat-m-${idx}`}
+                      title={`${shortName}: ${total} atividade(s)`}
+                      className={`flex flex-col items-center justify-center rounded-[8px] border border-[var(--border)] px-2 py-3 text-center transition-colors ${intensityClass}`}
+                    >
+                      <span className="text-[11px] font-bold uppercase">{shortName}</span>
+                      <span className="mt-1 text-base font-extrabold">{total}</span>
+                    </div>
+                  );
+                });
+              })()}
             </div>
           </Card>
 

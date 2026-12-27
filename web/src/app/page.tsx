@@ -128,7 +128,7 @@ export default function HomePage() {
     setPopularLoading(true);
     setPopularError(null);
     try {
-      const res = await getPopularContents({ type, limit: 12 });
+      const res = await getPopularContents({ type, limit: 5 });
       setPopularItems(res.items ?? []);
     } catch {
       setPopularError(

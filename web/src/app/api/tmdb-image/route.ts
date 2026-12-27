@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const upstream = await fetch(parsed.toString(), {
+      redirect: 'error',
       next: { revalidate: 86400 },
     });
 
@@ -31,8 +32,18 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      return NextResponse.json({ error: 'Invalid content type' }, { status: 415 });
+    }
+    const contentLengthHeader = Number(upstream.headers.get('content-length') || '0');
+    if (contentLengthHeader > 10 * 1024 * 1024) {
+      return NextResponse.json({ error: 'Image too large' }, { status: 413 });
+    }
     const buffer = await upstream.arrayBuffer();
+    if (buffer.byteLength > 10 * 1024 * 1024) {
+      return NextResponse.json({ error: 'Image too large' }, { status: 413 });
+    }
 
     return new NextResponse(buffer, {
       status: 200,

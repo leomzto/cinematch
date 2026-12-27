@@ -464,7 +464,14 @@ export default function ConfiguracoesPage() {
       if (!isMountedRef.current) return;
       const latestRaw = data.mobile?.version || data.version || APP_VERSION;
       const latestVersion = String(latestRaw).replace(/^v/i, '');
-      setUpdateStatusMessage(`Você já está na versão mais recente (v${latestVersion}).`);
+      const currentVersion = String(APP_VERSION).replace(/^v/i, '');
+      if (latestVersion !== currentVersion) {
+        setUpdateStatusMessage(
+          `Versão v${latestVersion} publicada (atual: v${currentVersion}).`,
+        );
+      } else {
+        setUpdateStatusMessage(`Você já está na versão mais recente (v${latestVersion}).`);
+      }
     } catch {
       if (!isMountedRef.current) return;
       setUpdateStatusMessage('Não foi possível verificar atualizações no momento.');
@@ -1034,8 +1041,14 @@ export default function ConfiguracoesPage() {
   async function handleSelectAppearanceCard(nextTheme: ThemeMode) {
     applyTheme(nextTheme);
     if (!form) return;
-    const prevTheme = form.theme;
-    const nextForm: UserSettingsDto = { ...form, theme: nextTheme };
+    if (settingsTimerRef.current) {
+      window.clearTimeout(settingsTimerRef.current);
+      settingsTimerRef.current = null;
+    }
+    const baseForm = latestFormRef.current ?? form;
+    const prevTheme = baseForm.theme;
+    const nextForm: UserSettingsDto = { ...baseForm, theme: nextTheme };
+    latestFormRef.current = nextForm;
     setForm(nextForm);
     setSettingsState(nextForm);
     try {
@@ -1048,11 +1061,13 @@ export default function ConfiguracoesPage() {
         notificationPreferences: updated.notificationPreferences ?? nextForm.notificationPreferences,
         blockedEntities: updated.blockedEntities ?? nextForm.blockedEntities,
       };
+      latestFormRef.current = merged;
       setForm(merged);
       setSettingsState(merged);
       applyTheme(merged.theme);
     } catch (err) {
       const rolledBack: UserSettingsDto = { ...nextForm, theme: prevTheme };
+      latestFormRef.current = rolledBack;
       setForm(rolledBack);
       setSettingsState(rolledBack);
       applyTheme(prevTheme);

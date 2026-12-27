@@ -196,8 +196,14 @@ export function TVSettingsView({
           };
         }
         const started = performance.now();
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
         try {
-          const resp = await fetch(manifestUrl, { method: 'GET', cache: 'no-store' });
+          const resp = await fetch(manifestUrl, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: controller.signal,
+          });
           const elapsed = Math.round(performance.now() - started);
           return {
             name: targetName,
@@ -210,6 +216,8 @@ export function TVSettingsView({
             status: match?.enabledForUser ? 'online' : 'offline',
             latencyMs: null,
           };
+        } finally {
+          clearTimeout(timeoutId);
         }
       }),
     );

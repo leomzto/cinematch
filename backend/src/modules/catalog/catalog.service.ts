@@ -490,47 +490,52 @@ export class CatalogService {
       take: 20,
     });
 
-    for (const season of seasons) {
-      const seasonDetails = await this.tmdb.getSeasonDetails(details.id, season.seasonNumber);
-      const episodesList = seasonDetails?.episodes ?? [];
-      if (!episodesList.length) continue;
+    for (let sIdx = 0; sIdx < seasons.length; sIdx += 4) {
+      const seasonBatch = seasons.slice(sIdx, sIdx + 4);
+      await Promise.all(
+        seasonBatch.map(async (season) => {
+          const seasonDetails = await this.tmdb.getSeasonDetails(details.id, season.seasonNumber);
+          const episodesList = seasonDetails?.episodes ?? [];
+          if (!episodesList.length) return;
 
-      for (let i = 0; i < episodesList.length; i += 10) {
-        await Promise.all(
-          episodesList.slice(i, i + 10).map((ep) =>
-            this.prisma.episode.upsert({
-              where: {
-                seasonId_episodeNumber: {
-                  seasonId: season.id,
-                  episodeNumber: ep.episode_number,
-                },
-              },
-              update: {
-                tmdbId: ep.id ?? null,
-                name: ep.name ?? null,
-                overview: ep.overview ?? null,
-                airDate: parseDateOnly(ep.air_date),
-                runtimeMinutes: ep.runtime ?? null,
-                stillPath: ep.still_path ?? null,
-                tmdbRating: ep.vote_average ?? null,
-                tmdbVoteCount: ep.vote_count ?? null,
-              },
-              create: {
-                seasonId: season.id,
-                tmdbId: ep.id ?? null,
-                episodeNumber: ep.episode_number,
-                name: ep.name ?? null,
-                overview: ep.overview ?? null,
-                airDate: parseDateOnly(ep.air_date),
-                runtimeMinutes: ep.runtime ?? null,
-                stillPath: ep.still_path ?? null,
-                tmdbRating: ep.vote_average ?? null,
-                tmdbVoteCount: ep.vote_count ?? null,
-              },
-            }),
-          ),
-        );
-      }
+          for (let i = 0; i < episodesList.length; i += 10) {
+            await Promise.all(
+              episodesList.slice(i, i + 10).map((ep) =>
+                this.prisma.episode.upsert({
+                  where: {
+                    seasonId_episodeNumber: {
+                      seasonId: season.id,
+                      episodeNumber: ep.episode_number,
+                    },
+                  },
+                  update: {
+                    tmdbId: ep.id ?? null,
+                    name: ep.name ?? null,
+                    overview: ep.overview ?? null,
+                    airDate: parseDateOnly(ep.air_date),
+                    runtimeMinutes: ep.runtime ?? null,
+                    stillPath: ep.still_path ?? null,
+                    tmdbRating: ep.vote_average ?? null,
+                    tmdbVoteCount: ep.vote_count ?? null,
+                  },
+                  create: {
+                    seasonId: season.id,
+                    tmdbId: ep.id ?? null,
+                    episodeNumber: ep.episode_number,
+                    name: ep.name ?? null,
+                    overview: ep.overview ?? null,
+                    airDate: parseDateOnly(ep.air_date),
+                    runtimeMinutes: ep.runtime ?? null,
+                    stillPath: ep.still_path ?? null,
+                    tmdbRating: ep.vote_average ?? null,
+                    tmdbVoteCount: ep.vote_count ?? null,
+                  },
+                }),
+              ),
+            );
+          }
+        }),
+      );
     }
 
     return content;

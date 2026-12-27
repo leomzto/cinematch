@@ -66,7 +66,9 @@ describe('AuthService & CORS', () => {
         });
 
       await expect(check('https://cinematch.app')).resolves.toBe(true);
-      await expect(check('https://cinematch-git-main.vercel.app')).resolves.toBe(true);
+      await expect(check('https://cinematch-azure.vercel.app')).resolves.toBe(true);
+      await expect(check('https://cinematch-git-main.vercel.app')).resolves.toBe(false);
+      await expect(check('https://claquet-evil.vercel.app')).resolves.toBe(false);
       await expect(check('http://192.168.1.42:3000')).resolves.toBe(false);
       await expect(check('http://cinematch.localhost:3000')).resolves.toBe(false);
       await expect(check('http://localhost:3000')).resolves.toBe(false);

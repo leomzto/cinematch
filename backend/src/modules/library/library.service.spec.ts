@@ -162,3 +162,107 @@ describe('LibraryService.listLibrary', () => {
     expect(result.items[0].id).toBe(1);
   });
 });
+
+describe('LibraryService.updateSession', () => {
+  it('NÃO marca UserContent.isWatched=true ao finalizar sessão de SERIES', async () => {
+    const upsertSpy = jest.fn();
+    const prismaMock = {
+      watchSession: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 's1',
+          userId: 'u1',
+          contentId: 500,
+          status: 'OPEN',
+          startedAt: new Date('2026-01-01T20:00:00Z'),
+          endedAt: null,
+          watchedAt: new Date('2026-01-01T20:00:00Z'),
+          hasTime: true,
+          rating: null,
+          note: null,
+        }),
+      },
+      $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          watchSession: {
+            update: jest.fn().mockResolvedValue({
+              id: 's1',
+              contentId: 500,
+              status: 'FINISHED',
+              watchedAt: new Date('2026-01-01T20:00:00Z'),
+              hasTime: true,
+              rating: null,
+              note: null,
+            }),
+            findMany: jest.fn().mockResolvedValue([]),
+          },
+          content: {
+            findUnique: jest.fn().mockResolvedValue({ type: 'SERIES' }),
+          },
+          userContent: {
+            findUnique: jest.fn().mockResolvedValue({ rating: null }),
+            upsert: upsertSpy,
+          },
+          activity: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new LibraryService(prismaMock);
+    await service.updateSession('u1', 's1', { status: 'FINISHED' });
+
+    expect(upsertSpy).not.toHaveBeenCalled();
+  });
+
+  it('marca UserContent.isWatched=true ao finalizar sessão de MOVIE', async () => {
+    const upsertSpy = jest.fn().mockResolvedValue({});
+    const prismaMock = {
+      watchSession: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 's2',
+          userId: 'u1',
+          contentId: 501,
+          status: 'OPEN',
+          startedAt: new Date('2026-01-01T20:00:00Z'),
+          endedAt: null,
+          watchedAt: new Date('2026-01-01T20:00:00Z'),
+          hasTime: true,
+          rating: 5,
+          note: null,
+        }),
+      },
+      $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          watchSession: {
+            update: jest.fn().mockResolvedValue({
+              id: 's2',
+              contentId: 501,
+              status: 'FINISHED',
+              watchedAt: new Date('2026-01-01T20:00:00Z'),
+              hasTime: true,
+              rating: 5,
+              note: null,
+            }),
+            findMany: jest.fn().mockResolvedValue([{ rating: 5 }]),
+          },
+          content: {
+            findUnique: jest.fn().mockResolvedValue({ type: 'MOVIE' }),
+          },
+          userContent: {
+            findUnique: jest.fn().mockResolvedValue(null),
+            upsert: upsertSpy,
+          },
+          activity: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new LibraryService(prismaMock);
+    await service.updateSession('u1', 's2', { status: 'FINISHED' });
+
+    expect(upsertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ isWatched: true, liked: true }),
+      }),
+    );
+  });
+});

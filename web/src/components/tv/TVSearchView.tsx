@@ -882,6 +882,9 @@ export function TVSearchView({
                   onClick={() => {
                     setProviderId(prov.id);
                     setProviderPickerOpen(false);
+                    setTimeout(() => {
+                      document.getElementById('tv-search-provider-btn')?.focus({ preventScroll: true });
+                    }, 20);
                   }}
                   className={`mr-2 mb-2 ${filterChipCls(providerId === prov.id)}`}
                 >

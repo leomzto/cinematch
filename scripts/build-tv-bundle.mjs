@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +10,14 @@ const tvAppConfig = path.join(repoRoot, 'tv', 'core', 'vite.config.ts');
 const distDir = path.join(repoRoot, 'tv', 'dist');
 
 console.log('[build-tv-bundle] Compilando bundle local 1:1 da interface /tv via Vite...');
-execSync(`npx vite build --config "${tvAppConfig}"`, {
+const buildResult = spawnSync('npx', ['vite', 'build', '--config', tvAppConfig], {
   cwd: repoRoot,
   stdio: 'inherit',
+  shell: process.platform === 'win32',
 });
+if (buildResult.status !== 0) {
+  process.exit(buildResult.status ?? 1);
+}
 
 function copyDirClean(src, dest, preserveNames = new Set()) {
   if (!fs.existsSync(dest)) {

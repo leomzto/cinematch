@@ -19,6 +19,7 @@ import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Modal } from '@/components/ui/Modal';
 import {
   cancelOfflineDownload,
   clearNativePreDownloadCache,
@@ -85,8 +86,14 @@ export default function OfflineDownloadsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    kind: 'cancel' | 'delete';
+    item: OfflineDownloadItem;
+  } | null>(null);
 
   const refreshData = useCallback(async () => {
+    setError(null);
     try {
       const [isSupported, stats] = await Promise.all([
         isOfflineDownloadSupported(),
@@ -101,6 +108,10 @@ export default function OfflineDownloadsPage() {
       } else {
         setItems([]);
       }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Não foi possível carregar os downloads offline.',
+      );
     } finally {
       setLoading(false);
     }
@@ -157,11 +168,14 @@ export default function OfflineDownloadsPage() {
   const handleClearCache = useCallback(async () => {
     setClearingCache(true);
     setFeedback(null);
+    setError(null);
     try {
       await clearNativePreDownloadCache();
       const nextStats = await getNativeCacheStats();
       setCacheStats(nextStats);
       setFeedback('Cache de pré-download temporário limpo com sucesso.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível limpar o cache.');
     } finally {
       setClearingCache(false);
     }
@@ -170,8 +184,11 @@ export default function OfflineDownloadsPage() {
   const handlePlay = useCallback(async (item: OfflineDownloadItem) => {
     setBusyId(item.id);
     setFeedback(null);
+    setError(null);
     try {
       await playOfflineDownload(item.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível iniciar a reprodução offline.');
     } finally {
       setBusyId(null);
     }
@@ -180,9 +197,12 @@ export default function OfflineDownloadsPage() {
   const handlePause = useCallback(
     async (item: OfflineDownloadItem) => {
       setBusyId(item.id);
+      setError(null);
       try {
         await pauseOfflineDownload(item.id);
         await refreshData();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Não foi possível pausar o download.');
       } finally {
         setBusyId(null);
       }
@@ -193,10 +213,13 @@ export default function OfflineDownloadsPage() {
   const handleCancel = useCallback(
     async (item: OfflineDownloadItem) => {
       setBusyId(item.id);
+      setError(null);
       try {
         await cancelOfflineDownload(item.id);
         setItems((prev) => prev.filter((x) => x.id !== item.id));
         setFeedback(`Download de "${item.title}" cancelado.`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Não foi possível cancelar o download.');
       } finally {
         setBusyId(null);
       }
@@ -208,6 +231,7 @@ export default function OfflineDownloadsPage() {
     async (item: OfflineDownloadItem) => {
       setBusyId(item.id);
       setFeedback(null);
+      setError(null);
       try {
         const restarted = await startOfflineDownload({
           id: item.id,
@@ -221,6 +245,8 @@ export default function OfflineDownloadsPage() {
           episode: item.episode,
         });
         setItems((prev) => prev.map((x) => (x.id === item.id ? restarted : x)));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Não foi possível retomar o download.');
       } finally {
         setBusyId(null);
       }
@@ -231,10 +257,13 @@ export default function OfflineDownloadsPage() {
   const handleDelete = useCallback(async (item: OfflineDownloadItem) => {
     setBusyId(item.id);
     setFeedback(null);
+    setError(null);
     try {
       await deleteOfflineDownload(item.id);
       setItems((prev) => prev.filter((x) => x.id !== item.id));
       setFeedback(`"${item.title}" removido dos downloads offline.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível excluir o download.');
     } finally {
       setBusyId(null);
     }
@@ -242,6 +271,7 @@ export default function OfflineDownloadsPage() {
 
   return (
     <div className="space-y-6">
+      {error ? <AlertBanner variant="error" message={error} /> : null}
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
@@ -493,7 +523,7 @@ export default function OfflineDownloadsPage() {
                           <Button
                             variant="secondary"
                             disabled={isBusy}
-                            onClick={() => void handleCancel(item)}
+                            onClick={() => setConfirmAction({ kind: 'cancel', item })}
                             className="gap-1.5 px-3 py-1.5 text-xs"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -568,7 +598,7 @@ export default function OfflineDownloadsPage() {
                             <Button
                               variant="secondary"
                               disabled={isBusy}
-                              onClick={() => void handleDelete(item)}
+                              onClick={() => setConfirmAction({ kind: 'delete', item })}
                               className="gap-1.5 px-3 py-1.5 text-xs"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -585,6 +615,40 @@ export default function OfflineDownloadsPage() {
           ) : null}
         </div>
       )}
+
+      <Modal
+        open={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        title={confirmAction?.kind === 'delete' ? 'Excluir download offline?' : 'Cancelar download?'}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-muted)]">
+            {confirmAction?.kind === 'delete'
+              ? `Tem certeza que deseja excluir "${confirmAction.item.title}" do armazenamento offline?`
+              : `Tem certeza que deseja cancelar o download de "${confirmAction?.item.title ?? ''}"?`}
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setConfirmAction(null)}>
+              Voltar
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const target = confirmAction;
+                setConfirmAction(null);
+                if (!target) return;
+                if (target.kind === 'delete') {
+                  void handleDelete(target.item);
+                } else {
+                  void handleCancel(target.item);
+                }
+              }}
+            >
+              Confirmar
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

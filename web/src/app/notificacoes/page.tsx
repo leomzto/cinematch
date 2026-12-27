@@ -144,9 +144,14 @@ export default function NotificacoesPage() {
   useEffect(() => {
     if (isAuthenticated) {
       void loadInbox();
+    }
+  }, [isAuthenticated, loadInbox]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
       void loadAlerts();
     }
-  }, [isAuthenticated, loadInbox, loadAlerts]);
+  }, [isAuthenticated, loadAlerts]);
 
   async function handleEvaluate() {
     setEvaluating(true);

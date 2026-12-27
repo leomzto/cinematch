@@ -115,8 +115,8 @@ public class NativePlayerActivity extends AppCompatActivity {
     private final Map<String, String> requestHeaders = new HashMap<>();
 
     private long pendingSeekMs = 0L;
-    private long lastKnownPositionMs = 0L;
-    private long lastKnownDurationMs = 0L;
+    private volatile long lastKnownPositionMs = 0L;
+    private volatile long lastKnownDurationMs = 0L;
     private boolean playbackCompleted = false;
     private boolean cacheEvicted = false;
     private boolean isUserSeeking = false;
@@ -368,6 +368,7 @@ public class NativePlayerActivity extends AppCompatActivity {
 
         seekBar = new SeekBar(this);
         seekBar.setMax(1000);
+        seekBar.setKeyProgressIncrement(2);
         seekBar.setFocusable(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             seekBar.setProgressTintList(ColorStateList.valueOf(Color.parseColor("#E50914")));
@@ -1195,7 +1196,22 @@ public class NativePlayerActivity extends AppCompatActivity {
     private void launchExternalPlayer(long resumePosMs) {
         pauseIfPlaying();
         Intent viewIntent = new Intent(Intent.ACTION_VIEW);
-        viewIntent.setDataAndType(Uri.parse(streamUrl), "video/*");
+        Uri targetUri = Uri.parse(streamUrl);
+        if ("file".equalsIgnoreCase(targetUri.getScheme()) && targetUri.getPath() != null) {
+            try {
+                java.io.File localFile = new java.io.File(targetUri.getPath());
+                targetUri = androidx.core.content.FileProvider.getUriForFile(
+                    this,
+                    BuildConfig.APPLICATION_ID + ".fileprovider",
+                    localFile
+                );
+                viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Throwable err) {
+                Toast.makeText(this, "Não foi possível abrir o arquivo offline no player externo.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+        viewIntent.setDataAndType(targetUri, "video/*");
         viewIntent.putExtra("position", (int) Math.min(Integer.MAX_VALUE, Math.max(0L, resumePosMs)));
         viewIntent.putExtra("title", TextUtils.isEmpty(titleText) ? "Claquet" : titleText);
         viewIntent.putExtra("return_result", true);
@@ -1328,6 +1344,7 @@ public class NativePlayerActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        mainHandler.removeCallbacks(progressPollRunnable);
         getCurrentPositionMs();
         getDurationMs();
         pauseIfPlaying();
@@ -1337,6 +1354,8 @@ public class NativePlayerActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         applyImmersiveMode();
+        mainHandler.removeCallbacks(progressPollRunnable);
+        mainHandler.post(progressPollRunnable);
     }
 
     @Override

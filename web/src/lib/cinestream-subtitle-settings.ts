@@ -256,8 +256,26 @@ export async function probeStreamSource(
       });
       if (!res.ok) return 'broken';
       const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-      if (contentType.includes('text/html')) return 'broken';
-      const headText = (await res.text()).slice(0, 512);
+      if (contentType.includes('text/html')) {
+        void res.body?.cancel().catch(() => {});
+        return 'broken';
+      }
+      let headText = '';
+      if (res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        while (headText.length < 512) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) {
+            headText += decoder.decode(value, { stream: true });
+          }
+        }
+        void reader.cancel().catch(() => {});
+        headText = headText.slice(0, 512);
+      } else {
+        headText = (await res.text()).slice(0, 512);
+      }
       if (/^\s*<!doctype html|^\s*<html/i.test(headText)) return 'broken';
       if (source.format === 'HLS' && !headText.includes('#EXTM3U')) return 'broken';
       if (source.format === 'DASH' && !/<MPD/i.test(headText)) return 'broken';

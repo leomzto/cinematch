@@ -8,7 +8,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
-      "includeFiles": "backend/dist/**,packages/database/dist/**,packages/database/prisma/schema.prisma,node_modules/.prisma/**,node_modules/@prisma/client/**"
+      "includeFiles": "backend/dist/**,packages/shared/dist/**,packages/database/dist/**,packages/database/prisma/schema.prisma,node_modules/.prisma/**,node_modules/@prisma/client/**"
     }
   },
   "rewrites": [
@@ -17,7 +17,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/api/(.*)",
+      "source": "/api/((?!app-version$|tmdb-image$).*)",
       "destination": "/api/index"
     }
   ]

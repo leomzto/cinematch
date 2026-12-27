@@ -9,12 +9,25 @@ const CACHE_VERSION = 'cinematch-v1';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 const OFFLINE_URL = '/offline.html';
+const MAX_ASSET_CACHE_ENTRIES = 120;
+
+async function trimAssetCache(cache) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length > MAX_ASSET_CACHE_ENTRIES) {
+      const excess = keys.length - MAX_ASSET_CACHE_ENTRIES;
+      await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
+    }
+  } catch {
+    // ignore
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((cache) => cache.add(OFFLINE_URL))
+      .then((cache) => cache.addAll([OFFLINE_URL, '/icons/icon-192.png']))
       .then(() => self.skipWaiting()),
   );
 });
@@ -65,7 +78,9 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(request);
         if (cached) return cached;
         const response = await fetch(request);
-        if (response.ok) cache.put(request, response.clone());
+        if (response.ok) {
+          cache.put(request, response.clone()).then(() => trimAssetCache(cache)).catch(() => {});
+        }
         return response;
       }),
     );
@@ -78,7 +93,9 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(request);
         const network = fetch(request)
           .then((response) => {
-            if (response.ok) cache.put(request, response.clone());
+            if (response.ok) {
+              cache.put(request, response.clone()).then(() => trimAssetCache(cache)).catch(() => {});
+            }
             return response;
           })
           .catch(() => cached);

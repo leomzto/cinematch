@@ -51,6 +51,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" suppressHydrationWarning className={`${manrope.variable} ${cormorant.variable}`}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('cinematch:theme');if(t==='LIGHT'||t==='DARK'||t==='SYSTEM'){document.documentElement.setAttribute('data-theme',t.toLowerCase());}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="antialiased selection:bg-[var(--primary-tint)] selection:text-[var(--text)]">
         <ClerkProvider
           signInUrl="/login"

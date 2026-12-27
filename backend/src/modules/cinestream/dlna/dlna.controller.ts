@@ -22,7 +22,7 @@ export class DlnaController {
   ) {}
 
   @Get('devices')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   async listDevices(@Res({ passthrough: true }) res: Response) {
     res.setHeader('Cache-Control', 'no-store');
     return this.dlnaService.discoverDevices();
@@ -50,7 +50,7 @@ export class DlnaController {
   }
 
   @Get('status/:deviceId')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   async getStatus(
     @Param('deviceId') deviceId: string,
     @Res({ passthrough: true }) res: Response,

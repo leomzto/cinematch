@@ -106,17 +106,18 @@ export class CinestreamAddonsController {
   }
 
   @Get('subtitles/proxy')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   async proxySubtitle(
     @Query('url') url: string | undefined,
     @Res() res: Response,
   ) {
-    if (!url || !url.trim()) {
-      throw new BadRequestException('Informe o parâmetro url da legenda.');
+    const trimmed = typeof url === 'string' ? url.trim() : '';
+    if (!trimmed || trimmed.length > 2048 || !/^https?:\/\//i.test(trimmed)) {
+      throw new BadRequestException('Informe uma URL http(s) válida da legenda.');
     }
-    const vtt = await this.addonSubtitles.fetchSubtitleAsVtt(url.trim());
+    const vtt = await this.addonSubtitles.fetchSubtitleAsVtt(trimmed);
     res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=7200');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
     res.setHeader('Access-Control-Allow-Origin', '*');
     return res.send(vtt);
   }

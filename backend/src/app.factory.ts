@@ -29,7 +29,7 @@ export async function createNestApp(expressInstance?: Express): Promise<NestExpr
   app.useLogger(logger);
 
   app.useBodyParser('json', {
-    limit: '5mb',
+    limit: '2mb',
     verify: (
       req: IncomingMessage & { rawBody?: Buffer },
       _res: ServerResponse,
@@ -38,7 +38,7 @@ export async function createNestApp(expressInstance?: Express): Promise<NestExpr
       req.rawBody = buf;
     },
   });
-  app.useBodyParser('urlencoded', { extended: true, limit: '5mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '2mb' });
 
   const config = app.get(ConfigService<AppEnv, true>);
   const corsOriginsRaw = config.get('CORS_ORIGIN', { infer: true });

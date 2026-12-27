@@ -18,10 +18,15 @@ export async function loadContentCardMap(
     return map;
   }
 
+  const translationLangs = Array.from(
+    new Set([preferredLanguage, 'pt-BR', 'en-US', 'en']),
+  );
   const contents = await prisma.content.findMany({
     where: { id: { in: uniqueIds } },
     include: {
-      translations: true,
+      translations: {
+        where: { language: { in: translationLangs } },
+      },
       genres: { include: { genre: true } },
     },
   });
@@ -40,8 +45,7 @@ export async function loadContentCardMap(
   const seriesDerivedRatingMap = new Map<number, number>();
 
   if (userId && contents.length > 0) {
-    const seriesIds = contents.filter((c) => c.type === 'SERIES').map((c) => c.id);
-    const [ucs, sessions, seriesSeasons] = await Promise.all([
+    const [ucs, sessions] = await Promise.all([
       prisma.userContent.findMany({
         where: { userId, contentId: { in: uniqueIds } },
         select: {
@@ -57,9 +61,25 @@ export async function loadContentCardMap(
         where: { userId, contentId: { in: uniqueIds } },
         select: { contentId: true, rating: true },
       }),
-      seriesIds.length > 0
-        ? prisma.season.findMany({
-            where: { seriesId: { in: seriesIds } },
+    ]);
+
+    for (const uc of ucs) {
+      userContentMap.set(uc.contentId, uc);
+    }
+    for (const s of sessions) {
+      const arr = sessionRatingsMap.get(s.contentId) ?? [];
+      arr.push(s.rating);
+      sessionRatingsMap.set(s.contentId, arr);
+    }
+
+    const seriesIdsNeedingDerivedRating = contents
+      .filter((c) => c.type === 'SERIES' && (userContentMap.get(c.id)?.rating ?? null) === null)
+      .map((c) => c.id);
+
+    const seriesSeasons =
+      seriesIdsNeedingDerivedRating.length > 0
+        ? await prisma.season.findMany({
+            where: { seriesId: { in: seriesIdsNeedingDerivedRating } },
             select: {
               seriesId: true,
               seasonNumber: true,
@@ -71,17 +91,7 @@ export async function loadContentCardMap(
               },
             },
           })
-        : Promise.resolve([]),
-    ]);
-
-    for (const uc of ucs) {
-      userContentMap.set(uc.contentId, uc);
-    }
-    for (const s of sessions) {
-      const arr = sessionRatingsMap.get(s.contentId) ?? [];
-      arr.push(s.rating);
-      sessionRatingsMap.set(s.contentId, arr);
-    }
+        : [];
 
     const seasonsBySeries = new Map<number, typeof seriesSeasons>();
     for (const season of seriesSeasons) {

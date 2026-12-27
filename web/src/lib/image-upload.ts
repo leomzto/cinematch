@@ -68,7 +68,7 @@ export async function compressImageFile(
       ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
       const quality = options.quality ?? 0.82;
       const output = canvas.toDataURL('image/webp', quality);
-      resolve(output.startsWith('data:image/') ? output : canvas.toDataURL('image/jpeg', quality));
+      resolve(output.startsWith('data:image/webp') ? output : canvas.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => resolve(rawDataUrl);
     img.src = rawDataUrl;

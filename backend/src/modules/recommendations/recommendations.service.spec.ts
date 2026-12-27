@@ -390,7 +390,7 @@ describe('RecommendationsService', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           userId: 'user-1',
-          isWatched: true,
+          OR: [{ isWatched: true }, { inWishlist: true }],
         }),
       }),
     );

@@ -133,7 +133,7 @@ describe('HomePage & Navegação Pública', () => {
 
     // Vitrine de populares carregada sem login com links para /conteudo/[id]
     await waitFor(() => {
-      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'ALL', limit: 12 });
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'ALL', limit: 5 });
     });
 
     const movieLinks = await screen.findAllByRole('link', { name: /Clube da Luta/i });
@@ -146,19 +146,19 @@ describe('HomePage & Navegação Pública', () => {
     render(<HomePage />);
 
     await waitFor(() => {
-      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'ALL', limit: 12 });
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'ALL', limit: 5 });
     });
 
     // Filtro Filmes
     fireEvent.click(screen.getByRole('button', { name: 'Filmes' }));
     await waitFor(() => {
-      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'MOVIE', limit: 12 });
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'MOVIE', limit: 5 });
     });
 
     // Filtro Séries
     fireEvent.click(screen.getByRole('button', { name: 'Séries' }));
     await waitFor(() => {
-      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'SERIES', limit: 12 });
+      expect(getPopularContentsMock).toHaveBeenCalledWith({ type: 'SERIES', limit: 5 });
     });
 
     // Prévia interativa ao vivo avança ao clicar em Gostei

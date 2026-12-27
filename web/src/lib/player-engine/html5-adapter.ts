@@ -324,8 +324,25 @@ export class Html5PlayerAdapter implements PlayerEngine {
       : null;
 
     if (textTracks && textTracks.length > 0) {
-      for (let i = 0; i < textTracks.length; i += 1) {
-        textTracks[i].mode = target && i === target.index ? 'showing' : 'disabled';
+      let matchedAny = false;
+      if (target) {
+        for (let i = 0; i < textTracks.length; i += 1) {
+          const tt = textTracks[i];
+          const sameLabel = tt.label && target.label && tt.label === target.label;
+          const sameLang =
+            !target.language || !tt.language || tt.language.toLowerCase() === target.language.toLowerCase();
+          if (sameLabel && sameLang) {
+            tt.mode = 'showing';
+            matchedAny = true;
+          } else {
+            tt.mode = 'disabled';
+          }
+        }
+      }
+      if (!matchedAny) {
+        for (let i = 0; i < textTracks.length; i += 1) {
+          textTracks[i].mode = target && i === target.index ? 'showing' : 'disabled';
+        }
       }
     }
 

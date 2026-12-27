@@ -12,6 +12,7 @@ import {
   isContentUnreleased,
   toContentCardDto,
 } from '../../common/content-helpers';
+import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { TmdbClient } from '../catalog/tmdb.client';
@@ -43,6 +44,7 @@ export class DiscoveryService {
     private readonly tmdb: TmdbClient,
     private readonly catalogService: CatalogService,
     @Optional() private readonly watchmodeService?: WatchmodeService,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   private buildCatalogWhere(
@@ -484,7 +486,7 @@ export class DiscoveryService {
       );
       if (tmdbIds.length === 0) return;
 
-      const slice = tmdbIds.slice(0, Math.min(maxToSync, 8));
+      const slice = tmdbIds.slice(0, Math.min(maxToSync, 4));
       for (const tmdbId of slice) {
         try {
           let existing = await this.prisma.content.findUnique({
@@ -549,9 +551,14 @@ export class DiscoveryService {
 
   private async tryReplenishFromTmdb(query: DiscoveryQueryDto, maxToSync: number) {
     try {
-      const needed = Math.max(1, Math.min(maxToSync, 20));
+      const needed = Math.max(1, Math.min(maxToSync, 12));
       const key = this.getReplenishKey(query);
-      const startPage = this.discoverPageCursor.get(key) ?? 1;
+      const redisCursorKey = `discovery:cursor:${key}`;
+      const remoteCursor = await this.redis?.getJson<number>(redisCursorKey);
+      const startPage =
+        typeof remoteCursor === 'number' && remoteCursor >= 1
+          ? remoteCursor
+          : (this.discoverPageCursor.get(key) ?? 1);
       const baseDiscoverParams: Record<string, string | number | undefined> = {
         sort_by: 'popularity.desc',
         with_genres: query.genreIds?.join(','),
@@ -570,7 +577,7 @@ export class DiscoveryService {
       }
 
       let synced = 0;
-      const maxPage = Math.min(500, startPage + 19);
+      const maxPage = Math.min(500, startPage + 3);
       for (let page = startPage; page <= maxPage && synced < needed; page += 1) {
         const res = await this.tmdb.discover(query.type, {
           ...baseDiscoverParams,
@@ -607,14 +614,13 @@ export class DiscoveryService {
           typeof res.total_pages === 'number' && page >= Math.min(res.total_pages, 500);
         if (exhaustedTotal) {
           this.discoverPageCursor.set(key, 1);
+          await this.redis?.setJson(`discovery:cursor:${key}`, 1, 3600);
           break;
         }
 
-        if (allMissingOnPage.length <= missingIds.length) {
-          this.discoverPageCursor.set(key, page + 1);
-        } else {
-          this.discoverPageCursor.set(key, page);
-        }
+        const nextPage = allMissingOnPage.length <= missingIds.length ? page + 1 : page;
+        this.discoverPageCursor.set(key, nextPage);
+        await this.redis?.setJson(`discovery:cursor:${key}`, nextPage, 3600);
       }
     } catch (err) {
       this.logger.debug(
@@ -676,26 +682,28 @@ export class DiscoveryService {
       signals.push({ dimension: 'FRANCHISE', refKey: String(f.franchiseId), delta: delta * 1.2 });
     }
 
-    for (const sig of signals) {
-      await tx.tasteWeight.upsert({
-        where: {
-          profileId_dimension_refKey: {
+    await Promise.all(
+      signals.map((sig) =>
+        tx.tasteWeight.upsert({
+          where: {
+            profileId_dimension_refKey: {
+              profileId: profile.id,
+              dimension: sig.dimension,
+              refKey: sig.refKey,
+            },
+          },
+          update: {
+            learnedWeight: { increment: sig.delta },
+          },
+          create: {
             profileId: profile.id,
             dimension: sig.dimension,
             refKey: sig.refKey,
+            learnedWeight: sig.delta,
           },
-        },
-        update: {
-          learnedWeight: { increment: sig.delta },
-        },
-        create: {
-          profileId: profile.id,
-          dimension: sig.dimension,
-          refKey: sig.refKey,
-          learnedWeight: sig.delta,
-        },
-      });
-    }
+        }),
+      ),
+    );
   }
 
   async swipe(userId: string, dto: SwipeBodyDto) {

@@ -374,6 +374,7 @@ export class SettingsService {
         await tx.userEpisodeProgress.deleteMany({ where: { userId } });
         await tx.userSeries.deleteMany({ where: { userId } });
         await tx.userSeasonRating.deleteMany({ where: { userId } });
+        await tx.cineStreamPlaybackProgress?.deleteMany({ where: { userId } });
         await tx.userContent.updateMany({
           where: { userId },
           data: {

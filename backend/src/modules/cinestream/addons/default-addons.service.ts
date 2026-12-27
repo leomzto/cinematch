@@ -80,7 +80,47 @@ export class DefaultAddonsService implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     if (process.env.NODE_ENV === 'test') return;
-    await this.ensureSynced();
+    try {
+      if (typeof this.prisma.cineStreamAddon?.findMany === 'function') {
+        const expectedKeys = GLOBAL_DEFAULT_ADDONS.map((spec) => spec.addonKey);
+        const existingRows = await this.prisma.cineStreamAddon.findMany({
+          where: { addonKey: { in: expectedKeys } },
+          select: { addonKey: true },
+        });
+        if (existingRows.length >= expectedKeys.length) {
+          this.syncedOnce = true;
+          if (process.env.VERCEL !== '1') {
+            void this.syncDefaults().catch((err) => {
+              this.logger.warn(
+                `Re-sincronização em segundo plano de add-ons padrão ignorada: ${
+                  err instanceof Error ? err.message : 'erro desconhecido'
+                }`,
+              );
+            });
+          }
+          return;
+        }
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Verificação inicial de add-ons padrão falhou, prosseguindo com sync curto: ${
+          err instanceof Error ? err.message : 'erro desconhecido'
+        }`,
+      );
+    }
+
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const bootCapPromise = new Promise<void>((resolve) => {
+      timeoutHandle = setTimeout(() => {
+        this.logger.warn('Tempo limite de boot (4s) atingido ao sincronizar add-ons padrão; continuando sem bloquear a API.');
+        resolve();
+      }, 4000);
+      if (typeof timeoutHandle.unref === 'function') {
+        timeoutHandle.unref();
+      }
+    });
+    await Promise.race([this.ensureSynced(), bootCapPromise]);
+    if (timeoutHandle) clearTimeout(timeoutHandle);
   }
 
   isSynced(): boolean {
@@ -122,97 +162,106 @@ export class DefaultAddonsService implements OnModuleInit {
     };
   }
 
-  async syncDefaults(): Promise<Array<{ addonKey: string; status: string }>> {
-    const results: Array<{ addonKey: string; status: string }> = [];
+  private async syncSingleDefault(
+    spec: GlobalAddonSeedSpec,
+  ): Promise<{ addonKey: string; status: string }> {
+    try {
+      const existing = await this.prisma.cineStreamAddon.findUnique({
+        where: { addonKey: spec.addonKey },
+      });
 
-    for (const spec of GLOBAL_DEFAULT_ADDONS) {
-      try {
-        const existing = await this.prisma.cineStreamAddon.findUnique({
-          where: { addonKey: spec.addonKey },
-        });
+      const targetUrl = process.env[spec.envVar]?.trim() || spec.defaultManifestUrl || '';
+      let manifest: StremioManifest = this.buildPlaceholderManifest(spec);
+      let manifestUrlEnc: string | null = existing?.manifestUrlEnc ?? null;
+      let manifestHost: string | null = existing?.manifestHost ?? null;
+      let status: 'ACTIVE' | 'PENDING_CONFIGURATION' | 'UNAVAILABLE' | 'BLOCKED' =
+        existing?.isBlocked ? 'BLOCKED' : 'PENDING_CONFIGURATION';
+      let lastError: string | null = null;
 
-        const targetUrl = process.env[spec.envVar]?.trim() || spec.defaultManifestUrl || '';
-        let manifest: StremioManifest = this.buildPlaceholderManifest(spec);
-        let manifestUrlEnc: string | null = existing?.manifestUrlEnc ?? null;
-        let manifestHost: string | null = existing?.manifestHost ?? null;
-        let status: 'ACTIVE' | 'PENDING_CONFIGURATION' | 'UNAVAILABLE' | 'BLOCKED' =
-          existing?.isBlocked ? 'BLOCKED' : 'PENDING_CONFIGURATION';
-        let lastError: string | null = null;
-
-        if (targetUrl) {
-          try {
-            const parsedUrl = await this.security.validateExternalUrl(targetUrl);
-            manifestUrlEnc = this.security.encryptSecret(targetUrl);
-            manifestHost = parsedUrl.hostname;
-            manifest = await this.manifestService.fetchAndValidateManifest(targetUrl, existing?.id);
-            if (!existing?.isBlocked) {
-              status = 'ACTIVE';
-            }
-          } catch (err) {
-            if (existing?.manifestCache) {
-              const cachedManifest = this.manifestService.parseCachedManifest(existing.manifestCache);
-              if (cachedManifest) manifest = cachedManifest;
-            }
-            status = existing?.isBlocked ? 'BLOCKED' : 'UNAVAILABLE';
-            lastError =
-              err instanceof Error ? err.message : `Falha ao validar ${spec.envVar}.`;
+      if (targetUrl) {
+        try {
+          const parsedUrl = await this.security.validateExternalUrl(targetUrl);
+          manifestUrlEnc = this.security.encryptSecret(targetUrl);
+          manifestHost = parsedUrl.hostname;
+          manifest = await this.manifestService.fetchAndValidateManifest(targetUrl, existing?.id);
+          if (!existing?.isBlocked) {
+            status = 'ACTIVE';
           }
-        } else if (!existing?.manifestUrlEnc) {
-          status = existing?.isBlocked ? 'BLOCKED' : 'PENDING_CONFIGURATION';
-          lastError = `Aguardando URL autorizada na variável ${spec.envVar}.`;
-        } else {
-          const cachedManifest = this.manifestService.parseCachedManifest(existing.manifestCache);
-          if (cachedManifest) manifest = cachedManifest;
-          status = existing.isBlocked ? 'BLOCKED' : 'ACTIVE';
+        } catch (err) {
+          if (existing?.manifestCache) {
+            const cachedManifest = this.manifestService.parseCachedManifest(existing.manifestCache);
+            if (cachedManifest) manifest = cachedManifest;
+          }
+          status = existing?.isBlocked ? 'BLOCKED' : 'UNAVAILABLE';
+          lastError =
+            err instanceof Error ? err.message : `Falha ao validar ${spec.envVar}.`;
         }
-
-        const upserted = await this.prisma.cineStreamAddon.upsert({
-          where: { addonKey: spec.addonKey },
-          create: {
-            addonKey: spec.addonKey,
-            manifestId: manifest.id,
-            name: manifest.name || spec.defaultName,
-            version: manifest.version || '0.0.0',
-            description: manifest.description ?? spec.defaultDescription,
-            logoUrl: manifest.logo ?? spec.fallbackLogoUrl ?? null,
-            protocol: 'STREMIO',
-            trustLevel: existing?.isBlocked ? 'BLOCKED' : 'GLOBAL_DEFAULT',
-            status,
-            isGlobalDefault: true,
-            isBlocked: existing?.isBlocked ?? false,
-            manifestUrlEnc,
-            manifestHost,
-            manifestCache: manifest as unknown as Prisma.InputJsonValue,
-            lastSyncedAt: new Date(),
-            lastError,
-          },
-          update: {
-            manifestId: manifest.id,
-            name: manifest.name || spec.defaultName,
-            version: manifest.version || '0.0.0',
-            description: manifest.description ?? spec.defaultDescription,
-            logoUrl: manifest.logo ?? spec.fallbackLogoUrl ?? null,
-            trustLevel: existing?.isBlocked ? 'BLOCKED' : 'GLOBAL_DEFAULT',
-            status,
-            isGlobalDefault: true,
-            ...(targetUrl ? { manifestUrlEnc, manifestHost } : {}),
-            manifestCache: manifest as unknown as Prisma.InputJsonValue,
-            lastSyncedAt: new Date(),
-            lastError,
-          },
-        });
-
-        this.cache.invalidateAddon(upserted.id);
-        results.push({ addonKey: spec.addonKey, status: upserted.status });
-      } catch (err) {
-        this.logger.warn(
-          `Erro isolado ao sincronizar add-on padrão ${spec.addonKey}: ${
-            err instanceof Error ? err.message : 'erro desconhecido'
-          }`,
-        );
-        results.push({ addonKey: spec.addonKey, status: 'UNAVAILABLE' });
+      } else if (!existing?.manifestUrlEnc) {
+        status = existing?.isBlocked ? 'BLOCKED' : 'PENDING_CONFIGURATION';
+        lastError = `Aguardando URL autorizada na variável ${spec.envVar}.`;
+      } else {
+        const cachedManifest = this.manifestService.parseCachedManifest(existing.manifestCache);
+        if (cachedManifest) manifest = cachedManifest;
+        status = existing.isBlocked ? 'BLOCKED' : 'ACTIVE';
       }
+
+      const upserted = await this.prisma.cineStreamAddon.upsert({
+        where: { addonKey: spec.addonKey },
+        create: {
+          addonKey: spec.addonKey,
+          manifestId: manifest.id,
+          name: manifest.name || spec.defaultName,
+          version: manifest.version || '0.0.0',
+          description: manifest.description ?? spec.defaultDescription,
+          logoUrl: manifest.logo ?? spec.fallbackLogoUrl ?? null,
+          protocol: 'STREMIO',
+          trustLevel: existing?.isBlocked ? 'BLOCKED' : 'GLOBAL_DEFAULT',
+          status,
+          isGlobalDefault: true,
+          isBlocked: existing?.isBlocked ?? false,
+          manifestUrlEnc,
+          manifestHost,
+          manifestCache: manifest as unknown as Prisma.InputJsonValue,
+          lastSyncedAt: new Date(),
+          lastError,
+        },
+        update: {
+          manifestId: manifest.id,
+          name: manifest.name || spec.defaultName,
+          version: manifest.version || '0.0.0',
+          description: manifest.description ?? spec.defaultDescription,
+          logoUrl: manifest.logo ?? spec.fallbackLogoUrl ?? null,
+          trustLevel: existing?.isBlocked ? 'BLOCKED' : 'GLOBAL_DEFAULT',
+          status,
+          isGlobalDefault: true,
+          ...(targetUrl ? { manifestUrlEnc, manifestHost } : {}),
+          manifestCache: manifest as unknown as Prisma.InputJsonValue,
+          lastSyncedAt: new Date(),
+          lastError,
+        },
+      });
+
+      this.cache.invalidateAddon(upserted.id);
+      return { addonKey: spec.addonKey, status: upserted.status };
+    } catch (err) {
+      this.logger.warn(
+        `Erro isolado ao sincronizar add-on padrão ${spec.addonKey}: ${
+          err instanceof Error ? err.message : 'erro desconhecido'
+        }`,
+      );
+      return { addonKey: spec.addonKey, status: 'UNAVAILABLE' };
     }
+  }
+
+  async syncDefaults(): Promise<Array<{ addonKey: string; status: string }>> {
+    const settled = await Promise.allSettled(
+      GLOBAL_DEFAULT_ADDONS.map((spec) => this.syncSingleDefault(spec)),
+    );
+    const results: Array<{ addonKey: string; status: string }> = settled.map((item, idx) =>
+      item.status === 'fulfilled'
+        ? item.value
+        : { addonKey: GLOBAL_DEFAULT_ADDONS[idx].addonKey, status: 'UNAVAILABLE' },
+    );
 
     try {
       if (

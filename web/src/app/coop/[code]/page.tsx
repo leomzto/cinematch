@@ -104,6 +104,9 @@ export default function CoopRoomPage() {
   const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const autoCloseRefreshTriggeredRef = useRef(false);
+  const lastAutoCloseKeyRef = useRef<string | null>(null);
+  const autoCloseRetriesRef = useRef(0);
+  const autoCloseRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Join prompt if user visits invite link directly without being in room
   const [joinAlias, setJoinAlias] = useState('');
@@ -142,7 +145,16 @@ export default function CoopRoomPage() {
         setServerClockOffsetMs(parsedServer - Date.now());
       }
     }
-    autoCloseRefreshTriggeredRef.current = false;
+    const nextAutoCloseKey = data.autoCloseAt ?? null;
+    if (data.status !== 'OPEN' || nextAutoCloseKey !== lastAutoCloseKeyRef.current) {
+      autoCloseRefreshTriggeredRef.current = false;
+      autoCloseRetriesRef.current = 0;
+      if (autoCloseRetryTimerRef.current !== null) {
+        clearTimeout(autoCloseRetryTimerRef.current);
+        autoCloseRetryTimerRef.current = null;
+      }
+    }
+    lastAutoCloseKeyRef.current = nextAutoCloseKey;
   }, []);
 
   const loadRoom = useCallback(
@@ -279,14 +291,36 @@ export default function CoopRoomPage() {
   }, [room?.status, room?.autoCloseAt, serverClockOffsetMs, nowMs]);
 
   useEffect(() => {
-    if (
-      room?.status === 'OPEN' &&
-      autoCloseRemainingMs === 0 &&
-      !autoCloseRefreshTriggeredRef.current
-    ) {
+    if (room?.status !== 'OPEN' || autoCloseRemainingMs !== 0) {
+      if (autoCloseRetryTimerRef.current !== null) {
+        clearTimeout(autoCloseRetryTimerRef.current);
+        autoCloseRetryTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (!autoCloseRefreshTriggeredRef.current) {
       autoCloseRefreshTriggeredRef.current = true;
       void loadRoom(true);
+      return;
     }
+
+    if (autoCloseRetriesRef.current >= 3 || autoCloseRetryTimerRef.current !== null) {
+      return;
+    }
+
+    autoCloseRetriesRef.current += 1;
+    autoCloseRetryTimerRef.current = setTimeout(() => {
+      autoCloseRetryTimerRef.current = null;
+      void loadRoom(true);
+    }, 5000);
+
+    return () => {
+      if (autoCloseRetryTimerRef.current !== null) {
+        clearTimeout(autoCloseRetryTimerRef.current);
+        autoCloseRetryTimerRef.current = null;
+      }
+    };
   }, [room?.status, autoCloseRemainingMs, loadRoom]);
 
   const activeParticipants = useMemo(

@@ -5,10 +5,12 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/optional-jwt-auth.guard';
@@ -55,9 +57,13 @@ export class CatalogController {
   @UseGuards(OptionalJwtAuthGuard)
   async getPopular(
     @Query(new ZodValidationPipe(popularContentsQuerySchema)) query: PopularContentsQueryDto,
+    @Req() req: Request,
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
+    if (req.headers.authorization && !user) {
+      throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+    }
     if (!user?.id) {
       res.setHeader('Cache-Control', 'public, s-maxage=180, stale-while-revalidate=600');
     } else {
@@ -79,8 +85,12 @@ export class CatalogController {
   @UseGuards(OptionalJwtAuthGuard)
   async getRelated(
     @Param('id', new ZodValidationPipe(contentIdParamSchema)) id: number,
+    @Req() req: Request,
     @CurrentUser() user?: AuthenticatedUser,
   ) {
+    if (req.headers.authorization && !user) {
+      throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+    }
     return this.catalogService.getRelatedContents(id, user?.id);
   }
 
@@ -88,9 +98,13 @@ export class CatalogController {
   @UseGuards(OptionalJwtAuthGuard)
   async getSeasons(
     @Param('id', new ZodValidationPipe(contentIdParamSchema)) id: number,
+    @Req() req: Request,
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
+    if (req.headers.authorization && !user) {
+      throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+    }
     if (!user?.id) {
       res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     } else {
@@ -103,9 +117,13 @@ export class CatalogController {
   @UseGuards(OptionalJwtAuthGuard)
   async getById(
     @Param('id', new ZodValidationPipe(contentIdParamSchema)) id: number,
+    @Req() req: Request,
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
+    if (req.headers.authorization && !user) {
+      throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+    }
     if (!user?.id) {
       res.setHeader('Cache-Control', 'public, s-maxage=180, stale-while-revalidate=600');
     } else {
