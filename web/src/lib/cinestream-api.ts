@@ -293,6 +293,27 @@ function removeFromProgressOutbox(key: string): void {
   }
 }
 
+function purgeContentFromProgressOutbox(contentId: number): void {
+  const current = loadProgressOutbox();
+  const next = current.filter((item) => item.entry.contentId !== contentId);
+  if (next.length !== current.length) {
+    saveProgressOutbox(next);
+  }
+}
+
+export function compareContinueWatchingOrder(
+  a: CinestreamContinueWatchingEntry,
+  b: CinestreamContinueWatchingEntry,
+): number {
+  const tsA = Number.isFinite(Date.parse(a.updatedAt)) ? Date.parse(a.updatedAt) : 0;
+  const tsB = Number.isFinite(Date.parse(b.updatedAt)) ? Date.parse(b.updatedAt) : 0;
+  if (tsB !== tsA) return tsB - tsA;
+  if (b.contentId !== a.contentId) return b.contentId - a.contentId;
+  const seasonDiff = (b.seasonNumber ?? 0) - (a.seasonNumber ?? 0);
+  if (seasonDiff !== 0) return seasonDiff;
+  return (b.episodeNumber ?? 0) - (a.episodeNumber ?? 0);
+}
+
 function removedProgressKey(contentId: number, userId?: string | null): string {
   return `${userId ?? 'anon'}:${contentId}`;
 }
@@ -399,7 +420,7 @@ function loadRawPlaybackProgressList(
           typeof (item as CinestreamContinueWatchingEntry).title === 'string' &&
           matchesUserScope((item as CinestreamContinueWatchingEntry).userId, userId),
       )
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      .sort(compareContinueWatchingOrder);
   } catch {
     return [];
   }
@@ -517,10 +538,12 @@ export function savePlaybackProgress(entry: CinestreamContinueWatchingEntry): vo
 export async function fetchRemotePlaybackProgress(): Promise<{
   items: CinestreamContinueWatchingEntry[];
   continueWatching: CinestreamContinueWatchingEntry[];
+  dismissedContentIds?: number[];
 }> {
   return apiRequest<{
     items: CinestreamContinueWatchingEntry[];
     continueWatching: CinestreamContinueWatchingEntry[];
+    dismissedContentIds?: number[];
   }>('/cinestream/progress', { cache: 'no-store' });
 }
 
@@ -600,23 +623,36 @@ function progressEntryKey(entry: CinestreamContinueWatchingEntry): string {
 export function mergeRemotePlaybackProgress(
   userId: string,
   remoteItems: CinestreamContinueWatchingEntry[],
+  dismissedContentIds: number[] = [],
 ): {
   continueWatching: CinestreamContinueWatchingEntry[];
   pendingSync: CinestreamContinueWatchingEntry[];
 } {
   if (typeof window === 'undefined') {
+    const dismissedSet = new Set(dismissedContentIds);
     const seen = new Set<number>();
-    const continueWatching = remoteItems.filter((item) => {
-      if (seen.has(item.contentId)) return false;
-      seen.add(item.contentId);
-      return true;
-    });
+    const continueWatching = remoteItems
+      .filter((item) => {
+        if (dismissedSet.has(item.contentId)) return false;
+        if (seen.has(item.contentId)) return false;
+        seen.add(item.contentId);
+        return true;
+      })
+      .sort(compareContinueWatchingOrder);
     return { continueWatching, pendingSync: [] };
   }
 
+  for (const dismissedId of dismissedContentIds) {
+    markRemovedProgress(dismissedId, userId);
+    purgeContentFromProgressOutbox(dismissedId);
+  }
+
+  const dismissedSet = new Set(dismissedContentIds);
   const allLocal = loadRawPlaybackProgressList();
   const otherUsersEntries = allLocal.filter((item) => (item.userId ?? null) !== userId);
-  const localUserEntries = allLocal.filter((item) => (item.userId ?? null) === userId);
+  const localUserEntries = allLocal.filter(
+    (item) => (item.userId ?? null) === userId && !dismissedSet.has(item.contentId),
+  );
   const removedMap = loadRemovedProgressMap();
 
   const remoteMap = new Map<string, CinestreamContinueWatchingEntry>();
@@ -633,7 +669,7 @@ export function mergeRemotePlaybackProgress(
     }
   }
   for (const item of remoteItems) {
-    if (pendingDeletes.includes(item.contentId)) {
+    if (pendingDeletes.includes(item.contentId) || dismissedSet.has(item.contentId)) {
       continue;
     }
     const removedAt = removedMap[removedProgressKey(item.contentId, userId)];
@@ -668,11 +704,9 @@ export function mergeRemotePlaybackProgress(
     }
   }
 
-  const nextUserEntries = Array.from(mergedMap.values()).sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  );
+  const nextUserEntries = Array.from(mergedMap.values()).sort(compareContinueWatchingOrder);
   const nextAll = [...nextUserEntries, ...otherUsersEntries]
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .sort(compareContinueWatchingOrder)
     .slice(0, 50);
 
   try {
@@ -694,6 +728,7 @@ export function removePlaybackProgress(
   if (typeof window === 'undefined') return [];
   const normalizedUserId = userId ?? null;
   markRemovedProgress(contentId, normalizedUserId);
+  purgeContentFromProgressOutbox(contentId);
   try {
     const current = loadRawPlaybackProgressList();
     const next = current.filter(

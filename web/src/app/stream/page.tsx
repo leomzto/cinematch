@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  Download,
   ExternalLink,
   MoreHorizontal,
   Play,
@@ -46,8 +47,14 @@ import {
   createSession,
   getTmdbBackdropUrl,
   getTmdbPosterUrl,
+  syncTmdbContent,
   updateLibraryItem,
 } from '@/lib/api';
+import { isOfflineDownloadSupported } from '@/lib/native-downloads';
+import {
+  startQuickMovieDownload,
+} from '@/lib/quick-download';
+import { TVSeriesDownloadModal } from '@/components/tv/TVSeriesDownloadModal';
 import { CLAQUET_STREAMING_CATALOG_SERVICES } from '@/lib/streaming-providers';
 import {
   getCinestreamAddonCatalog,
@@ -61,8 +68,10 @@ import {
 } from '@/lib/cinestream-addons-api';
 import {
   deleteRemotePlaybackProgress,
+  getCinestreamTitleDetail,
   fetchRemotePlaybackProgress,
   getCinestreamCatalog,
+  type CinestreamSeasonInfo,
   loadContinueWatchingList,
   mergeRemotePlaybackProgress,
   removePlaybackProgress,
@@ -133,17 +142,77 @@ function getAddonStatusBadge(addon: CinestreamAddonView): {
 function AddonPosterCard({
   item,
   showTypeBadge = false,
+  onLongPressActions,
 }: {
   item: CinestreamAddonCatalogItem;
   showTypeBadge?: boolean;
+  onLongPressActions?: (item: CinestreamAddonCatalogItem) => void;
 }) {
   const href = item.contentId
     ? `/stream/${item.contentId}`
     : `/descoberta?q=${encodeURIComponent(item.title)}`;
+  const timerRef = useRef<number | null>(null);
+  const startPointRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    startPointRef.current = null;
+  };
+
+  useEffect(() => () => clearTimer(), []);
+
+  function handlePointerDown(event: PointerEvent<HTMLAnchorElement>) {
+    if (!onLongPressActions) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    longPressTriggeredRef.current = false;
+    startPointRef.current = { x: event.clientX, y: event.clientY };
+    timerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(12);
+      }
+      onLongPressActions(item);
+      clearTimer();
+    }, CONTINUE_LONG_PRESS_MS);
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLAnchorElement>) {
+    if (!startPointRef.current) return;
+    const dx = Math.abs(event.clientX - startPointRef.current.x);
+    const dy = Math.abs(event.clientY - startPointRef.current.y);
+    if (dx > CONTINUE_MOVE_THRESHOLD_PX || dy > CONTINUE_MOVE_THRESHOLD_PX) {
+      clearTimer();
+    }
+  }
+
+  function handleContextMenu(event: MouseEvent<HTMLAnchorElement>) {
+    if (!onLongPressActions) return;
+    event.preventDefault();
+    clearTimer();
+    onLongPressActions(item);
+  }
+
+  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (longPressTriggeredRef.current) {
+      event.preventDefault();
+      longPressTriggeredRef.current = false;
+    }
+  }
 
   return (
     <Link
       href={href}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={clearTimer}
+      onPointerCancel={clearTimer}
+      onPointerLeave={clearTimer}
+      onContextMenu={handleContextMenu}
+      onClick={handleClick}
       className="group relative flex w-[148px] shrink-0 snap-start flex-col sm:w-[184px]"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[6px] bg-[#0a1222] transition-all duration-250 group-hover:scale-[1.03] group-hover:ring-2 group-hover:ring-white">
@@ -465,6 +534,83 @@ export default function CineStreamHomePage() {
   const [pendingLiked, setPendingLiked] = useState<boolean | null>(null);
   const [continueActionBusy, setContinueActionBusy] = useState(false);
   const [continueActionError, setContinueActionError] = useState<string | null>(null);
+  const [offlineSupported, setOfflineSupported] = useState(false);
+  const [quickCardTarget, setQuickCardTarget] = useState<CinestreamAddonCatalogItem | null>(null);
+  const [quickDownloadBusy, setQuickDownloadBusy] = useState(false);
+  const [seriesDownloadTarget, setSeriesDownloadTarget] = useState<{
+    contentId: number;
+    title: string;
+    posterPath?: string | null;
+    seasons: CinestreamSeasonInfo[];
+  } | null>(null);
+  const heroLongPressTimerRef = useRef<number | null>(null);
+  const heroStartPointRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    void isOfflineDownloadSupported()
+      .then((ok) => setOfflineSupported(ok))
+      .catch(() => setOfflineSupported(false));
+  }, []);
+
+  const clearHeroLongPress = () => {
+    if (heroLongPressTimerRef.current !== null) {
+      window.clearTimeout(heroLongPressTimerRef.current);
+      heroLongPressTimerRef.current = null;
+    }
+    heroStartPointRef.current = null;
+  };
+
+  const handleQuickDownloadItem = async (target: {
+    contentId?: number | null;
+    tmdbId?: number | null;
+    type: 'MOVIE' | 'SERIES';
+    title: string;
+    posterUrl?: string | null;
+  }) => {
+    if (quickDownloadBusy) return;
+    setQuickDownloadBusy(true);
+    try {
+      let resolvedId = target.contentId ?? 0;
+      if (!resolvedId && target.tmdbId && target.tmdbId > 0) {
+        const synced = await syncTmdbContent(target.type, target.tmdbId);
+        resolvedId = synced.id;
+      }
+      if (!resolvedId) {
+        setActionFeedback('Título indisponível para download rápido.');
+        return;
+      }
+
+      if (target.type === 'SERIES') {
+        const detail = await getCinestreamTitleDetail(resolvedId);
+        setQuickCardTarget(null);
+        setContinueActionTarget(null);
+        setSeriesDownloadTarget({
+          contentId: resolvedId,
+          title: target.title,
+          posterPath: detail.content?.posterPath ?? null,
+          seasons: detail.seasons ?? [],
+        });
+        return;
+      }
+
+      const res = await startQuickMovieDownload({
+        contentId: resolvedId,
+        title: target.title,
+        posterUrl: target.posterUrl ?? undefined,
+      });
+      setQuickCardTarget(null);
+      setContinueActionTarget(null);
+      setActionFeedback(
+        res.ok
+          ? `Download iniciado: "${target.title}".`
+          : res.error || 'Nenhuma fonte compatível para download.',
+      );
+    } catch {
+      setActionFeedback('Não foi possível iniciar o download agora.');
+    } finally {
+      setQuickDownloadBusy(false);
+    }
+  };
 
   const openContinueActions = (entry: CinestreamContinueWatchingEntry) => {
     setContinueActionTarget(entry);
@@ -563,6 +709,7 @@ export default function CineStreamHomePage() {
         const merged = mergeRemotePlaybackProgress(
           activeUserId,
           res.continueWatching ?? res.items ?? [],
+          res.dismissedContentIds ?? [],
         );
         setContinueList(merged.continueWatching);
         for (const pending of merged.pendingSync) {
@@ -1314,6 +1461,34 @@ export default function CineStreamHomePage() {
           {activeAddonHero ? (
             <section
               aria-label={`Destaque: ${activeAddonHero.title}`}
+              onPointerDown={(e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                clearHeroLongPress();
+                heroStartPointRef.current = { x: e.clientX, y: e.clientY };
+                heroLongPressTimerRef.current = window.setTimeout(() => {
+                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate(12);
+                  }
+                  setQuickCardTarget(activeAddonHero);
+                  clearHeroLongPress();
+                }, CONTINUE_LONG_PRESS_MS);
+              }}
+              onPointerMove={(e) => {
+                if (!heroStartPointRef.current) return;
+                if (
+                  Math.abs(e.clientX - heroStartPointRef.current.x) > CONTINUE_MOVE_THRESHOLD_PX ||
+                  Math.abs(e.clientY - heroStartPointRef.current.y) > CONTINUE_MOVE_THRESHOLD_PX
+                ) {
+                  clearHeroLongPress();
+                }
+              }}
+              onPointerUp={clearHeroLongPress}
+              onPointerCancel={clearHeroLongPress}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                clearHeroLongPress();
+                setQuickCardTarget(activeAddonHero);
+              }}
               className="relative overflow-hidden rounded-[12px] border border-white/10 bg-[#02060d] text-white shadow-[0_32px_80px_-24px_rgba(0,0,0,0.95)]"
             >
               {activeAddonHero.backdropUrl || activeAddonHero.posterUrl ? (
@@ -1468,6 +1643,7 @@ export default function CineStreamHomePage() {
                     <AddonPosterCard
                       key={`${item.addonKey}-${item.type}-${item.externalId}`}
                       item={item}
+                      onLongPressActions={(selected) => setQuickCardTarget(selected)}
                     />
                   ))}
                 </div>
@@ -1487,6 +1663,7 @@ export default function CineStreamHomePage() {
                   key={`${shelf.id}-${item.externalId}`}
                   item={item}
                   showTypeBadge={activeType === 'ALL' && shelf.id === 'watchlist'}
+                  onLongPressActions={(selected) => setQuickCardTarget(selected)}
                 />
               ))}
             </StreamCarouselRow>
@@ -1646,6 +1823,33 @@ export default function CineStreamHomePage() {
                   </span>
                 </Link>
 
+                {offlineSupported && (
+                  <button
+                    type="button"
+                    disabled={quickDownloadBusy}
+                    onClick={() =>
+                      void handleQuickDownloadItem({
+                        contentId: continueActionTarget.contentId,
+                        type: continueActionTarget.type,
+                        title: continueActionTarget.title,
+                        posterUrl: getTmdbPosterUrl(continueActionTarget.posterPath, 'w342'),
+                      })
+                    }
+                    className="flex w-full items-center justify-between rounded-[10px] border border-white/10 bg-white/[0.04] px-4 py-3 text-left text-sm font-semibold text-white transition-colors hover:border-[#0064FF] hover:bg-[#0064FF]/15 disabled:opacity-50"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Download className="h-4 w-4 text-[#60a5fa]" aria-hidden="true" />
+                      <span>
+                        {quickDownloadBusy
+                          ? 'Preparando download...'
+                          : continueActionTarget.type === 'SERIES'
+                            ? 'Baixar episódios / temporada'
+                            : 'Baixar'}
+                      </span>
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={continueActionBusy}
@@ -1741,6 +1945,94 @@ export default function CineStreamHomePage() {
           </div>
         ) : null}
       </Modal>
+      {/* Modal de ações rápidas por long-press (cards e banner mobile) */}
+      <Modal
+        open={Boolean(quickCardTarget)}
+        onClose={() => {
+          if (!quickDownloadBusy) setQuickCardTarget(null);
+        }}
+        title={quickCardTarget?.title ?? 'Ações rápidas'}
+        description={
+          quickCardTarget
+            ? quickCardTarget.type === 'SERIES'
+              ? 'Série · Escolha uma ação rápida'
+              : 'Filme · Escolha uma ação rápida'
+            : undefined
+        }
+        maxWidthClass="max-w-md"
+      >
+        {quickCardTarget ? (
+          <div className="space-y-2.5">
+            {offlineSupported && (
+              <button
+                type="button"
+                disabled={quickDownloadBusy}
+                onClick={() => void handleQuickDownloadItem(quickCardTarget)}
+                className="flex w-full items-center justify-between rounded-[10px] border border-[#0064FF]/40 bg-[#0064FF]/15 px-4 py-3 text-left text-sm font-bold text-white transition-colors hover:bg-[#0064FF]/25 disabled:opacity-50"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <Download className="h-4 w-4 text-[#60a5fa]" aria-hidden="true" />
+                  <span>
+                    {quickDownloadBusy
+                      ? 'Preparando download...'
+                      : quickCardTarget.type === 'SERIES'
+                        ? 'Baixar (episódio ou temporada)'
+                        : 'Baixar'}
+                  </span>
+                </span>
+              </button>
+            )}
+
+            <Link
+              href={
+                quickCardTarget.contentId
+                  ? `/stream/${quickCardTarget.contentId}`
+                  : `/descoberta?q=${encodeURIComponent(quickCardTarget.title)}`
+              }
+              onClick={() => setQuickCardTarget(null)}
+              className="flex w-full items-center justify-between rounded-[10px] border border-white/10 bg-white/[0.04] px-4 py-3 text-left text-sm font-semibold text-white transition-colors hover:border-white/30 hover:bg-white/10"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Play className="h-4 w-4 text-slate-300" aria-hidden="true" />
+                <span>Assistir agora</span>
+              </span>
+            </Link>
+
+            {quickCardTarget.contentId ? (
+              <Link
+                href={`/conteudo/${quickCardTarget.contentId}`}
+                onClick={() => setQuickCardTarget(null)}
+                className="flex w-full items-center justify-between rounded-[10px] border border-white/10 bg-white/[0.04] px-4 py-3 text-left text-sm font-semibold text-white transition-colors hover:border-white/30 hover:bg-white/10"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <ExternalLink className="h-4 w-4 text-slate-300" aria-hidden="true" />
+                  <span>Ver ficha completa</span>
+                </span>
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Modal seletor de download de série (por episódio ou temporada completa) */}
+      {seriesDownloadTarget ? (
+        <TVSeriesDownloadModal
+          item={{
+            id: seriesDownloadTarget.contentId,
+            tmdbId: seriesDownloadTarget.contentId,
+            type: 'SERIES',
+            title: seriesDownloadTarget.title,
+            posterPath: seriesDownloadTarget.posterPath ?? null,
+            backdropPath: null,
+            releaseYear: null,
+            tmdbRating: null,
+            effectiveBrAge: null,
+          } as unknown as import('@/components/tv/tv-types').TVCatalogRailItem}
+          seasons={seriesDownloadTarget.seasons}
+          onDownloadStarted={(msg) => setActionFeedback(msg)}
+          onClose={() => setSeriesDownloadTarget(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1645,6 +1645,7 @@ model CineStreamPlaybackProgress {
   positionSeconds Int         @default(0)
   durationSeconds Int         @default(0)
   completed       Boolean     @default(false)
+  dismissedAt     DateTime?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 

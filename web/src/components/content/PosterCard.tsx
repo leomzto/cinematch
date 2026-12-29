@@ -6,6 +6,8 @@ import { Check, Download, MoreHorizontal, Star, X } from 'lucide-react';
 import { getTmdbPosterUrl, syncTmdbContent } from '@/lib/api';
 import { isOfflineDownloadSupported } from '@/lib/native-downloads';
 import { startQuickMovieDownload } from '@/lib/quick-download';
+import { getCinestreamTitleDetail, type CinestreamSeasonInfo } from '@/lib/cinestream-api';
+import { TVSeriesDownloadModal } from '@/components/tv/TVSeriesDownloadModal';
 import type { ContentCardDto, LibraryItemDto } from '@/lib/types';
 
 export function libraryItemToContentCard(item: LibraryItemDto): ContentCardDto {
@@ -46,6 +48,11 @@ export function PosterCard({
   const [offlineSupported, setOfflineSupported] = useState(false);
   const [quickDownloadOpen, setQuickDownloadOpen] = useState(false);
   const [quickDownloadStatus, setQuickDownloadStatus] = useState<string | null>(null);
+  const [seriesDownloadTarget, setSeriesDownloadTarget] = useState<{
+    contentId: number;
+    title: string;
+    seasons: CinestreamSeasonInfo[];
+  } | null>(null);
   const timerRef = useRef<number | null>(null);
   const startPointRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -112,9 +119,22 @@ export function PosterCard({
     }
 
     if (item.type === 'SERIES') {
-      setQuickDownloadOpen(false);
-      if (resolvedId > 0 && typeof window !== 'undefined') {
-        window.location.assign(`/stream/${resolvedId}?download=1`);
+      if (resolvedId <= 0) {
+        setQuickDownloadStatus('Indisponível');
+        return;
+      }
+      setQuickDownloadStatus('Carregando...');
+      try {
+        const detail = await getCinestreamTitleDetail(resolvedId);
+        setQuickDownloadOpen(false);
+        setQuickDownloadStatus(null);
+        setSeriesDownloadTarget({
+          contentId: resolvedId,
+          title: item.title,
+          seasons: detail.seasons ?? [],
+        });
+      } catch {
+        setQuickDownloadStatus('Erro');
       }
       return;
     }
@@ -293,6 +313,24 @@ export function PosterCard({
               `${item.type === 'SERIES' ? 'Série' : 'Filme'}${item.releaseYear ? ` · ${item.releaseYear}` : ''}`}
           </p>
         </Link>
+      ) : null}
+
+      {seriesDownloadTarget ? (
+        <TVSeriesDownloadModal
+          item={{
+            id: seriesDownloadTarget.contentId,
+            tmdbId: item.tmdbId,
+            type: 'SERIES',
+            title: seriesDownloadTarget.title,
+            posterPath: item.posterPath,
+            backdropPath: null,
+            releaseYear: item.releaseYear ?? null,
+            tmdbRating: item.tmdbRating ?? null,
+            effectiveBrAge: item.effectiveBrAge ?? null,
+          } as unknown as import('@/components/tv/tv-types').TVCatalogRailItem}
+          seasons={seriesDownloadTarget.seasons}
+          onClose={() => setSeriesDownloadTarget(null)}
+        />
       ) : null}
     </div>
   );

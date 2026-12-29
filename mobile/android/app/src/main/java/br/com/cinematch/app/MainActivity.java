@@ -18,6 +18,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -27,6 +28,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginHandle;
 import java.lang.reflect.Method;
@@ -110,6 +112,8 @@ public class MainActivity extends BridgeActivity {
             settings.setSupportZoom(false);
             settings.setBuiltInZoomControls(false);
             settings.setDisplayZoomControls(false);
+            settings.setJavaScriptCanOpenWindowsAutomatically(false);
+            settings.setSupportMultipleWindows(false);
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setDomStorageEnabled(true);
             settings.setDatabaseEnabled(true);
@@ -126,6 +130,67 @@ public class MainActivity extends BridgeActivity {
                 "ClaquetNativeUpdater"
             );
             webView.addJavascriptInterface(new NativeAppBridge(), "ClaquetNativeApp");
+            if (getBridge() != null) {
+                getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                    private boolean handleTrailerNavigation(String rawUrl) {
+                        if (rawUrl == null || rawUrl.isEmpty()) return false;
+                        String lower = rawUrl.toLowerCase(java.util.Locale.ROOT);
+                        if (lower.startsWith("vnd.youtube:")) {
+                            return true;
+                        }
+                        if (
+                            lower.contains("youtube-nocookie.com/embed/") ||
+                            lower.contains("youtube.com/embed/") ||
+                            lower.contains("/tv/trailer")
+                        ) {
+                            return false;
+                        }
+                        if (
+                            lower.contains("youtube.com/watch") ||
+                            lower.contains("m.youtube.com") ||
+                            lower.contains("youtu.be/")
+                        ) {
+                            return true;
+                        }
+                        return false;
+                    }
+
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                        Uri url = request != null ? request.getUrl() : null;
+                        if (url != null && handleTrailerNavigation(url.toString())) {
+                            return true;
+                        }
+                        String urlStr = url != null ? url.toString().toLowerCase(java.util.Locale.ROOT) : "";
+                        if (
+                            urlStr.contains("youtube-nocookie.com/embed/") ||
+                            urlStr.contains("youtube.com/embed/") ||
+                            urlStr.contains("/tv/trailer")
+                        ) {
+                            return false;
+                        }
+                        return super.shouldOverrideUrlLoading(view, request);
+                    }
+
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                        if (handleTrailerNavigation(url)) {
+                            return true;
+                        }
+                        if (url != null) {
+                            String lower = url.toLowerCase(java.util.Locale.ROOT);
+                            if (
+                                lower.contains("youtube-nocookie.com/embed/") ||
+                                lower.contains("youtube.com/embed/") ||
+                                lower.contains("/tv/trailer")
+                            ) {
+                                return false;
+                            }
+                        }
+                        return super.shouldOverrideUrlLoading(view, url);
+                    }
+                });
+            }
         }
 
         // Fallback de segurança para garantir que a splash nativa nunca fique presa (>1500ms)

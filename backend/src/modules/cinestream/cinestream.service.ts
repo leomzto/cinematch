@@ -36,6 +36,7 @@ export interface CinestreamPlaybackProgressItemDto {
   positionSeconds: number;
   durationSeconds: number;
   completed: boolean;
+  dismissedAt?: string | null;
   updatedAt: string;
   seriesCompletionPercent?: number;
   watchedEpisodesCount?: number;
@@ -1340,7 +1341,7 @@ export class CinestreamService {
     const airedEpisodes: Array<{ seasonNumber: number; episodeNumber: number }> = [];
     for (const season of seasons) {
       for (const ep of season.episodes) {
-        if (ep.airDate && ep.airDate > now) continue;
+        if (!ep.airDate || ep.airDate > now) continue;
         airedEpisodes.push({
           seasonNumber: season.seasonNumber,
           episodeNumber: ep.episodeNumber,
@@ -1390,7 +1391,7 @@ export class CinestreamService {
     const airedEpisodes: Array<{ id: number; seasonNumber: number; episodeNumber: number }> = [];
     for (const season of seasons) {
       for (const ep of season.episodes) {
-        if (ep.airDate && ep.airDate > now) continue;
+        if (!ep.airDate || ep.airDate > now) continue;
         airedEpisodes.push({
           id: ep.id,
           seasonNumber: season.seasonNumber,
@@ -1444,6 +1445,7 @@ export class CinestreamService {
     positionSeconds: number;
     durationSeconds: number;
     completed: boolean;
+    dismissedAt?: Date | null;
     updatedAt: Date;
   }): CinestreamPlaybackProgressItemDto {
     return {
@@ -1458,21 +1460,48 @@ export class CinestreamService {
       positionSeconds: row.positionSeconds,
       durationSeconds: row.durationSeconds,
       completed: row.completed,
+      dismissedAt: row.dismissedAt ? row.dismissedAt.toISOString() : null,
       updatedAt: row.updatedAt.toISOString(),
     };
+  }
+
+  private compareProgressDesc(
+    a: CinestreamPlaybackProgressItemDto,
+    b: CinestreamPlaybackProgressItemDto,
+  ): number {
+    const diff = new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+    if (diff !== 0) return diff;
+    if (b.contentId !== a.contentId) return b.contentId - a.contentId;
+    const seasonDiff = (b.seasonNumber ?? 0) - (a.seasonNumber ?? 0);
+    if (seasonDiff !== 0) return seasonDiff;
+    return (b.episodeNumber ?? 0) - (a.episodeNumber ?? 0);
   }
 
   async listPlaybackProgress(userId: string): Promise<{
     items: CinestreamPlaybackProgressItemDto[];
     continueWatching: CinestreamPlaybackProgressItemDto[];
+    dismissedContentIds: number[];
   }> {
     const rows = await this.prisma.cineStreamPlaybackProgress.findMany({
       where: { userId },
-      orderBy: { updatedAt: 'desc' },
-      take: 50,
+      orderBy: [{ updatedAt: 'desc' }, { contentId: 'desc' }, { id: 'desc' }],
+      take: 80,
     });
 
-    const items = rows.map((row) => this.toPlaybackProgressDto(row));
+    const dismissedAtByContentId = new Map<number, Date>();
+    for (const row of rows) {
+      if (row.dismissedAt) {
+        const prev = dismissedAtByContentId.get(row.contentId);
+        if (!prev || row.dismissedAt > prev) {
+          dismissedAtByContentId.set(row.contentId, row.dismissedAt);
+        }
+      }
+    }
+
+    const activeRows = rows.filter((row) => !row.dismissedAt && !dismissedAtByContentId.has(row.contentId));
+    const items = activeRows
+      .map((row) => this.toPlaybackProgressDto(row))
+      .sort((a, b) => this.compareProgressDesc(a, b));
     const seenContentIds = new Set<number>();
     const continueWatching: CinestreamPlaybackProgressItemDto[] = [];
 
@@ -1538,6 +1567,7 @@ export class CinestreamService {
         totalAiredEpisodes: number;
         completionPercent: number;
         nextEpisode: { seasonNumber: number; episodeNumber: number } | null;
+        nextEpisodeAirDate: Date | null;
         title: string;
         posterPath: string | null;
         backdropPath: string | null;
@@ -1549,16 +1579,18 @@ export class CinestreamService {
         let watchedCount = 0;
         let totalAired = 0;
         let nextEpisode: { seasonNumber: number; episodeNumber: number } | null = null;
+        let nextEpisodeAirDate: Date | null = null;
 
         for (const s of us.series?.seasons ?? []) {
           for (const ep of s.episodes ?? []) {
-            if (ep.airDate && ep.airDate > now) continue;
+            if (!ep.airDate || ep.airDate > now) continue;
             totalAired += 1;
             const isWatched = (ep.userProgress?.length ?? 0) > 0;
             if (isWatched) {
               watchedCount += 1;
             } else if (!nextEpisode) {
               nextEpisode = { seasonNumber: s.seasonNumber, episodeNumber: ep.episodeNumber };
+              nextEpisodeAirDate = ep.airDate;
             }
           }
         }
@@ -1579,6 +1611,7 @@ export class CinestreamService {
           totalAiredEpisodes: totalAired,
           completionPercent,
           nextEpisode,
+          nextEpisodeAirDate,
           title: ptTitle,
           posterPath: c?.posterPath ?? null,
           backdropPath: c?.backdropPath ?? null,
@@ -1629,8 +1662,8 @@ export class CinestreamService {
                 durationSeconds: 0,
                 completed: false,
               });
-              continue;
             }
+            continue;
           }
           reconciled.push(item);
           continue;
@@ -1644,6 +1677,10 @@ export class CinestreamService {
           continue;
         }
 
+        if (!state.nextEpisode) {
+          continue;
+        }
+
         const baseWithMetrics: CinestreamPlaybackProgressItemDto = {
           ...item,
           seriesCompletionPercent: state.completionPercent,
@@ -1652,26 +1689,22 @@ export class CinestreamService {
           seriesStatus: state.status,
         };
 
-        if (state.nextEpisode) {
-          const curS = item.seasonNumber ?? 0;
-          const curE = item.episodeNumber ?? 0;
-          const isBehindNext =
-            item.completed ||
-            curS === 0 ||
-            curS < state.nextEpisode.seasonNumber ||
-            (curS === state.nextEpisode.seasonNumber && curE < state.nextEpisode.episodeNumber);
-          if (isBehindNext) {
-            reconciled.push({
-              ...baseWithMetrics,
-              seasonNumber: state.nextEpisode.seasonNumber,
-              episodeNumber: state.nextEpisode.episodeNumber,
-              positionSeconds: 0,
-              durationSeconds: 0,
-              completed: false,
-            });
-          } else {
-            reconciled.push(baseWithMetrics);
-          }
+        const curS = item.seasonNumber ?? 0;
+        const curE = item.episodeNumber ?? 0;
+        const isBehindNext =
+          item.completed ||
+          curS === 0 ||
+          curS < state.nextEpisode.seasonNumber ||
+          (curS === state.nextEpisode.seasonNumber && curE < state.nextEpisode.episodeNumber);
+        if (isBehindNext) {
+          reconciled.push({
+            ...baseWithMetrics,
+            seasonNumber: state.nextEpisode.seasonNumber,
+            episodeNumber: state.nextEpisode.episodeNumber,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+          });
         } else {
           reconciled.push(baseWithMetrics);
         }
@@ -1680,6 +1713,10 @@ export class CinestreamService {
       for (const [seriesId, state] of seriesStateMap.entries()) {
         if (seenSeriesIds.has(seriesId)) continue;
         if (state.status !== 'WATCHING' || !state.nextEpisode || !state.title) continue;
+        const dismissedAt = dismissedAtByContentId.get(seriesId);
+        if (dismissedAt && (!state.nextEpisodeAirDate || state.nextEpisodeAirDate <= dismissedAt)) {
+          continue;
+        }
         reconciled.push({
           userId,
           contentId: seriesId,
@@ -1700,13 +1737,16 @@ export class CinestreamService {
         });
       }
 
-      reconciled.sort(
-        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-      );
+      reconciled.sort((a, b) => this.compareProgressDesc(a, b));
 
-      return { items, continueWatching: reconciled.slice(0, 24) };
+      return {
+        items,
+        continueWatching: reconciled.slice(0, 24),
+        dismissedContentIds: Array.from(dismissedAtByContentId.keys()),
+      };
     }
 
+    const fallbackFiltered: CinestreamPlaybackProgressItemDto[] = [];
     for (let i = 0; i < continueWatching.length; i += 1) {
       const item = continueWatching[i];
       if (
@@ -1721,19 +1761,26 @@ export class CinestreamService {
           item.episodeNumber,
         );
         if (nextEpisode) {
-          continueWatching[i] = {
+          fallbackFiltered.push({
             ...item,
             seasonNumber: nextEpisode.seasonNumber,
             episodeNumber: nextEpisode.episodeNumber,
             positionSeconds: 0,
             durationSeconds: 0,
             completed: false,
-          };
+          });
         }
+        continue;
       }
+      fallbackFiltered.push(item);
     }
 
-    return { items, continueWatching };
+    fallbackFiltered.sort((a, b) => this.compareProgressDesc(a, b));
+    return {
+      items,
+      continueWatching: fallbackFiltered.slice(0, 24),
+      dismissedContentIds: Array.from(dismissedAtByContentId.keys()),
+    };
   }
 
   async upsertPlaybackProgress(
@@ -1767,6 +1814,14 @@ export class CinestreamService {
       });
       if (existingProgress) {
         if (
+          existingProgress.dismissedAt &&
+          typeof dto.clientUpdatedAt === 'number' &&
+          Number.isFinite(dto.clientUpdatedAt) &&
+          dto.clientUpdatedAt <= existingProgress.dismissedAt.getTime()
+        ) {
+          return { item: this.toPlaybackProgressDto(existingProgress) };
+        }
+        if (
           typeof dto.clientUpdatedAt === 'number' &&
           Number.isFinite(dto.clientUpdatedAt) &&
           existingProgress.updatedAt.getTime() > dto.clientUpdatedAt + 2000
@@ -1782,6 +1837,13 @@ export class CinestreamService {
           return { item: this.toPlaybackProgressDto(existingProgress) };
         }
       }
+    }
+
+    if (typeof this.prisma.cineStreamPlaybackProgress?.updateMany === 'function') {
+      await this.prisma.cineStreamPlaybackProgress.updateMany({
+        where: { userId, contentId: dto.contentId, dismissedAt: { not: null } },
+        data: { dismissedAt: null },
+      });
     }
 
     const saved = await this.prisma.cineStreamPlaybackProgress.upsert({
@@ -1805,6 +1867,7 @@ export class CinestreamService {
         positionSeconds: dto.positionSeconds,
         durationSeconds: dto.durationSeconds,
         completed: isFinished,
+        dismissedAt: null,
       },
       update: {
         mediaType: dto.type,
@@ -1814,6 +1877,7 @@ export class CinestreamService {
         positionSeconds: dto.positionSeconds,
         durationSeconds: dto.durationSeconds,
         completed: isFinished,
+        dismissedAt: null,
       },
     });
 
@@ -2032,6 +2096,7 @@ export class CinestreamService {
             positionSeconds: 0,
             durationSeconds: 0,
             completed: false,
+            dismissedAt: null,
             updatedAt: nextUpdatedAt,
           },
           update: {
@@ -2039,6 +2104,7 @@ export class CinestreamService {
             title: dto.title,
             posterPath: dto.posterPath ?? null,
             backdropPath: dto.backdropPath ?? null,
+            dismissedAt: null,
             updatedAt: nextUpdatedAt,
           },
         });
@@ -2135,10 +2201,58 @@ export class CinestreamService {
   async deletePlaybackProgress(
     userId: string,
     contentId: number,
-  ): Promise<{ removed: true; contentId: number }> {
-    await this.prisma.cineStreamPlaybackProgress.deleteMany({
-      where: { userId, contentId },
-    });
+  ): Promise<{ removed: true; contentId: number; dismissedAt: string }> {
+    const now = new Date();
+    let updatedCount = 0;
+
+    if (typeof this.prisma.cineStreamPlaybackProgress?.updateMany === 'function') {
+      const updated = await this.prisma.cineStreamPlaybackProgress.updateMany({
+        where: { userId, contentId },
+        data: { dismissedAt: now },
+      });
+      updatedCount = updated?.count ?? 0;
+    }
+
+    if (
+      updatedCount === 0 &&
+      typeof this.prisma.cineStreamPlaybackProgress?.upsert === 'function' &&
+      typeof this.prisma.content?.findUnique === 'function'
+    ) {
+      const content = await this.prisma.content.findUnique({
+        where: { id: contentId },
+        select: { id: true, type: true, originalTitle: true, posterPath: true, backdropPath: true },
+      });
+      if (content) {
+        await this.prisma.cineStreamPlaybackProgress.upsert({
+          where: {
+            userId_contentId_seasonNumber_episodeNumber: {
+              userId,
+              contentId,
+              seasonNumber: 0,
+              episodeNumber: 0,
+            },
+          },
+          create: {
+            userId,
+            contentId,
+            mediaType: content.type,
+            title: content.originalTitle,
+            posterPath: content.posterPath ?? null,
+            backdropPath: content.backdropPath ?? null,
+            seasonNumber: 0,
+            episodeNumber: 0,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+            dismissedAt: now,
+          },
+          update: {
+            dismissedAt: now,
+          },
+        });
+      }
+    }
+
     // Evita que a reconciliação com userSeries ressuscite a série em Continuar Assistindo após remoção explícita
     if (typeof this.prisma.userSeries?.updateMany === 'function') {
       await this.prisma.userSeries.updateMany({
@@ -2146,7 +2260,7 @@ export class CinestreamService {
         data: { status: 'PAUSED' },
       });
     }
-    return { removed: true, contentId };
+    return { removed: true, contentId, dismissedAt: now.toISOString() };
   }
 
   async getIntroMarkers(

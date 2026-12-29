@@ -64,8 +64,8 @@ describe('CinestreamService Playback Progress Sync', () => {
 
     expect(findMany).toHaveBeenCalledWith({
       where: { userId: 'user-1' },
-      orderBy: { updatedAt: 'desc' },
-      take: 50,
+      orderBy: [{ updatedAt: 'desc' }, { contentId: 'desc' }, { id: 'desc' }],
+      take: 80,
     });
     expect(result.items).toHaveLength(3);
     expect(result.continueWatching).toHaveLength(2);
@@ -166,20 +166,21 @@ describe('CinestreamService Playback Progress Sync', () => {
   });
 
   it('remove todos os registros de progresso do usuário para um contentId', async () => {
-    const deleteMany = jest.fn().mockResolvedValue({ count: 2 });
+    const updateMany = jest.fn().mockResolvedValue({ count: 2 });
     const prismaMock = {
       cineStreamPlaybackProgress: {
-        deleteMany,
+        updateMany,
       },
     } as unknown as PrismaService;
 
     const service = new CinestreamService(prismaMock, new ProviderManagerService());
     const result = await service.deletePlaybackProgress('user-1', 2522);
 
-    expect(deleteMany).toHaveBeenCalledWith({
+    expect(updateMany).toHaveBeenCalledWith({
       where: { userId: 'user-1', contentId: 2522 },
+      data: { dismissedAt: expect.any(Date) },
     });
-    expect(result).toEqual({ removed: true, contentId: 2522 });
+    expect(result).toMatchObject({ removed: true, contentId: 2522 });
   });
 
   it('avança para 0% do próximo episódio e mantém WATCHING ao concluir episódio não-final de série', async () => {
