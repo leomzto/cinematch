@@ -352,6 +352,8 @@ model Content {
   coopChosenIn         CoopRound[]      @relation("CoopChosen")
   coverOfCollections   Collection[]     @relation("CollectionCoverContent")
   cinestreamPlaybackProgress CineStreamPlaybackProgress[]
+  titleReviews         TitleReview[]
+  cinePartySessions    CinePartySession[]
 
   @@unique([type, tmdbId])
   @@index([type, releaseYear])
@@ -698,6 +700,9 @@ model User {
   cinestreamAddons        CineStreamAddon[]
   cinestreamAddonPrefs    UserCineStreamAddonPreference[]
   cinestreamPlaybackProgress CineStreamPlaybackProgress[]
+  householdProfiles       HouseholdProfile[]
+  titleReviews            TitleReview[]
+  cinePartySessions       CinePartySession[]
 
 }
 
@@ -1670,4 +1675,60 @@ model CollectionCoverBlob {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("collection_cover_blobs")
+}
+
+model HouseholdProfile {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String   @db.VarChar(40)
+  avatarKey String   @default("classic") @map("avatar_key") @db.VarChar(32)
+  isKids    Boolean  @default(false) @map("is_kids")
+  maxBrAge  Int?     @map("max_br_age")
+  pinHash   String?  @map("pin_hash")
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("household_profiles")
+}
+
+model TitleReview {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  contentId  Int      @map("content_id")
+  rating     Int?
+  body       String
+  hasSpoiler Boolean  @default(false) @map("has_spoiler")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contentId])
+  @@index([contentId, createdAt(sort: Desc)])
+  @@map("title_reviews")
+}
+
+model CinePartySession {
+  code            String   @id @db.VarChar(12)
+  hostUserId      String   @map("host_user_id") @db.Uuid
+  contentId       Int      @map("content_id")
+  seasonNumber    Int?     @map("season_number")
+  episodeNumber   Int?     @map("episode_number")
+  isPlaying       Boolean  @default(false) @map("is_playing")
+  positionSeconds Float    @default(0) @map("position_seconds")
+  lastReaction    String?  @map("last_reaction") @db.VarChar(32)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(6)
+
+  host    User    @relation(fields: [hostUserId], references: [id], onDelete: Cascade)
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@index([hostUserId])
+  @@index([expiresAt])
+  @@map("cineparty_sessions")
 }

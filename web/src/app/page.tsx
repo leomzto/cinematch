@@ -35,6 +35,7 @@ import {
   getTmdbPosterUrl,
   getTrends,
 } from '@/lib/api';
+import { getSocialFeed, type SocialFeedItemDto } from '@/lib/social-api';
 import type {
   ContentCardDto,
   ContentType,
@@ -122,6 +123,7 @@ export default function HomePage() {
   const [collectionsCount, setCollectionsCount] = useState<number | null>(null);
   const [releaseAlerts, setReleaseAlerts] = useState<ReleaseAlertItemDto[]>([]);
   const [trendingPreview, setTrendingPreview] = useState<TrendContentItemDto[]>([]);
+  const [socialFeed, setSocialFeed] = useState<SocialFeedItemDto[]>([]);
   const [quickActionItem, setQuickActionItem] = useState<ContentCardDto | null>(null);
 
   const loadPopular = useCallback(async (type: PopularFilterType) => {
@@ -182,7 +184,7 @@ export default function HomePage() {
     let cancelled = false;
 
     async function loadDashboardData() {
-      const [statsRes, recsRes, timelineRes, colsRes, alertsRes, trendsRes] = await Promise.all([
+      const [statsRes, recsRes, timelineRes, colsRes, alertsRes, trendsRes, feedRes] = await Promise.all([
         typeof getStatsOverview === 'function' ? getStatsOverview().catch(() => null) : null,
         typeof getRecommendations === 'function' ? getRecommendations().catch(() => null) : null,
         typeof getTimeline === 'function'
@@ -195,6 +197,9 @@ export default function HomePage() {
         typeof getTrends === 'function'
           ? getTrends({ type: 'ALL', category: 'TRENDING', limit: 6 }).catch(() => null)
           : null,
+        typeof getSocialFeed === 'function'
+          ? getSocialFeed(6).catch(() => ({ items: [] }))
+          : { items: [] },
       ]);
 
       if (cancelled) return;
@@ -219,6 +224,9 @@ export default function HomePage() {
       }
       if (trendsRes?.sections?.trending?.items) {
         setTrendingPreview(trendsRes.sections.trending.items.slice(0, 6));
+      }
+      if (Array.isArray(feedRes?.items)) {
+        setSocialFeed(feedRes.items);
       }
     }
 
@@ -628,6 +636,49 @@ export default function HomePage() {
                   }
                   onQuickActions={setQuickActionItem}
                 />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {socialFeed.length > 0 ? (
+          <section className="space-y-4 border-t border-[var(--border)] pt-7">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-[24px] font-medium text-[var(--text)]">
+                  Feed dos Amigos
+                </h2>
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  Resenhas e atividades recentes de quem você segue.
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {socialFeed.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[var(--text)]">
+                      {item.user.displayName || `@${item.user.username}`}
+                    </span>
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      {item.kind === 'review' ? 'Resenha' : item.activityType}
+                    </span>
+                  </div>
+                  {item.content ? (
+                    <Link
+                      href={`/conteudo/${item.content.id}`}
+                      className="block text-sm font-medium text-[var(--primary)] hover:underline"
+                    >
+                      {item.content.title}
+                    </Link>
+                  ) : null}
+                  {item.text ? (
+                    <p className="line-clamp-2 text-xs text-[var(--text-muted)]">{item.text}</p>
+                  ) : null}
+                </div>
               ))}
             </div>
           </section>

@@ -40,6 +40,7 @@ import {
   MAX_RATING_BUCKETS,
 } from '@claquet/shared';
 import { AlertBanner } from '@/components/ui/AlertBanner';
+import { getTitleReviews, upsertTitleReview, type TitleReviewsResponse } from '@/lib/social-api';
 import { Badge } from '@/components/ui/Badge';
 import { BrAgeBadge } from '@/components/ui/BrAgeBadge';
 import { Button } from '@/components/ui/Button';
@@ -251,6 +252,12 @@ export default function ConteudoDetailPage() {
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [synopsisExpanded, setSynopsisExpanded] = useState(false);
   const [reviewPanelExpanded, setReviewPanelExpanded] = useState(true);
+  const [reviewsData, setReviewsData] = useState<TitleReviewsResponse | null>(null);
+  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
+  const [reviewBody, setReviewBody] = useState('');
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewHasSpoiler, setReviewHasSpoiler] = useState(false);
+  const [savingReview, setSavingReview] = useState(false);
 
   // Modals
   const [ratingsModalOpen, setRatingsModalOpen] = useState(false);
@@ -349,6 +356,14 @@ export default function ConteudoDetailPage() {
         .finally(() => {
           if (seq === contentSeqRef.current) setRelatedLoading(false);
         });
+
+      if (!silent && typeof getTitleReviews === 'function') {
+        void getTitleReviews(contentId)
+          .then((res) => {
+            if (seq === contentSeqRef.current) setReviewsData(res);
+          })
+          .catch(() => undefined);
+      }
 
       try {
         const item = await getContentDetail(contentId);
@@ -2026,6 +2041,133 @@ export default function ConteudoDetailPage() {
           ) : null}
         </Card>
       ) : null}
+
+      {/* Resenhas da Comunidade (anti-spoiler) */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-[24px] font-medium text-[var(--text)]">
+              Resenhas da Comunidade
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              {reviewsData
+                ? `${reviewsData.summary.count} resenha(s)${
+                    reviewsData.summary.averageRating !== null
+                      ? ` · Média ${reviewsData.summary.averageRating}/6`
+                      : ''
+                  }`
+                : 'Opiniões de quem já assistiu'}
+            </p>
+          </div>
+        </div>
+
+        {isAuthenticated ? (
+          <Card className="p-4">
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!reviewBody.trim() || !Number.isFinite(contentId)) return;
+                setSavingReview(true);
+                try {
+                  await upsertTitleReview(contentId, {
+                    rating: reviewRating,
+                    body: reviewBody.trim(),
+                    hasSpoiler: reviewHasSpoiler,
+                  });
+                  const refreshed = await getTitleReviews(contentId);
+                  setReviewsData(refreshed);
+                  setReviewBody('');
+                  setReviewHasSpoiler(false);
+                } finally {
+                  setSavingReview(false);
+                }
+              }}
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="text-xs text-[var(--text-muted)]">
+                  Nota (1–6):{' '}
+                  <select
+                    value={reviewRating}
+                    onChange={(e) => setReviewRating(Number(e.target.value))}
+                    className="ml-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)]"
+                  >
+                    {[6, 5, 4, 3, 2, 1].map((n) => (
+                      <option key={n} value={n}>
+                        {n}/6
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 text-xs text-[var(--text)]">
+                  <input
+                    type="checkbox"
+                    checked={reviewHasSpoiler}
+                    onChange={(e) => setReviewHasSpoiler(e.target.checked)}
+                  />
+                  Contém spoiler
+                </label>
+              </div>
+              <textarea
+                rows={2}
+                value={reviewBody}
+                onChange={(e) => setReviewBody(e.target.value)}
+                placeholder="Escreva sua resenha sobre este título..."
+                className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-2.5 text-sm text-[var(--text)]"
+              />
+              <Button type="submit" className="px-3 py-1.5 text-xs" disabled={savingReview || reviewBody.trim().length < 2}>
+                {savingReview ? 'Publicando...' : 'Publicar resenha'}
+              </Button>
+            </form>
+          </Card>
+        ) : null}
+
+        <div className="space-y-3">
+          {reviewsData && reviewsData.items.length > 0 ? (
+            reviewsData.items.map((rev) => {
+              const shouldBlur =
+                rev.hasSpoiler &&
+                !reviewsData.viewerHasWatched &&
+                !revealedSpoilers[rev.id];
+              return (
+                <Card key={rev.id} className="space-y-2 p-4">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[var(--text)]">
+                      {rev.user?.displayName || (rev.user?.username ? `@${rev.user.username}` : rev.username || 'Usuário')}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {rev.rating ? <Badge>{rev.rating}/6</Badge> : null}
+                      {rev.hasSpoiler ? <Badge>Spoiler</Badge> : null}
+                    </div>
+                  </div>
+                  <p
+                    className={`text-sm text-[var(--text-muted)] ${
+                      shouldBlur ? 'select-none blur-sm' : ''
+                    }`}
+                  >
+                    {rev.body}
+                  </p>
+                  {shouldBlur ? (
+                    <Button
+                      variant="secondary"
+                      className="px-3 py-1.5 text-xs"
+                      onClick={() =>
+                        setRevealedSpoilers((prev) => ({ ...prev, [rev.id]: true }))
+                      }
+                    >
+                      Revelar spoiler
+                    </Button>
+                  ) : null}
+                </Card>
+              );
+            })
+          ) : (
+            <Card className="p-4 text-xs text-[var(--text-muted)]">
+              Nenhuma resenha publicada ainda.
+            </Card>
+          )}
+        </div>
+      </section>
 
       {/* 9. Relacionados & Coleção da Franquia */}
       {(relatedLoading || related.length > 0 || detail.extendedMeta?.collection) ? (

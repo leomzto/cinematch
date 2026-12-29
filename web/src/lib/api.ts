@@ -641,6 +641,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         if (tvToken) {
           h['X-Claquet-Tv-Token'] = tvToken;
         }
+        try {
+          const activeProfileId = window.localStorage.getItem('claquet:active-profile-id');
+          if (activeProfileId) {
+            h['X-Claquet-Profile-Id'] = activeProfileId;
+          }
+        } catch {
+          // ignore storage access errors
+        }
       }
       return h;
     };

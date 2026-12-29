@@ -87,6 +87,13 @@ vi.mock('hls.js', () => {
   return { default: MockHls };
 });
 
+const socialApiMock = vi.hoisted(() => ({
+  getCinePartyState: vi.fn(),
+  updateCinePartyState: vi.fn().mockResolvedValue({}),
+}));
+
+vi.mock('@/lib/social-api', () => socialApiMock);
+
 vi.mock('dashjs', () => ({
   MediaPlayer: () => ({
     create: () => {
@@ -124,6 +131,9 @@ describe('CineStreamPlayer', () => {
     dashMockState.tracks = [];
     dashMockState.currentTrack = null;
     dashMockState.player = null;
+    socialApiMock.getCinePartyState.mockReset();
+    socialApiMock.updateCinePartyState.mockReset();
+    socialApiMock.updateCinePartyState.mockResolvedValue({});
     Object.defineProperty(HTMLMediaElement.prototype, 'load', {
       configurable: true,
       value: vi.fn(),
@@ -1101,5 +1111,121 @@ describe('CineStreamPlayer', () => {
     internalTime = 605;
     fireEvent.playing(video);
     expect(video.currentTime).toBe(605);
+  });
+
+  it('sincroniza CineParty (barra, reações, eventos locais e polling a cada 2.5s)', async () => {
+    vi.useFakeTimers();
+    try {
+      const sources: CinestreamSource[] = [
+        {
+          providerId: 'mp4-party',
+          providerName: 'MP4 Party',
+          kind: 'DIRECT_PLAYBACK',
+          format: 'MP4',
+          url: 'https://cdn.example.com/party/movie.mp4',
+          audioTracks: [],
+          subtitleTracks: [],
+        },
+      ];
+
+      socialApiMock.getCinePartyState.mockResolvedValue({
+        code: 'PARTY123',
+        isPlaying: true,
+        positionSeconds: 120,
+        lastReaction: '🔥',
+        updatedAt: '2026-12-29T02:25:00.000Z',
+      });
+
+      const { container } = render(
+        <CineStreamPlayer
+          title="Filme em Grupo"
+          sources={sources}
+          cinePartyCode="PARTY123"
+        />,
+      );
+
+      expect(screen.getByTestId('cineparty-bar')).toHaveTextContent('CineParty: PARTY123');
+      expect(screen.getByTestId('cineparty-copy-btn')).toBeInTheDocument();
+
+      // Reação rápida
+      fireEvent.click(screen.getByTestId('cineparty-react-🍿'));
+      expect(socialApiMock.updateCinePartyState).toHaveBeenCalledWith('PARTY123', {
+        lastReaction: '🍿',
+      });
+
+      const video = container.querySelector('video') as HTMLVideoElement;
+      expect(video).not.toBeNull();
+
+      let currentTimeVal = 10;
+      let pausedVal = true;
+      Object.defineProperty(video, 'currentTime', {
+        configurable: true,
+        get: () => currentTimeVal,
+        set: (v: number) => {
+          currentTimeVal = v;
+        },
+      });
+      Object.defineProperty(video, 'paused', {
+        configurable: true,
+        get: () => pausedVal,
+      });
+      const playSpy = vi.fn().mockImplementation(() => {
+        pausedVal = false;
+        return Promise.resolve();
+      });
+      const pauseSpy = vi.fn().mockImplementation(() => {
+        pausedVal = true;
+      });
+      Object.defineProperty(video, 'play', { configurable: true, value: playSpy });
+      Object.defineProperty(video, 'pause', { configurable: true, value: pauseSpy });
+
+      // Eventos locais de play/pause/seeked
+      pausedVal = false;
+      fireEvent.play(video);
+      expect(socialApiMock.updateCinePartyState).toHaveBeenCalledWith('PARTY123', {
+        isPlaying: true,
+        positionSeconds: 10,
+      });
+
+      currentTimeVal = 45;
+      fireEvent.seeked(video);
+      expect(socialApiMock.updateCinePartyState).toHaveBeenCalledWith('PARTY123', {
+        positionSeconds: 45,
+      });
+
+      pausedVal = true;
+      fireEvent.pause(video);
+      expect(socialApiMock.updateCinePartyState).toHaveBeenCalledWith('PARTY123', {
+        isPlaying: false,
+        positionSeconds: 45,
+      });
+
+      // Polling a cada 2.5s aplica estado remoto (drift > 2.5s, play e toast de reação)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+
+      expect(socialApiMock.getCinePartyState).toHaveBeenCalledWith('PARTY123');
+      expect(currentTimeVal).toBe(120);
+      expect(playSpy).toHaveBeenCalled();
+      expect(screen.getByTestId('cinestream-player-toast')).toHaveTextContent('CineParty: 🔥');
+
+      // Pausa polling quando document.hidden === true
+      const hiddenDescriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      const callsBeforeHidden = socialApiMock.getCinePartyState.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+      expect(socialApiMock.getCinePartyState).toHaveBeenCalledTimes(callsBeforeHidden);
+
+      if (hiddenDescriptor) {
+        Object.defineProperty(document, 'hidden', hiddenDescriptor);
+      } else {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

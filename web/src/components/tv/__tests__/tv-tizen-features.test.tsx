@@ -7,6 +7,18 @@ import { TVTrailerModal } from '../TVTrailerModal';
 import { TVIntroSplash } from '../TVIntroSplash';
 import { DEFAULT_TV_PREFERENCES, type TVCatalogRailItem } from '../tv-types';
 import * as apiModule from '@/lib/api';
+import * as socialApiModule from '@/lib/social-api';
+
+vi.mock('@/lib/social-api', () => ({
+  getCinePartyState: vi.fn().mockResolvedValue({
+    code: 'PARTY1',
+    isPlaying: true,
+    positionSeconds: 0,
+    lastReaction: null,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }),
+  updateCinePartyState: vi.fn().mockResolvedValue({ ok: true }),
+}));
 
 vi.mock('@/lib/api', () => ({
   getApiBaseUrl: () => 'http://localhost:3001/api/v1',
@@ -886,11 +898,85 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
       },
     });
 
-    act(() => {
+    await act(async () => {
+      await Promise.resolve();
       fireEvent.timeUpdate(video);
     });
 
-    expect(currentTime).toBe(95);
+    await waitFor(() => {
+      fireEvent.timeUpdate(video);
+      expect(currentTime).toBe(95);
+    });
     expect(screen.getByText('Abertura pulada automaticamente')).toBeInTheDocument();
+  });
+
+  it('displays CineParty badge, polls remote state to sync position/play-pause/reaction toast, and sends local updates', async () => {
+    vi.useFakeTimers();
+    try {
+      const getStateMock = vi.mocked(socialApiModule.getCinePartyState);
+      const updateStateMock = vi.mocked(socialApiModule.updateCinePartyState);
+      getStateMock.mockResolvedValue({
+        code: 'CINE42',
+        isPlaying: false,
+        positionSeconds: 120,
+        lastReaction: '🍿 Pipoca pronta!',
+        updatedAt: '2026-01-01T00:00:05.000Z',
+      });
+
+      const { container } = render(
+        <TVPlayerOverlay
+          contentId={777}
+          title="Filme CineParty"
+          sources={sampleSources}
+          preferences={DEFAULT_TV_PREFERENCES}
+          screensaverBackdrops={[]}
+          cinePartyCode="CINE42"
+          onClose={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByTestId('tv-cineparty-badge')).toHaveTextContent('CineParty · CINE42');
+
+      const video = container.querySelector('video') as HTMLVideoElement;
+      let currentTime = 10;
+      let paused = false;
+      Object.defineProperty(video, 'currentTime', {
+        configurable: true,
+        get: () => currentTime,
+        set: (v: number) => {
+          currentTime = v;
+        },
+      });
+      Object.defineProperty(video, 'paused', {
+        configurable: true,
+        get: () => paused,
+      });
+      video.pause = vi.fn(() => {
+        paused = true;
+      });
+      video.play = vi.fn(() => {
+        paused = false;
+        return Promise.resolve();
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+
+      expect(getStateMock).toHaveBeenCalledWith('CINE42');
+      expect(currentTime).toBe(120);
+      expect(video.pause).toHaveBeenCalled();
+      expect(screen.getByTestId('tv-player-toast')).toHaveTextContent('🍿 Pipoca pronta!');
+
+      // Local togglePlayPause should send updateCinePartyState without blocking UI
+      const playBtn = screen.getByRole('button', { name: /Pausar|Reproduzir/i });
+      fireEvent.click(playBtn);
+      expect(updateStateMock).toHaveBeenCalledWith('CINE42', {
+        isPlaying: true,
+        positionSeconds: 120,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -68,10 +68,17 @@ import { TVIntroSplash } from '@/components/tv/TVIntroSplash';
 import { TVNavigationSidebar } from '@/components/tv/TVNavigationSidebar';
 import { TVPlayerOverlay } from '@/components/tv/TVPlayerOverlay';
 import { TVProfileView, type TVProfileSubPage } from '@/components/tv/TVProfileView';
+import { TVProfileSelectorModal } from '@/components/tv/TVProfileSelectorModal';
 import { TVSearchView } from '@/components/tv/TVSearchView';
 import { TVSeriesDownloadModal } from '@/components/tv/TVSeriesDownloadModal';
 import { TVSettingsView } from '@/components/tv/TVSettingsView';
 import { TVTitleDetailModal } from '@/components/tv/TVTitleDetailModal';
+import {
+  getActiveHouseholdProfileId,
+  listHouseholdProfiles,
+  setActiveHouseholdProfileId,
+  type HouseholdProfileDto,
+} from '@/lib/social-api';
 import { TVTrailerModal } from '@/components/tv/TVTrailerModal';
 import {
   TVUpdateModal,
@@ -148,12 +155,64 @@ function findNextEpisodeInSeasons(
   return null;
 }
 
+function filterItemsByKidsProfile<T extends { effectiveBrAge?: number | null }>(
+  items: T[],
+  profile: HouseholdProfileDto | null,
+): T[] {
+  if (!profile?.isKids) return items;
+  const maxAge = typeof profile.maxBrAge === 'number' ? profile.maxBrAge : 12;
+  return items.filter((item) => {
+    if (typeof item.effectiveBrAge !== 'number') return true;
+    return item.effectiveBrAge <= maxAge;
+  });
+}
+
 export default function ClaquetTvPage() {
   const { user, settings, logout } = useAuth();
   const clerk = useClerk();
 
   const [section, setSection] = useState<TVSection>('home');
   const [profileSubPage, setProfileSubPage] = useState<TVProfileSubPage>('hub');
+  const [householdProfiles, setHouseholdProfiles] = useState<HouseholdProfileDto[]>([]);
+  const [activeHouseholdProfileId, setActiveHouseholdProfileIdState] = useState<string | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const profileReturnFocusRef = useRef<HTMLElement | null>(null);
+
+  const activeHouseholdProfile = useMemo(
+    () => householdProfiles.find((p) => p.id === activeHouseholdProfileId) ?? null,
+    [householdProfiles, activeHouseholdProfileId],
+  );
+
+  useEffect(() => {
+    if (!user) {
+      setHouseholdProfiles([]);
+      setActiveHouseholdProfileIdState(null);
+      return undefined;
+    }
+    let active = true;
+    void listHouseholdProfiles()
+      .then((list) => {
+        if (!active) return;
+        setHouseholdProfiles(list);
+        if (list.length === 0) {
+          setActiveHouseholdProfileIdState(null);
+          return;
+        }
+        const savedId = getActiveHouseholdProfileId();
+        const chosen =
+          (savedId ? list.find((p) => p.id === savedId) : undefined) ??
+          list.find((p) => p.isDefault) ??
+          list[0];
+        setActiveHouseholdProfileIdState(chosen.id);
+        setActiveHouseholdProfileId(chosen.id);
+      })
+      .catch(() => {
+        // Silencioso se o endpoint de perfis falhar
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const exitCancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const [sofaModalOpen, setSofaModalOpen] = useState(false);
@@ -809,7 +868,8 @@ export default function ClaquetTvPage() {
       cardActionsState ||
       seriesDownloadState ||
       sofaModalOpen ||
-      threeTapsOpen
+      threeTapsOpen ||
+      profileModalOpen
     ) {
       return undefined;
     }
@@ -840,6 +900,7 @@ export default function ClaquetTvPage() {
     seriesDownloadState,
     sofaModalOpen,
     threeTapsOpen,
+    profileModalOpen,
   ]);
 
   // Recuperação pós-suspensão da TV (visibilitychange, focus e Capacitor appStateChange)
@@ -2462,6 +2523,40 @@ export default function ClaquetTvPage() {
       {/* Conteúdo Principal */}
       <main data-tv-main="true" className="md:pl-[80px] pb-24 md:pb-12">
         <div className="mx-auto max-w-[1760px] px-4 sm:px-6 md:px-16 pt-4 sm:pt-6 space-y-8">
+          {/* Banner de Perfil da Casa (Trocar Perfil / Modo Kids) */}
+          {user && householdProfiles.length > 0 && (
+            <div
+              data-tv-nav-row="household-profile-bar"
+              className={`flex flex-wrap items-center justify-between rounded-2xl border px-4 py-2.5 ${
+                isLight
+                  ? 'border-slate-200 bg-white text-slate-900'
+                  : 'border-white/10 bg-white/5 text-white'
+              }`}
+            >
+              <div className="mr-3 flex items-center text-xs sm:text-sm font-semibold">
+                <span className="mr-2 opacity-70">Perfil:</span>
+                <span className="mr-2 font-bold">
+                  {activeHouseholdProfile?.name ?? 'Principal'}
+                </span>
+                {activeHouseholdProfile?.isKids && (
+                  <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-slate-950">
+                    KIDS{typeof activeHouseholdProfile.maxBrAge === 'number' ? ` · Até ${activeHouseholdProfile.maxBrAge} anos` : ''}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  profileReturnFocusRef.current = e.currentTarget;
+                  setProfileModalOpen(true);
+                }}
+                className="rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/15 px-4 py-2 text-xs sm:text-sm font-bold text-[#66a3ff] transition focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
+              >
+                Trocar Perfil
+              </button>
+            </div>
+          )}
+
           {/* Banner de Login TV se não autenticado */}
           {!user && (
             <div
@@ -2515,7 +2610,7 @@ export default function ClaquetTvPage() {
               ) : (
                 <>
                   <TVHeroBanner
-                    items={heroItems}
+                    items={filterItemsByKidsProfile(heroItems, activeHouseholdProfile)}
                     watchlistIds={watchlistIds}
                     isLightTheme={isLight}
                     onOpenActions={handleOpenCardActions}
@@ -2554,12 +2649,12 @@ export default function ClaquetTvPage() {
                   />
 
                   {/* Continuar Assistindo */}
-                  {continueRailItems.length > 0 && (
+                  {filterItemsByKidsProfile(continueRailItems, activeHouseholdProfile).length > 0 && (
                     <MediaRail
                       id="continue-watching"
                       title="Continuar Assistindo"
                       subtitle="Retome exatamente de onde você parou"
-                      items={continueRailItems}
+                      items={filterItemsByKidsProfile(continueRailItems, activeHouseholdProfile)}
                       variant="continue"
                       watchlistIds={watchlistIds}
                       userBadges={userBadges}
@@ -2578,12 +2673,15 @@ export default function ClaquetTvPage() {
                         id="watchlist-sync"
                         title="Minha Lista"
                         subtitle="Espelho sincronizado da sua Watchlist no Claquet"
-                        items={watchlistItems.filter((w) =>
-                          section === 'movies'
-                            ? w.type === 'MOVIE'
-                            : section === 'series'
-                              ? w.type === 'SERIES'
-                              : true,
+                        items={filterItemsByKidsProfile(
+                          watchlistItems.filter((w) =>
+                            section === 'movies'
+                              ? w.type === 'MOVIE'
+                              : section === 'series'
+                                ? w.type === 'SERIES'
+                                : true,
+                          ),
+                          activeHouseholdProfile,
                         )}
                         watchlistIds={watchlistIds}
                         userBadges={userBadges}
@@ -2646,9 +2744,15 @@ export default function ClaquetTvPage() {
                   {/* Trilhos do Catálogo */}
                   {shelves
                     .map((shelf) => {
-                      if (homeGenreFilter === 'Todos') return shelf;
+                      const kidsFiltered = filterItemsByKidsProfile(
+                        shelf.items,
+                        activeHouseholdProfile,
+                      );
+                      if (homeGenreFilter === 'Todos') {
+                        return kidsFiltered.length > 0 ? { ...shelf, items: kidsFiltered } : null;
+                      }
                       const token = homeGenreFilter.toLowerCase();
-                      const filtered = shelf.items.filter((it) =>
+                      const filtered = kidsFiltered.filter((it) =>
                         (it.genres ?? []).some((g) => g.name.toLowerCase().includes(token)),
                       );
                       return filtered.length > 0 ? { ...shelf, items: filtered } : null;
@@ -2674,12 +2778,12 @@ export default function ClaquetTvPage() {
                   ))}
 
                   {/* Descoberta SMART, Tendências, Calendário e Minhas Séries (10-foot UI) */}
-                  {smartDiscoveryItems.length > 0 && section === 'home' && (
+                  {filterItemsByKidsProfile(smartDiscoveryItems, activeHouseholdProfile).length > 0 && section === 'home' && (
                     <MediaRail
                       id="smart-discovery"
                       title="Descoberta SMART"
                       subtitle="Curadoria personalizada do Claquet para você"
-                      items={smartDiscoveryItems}
+                      items={filterItemsByKidsProfile(smartDiscoveryItems, activeHouseholdProfile)}
                       watchlistIds={watchlistIds}
                       userBadges={userBadges}
                       compact={preferences.cardDensity === 'compact'}
@@ -2689,17 +2793,20 @@ export default function ClaquetTvPage() {
                       onOpenActions={handleOpenCardActions}
                     />
                   )}
-                  {trendsItems.length > 0 && (
+                  {filterItemsByKidsProfile(trendsItems, activeHouseholdProfile).length > 0 && (
                     <MediaRail
                       id="trends-now"
                       title="Tendências Agora"
                       subtitle="Os títulos mais populares no Claquet"
-                      items={trendsItems.filter((it) =>
-                        section === 'movies'
-                          ? it.type === 'MOVIE'
-                          : section === 'series'
-                            ? it.type === 'SERIES'
-                            : true,
+                      items={filterItemsByKidsProfile(
+                        trendsItems.filter((it) =>
+                          section === 'movies'
+                            ? it.type === 'MOVIE'
+                            : section === 'series'
+                              ? it.type === 'SERIES'
+                              : true,
+                        ),
+                        activeHouseholdProfile,
                       )}
                       watchlistIds={watchlistIds}
                       userBadges={userBadges}
@@ -2710,17 +2817,20 @@ export default function ClaquetTvPage() {
                       onOpenActions={handleOpenCardActions}
                     />
                   )}
-                  {calendarItems.length > 0 && (
+                  {filterItemsByKidsProfile(calendarItems, activeHouseholdProfile).length > 0 && (
                     <MediaRail
                       id="calendar-week"
                       title="Calendário da Semana"
                       subtitle="Novidades e episódios chegando esta semana"
-                      items={calendarItems.filter((it) =>
-                        section === 'movies'
-                          ? it.type === 'MOVIE'
-                          : section === 'series'
-                            ? it.type === 'SERIES'
-                            : true,
+                      items={filterItemsByKidsProfile(
+                        calendarItems.filter((it) =>
+                          section === 'movies'
+                            ? it.type === 'MOVIE'
+                            : section === 'series'
+                              ? it.type === 'SERIES'
+                              : true,
+                        ),
+                        activeHouseholdProfile,
                       )}
                       watchlistIds={watchlistIds}
                       userBadges={userBadges}
@@ -3026,7 +3136,10 @@ export default function ClaquetTvPage() {
               genres={genres}
               watchlistIds={watchlistIds}
               userBadges={userBadges}
-              initialSuggestions={suggestionItems}
+              initialSuggestions={filterItemsByKidsProfile(
+                suggestionItems,
+                activeHouseholdProfile,
+              )}
               preferences={preferences}
               onUpdatePreferences={handleUpdatePreferences}
               isLightTheme={isLight}
@@ -3089,6 +3202,21 @@ export default function ClaquetTvPage() {
           )}
         </div>
       </main>
+
+      {/* Modal de Seleção de Perfil da Casa */}
+      {profileModalOpen && householdProfiles.length > 0 && (
+        <TVProfileSelectorModal
+          profiles={householdProfiles}
+          currentProfileId={activeHouseholdProfileId}
+          isLightTheme={isLight}
+          returnFocusEl={profileReturnFocusRef.current}
+          onSelectProfile={(profile) => {
+            setActiveHouseholdProfileIdState(profile.id);
+            setActiveHouseholdProfileId(profile.id);
+          }}
+          onClose={() => setProfileModalOpen(false)}
+        />
+      )}
 
       {/* Modal de Detalhes do Título */}
       {detailItem && (
