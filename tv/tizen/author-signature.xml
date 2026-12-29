@@ -12,10 +12,10 @@ PJhR2J0wqA==</DigestValue>
 <DigestValue>yv+ATOKYGVkSnFQ7KF6TXlr3Ct52GFRABm5QDRSEbZuBK0hjkU3I+iPzx/a7WyZk3igN8pHnDwBs
 4AHjNpUQOQ==</DigestValue>
 </Reference>
-<Reference URI="assets%2Findex-legacy-x8N_M9gJ.js">
+<Reference URI="assets%2Findex-legacy-CzbGz1Bi.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>yp2YjiV7xVvLUm9MOze2r++vOGxsVyRrZwSXFWXXRoNWN3Hq30KuZ401fuZuwbwScyJqiYQTqKDi
-9kDBRO+bDg==</DigestValue>
+<DigestValue>4z61DZTj5mB0jlt9MvbskGxCVJNz0RcnBLcGQtWvNe50MC5/8iOuE5Q6KMMj5y6Tq6r0BiwW1OwG
+G7fInFTzAg==</DigestValue>
 </Reference>
 <Reference URI="assets%2Fpolyfills-legacy-BlndXoeq.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -24,8 +24,8 @@ kBD8N11hVQ==</DigestValue>
 </Reference>
 <Reference URI="config.xml">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>+CVdESEFGeqlFrfHISaP0YE4LBDafPKEdJufdPwfkDCKuucxDxcUi/v4kxc/Z3NXoqNUjXPMp+Ue
-3j/wSNJEOg==</DigestValue>
+<DigestValue>uaCcb1HC6q29uKBVN1/VHRCzme2zWwM/BRvqSxHRMI6oSq2BEIcFH3wLBFWlrbgu58jc2DzMsXvF
+UaCTbkdQSg==</DigestValue>
 </Reference>
 <Reference URI="icon.png">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -34,8 +34,8 @@ pdhLBygSEg==</DigestValue>
 </Reference>
 <Reference URI="index.html">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>o6i9wL6nDuMgm+qOmt6InA0i5bN+eH8MmTIP/N0P14cpzPV8jttOh+ApEPuglnMpZPD1OzwDNpH2
-XL3owqySWQ==</DigestValue>
+<DigestValue>4CdOio8FXvvRECxHztGiqRqqA3gFPHwQtqgveow0mUXaTuQIIBF2uSV9+TDIQnDLOwGLkVzJI7cY
+XWfitprAbw==</DigestValue>
 </Reference>
 <Reference URI="#prop">
 <Transforms>
@@ -47,9 +47,9 @@ QY10fG1EWQ==</DigestValue>
 </Reference>
 </SignedInfo>
 <SignatureValue>
-Tm6et08rIu/GnFxpAPamcF3I0in54pAxAcR2AH/hEZaYCkmeH9XiUrkLVRiEX9Xqq8r9y+n/A0XE
-FM6x0/HOaL/ucotRPDmgvgtK39HewgMctKBZzflkE1xfA8TIHnZtvRlxxD5/kfZp9fKYVbICVOWh
-bAmby4JYN2JKfgYDcHU=
+d9LZh/pOuBf8as32b1kjI7CQmJ1q69h0sBPmo3xj8+bFl5AaFk5d2I3Fi4SMHQOQkJ+8sv+TpsbA
+LXvEdYdAzJ3nbvL5Ukcv0uI6ZZA9xjFQ1w6STX4Hmyud/5iNzSOVKpsqteSe+RqqZshtcVp7KlW3
++3ePkFhzis5Q/ikMA7g=
 </SignatureValue>
 <KeyInfo>
 <X509Data>

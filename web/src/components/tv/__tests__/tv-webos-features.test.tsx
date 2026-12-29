@@ -8,6 +8,8 @@ import { MediaCard } from '../MediaCard';
 import { TVSettingsView } from '../TVSettingsView';
 import { TVSeriesDownloadModal } from '../TVSeriesDownloadModal';
 import { TVTitleDetailModal } from '../TVTitleDetailModal';
+import { TVProfileSelectorModal } from '../TVProfileSelectorModal';
+import { getTitleReviews, verifyHouseholdProfilePin } from '@/lib/social-api';
 import { DEFAULT_TV_PREFERENCES, formatTVDurationHms, type TVCatalogRailItem } from '../tv-types';
 
 vi.mock('@/lib/api', () => ({
@@ -82,6 +84,17 @@ vi.mock('@/lib/api', () => ({
   joinCoopRoom: vi.fn(),
   startCoopRound: vi.fn(),
   voteCoopRound: vi.fn(),
+}));
+
+vi.mock('@/lib/social-api', () => ({
+  listHouseholdProfiles: vi.fn().mockResolvedValue([]),
+  verifyHouseholdProfilePin: vi.fn().mockResolvedValue({ ok: true }),
+  getActiveHouseholdProfileId: vi.fn().mockReturnValue(null),
+  setActiveHouseholdProfileId: vi.fn(),
+  getTitleReviews: vi.fn().mockResolvedValue({
+    summary: { count: 3, averageRating: 4.5 },
+    items: [],
+  }),
 }));
 
 vi.mock('@/lib/cinestream-api', () => ({
@@ -749,5 +762,106 @@ describe('Squad 3 — LG webOS 10-Foot & Lifecycle Features', () => {
     expect(onHeroPlay).toHaveBeenCalledTimes(1);
 
     vi.useRealTimers();
+  });
+
+  it('TVProfileSelectorModal: seleciona perfil diretamente e exige PIN de 4 dígitos ao sair do Modo Kids para adulto com PIN', async () => {
+    const profiles = [
+      { id: 'p-adult', name: 'Leo', isKids: false, maxBrAge: null, hasPin: true, isDefault: true },
+      { id: 'p-kids', name: 'Bia', isKids: true, maxBrAge: 10, hasPin: false, isDefault: false },
+    ];
+    const onSelectProfile = vi.fn();
+    const onClose = vi.fn();
+
+    // 1) Saindo de adulto para Kids: seleciona direto sem PIN
+    const { unmount } = render(
+      <TVProfileSelectorModal
+        profiles={profiles}
+        currentProfileId="p-adult"
+        onSelectProfile={onSelectProfile}
+        onClose={onClose}
+      />,
+    );
+    expect(screen.getByText('Quem está assistindo?')).toBeInTheDocument();
+    expect(screen.getByText('KIDS')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Bia/i }));
+    expect(onSelectProfile).toHaveBeenCalledWith(profiles[1]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // 2) Saindo de Kids para adulto com PIN: exige PIN de 4 dígitos
+    onSelectProfile.mockClear();
+    onClose.mockClear();
+    vi.mocked(verifyHouseholdProfilePin)
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: true });
+
+    render(
+      <TVProfileSelectorModal
+        profiles={profiles}
+        currentProfileId="p-kids"
+        onSelectProfile={onSelectProfile}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Leo/i }));
+    expect(screen.getByText('PIN para Leo')).toBeInTheDocument();
+    expect(onSelectProfile).not.toHaveBeenCalled();
+
+    // Digita PIN errado (1234)
+    for (const d of ['1', '2', '3', '4']) {
+      fireEvent.click(screen.getByRole('button', { name: `Dígito ${d}` }));
+    }
+    expect(await screen.findByRole('alert')).toHaveTextContent('PIN incorreto');
+    expect(verifyHouseholdProfilePin).toHaveBeenCalledWith('p-adult', '1234');
+    expect(onSelectProfile).not.toHaveBeenCalled();
+
+    // Digita PIN correto (9876)
+    for (const d of ['9', '8', '7', '6']) {
+      fireEvent.click(screen.getByRole('button', { name: `Dígito ${d}` }));
+    }
+    await vi.waitFor(() => {
+      expect(verifyHouseholdProfilePin).toHaveBeenCalledWith('p-adult', '9876');
+      expect(onSelectProfile).toHaveBeenCalledWith(profiles[0]);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('TVTitleDetailModal: exibe selo social compacto quando getTitleReviews retorna avaliações', async () => {
+    vi.mocked(getTitleReviews).mockResolvedValueOnce({
+      summary: { count: 4, averageRating: 4.8 },
+      viewerHasWatched: true,
+      items: [
+        {
+          id: 'rev-1',
+          username: 'ana',
+          rating: 5,
+          body: 'Spoiler pesado aqui',
+          hasSpoiler: true,
+          createdAt: '2026-12-29T00:00:00.000Z',
+          user: {
+            id: 'u-1',
+            username: 'ana',
+            displayName: 'Ana',
+            avatarUrl: null,
+          },
+        },
+      ],
+    });
+
+    render(
+      <TVTitleDetailModal
+        item={makeItem(42, 'Filme Social')}
+        inWatchlist={false}
+        onClose={vi.fn()}
+        onWatchlistChange={vi.fn()}
+        onStartPlayback={vi.fn()}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/4 amigo\(s\)\/avaliação\(ões\) · Média 4\.8/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Spoiler pesado aqui')).not.toBeInTheDocument();
   });
 });

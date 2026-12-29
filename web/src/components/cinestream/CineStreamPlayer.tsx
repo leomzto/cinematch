@@ -56,6 +56,7 @@ import {
   detectPlaybackPlatform,
   type CinestreamSource,
 } from '@/lib/cinestream-api';
+import { getCinePartyState, updateCinePartyState } from '@/lib/social-api';
 import type { CastSeasonItem } from '@/lib/claquet-cast/types';
 import {
   findNextAvailableSourceIndex,
@@ -148,6 +149,7 @@ export interface CineStreamPlayerProps {
     type?: string;
   }>;
   onSelectRelatedTitle?: (id: number) => void;
+  cinePartyCode?: string | null;
 }
 
 type PlayerZoomMode = 'contain' | 'cover' | 'zoom110';
@@ -229,6 +231,7 @@ export function CineStreamPlayer({
   onQuickRate,
   relatedTitles,
   onSelectRelatedTitle,
+  cinePartyCode = null,
 }: CineStreamPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -393,6 +396,9 @@ export function CineStreamPlayer({
   const [playerMenuOpen, setPlayerMenuOpen] = useState(false);
   const [playerToast, setPlayerToast] = useState<string | null>(null);
   const playerToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cinePartySyncingRef = useRef(false);
+  const cinePartySyncResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCinePartyReactionRef = useRef<string | null>(null);
   const prewarmTriggeredForRef = useRef<string | null>(null);
   const [offlineSupported, setOfflineSupported] = useState(false);
   const [offlineDownload, setOfflineDownload] = useState<OfflineDownloadItem | null>(null);
@@ -410,8 +416,108 @@ export function CineStreamPlayer({
   useEffect(() => {
     return () => {
       if (playerToastTimerRef.current) clearTimeout(playerToastTimerRef.current);
+      if (cinePartySyncResetTimerRef.current) clearTimeout(cinePartySyncResetTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    const code = cinePartyCode?.trim();
+    if (!code) {
+      lastCinePartyReactionRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+
+    const syncFromParty = async () => {
+      if (cancelled || (typeof document !== 'undefined' && document.hidden)) return;
+      try {
+        const state = await getCinePartyState(code);
+        if (cancelled || !state) return;
+
+        const video = videoRef.current;
+        if (video) {
+          const needsPlaySync = state.isPlaying !== !video.paused;
+          const drift = Math.abs((video.currentTime || 0) - state.positionSeconds);
+          const needsSeekSync = Number.isFinite(state.positionSeconds) && drift > 2.5;
+
+          if (needsPlaySync || needsSeekSync) {
+            cinePartySyncingRef.current = true;
+            if (cinePartySyncResetTimerRef.current) {
+              clearTimeout(cinePartySyncResetTimerRef.current);
+            }
+            if (needsSeekSync) {
+              video.currentTime = state.positionSeconds;
+            }
+            if (needsPlaySync) {
+              if (state.isPlaying) {
+                void video.play().catch(() => {});
+              } else {
+                video.pause();
+              }
+            }
+            cinePartySyncResetTimerRef.current = setTimeout(() => {
+              cinePartySyncingRef.current = false;
+              cinePartySyncResetTimerRef.current = null;
+            }, 100);
+          }
+        }
+
+        if (state.lastReaction) {
+          const reactionKey = `${state.lastReaction}|${state.updatedAt}`;
+          if (lastCinePartyReactionRef.current !== reactionKey) {
+            lastCinePartyReactionRef.current = reactionKey;
+            showPlayerToast(`CineParty: ${state.lastReaction}`);
+          }
+        }
+      } catch {
+        // Silencioso em falhas transitórias de polling
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void syncFromParty();
+    }, 2500);
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        void syncFromParty();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [cinePartyCode, showPlayerToast]);
+
+  const handleCopyCineParty = useCallback(async () => {
+    const code = cinePartyCode?.trim();
+    if (!code) return;
+    const textToCopy = typeof window !== 'undefined' ? window.location.href : code;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(textToCopy);
+        showPlayerToast('Link da CineParty copiado!');
+      } else {
+        showPlayerToast(`Código CineParty: ${code}`);
+      }
+    } catch {
+      showPlayerToast(`Código CineParty: ${code}`);
+    }
+  }, [cinePartyCode, showPlayerToast]);
+
+  const handleSendCinePartyReaction = useCallback(
+    (emoji: string) => {
+      const code = cinePartyCode?.trim();
+      if (!code) return;
+      void updateCinePartyState(code, { lastReaction: emoji }).catch(() => {});
+      showPlayerToast(`Reação enviada: ${emoji}`);
+    },
+    [cinePartyCode, showPlayerToast],
+  );
 
   const activeSource = sources[activeSourceIndex] ?? null;
 
@@ -2248,6 +2354,41 @@ export function CineStreamPlayer({
       </div>
       ) : null}
 
+      {cinePartyCode ? (
+        <div
+          data-testid="cineparty-bar"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0d1526] px-4 py-2 text-xs text-slate-200 sm:px-5"
+        >
+          <div className="flex items-center gap-2">
+            <Users className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+            <span className="font-semibold text-white">CineParty: {cinePartyCode}</span>
+            <button
+              type="button"
+              data-testid="cineparty-copy-btn"
+              onClick={() => void handleCopyCineParty()}
+              className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] font-medium text-slate-200 transition-colors hover:border-white/30 hover:text-white"
+            >
+              <Copy className="h-3 w-3" aria-hidden="true" />
+              <span>Copiar</span>
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {(['🍿', '🔥', '😂'] as const).map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                data-testid={`cineparty-react-${emoji}`}
+                onClick={() => handleSendCinePartyReaction(emoji)}
+                aria-label={`Enviar reação ${emoji}`}
+                className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-sm transition-colors hover:border-[var(--gold)]/60 hover:bg-white/10"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {playerToast ? (
         <div
           role="status"
@@ -2598,6 +2739,12 @@ export function CineStreamPlayer({
               }
               setPlaying(true);
               setPlayerError(null);
+              if (cinePartyCode && !cinePartySyncingRef.current) {
+                void updateCinePartyState(cinePartyCode, {
+                  isPlaying: true,
+                  positionSeconds: e.currentTarget.currentTime,
+                }).catch(() => {});
+              }
             }}
             onPlaying={(e) => {
               longPauseRecoveryRef.current = false;
@@ -2606,10 +2753,23 @@ export function CineStreamPlayer({
               setPlayerError(null);
               restorePlaybackPosition(e.currentTarget);
             }}
-            onPause={() => {
+            onPause={(e) => {
               pausedAtRef.current = Date.now();
               setPlaying(false);
               emitProgressNow();
+              if (cinePartyCode && !cinePartySyncingRef.current) {
+                void updateCinePartyState(cinePartyCode, {
+                  isPlaying: false,
+                  positionSeconds: e.currentTarget.currentTime,
+                }).catch(() => {});
+              }
+            }}
+            onSeeked={(e) => {
+              if (cinePartyCode && !cinePartySyncingRef.current) {
+                void updateCinePartyState(cinePartyCode, {
+                  positionSeconds: e.currentTarget.currentTime,
+                }).catch(() => {});
+              }
             }}
             onTimeUpdate={(e) => {
               const video = e.currentTarget;

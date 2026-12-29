@@ -67,6 +67,7 @@ export default function CineStreamTitlePage() {
   const contentId = Number(params.id);
   const initialSeasonParam = searchParams.get('season');
   const initialEpisodeParam = searchParams.get('episode');
+  const cinePartyCode = searchParams.get('cineparty')?.trim() || null;
 
   const [addonStreams, setAddonStreams] = useState<CinestreamAddonStreamsResponse | null>(null);
   const [addonStreamsLoading, setAddonStreamsLoading] = useState(false);
@@ -821,6 +822,7 @@ export default function CineStreamTitlePage() {
           <CineStreamPlayer
             key={`${content.id}-${currentSeasonObj?.seasonNumber ?? 0}-${currentEpisodeObj?.episodeNumber ?? 0}`}
             contentId={String(content.id)}
+            cinePartyCode={cinePartyCode}
             posterUrl={content.posterPath ? getTmdbPosterUrl(content.posterPath, 'w342') : undefined}
             mediaType={content.type === 'SERIES' ? 'series' : 'movie'}
             seasonNumber={currentSeasonObj?.seasonNumber}

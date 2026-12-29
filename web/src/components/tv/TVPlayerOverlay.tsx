@@ -41,6 +41,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getApiBaseUrl } from '@/lib/api';
+import { getCinePartyState, updateCinePartyState } from '@/lib/social-api';
 import {
   loadSubtitleSettings,
   saveSubtitleSettings,
@@ -121,6 +122,7 @@ interface TVPlayerOverlayProps {
   onSelectEpisode?: (seasonNumber: number, episodeNumber: number) => void;
   onPrewarmNextEpisode?: (seasonNumber: number, episodeNumber: number) => void;
   onProgress?: (positionSeconds: number, durationSeconds: number) => void;
+  cinePartyCode?: string | null;
   onClose: () => void;
 }
 
@@ -447,6 +449,7 @@ export function TVPlayerOverlay({
   onSelectEpisode,
   onPrewarmNextEpisode,
   onProgress,
+  cinePartyCode,
   onClose,
 }: TVPlayerOverlayProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -1455,10 +1458,93 @@ export function TVPlayerOverlay({
   errorMsgRef.current = errorMsg;
   const isTizenAvPlayActiveRef = useRef(isTizenAvPlayActive);
   isTizenAvPlayActiveRef.current = isTizenAvPlayActive;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+  const cinePartySyncingRef = useRef(false);
+  const lastCinePartyReactionRef = useRef<string | null>(null);
   const currentSeasonNumberRef = useRef(currentSeasonNumber);
   currentSeasonNumberRef.current = currentSeasonNumber;
   const currentEpisodeNumberRef = useRef(currentEpisodeNumber);
   currentEpisodeNumberRef.current = currentEpisodeNumber;
+
+  useEffect(() => {
+    lastCinePartyReactionRef.current = null;
+    if (!cinePartyCode) return undefined;
+    let cancelled = false;
+
+    const pollOnce = async () => {
+      if (cancelled || (typeof document !== 'undefined' && document.hidden)) return;
+      try {
+        const remote = await getCinePartyState(cinePartyCode);
+        if (cancelled || !remote) return;
+
+        const video = videoRef.current;
+        const useAvPlay = isTizenAvPlayActiveRef.current && Boolean(avplayRef.current);
+        const localPos = useAvPlay
+          ? lastKnownPositionRef.current
+          : (video?.currentTime ?? lastKnownPositionRef.current);
+
+        cinePartySyncingRef.current = true;
+        try {
+          if (
+            typeof remote.positionSeconds === 'number' &&
+            Number.isFinite(remote.positionSeconds) &&
+            Math.abs(remote.positionSeconds - localPos) > 2.5
+          ) {
+            if (useAvPlay && avplayRef.current) {
+              avplayRef.current.seekTo(Math.max(0, Math.round(remote.positionSeconds * 1000)));
+            } else if (video) {
+              video.currentTime = remote.positionSeconds;
+              seekBarRef.current?.syncTime(remote.positionSeconds);
+            }
+          }
+
+          if (typeof remote.isPlaying === 'boolean') {
+            const localIsPlaying = useAvPlay
+              ? playingRef.current
+              : video
+                ? !video.paused
+                : playingRef.current;
+            if (remote.isPlaying !== localIsPlaying) {
+              if (useAvPlay && avplayRef.current) {
+                if (remote.isPlaying) {
+                  avplayRef.current.play();
+                  setPlaying(true);
+                } else {
+                  avplayRef.current.pause();
+                  setPlaying(false);
+                }
+              } else if (video) {
+                if (remote.isPlaying) {
+                  void Promise.resolve(video.play()).catch(() => {});
+                } else {
+                  video.pause();
+                }
+              }
+            }
+          }
+        } finally {
+          cinePartySyncingRef.current = false;
+        }
+
+        if (remote.lastReaction && remote.lastReaction !== lastCinePartyReactionRef.current) {
+          lastCinePartyReactionRef.current = remote.lastReaction;
+          showPlayerToastRef.current(remote.lastReaction);
+        }
+      } catch {
+        // ignore transient CineParty polling errors
+      }
+    };
+
+    const intervalId = setInterval(() => {
+      void pollOnce();
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [cinePartyCode]);
 
   useEffect(() => {
     setIntroMarker(null);
@@ -1926,8 +2012,11 @@ export function TVPlayerOverlay({
         lastSavedProgressAtRef.current = Date.now();
         onProgress(positionSeconds, durationSeconds);
       }
+      if (cinePartyCode && !cinePartySyncingRef.current) {
+        void updateCinePartyState(cinePartyCode, { positionSeconds }).catch(() => {});
+      }
     },
-    [onProgress, clearPendingSeek, isTizenAvPlayActive],
+    [onProgress, clearPendingSeek, isTizenAvPlayActive, cinePartyCode],
   );
 
   const handleFocusSeekZone = useCallback(() => {
@@ -1979,6 +2068,7 @@ export function TVPlayerOverlay({
 
   const togglePlayPause = useCallback(() => {
     if (isTizenAvPlayActive && avplayRef.current) {
+      const nextIsPlaying = !playing;
       if (playing) {
         avplayRef.current.pause();
         setPlaying(false);
@@ -1986,18 +2076,31 @@ export function TVPlayerOverlay({
         avplayRef.current.play();
         setPlaying(true);
       }
+      if (cinePartyCode && !cinePartySyncingRef.current) {
+        void updateCinePartyState(cinePartyCode, {
+          isPlaying: nextIsPlaying,
+          positionSeconds: lastKnownPositionRef.current,
+        }).catch(() => {});
+      }
       showHudTemporarily();
       return;
     }
     const video = videoRef.current;
     if (!video) return;
+    const nextIsPlaying = video.paused;
     if (video.paused) {
       resumePlaybackWithLongPauseGuard(video);
     } else {
       video.pause();
     }
+    if (cinePartyCode && !cinePartySyncingRef.current) {
+      void updateCinePartyState(cinePartyCode, {
+        isPlaying: nextIsPlaying,
+        positionSeconds: video.currentTime || lastKnownPositionRef.current,
+      }).catch(() => {});
+    }
     showHudTemporarily();
-  }, [isTizenAvPlayActive, playing, resumePlaybackWithLongPauseGuard, showHudTemporarily]);
+  }, [isTizenAvPlayActive, playing, resumePlaybackWithLongPauseGuard, showHudTemporarily, cinePartyCode]);
 
   const flushCurrentProgress = useCallback(() => {
     if (!onProgress) return;
@@ -3338,6 +3441,15 @@ export function TVPlayerOverlay({
                   </button>
                 );
               })()}
+              {cinePartyCode && (
+                <span
+                  data-testid="tv-cineparty-badge"
+                  className="mr-2.5 inline-flex items-center rounded-full border border-emerald-400/50 bg-emerald-500/20 px-3.5 py-1.5 text-xs sm:text-sm font-extrabold text-emerald-300 shadow-lg"
+                >
+                  <Users className="mr-1.5 h-4 w-4" />
+                  CineParty · {cinePartyCode}
+                </span>
+              )}
               {sleepTimerOption !== 'off' && (
                 <span
                   data-testid="tv-sleep-timer-badge"

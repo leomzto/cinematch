@@ -28,6 +28,7 @@ import { TraktModule } from './modules/trakt/trakt.module';
 import { TrendsCalendarModule } from './modules/trends-calendar/trends-calendar.module';
 import { RatingsModule } from './modules/ratings/ratings.module';
 import { CinestreamModule } from './modules/cinestream/cinestream.module';
+import { SocialModule } from './modules/social/social.module';
 
 @Module({
   imports: [
@@ -131,6 +132,7 @@ import { CinestreamModule } from './modules/cinestream/cinestream.module';
     TrendsCalendarModule,
     RatingsModule,
     CinestreamModule,
+    SocialModule,
   ],
   providers: [
     {

@@ -37,6 +37,7 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useAuth } from '@/context/AuthContext';
+import { createCinePartySession } from '@/lib/social-api';
 import {
   ApiError,
   chooseCoopRound,
@@ -140,6 +141,7 @@ export default function CoopRoomPage() {
   // Action states
   const [votingContentId, setVotingContentId] = useState<number | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [startingCineParty, setStartingCineParty] = useState(false);
 
   const socketRef = useRef<Socket | null>(null);
 
@@ -1178,6 +1180,32 @@ export default function CoopRoomPage() {
                         >
                           Assistir agora
                         </Link>
+                        <button
+                          type="button"
+                          disabled={startingCineParty}
+                          onClick={async () => {
+                            setStartingCineParty(true);
+                            try {
+                              const session = await createCinePartySession({
+                                contentId: chosenMatch.content.id,
+                              });
+                              router.push(
+                                `/stream/${chosenMatch.content.id}?cineparty=${encodeURIComponent(session.code)}`,
+                              );
+                            } catch (err) {
+                              setError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Não foi possível iniciar o CineParty.',
+                              );
+                            } finally {
+                              setStartingCineParty(false);
+                            }
+                          }}
+                          className="touch-manipulation rounded-[6px] border border-[var(--gold)]/60 bg-[var(--bg)] px-4 py-2 text-[12px] font-bold text-[var(--gold)] hover:bg-[var(--bg-elevated)] disabled:opacity-60"
+                        >
+                          {startingCineParty ? 'Criando CineParty...' : 'Assistir Juntos (CineParty)'}
+                        </button>
                         <Link
                           href={`/conteudo/${chosenMatch.content.id}`}
                           className="touch-manipulation rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-[12px] font-bold text-[var(--text)] hover:border-[var(--primary)]/50"

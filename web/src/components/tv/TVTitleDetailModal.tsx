@@ -27,6 +27,7 @@ import {
   type CinestreamTrailerInfo,
 } from '@/lib/cinestream-api';
 import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
+import { getTitleReviews } from '@/lib/social-api';
 import { isOfflineDownloadSupported } from '@/lib/native-downloads';
 import { startQuickMovieDownload } from '@/lib/quick-download';
 import type { CollectionSummaryDto, ContentDetailDto } from '@/lib/types';
@@ -188,6 +189,10 @@ export function TVTitleDetailModal({
     return true;
   });
   const [manualCollections, setManualCollections] = useState<CollectionSummaryDto[]>([]);
+  const [reviewsSummary, setReviewsSummary] = useState<{
+    count: number;
+    averageRating: number | null;
+  } | null>(null);
   const [loadingCollections, setLoadingCollections] = useState(false);
   const [addedCollectionIds, setAddedCollectionIds] = useState<Set<string>>(() => new Set());
   const [collectionFeedback, setCollectionFeedback] = useState<string | null>(null);
@@ -404,6 +409,20 @@ export function TVTitleDetailModal({
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+    setReviewsSummary(null);
+    void getTitleReviews(item.id)
+      .then((res) => {
+        if (!active) return;
+        if (res?.summary && res.summary.count > 0) {
+          setReviewsSummary({
+            count: res.summary.count,
+            averageRating: res.summary.averageRating ?? null,
+          });
+        }
+      })
+      .catch(() => {
+        // Silencioso se o endpoint social falhar
       });
     return () => {
       active = false;
@@ -796,6 +815,14 @@ export function TVTitleDetailModal({
                 <span className="mr-2 mb-1 inline-flex items-center text-amber-400">
                   • <Star className="mx-1 h-3.5 w-3.5 fill-amber-400" />
                   {(detail?.tmdbRating ?? item.tmdbRating)?.toFixed(1)}
+                </span>
+              )}
+              {reviewsSummary && reviewsSummary.count > 0 && (
+                <span className="mr-2 mb-1 inline-flex items-center rounded-md border border-[#0064FF]/40 bg-[#0064FF]/15 px-2 py-0.5 text-[11px] font-bold text-[#66a3ff]">
+                  {reviewsSummary.count} amigo(s)/avaliação(ões)
+                  {reviewsSummary.averageRating != null
+                    ? ` · Média ${reviewsSummary.averageRating.toFixed(1)}`
+                    : ''}
                 </span>
               )}
             </div>

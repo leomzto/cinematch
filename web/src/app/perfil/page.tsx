@@ -41,6 +41,15 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Switch } from '@/components/ui/Switch';
 import { useAuth } from '@/context/AuthContext';
 import { updateSettings } from '@/lib/api';
+import {
+  createHouseholdProfile,
+  deleteHouseholdProfile,
+  getActiveHouseholdProfileId,
+  listHouseholdProfiles,
+  setActiveHouseholdProfileId,
+  verifyHouseholdProfilePin,
+  type HouseholdProfileDto,
+} from '@/lib/social-api';
 import { resolveAvatarUrl } from '@/lib/native-avatars';
 import {
   ApiError,
@@ -136,6 +145,18 @@ export default function PerfilPage() {
   const [watchedSeries, setWatchedSeries] = useState<LibraryItemDto[]>([]);
   const [watchedMovies, setWatchedMovies] = useState<LibraryItemDto[]>([]);
   const [collectionsCount, setCollectionsCount] = useState<number>(0);
+  const [householdProfiles, setHouseholdProfiles] = useState<HouseholdProfileDto[]>([]);
+  const [activeProfileId, setActiveProfileIdState] = useState<string | null>(() =>
+    getActiveHouseholdProfileId(),
+  );
+  const [newProfileName, setNewProfileName] = useState('');
+  const [newProfileIsKids, setNewProfileIsKids] = useState(false);
+  const [newProfileMaxAge, setNewProfileMaxAge] = useState<'0' | '10' | '12'>('12');
+  const [newProfilePin, setNewProfilePin] = useState('');
+  const [pinPromptProfile, setPinPromptProfile] = useState<HouseholdProfileDto | null>(null);
+  const [pinPromptInput, setPinPromptInput] = useState('');
+  const [householdBusy, setHouseholdBusy] = useState(false);
+  const [householdError, setHouseholdError] = useState<string | null>(null);
 
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
@@ -247,7 +268,7 @@ export default function PerfilPage() {
     }
     setLoadingShowcase(true);
     try {
-      const [statsRes, favRes, seriesRes, moviesRes, colsRes] = await Promise.all([
+      const [statsRes, favRes, seriesRes, moviesRes, colsRes, profilesRes] = await Promise.all([
         typeof getStatsOverview === 'function' ? getStatsOverview().catch(() => null) : null,
         typeof getLibrary === 'function'
           ? getLibrary({ tab: 'favorites', page: 1, limit: 8 }).catch(() => null)
@@ -261,7 +282,14 @@ export default function PerfilPage() {
         typeof getCollections === 'function'
           ? getCollections({ includeDeleted: false }).catch(() => [])
           : [],
+        typeof listHouseholdProfiles === 'function'
+          ? listHouseholdProfiles().catch(() => [])
+          : [],
       ]);
+
+      if (Array.isArray(profilesRes)) {
+        setHouseholdProfiles(profilesRes);
+      }
 
       if (statsRes) setStats(statsRes);
       if (favRes?.items) {
@@ -1042,6 +1070,212 @@ export default function PerfilPage() {
             </Link>
           </Card>
         )}
+      </section>
+
+      {/* Perfis da Casa & Modo Kids */}
+      <section className="space-y-4 border-t border-[var(--border)] pt-7">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-[24px] font-medium text-[var(--text)]">
+              Perfis da Casa &amp; Modo Kids
+            </h2>
+            <p className="text-[12px] text-[var(--text-muted)]">
+              Alterne entre perfis da família, defina limite de idade BR (0/10/12) e proteja com PIN de 4 dígitos.
+            </p>
+          </div>
+          <Badge>{householdProfiles.length}/4 perfis</Badge>
+        </div>
+
+        {householdError ? <AlertBanner variant="error" message={householdError} /> : null}
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {householdProfiles.map((profile) => {
+            const isActive = activeProfileId
+              ? activeProfileId === profile.id
+              : profile.isDefault;
+            return (
+              <Card
+                key={profile.id}
+                className={`space-y-3 p-4 ${isActive ? 'border-[var(--primary)]' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--text)]">{profile.name}</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {profile.isKids
+                        ? `Kids · até ${profile.maxBrAge ?? 12} anos`
+                        : 'Perfil adulto'}
+                      {profile.hasPin ? ' · PIN ativo' : ''}
+                    </p>
+                  </div>
+                  {isActive ? <Badge>Ativo</Badge> : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isActive ? (
+                    <Button
+                      variant="secondary"
+                      className="px-3 py-1.5 text-xs"
+                      disabled={householdBusy}
+                      onClick={() => {
+                        setHouseholdError(null);
+                        if (profile.hasPin) {
+                          setPinPromptProfile(profile);
+                          setPinPromptInput('');
+                        } else {
+                          setActiveHouseholdProfileId(profile.id);
+                          setActiveProfileIdState(profile.id);
+                        }
+                      }}
+                    >
+                      Usar perfil
+                    </Button>
+                  ) : null}
+                  {householdProfiles.length > 1 ? (
+                    <Button
+                      variant="ghost"
+                      className="px-3 py-1.5 text-xs"
+                      disabled={householdBusy}
+                      onClick={async () => {
+                        setHouseholdBusy(true);
+                        setHouseholdError(null);
+                        try {
+                          await deleteHouseholdProfile(profile.id);
+                          const remaining = householdProfiles.filter((p) => p.id !== profile.id);
+                          setHouseholdProfiles(remaining);
+                          if (activeProfileId === profile.id) {
+                            const nextId = remaining[0]?.id ?? null;
+                            setActiveHouseholdProfileId(nextId);
+                            setActiveProfileIdState(nextId);
+                          }
+                        } catch (err) {
+                          setHouseholdError(
+                            err instanceof Error ? err.message : 'Erro ao excluir perfil.',
+                          );
+                        } finally {
+                          setHouseholdBusy(false);
+                        }
+                      }}
+                    >
+                      Excluir
+                    </Button>
+                  ) : null}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+
+        {pinPromptProfile ? (
+          <Card className="flex flex-wrap items-end gap-3 p-4">
+            <Input
+              label={`PIN de ${pinPromptProfile.name}`}
+              type="password"
+              maxLength={4}
+              value={pinPromptInput}
+              onChange={(e) => setPinPromptInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="4 dígitos"
+            />
+            <Button
+              className="px-3 py-1.5 text-xs"
+              disabled={householdBusy || pinPromptInput.length !== 4}
+              onClick={async () => {
+                setHouseholdBusy(true);
+                setHouseholdError(null);
+                try {
+                  const res = await verifyHouseholdProfilePin(pinPromptProfile.id, pinPromptInput);
+                  if (!(res.valid ?? res.ok)) {
+                    setHouseholdError('PIN incorreto.');
+                    return;
+                  }
+                  setActiveHouseholdProfileId(pinPromptProfile.id);
+                  setActiveProfileIdState(pinPromptProfile.id);
+                  setPinPromptProfile(null);
+                  setPinPromptInput('');
+                } catch (err) {
+                  setHouseholdError(err instanceof Error ? err.message : 'Erro ao validar PIN.');
+                } finally {
+                  setHouseholdBusy(false);
+                }
+              }}
+            >
+              Confirmar PIN
+            </Button>
+            <Button variant="ghost" className="px-3 py-1.5 text-xs" onClick={() => setPinPromptProfile(null)}>
+              Cancelar
+            </Button>
+          </Card>
+        ) : null}
+
+        {householdProfiles.length < 4 ? (
+          <Card className="p-4">
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newProfileName.trim()) return;
+                setHouseholdBusy(true);
+                setHouseholdError(null);
+                try {
+                  const created = await createHouseholdProfile({
+                    name: newProfileName.trim(),
+                    isKids: newProfileIsKids,
+                    maxBrAge: newProfileIsKids ? Number(newProfileMaxAge) : null,
+                    pin: newProfilePin.length === 4 ? newProfilePin : null,
+                  });
+                  setHouseholdProfiles((prev) => [...prev, created]);
+                  setNewProfileName('');
+                  setNewProfileIsKids(false);
+                  setNewProfilePin('');
+                } catch (err) {
+                  setHouseholdError(err instanceof Error ? err.message : 'Erro ao criar perfil.');
+                } finally {
+                  setHouseholdBusy(false);
+                }
+              }}
+            >
+              <Input
+                label="Novo perfil"
+                value={newProfileName}
+                onChange={(e) => setNewProfileName(e.target.value)}
+                placeholder="Ex: Kids, Sala, Maria"
+                maxLength={40}
+              />
+              <label className="flex items-center gap-2 pb-2 text-xs text-[var(--text)]">
+                <input
+                  type="checkbox"
+                  checked={newProfileIsKids}
+                  onChange={(e) => setNewProfileIsKids(e.target.checked)}
+                />
+                Modo Kids
+              </label>
+              {newProfileIsKids ? (
+                <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">
+                  Idade máx. BR
+                  <select
+                    value={newProfileMaxAge}
+                    onChange={(e) => setNewProfileMaxAge(e.target.value as '0' | '10' | '12')}
+                    className="rounded-[8px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)]"
+                  >
+                    <option value="0">Livre (0)</option>
+                    <option value="10">10 anos</option>
+                    <option value="12">12 anos</option>
+                  </select>
+                </label>
+              ) : null}
+              <Input
+                label="PIN (opcional)"
+                type="password"
+                maxLength={4}
+                value={newProfilePin}
+                onChange={(e) => setNewProfilePin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="4 dígitos"
+              />
+              <Button type="submit" className="px-3 py-1.5 text-xs" disabled={householdBusy || !newProfileName.trim()}>
+                Criar perfil
+              </Button>
+            </form>
+          </Card>
+        ) : null}
       </section>
 
       {/* Atalhos profundos de perfil & analytics */}
