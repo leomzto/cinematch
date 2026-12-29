@@ -12,10 +12,10 @@ PJhR2J0wqA==</DigestValue>
 <DigestValue>yv+ATOKYGVkSnFQ7KF6TXlr3Ct52GFRABm5QDRSEbZuBK0hjkU3I+iPzx/a7WyZk3igN8pHnDwBs
 4AHjNpUQOQ==</DigestValue>
 </Reference>
-<Reference URI="assets%2Findex-legacy-CzbGz1Bi.js">
+<Reference URI="assets%2Findex-legacy-DjbWO0AW.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>4z61DZTj5mB0jlt9MvbskGxCVJNz0RcnBLcGQtWvNe50MC5/8iOuE5Q6KMMj5y6Tq6r0BiwW1OwG
-G7fInFTzAg==</DigestValue>
+<DigestValue>LfAILfw+wwuPRsnwOVPW60lQthXiPcAFo9PJ3RWkfX4lb/AQhH6nhgCLIrY+R5MhfVFtc1o8UTmk
+tawiiIzJFw==</DigestValue>
 </Reference>
 <Reference URI="assets%2Fpolyfills-legacy-BlndXoeq.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -24,8 +24,8 @@ kBD8N11hVQ==</DigestValue>
 </Reference>
 <Reference URI="config.xml">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>uaCcb1HC6q29uKBVN1/VHRCzme2zWwM/BRvqSxHRMI6oSq2BEIcFH3wLBFWlrbgu58jc2DzMsXvF
-UaCTbkdQSg==</DigestValue>
+<DigestValue>JWpQzMq54tVW/KWsD9Fdj9F/0FCEpLq40AORCGP4rN6ioBCqMwu7shf+sIP26sY3kY4fW6roNMhK
+8Hhy7vIIog==</DigestValue>
 </Reference>
 <Reference URI="icon.png">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -34,8 +34,8 @@ pdhLBygSEg==</DigestValue>
 </Reference>
 <Reference URI="index.html">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>4CdOio8FXvvRECxHztGiqRqqA3gFPHwQtqgveow0mUXaTuQIIBF2uSV9+TDIQnDLOwGLkVzJI7cY
-XWfitprAbw==</DigestValue>
+<DigestValue>dhmy22V9CDutCTyTadw2cJoRt1NAVq+ZwdAbxkOoYzoD24vl/FMbsYEMsFo7VbU40MyhUj5Qbu3m
+HGsucGMQQA==</DigestValue>
 </Reference>
 <Reference URI="#prop">
 <Transforms>
@@ -47,9 +47,9 @@ QY10fG1EWQ==</DigestValue>
 </Reference>
 </SignedInfo>
 <SignatureValue>
-d9LZh/pOuBf8as32b1kjI7CQmJ1q69h0sBPmo3xj8+bFl5AaFk5d2I3Fi4SMHQOQkJ+8sv+TpsbA
-LXvEdYdAzJ3nbvL5Ukcv0uI6ZZA9xjFQ1w6STX4Hmyud/5iNzSOVKpsqteSe+RqqZshtcVp7KlW3
-+3ePkFhzis5Q/ikMA7g=
+LvbD9g2P9MJ4ds93JQP17DleHhyLMEXlRlKYYDLUzc7POWuMGVSng8daagyiZKjZR0blJMl+LUiD
+yriwt+5yssq0KLjgoKkNWU2AezAKKkkY3ayNaWhyWKx6ghFsCdPsUDGtiUhxAnVcbZm9uLuIJijz
+AR0xlSNf3KshIBEyDls=
 </SignatureValue>
 <KeyInfo>
 <X509Data>

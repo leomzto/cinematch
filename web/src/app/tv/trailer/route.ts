@@ -57,7 +57,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hid
     if (player && player.loadVideoById) { player.loadVideoById(keys[idx]); return; }
     player = new YT.Player('player', {
       videoId: keys[idx],
-      host: 'https://www.youtube.com',
+      host: 'https://www.youtube-nocookie.com',
       playerVars: {
         autoplay: 1,
         playsinline: 1,

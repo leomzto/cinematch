@@ -36,6 +36,7 @@ import {
   getCinestreamCatalog,
   getCinestreamTitleDetail,
   loadContinueWatchingList,
+  compareContinueWatchingOrder,
   partitionSourcesByPtBr,
   pickBestTrailer,
   listTrailerKeys,
@@ -548,7 +549,11 @@ export default function ClaquetTvPage() {
     try {
       const res = await fetchRemotePlaybackProgress();
       const rawList = res.continueWatching ?? res.items ?? [];
-      const merged = mergeRemotePlaybackProgress(user.id, rawList);
+      const merged = mergeRemotePlaybackProgress(
+        user.id,
+        rawList,
+        res.dismissedContentIds ?? [],
+      );
       if (merged.pendingSync && merged.pendingSync.length > 0) {
         merged.pendingSync.forEach((item) => {
           void syncPlaybackProgressToServer(item).catch(() => {});
@@ -579,7 +584,7 @@ export default function ClaquetTvPage() {
     setContinueWatching((prev) => {
       const filtered = prev.filter((item) => item.contentId !== entry.contentId);
       if (entry.completed) return filtered;
-      return [entry, ...filtered];
+      return [entry, ...filtered].sort(compareContinueWatchingOrder);
     });
     if (entry.type === 'SERIES' && !entry.completed && entry.contentId) {
       setUserBadges((prev) => {

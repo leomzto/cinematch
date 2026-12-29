@@ -1,32 +1,32 @@
 {
-  "version": "1.10.47",
-  "versionCode": 187,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.47/Claquet-TV-v1.10.47-AndroidTV.apk",
-  "sha256": "b48667494d6eff27c5b45b89d0bb628a43ffedbc92f174f52ac4960e481643aa",
+  "version": "1.10.48",
+  "versionCode": 188,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.48/Claquet-TV-v1.10.48-AndroidTV.apk",
+  "sha256": "4ae61d7733d43c8cb70b7f7dee9f93c37644766eb8aadca39453dc6e17da0a0b",
   "mandatory": false,
-  "changelog": "v1.10.47 (Fase 3 — Ecossistema Social & Familiar 10/10): Perfis da Casa & Modo Kids com filtro de classificação BR e PIN de 4 dígitos (Web, Mobile e TVs); Claquet Social (Seguir amigos, Feed dos Amigos na Home, Resenhas com trava de spoiler e selo social na TV); Claquet CineParty (Watch Party sincronizada pós-Match no Web/Mobile e Smart TVs).",
+  "changelog": "v1.10.48: Persistência real ao remover de Continuar Assistindo (dismissedAt), ordenação determinística, exclusão automática de séries concluídas, ação rápida Baixar no long-press do Android Mobile, trailers 100% in-app em todas as plataformas e README.md atualizado.",
   "tv": {
-    "version": "1.10.47",
-    "versionCode": 187,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.47/Claquet-TV-v1.10.47-AndroidTV.apk",
-    "sha256": "b48667494d6eff27c5b45b89d0bb628a43ffedbc92f174f52ac4960e481643aa",
+    "version": "1.10.48",
+    "versionCode": 188,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.48/Claquet-TV-v1.10.48-AndroidTV.apk",
+    "sha256": "4ae61d7733d43c8cb70b7f7dee9f93c37644766eb8aadca39453dc6e17da0a0b",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.47",
-    "versionCode": 187,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.47/Claquet-v1.10.47-Android-Mobile.apk",
-    "sha256": "5dd138d9d245a8478c96aca6f12cd839543ae800679871b10af5ffd087ed7f1e",
+    "version": "1.10.48",
+    "versionCode": 188,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.48/Claquet-v1.10.48-Android-Mobile.apk",
+    "sha256": "4128852684d093926f0b4926393506acd3fc3dd3784e728849ede6a66d4f2019",
     "mandatory": false
   },
   "webos": {
-    "version": "1.10.47",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.47/br.com.claquet.tv_1.10.47_all.ipk",
-    "sha256": "162f323fb0a2ceed22a8a8c16845279e37954e9777218db864f67e73aa0ecdd7"
+    "version": "1.10.48",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.48/br.com.claquet.tv_1.10.48_all.ipk",
+    "sha256": "8241e15a5870d20ec5fef1c985e1ba17ff2709a9bc501d4a5e3db2d0771668a0"
   },
   "tizen": {
-    "version": "1.10.47",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.47/Claquet-TV-v1.10.47-Tizen.wgt",
-    "sha256": "b1186e9d7a3dd707f3fb11d806c3b3e35e7422b10ca53277a5fc73b5f71f28d5"
+    "version": "1.10.48",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.48/Claquet-TV-v1.10.48-Tizen.wgt",
+    "sha256": "f6d5f4e3f04cc95277edd9912156a6e34a6bfe7722cc1967f97d2e862e542f59"
   }
 }

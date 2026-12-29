@@ -2609,22 +2609,11 @@ export default function ConteudoDetailPage() {
             <div className="aspect-video w-full overflow-hidden rounded-[10px] bg-black">
               <iframe
                 title={activeVideo.name ?? `Vídeo de ${detail.title}`}
-                src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeVideo.key)}?autoplay=1&hl=pt-BR&cc_lang_pref=pt`}
+                src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeVideo.key)}?autoplay=1&playsinline=1&rel=0&hl=pt-BR&cc_lang_pref=pt`}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
                 className="h-full w-full"
               />
-            </div>
-            <div className="flex justify-end">
-              <a
-                href={`https://www.youtube.com/watch?v=${encodeURIComponent(activeVideo.key)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] hover:underline"
-              >
-                Abrir no YouTube
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
             </div>
           </div>
         ) : null}

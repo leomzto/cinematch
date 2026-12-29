@@ -12,6 +12,11 @@ const config: CapacitorConfig = {
       'cinematch-azure.vercel.app',
       '*.clerk.accounts.dev',
       '*.clerk.com',
+      'www.youtube-nocookie.com',
+      'youtube-nocookie.com',
+      'www.youtube.com',
+      'youtube.com',
+      '*.googlevideo.com',
     ],
   },
   android: {
