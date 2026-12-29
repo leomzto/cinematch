@@ -40,6 +40,7 @@ import {
   pickBestTrailer,
   listTrailerKeys,
   mergeRemotePlaybackProgress,
+  pollTvRemoteCommands,
   removePlaybackProgress,
   savePlaybackProgress,
   syncPlaybackProgressToServer,
@@ -51,6 +52,8 @@ import {
   type CinestreamTrailerInfo,
 } from '@/lib/cinestream-api';
 import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
+import { isOfflineDownloadSupported } from '@/lib/native-downloads';
+import { startQuickMovieDownload } from '@/lib/quick-download';
 import {
   clearPrewarmedEpisodes,
   getPrewarmedEpisode,
@@ -66,6 +69,7 @@ import { TVNavigationSidebar } from '@/components/tv/TVNavigationSidebar';
 import { TVPlayerOverlay } from '@/components/tv/TVPlayerOverlay';
 import { TVProfileView, type TVProfileSubPage } from '@/components/tv/TVProfileView';
 import { TVSearchView } from '@/components/tv/TVSearchView';
+import { TVSeriesDownloadModal } from '@/components/tv/TVSeriesDownloadModal';
 import { TVSettingsView } from '@/components/tv/TVSettingsView';
 import { TVTitleDetailModal } from '@/components/tv/TVTitleDetailModal';
 import { TVTrailerModal } from '@/components/tv/TVTrailerModal';
@@ -169,6 +173,15 @@ export default function ClaquetTvPage() {
     isContinue: boolean;
     returnFocusEl: HTMLElement | null;
   } | null>(null);
+  const [offlineSupported, setOfflineSupported] = useState(false);
+  const [seriesDownloadState, setSeriesDownloadState] = useState<{
+    item: TVCatalogRailItem;
+    returnFocusEl: HTMLElement | null;
+  } | null>(null);
+  const [quickDownloadStatusById, setQuickDownloadStatusById] = useState<
+    Record<number, 'downloading' | 'completed'>
+  >({});
+  const [quickDownloadToast, setQuickDownloadToast] = useState<string | null>(null);
   const cardActionsDialogRef = useRef<HTMLDivElement | null>(null);
   const cardActionsOpenedAtRef = useRef<number>(0);
   const [cardActionsFocusIdx, setCardActionsFocusIdx] = useState(0);
@@ -794,6 +807,7 @@ export default function ClaquetTvPage() {
       updateModalInfo ||
       exitModalOpen ||
       cardActionsState ||
+      seriesDownloadState ||
       sofaModalOpen ||
       threeTapsOpen
     ) {
@@ -823,6 +837,7 @@ export default function ClaquetTvPage() {
     updateModalInfo,
     exitModalOpen,
     cardActionsState,
+    seriesDownloadState,
     sofaModalOpen,
     threeTapsOpen,
   ]);
@@ -842,6 +857,7 @@ export default function ClaquetTvPage() {
           updateModalInfo ||
           exitModalOpen ||
           cardActionsState ||
+          seriesDownloadState ||
           sofaModalOpen ||
           threeTapsOpen,
       );
@@ -1045,6 +1061,7 @@ export default function ClaquetTvPage() {
         updateModalInfo ||
         exitModalOpen ||
         cardActionsState ||
+        seriesDownloadState ||
         sofaModalOpen ||
         threeTapsOpen
       ) {
@@ -1075,6 +1092,7 @@ export default function ClaquetTvPage() {
     updateModalInfo,
     exitModalOpen,
     cardActionsState,
+    seriesDownloadState,
     sofaModalOpen,
     threeTapsOpen,
     navigateToSection,
@@ -2078,6 +2096,113 @@ export default function ClaquetTvPage() {
     [preferences.preferredAudio, preferences.preferredAudioMode],
   );
 
+  useEffect(() => {
+    let active = true;
+    void isOfflineDownloadSupported()
+      .then((supported) => {
+        if (active) setOfflineSupported(Boolean(supported));
+      })
+      .catch(() => {
+        if (active) setOfflineSupported(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!quickDownloadToast) return undefined;
+    const t = setTimeout(() => setQuickDownloadToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [quickDownloadToast]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let cancelled = false;
+    let inFlight = false;
+
+    const runPoll = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      inFlight = true;
+      try {
+        const res = await pollTvRemoteCommands();
+        if (cancelled || !res) return;
+        const commands = Array.isArray(res) ? res : [];
+        for (const cmd of commands) {
+          const cmdType = String(cmd?.action ?? '').toUpperCase();
+          if (cmdType === 'PLAY_TITLE' && typeof cmd?.contentId === 'number') {
+            const detail = await getCinestreamTitleDetail(cmd.contentId).catch(() => null);
+            if (cancelled) return;
+            const c = detail?.content;
+            const targetItem: TVCatalogRailItem = {
+              id: cmd.contentId,
+              tmdbId: c?.tmdbId ?? cmd.contentId,
+              type: c?.type === 'SERIES' || cmd.seasonNumber ? 'SERIES' : 'MOVIE',
+              title: c?.title ?? `Título #${cmd.contentId}`,
+              originalTitle: c?.originalTitle ?? c?.title ?? `Título #${cmd.contentId}`,
+              overview: c?.overview ?? null,
+              posterPath: c?.posterPath ?? null,
+              backdropPath: c?.backdropPath ?? null,
+              releaseYear: c?.releaseYear ?? null,
+              releaseDate: c?.releaseDate ?? null,
+              runtimeMinutes: c?.runtimeMinutes ?? null,
+              tmdbRating: c?.tmdbRating ?? null,
+              imdbRating: c?.imdbRating ?? null,
+              effectiveBrAge: c?.effectiveBrAge ?? null,
+              genres: c?.genres ?? [],
+              hasDirectPlayback: true,
+              hasPtBrAudio: false,
+              hasPtBrSubtitles: false,
+              officialLinksCount: 0,
+              seasonNumber: typeof cmd.seasonNumber === 'number' ? cmd.seasonNumber : undefined,
+              episodeNumber: typeof cmd.episodeNumber === 'number' ? cmd.episodeNumber : undefined,
+            };
+            const pos = typeof cmd.positionSeconds === 'number' ? cmd.positionSeconds : 0;
+            void handleDirectPlay(
+              targetItem,
+              typeof cmd.seasonNumber === 'number' ? cmd.seasonNumber : undefined,
+              typeof cmd.episodeNumber === 'number' ? cmd.episodeNumber : undefined,
+              pos,
+            );
+          } else if (
+            cmdType === 'PLAY_PAUSE' ||
+            cmdType === 'SEEK_DELTA' ||
+            cmdType === 'TOGGLE_SUBTITLES' ||
+            cmdType === 'NEXT_EPISODE'
+          ) {
+            window.dispatchEvent(new CustomEvent('claquet:remote-command', { detail: cmd }));
+          }
+        }
+      } catch {
+        // Polling silencioso — ignora falhas transitórias de rede
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = setInterval(() => {
+      void runPoll();
+    }, 3500);
+
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void runPoll();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+    };
+  }, [user, handleDirectPlay]);
+
   const handlePrewarmNextEpisode = useCallback(
     (nextSeason: number, nextEp: number) => {
       const contentId = activePlayerContentIdRef.current;
@@ -2393,6 +2518,7 @@ export default function ClaquetTvPage() {
                     items={heroItems}
                     watchlistIds={watchlistIds}
                     isLightTheme={isLight}
+                    onOpenActions={handleOpenCardActions}
                     onPlay={(item) => void handleDirectPlay(item)}
                     onWatchTrailer={async (item, triggerEl) => {
                       if (item.trailerKey) {
@@ -2730,6 +2856,7 @@ export default function ClaquetTvPage() {
                                 userBadge={badge}
                                 compact={preferences.cardDensity === 'compact'}
                                 isLightTheme={isLight}
+                                downloadBadge={quickDownloadStatusById[item.id] ?? null}
                                 onSelect={handleSelectDetailItem}
                                 onOpenActions={handleOpenCardActions}
                                 onFocusCard={handleFocusCard}
@@ -2831,6 +2958,7 @@ export default function ClaquetTvPage() {
                                 userBadge={badge}
                                 compact={preferences.cardDensity === 'compact'}
                                 isLightTheme={isLight}
+                                downloadBadge={quickDownloadStatusById[item.id] ?? null}
                                 onSelect={handleSelectDetailItem}
                                 onOpenActions={handleOpenCardActions}
                                 onFocusCard={handleFocusCard}
@@ -2877,6 +3005,7 @@ export default function ClaquetTvPage() {
                                 userBadge={badge}
                                 compact={preferences.cardDensity === 'compact'}
                                 isLightTheme={isLight}
+                                downloadBadge={quickDownloadStatusById[item.id] ?? null}
                                 onSelect={handleSelectDetailItem}
                                 onOpenActions={handleOpenCardActions}
                                 onFocusCard={handleFocusCard}
@@ -3704,11 +3833,57 @@ export default function ClaquetTvPage() {
               Avaliar (Baldes / Gostei / Não Gostei)
             </button>
 
-            {cardActionsState.isContinue && (
+            {offlineSupported && (
               <button
                 type="button"
                 onFocus={() => setCardActionsFocusIdx(3)}
                 onMouseEnter={() => setCardActionsFocusIdx(3)}
+                onClick={() => {
+                  const it = cardActionsState.item;
+                  const ret = cardActionsState.returnFocusEl;
+                  setCardActionsState(null);
+                  if (it.type === 'SERIES') {
+                    setSeriesDownloadState({ item: it, returnFocusEl: ret });
+                    return;
+                  }
+                  setQuickDownloadStatusById((prev) => ({ ...prev, [it.id]: 'downloading' }));
+                  setQuickDownloadToast(`Baixando "${it.title}" em background...`);
+                  if (ret && document.body.contains(ret)) {
+                    setTimeout(() => {
+                      if (document.body.contains(ret)) ret.focus({ preventScroll: true });
+                    }, 20);
+                  }
+                  void startQuickMovieDownload({
+                    contentId: it.id,
+                    title: it.title,
+                    posterPath: it.posterPath ?? null,
+                  })
+                    .then(() => {
+                      setQuickDownloadStatusById((prev) => ({ ...prev, [it.id]: 'completed' }));
+                      setQuickDownloadToast(`"${it.title}" adicionado aos downloads offline.`);
+                    })
+                    .catch(() => {
+                      setQuickDownloadStatusById((prev) => {
+                        const next = { ...prev };
+                        delete next[it.id];
+                        return next;
+                      });
+                      setQuickDownloadToast(`Falha ao iniciar download de "${it.title}".`);
+                    });
+                }}
+                className={`w-full rounded-xl border border-sky-500/40 bg-sky-500/15 px-4 py-3 text-left text-sm sm:text-base font-bold text-sky-300 hover:bg-sky-500/25 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-sky-400 ${
+                  cardActionsFocusIdx === 3 ? 'ring-2 ring-sky-400 bg-sky-500/30' : ''
+                }`}
+              >
+                Baixar
+              </button>
+            )}
+
+            {cardActionsState.isContinue && (
+              <button
+                type="button"
+                onFocus={() => setCardActionsFocusIdx(offlineSupported ? 4 : 3)}
+                onMouseEnter={() => setCardActionsFocusIdx(offlineSupported ? 4 : 3)}
                 onClick={() => {
                   const it = cardActionsState.item;
                   const ret = cardActionsState.returnFocusEl;
@@ -3723,7 +3898,9 @@ export default function ClaquetTvPage() {
                   }, 40);
                 }}
                 className={`w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-left text-sm sm:text-base font-bold text-rose-300 hover:bg-rose-500/25 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
-                  cardActionsFocusIdx === 3 ? 'ring-2 ring-rose-400 bg-rose-500/30' : ''
+                  cardActionsFocusIdx === (offlineSupported ? 4 : 3)
+                    ? 'ring-2 ring-rose-400 bg-rose-500/30'
+                    : ''
                 }`}
               >
                 Remover de Continuar Assistindo
@@ -3732,8 +3909,16 @@ export default function ClaquetTvPage() {
 
             <button
               type="button"
-              onFocus={() => setCardActionsFocusIdx(cardActionsState.isContinue ? 4 : 3)}
-              onMouseEnter={() => setCardActionsFocusIdx(cardActionsState.isContinue ? 4 : 3)}
+              onFocus={() =>
+                setCardActionsFocusIdx(
+                  3 + (offlineSupported ? 1 : 0) + (cardActionsState.isContinue ? 1 : 0),
+                )
+              }
+              onMouseEnter={() =>
+                setCardActionsFocusIdx(
+                  3 + (offlineSupported ? 1 : 0) + (cardActionsState.isContinue ? 1 : 0),
+                )
+              }
               onClick={() => {
                 const ret = cardActionsState.returnFocusEl;
                 setCardActionsState(null);
@@ -3744,7 +3929,8 @@ export default function ClaquetTvPage() {
                 }
               }}
               className={`w-full rounded-xl border border-white/35 bg-[#111827] px-4 py-2.5 text-center text-sm sm:text-base font-bold text-white hover:bg-[#1e293b] transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-white ${
-                cardActionsFocusIdx === (cardActionsState.isContinue ? 4 : 3)
+                cardActionsFocusIdx ===
+                3 + (offlineSupported ? 1 : 0) + (cardActionsState.isContinue ? 1 : 0)
                   ? 'ring-2 ring-white bg-[#1e293b]'
                   : ''
               }`}
@@ -3752,6 +3938,26 @@ export default function ClaquetTvPage() {
               Fechar
             </button>
           </div>
+        </div>
+      )}
+
+      {seriesDownloadState && (
+        <TVSeriesDownloadModal
+          item={seriesDownloadState.item}
+          isLightTheme={isLight}
+          returnFocusEl={seriesDownloadState.returnFocusEl}
+          onClose={() => setSeriesDownloadState(null)}
+          onDownloadStarted={(msg) => setQuickDownloadToast(msg)}
+        />
+      )}
+
+      {quickDownloadToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-[95] rounded-xl border border-sky-400/40 bg-[#0d1424]/95 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xl"
+        >
+          {quickDownloadToast}
         </div>
       )}
 

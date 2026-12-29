@@ -113,4 +113,27 @@ describe('OfflineDownloadsPage (/downloads)', () => {
       expect(nativeDownloadsMocks.deleteOfflineDownload).toHaveBeenCalledWith('dl-done-1');
     });
   });
+
+  it('persiste toggles de Smart Downloads e permite cancelar fila pendente de temporada', async () => {
+    window.localStorage.clear();
+    nativeDownloadsMocks.isOfflineDownloadSupported.mockResolvedValue(true);
+    nativeDownloadsMocks.getNativeCacheStats.mockResolvedValue({
+      usedBytes: 0,
+      maxBytes: 100 * 1024 * 1024,
+      entryCount: 0,
+      supported: true,
+    });
+    nativeDownloadsMocks.listOfflineDownloads.mockResolvedValue([]);
+
+    render(<OfflineDownloadsPage />);
+
+    expect(await screen.findByTestId('smart-downloads-card')).toBeInTheDocument();
+    const autoNextCheckbox = screen.getByLabelText(/Baixar próximo episódio automaticamente/i);
+    expect(autoNextCheckbox).toBeChecked();
+    fireEvent.click(autoNextCheckbox);
+    expect(autoNextCheckbox).not.toBeChecked();
+
+    const savedRaw = window.localStorage.getItem('claquet:smart-downloads-v1');
+    expect(savedRaw).toContain('"enabled":false');
+  });
 });

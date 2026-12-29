@@ -47,9 +47,12 @@ import {
 } from '@/lib/cinestream-subtitle-settings';
 import { isPtBrLanguage, normalizeStreamingLanguageCode } from '@claquet/shared';
 import {
+  fetchIntroMarkers,
   isSourcePtBrAudio,
+  type CinestreamIntroMarker,
   type CinestreamSeasonInfo,
   type CinestreamSource,
+  type TvRemoteCommand,
 } from '@/lib/cinestream-api';
 import { type InternalAudioTrackOption } from '@/lib/cinestream-player-utils';
 import {
@@ -100,6 +103,7 @@ export interface TVPlayerRelatedTitle {
 }
 
 interface TVPlayerOverlayProps {
+  contentId?: number;
   title: string;
   subtitle?: string;
   sources: CinestreamSource[];
@@ -425,6 +429,7 @@ const TVPlayerSeekBar = memo(
 );
 
 export function TVPlayerOverlay({
+  contentId,
   title,
   subtitle,
   sources,
@@ -738,6 +743,15 @@ export function TVPlayerOverlay({
   const [showSkipIntro, setShowSkipIntro] = useState(false);
   const showSkipIntroRef = useRef(false);
   showSkipIntroRef.current = showSkipIntro;
+  const [introMarker, setIntroMarker] = useState<CinestreamIntroMarker | null>(null);
+  const introMarkerRef = useRef<CinestreamIntroMarker | null>(null);
+  introMarkerRef.current = introMarker;
+  const [skipWindowKind, setSkipWindowKind] = useState<'intro' | 'recap' | null>(null);
+  const autoSkippedIntroKeyRef = useRef<string | null>(null);
+  const autoSkipIntroRef = useRef(Boolean(preferences.autoSkipIntro));
+  autoSkipIntroRef.current = Boolean(preferences.autoSkipIntro);
+  const skipIntroSecondsRef = useRef(Math.max(10, preferences.skipIntroSeconds || 85));
+  skipIntroSecondsRef.current = Math.max(10, preferences.skipIntroSeconds || 85);
   const dismissedEpisodeKeyRef = useRef<string | null>(null);
   const isChangingEpisodeRef = useRef(false);
   const lastKnownPositionRef = useRef(0);
@@ -1447,6 +1461,97 @@ export function TVPlayerOverlay({
   currentEpisodeNumberRef.current = currentEpisodeNumber;
 
   useEffect(() => {
+    setIntroMarker(null);
+    setSkipWindowKind(null);
+    autoSkippedIntroKeyRef.current = null;
+    if (typeof contentId !== 'number' || !Number.isFinite(contentId) || contentId <= 0) {
+      return undefined;
+    }
+    let cancelled = false;
+    void fetchIntroMarkers(contentId, currentSeasonNumber, currentEpisodeNumber)
+      .then((marker) => {
+        if (!cancelled && marker) {
+          setIntroMarker(marker);
+        }
+      })
+      .catch(() => {
+        // Never block playback if intro marker lookup fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [contentId, currentSeasonNumber, currentEpisodeNumber]);
+
+  const evaluateSkipIntroAtPosition = useCallback(
+    (posSec: number) => {
+      const marker = introMarkerRef.current;
+      let activeWindow: {
+        kind: 'intro' | 'recap';
+        endSec: number;
+        isFallback: boolean;
+      } | null = null;
+
+      if (
+        marker &&
+        marker.recapStartSec != null &&
+        marker.recapEndSec != null &&
+        marker.recapEndSec > marker.recapStartSec &&
+        posSec >= marker.recapStartSec &&
+        posSec < marker.recapEndSec
+      ) {
+        activeWindow = { kind: 'recap', endSec: marker.recapEndSec, isFallback: false };
+      } else if (
+        marker &&
+        marker.introEndSec > marker.introStartSec &&
+        posSec >= marker.introStartSec &&
+        posSec < marker.introEndSec
+      ) {
+        activeWindow = { kind: 'intro', endSec: marker.introEndSec, isFallback: false };
+      } else if (!marker && seasonsLengthRef.current > 0 && posSec >= 30 && posSec <= 180) {
+        activeWindow = {
+          kind: 'intro',
+          endSec: posSec + skipIntroSecondsRef.current,
+          isFallback: true,
+        };
+      }
+
+      if (activeWindow) {
+        const autoKey = `${contentId ?? 'local'}:${currentEpisodeKeyRef.current ?? 'movie'}:${activeWindow.kind}`;
+        if (autoSkipIntroRef.current && autoSkippedIntroKeyRef.current !== autoKey) {
+          autoSkippedIntroKeyRef.current = autoKey;
+          clearPendingSeek();
+          const targetSec = activeWindow.isFallback
+            ? posSec + skipIntroSecondsRef.current
+            : activeWindow.endSec;
+          seekBarRef.current?.seekTo(targetSec, true);
+          if (showSkipIntroRef.current) {
+            setShowSkipIntro(false);
+          }
+          setSkipWindowKind(null);
+          showPlayerToast(
+            activeWindow.kind === 'recap'
+              ? 'Recap pulado automaticamente'
+              : 'Abertura pulada automaticamente',
+          );
+          return;
+        }
+        if (!showSkipIntroRef.current) {
+          setShowSkipIntro(true);
+        }
+        setSkipWindowKind((prev) => (prev === activeWindow.kind ? prev : activeWindow.kind));
+      } else {
+        if (showSkipIntroRef.current) {
+          setShowSkipIntro(false);
+        }
+        setSkipWindowKind((prev) => (prev === null ? prev : null));
+      }
+    },
+    [contentId, clearPendingSeek, showPlayerToast],
+  );
+  const evaluateSkipIntroAtPositionRef = useRef(evaluateSkipIntroAtPosition);
+  evaluateSkipIntroAtPositionRef.current = evaluateSkipIntroAtPosition;
+
+  useEffect(() => {
     if (!isTizenAvPlayActive) return undefined;
     const onAvPlaySubtitle = (ev: Event) => {
       const text = (ev as CustomEvent<{ text?: string }>).detail?.text ?? '';
@@ -1506,10 +1611,7 @@ export function TVPlayerOverlay({
         seekBarRef.current?.syncTime(posSec, durSec);
         refreshActiveSubtitleOverlayRef.current(posSec);
         maybePrewarmNextEpisodeRef.current(posSec, durSec);
-        const shouldShowSkip = seasonsLengthRef.current > 0 && posSec >= 5 && posSec <= 180;
-        if (shouldShowSkip !== showSkipIntroRef.current) {
-          setShowSkipIntro(shouldShowSkip);
-        }
+        evaluateSkipIntroAtPositionRef.current(posSec);
         const now = Date.now();
         if (onProgressRef.current && durSec > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
           lastSavedProgressAtRef.current = now;
@@ -2145,6 +2247,37 @@ export function TVPlayerOverlay({
       document.removeEventListener('webkitvisibilitychange', onVisibilityChange);
     };
   }, [flushCurrentProgress, isTizenAvPlayActive, showHudTemporarily, showPlayerToast, toggleNightMode]);
+
+  useEffect(() => {
+    const onRemoteCommand = (ev: Event) => {
+      const cmd = (ev as CustomEvent<TvRemoteCommand>).detail;
+      if (!cmd || !cmd.action) return;
+      showHudTemporarily();
+      if (cmd.action === 'PLAY_PAUSE') {
+        togglePlayPause();
+      } else if (cmd.action === 'SEEK_DELTA') {
+        const delta = Number(cmd.deltaSeconds);
+        if (Number.isFinite(delta) && delta !== 0) {
+          clearPendingSeek();
+          const current =
+            seekBarRef.current?.getPosition().currentTime ?? lastKnownPositionRef.current;
+          seekBarRef.current?.seekTo(Math.max(0, current + delta), true);
+        }
+      } else if (cmd.action === 'TOGGLE_SUBTITLES') {
+        setSubtitlesEnabled((v) => !v);
+      } else if (cmd.action === 'NEXT_EPISODE') {
+        if (nextEpisode && onSelectEpisode && !isChangingEpisodeRef.current) {
+          isChangingEpisodeRef.current = true;
+          setNextEpCountdown(null);
+          onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
+        }
+      }
+    };
+    window.addEventListener('claquet:remote-command', onRemoteCommand);
+    return () => {
+      window.removeEventListener('claquet:remote-command', onRemoteCommand);
+    };
+  }, [clearPendingSeek, nextEpisode, onSelectEpisode, showHudTemporarily, togglePlayPause]);
 
   useEffect(() => {
     if (!nextEpisode || !preferences.autoplayNextEpisode || sleepTimerOption === 'episode') {
@@ -2903,10 +3036,7 @@ export function TVPlayerOverlay({
           seekBarRef.current?.syncTime(t, d);
           refreshActiveSubtitleOverlay(t);
           maybePrewarmNextEpisode(t, d);
-          const shouldShowSkip = seasons.length > 0 && t >= 5 && t <= 180;
-          if (shouldShowSkip !== showSkipIntroRef.current) {
-            setShowSkipIntro(shouldShowSkip);
-          }
+          evaluateSkipIntroAtPositionRef.current(t);
           const now = Date.now();
           if (onProgress && d > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
             lastSavedProgressAtRef.current = now;
@@ -3175,18 +3305,36 @@ export function TVPlayerOverlay({
             <div className="flex flex-wrap items-center justify-end">
               {showSkipIntro && (() => {
                 const skipSecs = Math.max(10, preferences.skipIntroSeconds || 85);
+                const isRecap = skipWindowKind === 'recap';
+                const hasRealMarker =
+                  introMarker &&
+                  (isRecap
+                    ? introMarker.recapEndSec != null && introMarker.recapEndSec > (introMarker.recapStartSec ?? 0)
+                    : introMarker.introEndSec > introMarker.introStartSec);
+                const label = isRecap
+                  ? 'Pular Recap'
+                  : hasRealMarker
+                    ? 'Pular Abertura'
+                    : `Pular Abertura (+${skipSecs}s)`;
                 return (
                   <button
                     type="button"
                     data-testid="tv-skip-intro-btn"
                     onClick={() => {
                       clearPendingSeek();
-                      seekBarRef.current?.seekBy(skipSecs);
+                      if (hasRealMarker && introMarker) {
+                        const target = isRecap
+                          ? (introMarker.recapEndSec ?? 0)
+                          : introMarker.introEndSec;
+                        seekBarRef.current?.seekTo(target, true);
+                      } else {
+                        seekBarRef.current?.seekBy(skipSecs);
+                      }
                     }}
                     className="mr-2.5 inline-flex touch-manipulation items-center rounded-full border-2 border-white bg-[#0064FF] px-4 py-1.5 text-xs sm:text-sm font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                   >
                     <SkipForward className="mr-1.5 h-4 w-4" />
-                    Pular Abertura (+{skipSecs}s)
+                    {label}
                   </button>
                 );
               })()}

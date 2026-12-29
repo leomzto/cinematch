@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { ContentType, Prisma } from '@claquet/database';
 import {
   EXCLUDED_REALITY_VARIETY_WHERE,
@@ -2147,5 +2147,81 @@ export class CinestreamService {
       });
     }
     return { removed: true, contentId };
+  }
+
+  async getIntroMarkers(
+    contentId: number,
+    season = 0,
+    episode = 0,
+  ): Promise<{ introStartSec: number | null; introEndSec: number | null; sampleCount: number }> {
+    const key = `cinestream:intro:${contentId}:${season}:${episode}`;
+    const stored = await this.redis?.getJson<{
+      introStartSec?: number;
+      introEndSec?: number;
+      sampleCount?: number;
+    }>(key);
+
+    if (
+      !stored ||
+      typeof stored.introStartSec !== 'number' ||
+      typeof stored.introEndSec !== 'number'
+    ) {
+      return { introStartSec: null, introEndSec: null, sampleCount: 0 };
+    }
+
+    return {
+      introStartSec: stored.introStartSec,
+      introEndSec: stored.introEndSec,
+      sampleCount: typeof stored.sampleCount === 'number' ? stored.sampleCount : 1,
+    };
+  }
+
+  async upsertIntroMarkers(
+    contentId: number,
+    dto: {
+      seasonNumber?: number;
+      episodeNumber?: number;
+      introStartSec: number;
+      introEndSec: number;
+    },
+  ): Promise<{ introStartSec: number; introEndSec: number; sampleCount: number }> {
+    if (
+      dto.introStartSec < 0 ||
+      dto.introEndSec > 600 ||
+      dto.introStartSec >= dto.introEndSec
+    ) {
+      throw new BadRequestException('Intervalo de abertura inválido (0 <= início < fim <= 600).');
+    }
+
+    const season = dto.seasonNumber ?? 0;
+    const episode = dto.episodeNumber ?? 0;
+    const key = `cinestream:intro:${contentId}:${season}:${episode}`;
+
+    const existing = await this.redis?.getJson<{
+      starts?: number[];
+      ends?: number[];
+    }>(key);
+
+    const starts = [...(Array.isArray(existing?.starts) ? existing.starts : []), dto.introStartSec].slice(-50);
+    const ends = [...(Array.isArray(existing?.ends) ? existing.ends : []), dto.introEndSec].slice(-50);
+
+    const median = (nums: number[]) => {
+      const sorted = [...nums].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const val = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+      return Math.round(val * 10) / 10;
+    };
+
+    const introStartSec = median(starts);
+    const introEndSec = median(ends);
+    const sampleCount = starts.length;
+
+    await this.redis?.setJson(
+      key,
+      { starts, ends, introStartSec, introEndSec, sampleCount },
+      30 * 24 * 60 * 60,
+    );
+
+    return { introStartSec, introEndSec, sampleCount };
   }
 }

@@ -6,6 +6,7 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Download,
   MoreVertical,
   Play,
   Popcorn,
@@ -33,6 +34,7 @@ interface MediaCardProps {
   onFocusCard?: (el: HTMLButtonElement, item: TVCatalogRailItem) => void;
   onKeyDownCard?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
   onOpenActions?: (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => void;
+  downloadBadge?: 'downloading' | 'completed' | null;
 }
 
 function formatUpcomingBadgeDate(releaseDate?: string | null, fallbackYear?: number | null): string {
@@ -60,6 +62,7 @@ function MediaCardImpl({
   onFocusCard,
   onKeyDownCard,
   onOpenActions,
+  downloadBadge = null,
 }: MediaCardProps) {
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -74,14 +77,14 @@ function MediaCardImpl({
 
   useEffect(() => () => clearLongPress(), []);
 
-  const triggerLongPressActions = (targetEl: HTMLElement | null) => {
+  const triggerLongPressActions = (targetEl: HTMLElement | null, delayMs = 500) => {
     clearLongPress();
     if (!onOpenActions) return;
     longPressTimerRef.current = setTimeout(() => {
       longPressTimerRef.current = null;
       longPressTriggeredRef.current = true;
       onOpenActions(item, targetEl);
-    }, 500);
+    }, delayMs);
   };
   const isContinue = variant === 'continue';
   const upcomingYear = getUpcomingReleaseYear(item);
@@ -178,7 +181,7 @@ function MediaCardImpl({
             enterPressedOnCardRef.current = true;
             if (!e.repeat && !longPressTimerRef.current) {
               longPressTriggeredRef.current = false;
-              triggerLongPressActions(e.currentTarget);
+              triggerLongPressActions(e.currentTarget, 600);
             }
             return;
           }
@@ -289,6 +292,17 @@ function MediaCardImpl({
                   EM PROGRESSO
                 </span>
               ) : null}
+              {downloadBadge && (
+                <span
+                  title={downloadBadge === 'completed' ? 'Baixado offline' : 'Baixando offline'}
+                  className={`mb-1 last:mb-0 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow ${
+                    downloadBadge === 'completed' ? 'bg-emerald-600/90' : 'bg-sky-600/90'
+                  }`}
+                >
+                  <Download className="mr-1 h-2.5 w-2.5" />
+                  {downloadBadge === 'completed' ? 'OFFLINE' : 'BAIXANDO'}
+                </span>
+              )}
             </div>
             {inWatchlist && (
               <span

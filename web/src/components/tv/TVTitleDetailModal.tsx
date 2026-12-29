@@ -6,6 +6,7 @@ import {
   Bookmark,
   BookmarkCheck,
   Check,
+  Download,
   Film,
   FolderPlus,
   Loader2,
@@ -26,8 +27,11 @@ import {
   type CinestreamTrailerInfo,
 } from '@/lib/cinestream-api';
 import { getCinestreamAddonStreams } from '@/lib/cinestream-addons-api';
+import { isOfflineDownloadSupported } from '@/lib/native-downloads';
+import { startQuickMovieDownload } from '@/lib/quick-download';
 import type { CollectionSummaryDto, ContentDetailDto } from '@/lib/types';
 import { RatingPopcornSelector } from './RatingPopcornSelector';
+import { TVSeriesDownloadModal } from './TVSeriesDownloadModal';
 import { TVTrailerModal } from './TVTrailerModal';
 import { useTVGridNavigation } from './useTVGridNavigation';
 import {
@@ -163,6 +167,11 @@ export function TVTitleDetailModal({
   const [loadingTrailer, setLoadingTrailer] = useState(false);
   const [trailerReturnEl, setTrailerReturnEl] = useState<HTMLElement | null>(null);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [offlineSupported, setOfflineSupported] = useState(false);
+  const [seriesDownloadOpen, setSeriesDownloadOpen] = useState(false);
+  const [seriesDownloadReturnEl, setSeriesDownloadReturnEl] = useState<HTMLElement | null>(null);
+  const [quickDownloadStatus, setQuickDownloadStatus] = useState<'idle' | 'starting' | 'started'>('idle');
+  const [quickDownloadFeedback, setQuickDownloadFeedback] = useState<string | null>(null);
   const [preferPtBrAudio, setPreferPtBrAudio] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const saved = loadTVPreferences();
@@ -243,6 +252,20 @@ export function TVTitleDetailModal({
   }, [item.id]);
 
   useEffect(() => {
+    let active = true;
+    void isOfflineDownloadSupported()
+      .then((ok) => {
+        if (active) setOfflineSupported(Boolean(ok));
+      })
+      .catch(() => {
+        if (active) setOfflineSupported(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const code = e.keyCode || e.which;
       const isBack =
@@ -255,7 +278,7 @@ export function TVTitleDetailModal({
         code === 10009;
       if (!isBack) return;
 
-      if (isTrailerModalActive) return;
+      if (isTrailerModalActive || seriesDownloadOpen) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       e.stopPropagation();
@@ -275,7 +298,7 @@ export function TVTitleDetailModal({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isTrailerModalActive, streamTrailerUrl, englishConfirmModal.open, trailerReturnEl, onClose, closeEnglishConfirmModal]);
+  }, [isTrailerModalActive, seriesDownloadOpen, streamTrailerUrl, englishConfirmModal.open, trailerReturnEl, onClose, closeEnglishConfirmModal]);
 
   useEffect(() => {
     if (!englishConfirmModal.open) return;
@@ -945,7 +968,56 @@ export function TVTitleDetailModal({
               <FolderPlus className="mr-2 h-4 w-4" />
               Coleções
             </button>
+
+            {offlineSupported && !isComingSoon && (
+              <button
+                type="button"
+                disabled={quickDownloadStatus === 'starting'}
+                onClick={(e) => {
+                  if (item.type === 'SERIES') {
+                    setSeriesDownloadReturnEl(e.currentTarget);
+                    setSeriesDownloadOpen(true);
+                    return;
+                  }
+                  setQuickDownloadStatus('starting');
+                  setQuickDownloadFeedback(null);
+                  void startQuickMovieDownload({
+                    contentId: item.id,
+                    title: detail?.title ?? item.title,
+                    posterPath: item.posterPath ?? null,
+                  })
+                    .then(() => {
+                      setQuickDownloadStatus('started');
+                      setQuickDownloadFeedback('Download iniciado em background.');
+                    })
+                    .catch((err) => {
+                      setQuickDownloadStatus('idle');
+                      setStreamError(
+                        err instanceof Error ? err.message : 'Não foi possível iniciar o download.',
+                      );
+                    });
+                }}
+                className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold last:mr-0 focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+                  isLightTheme
+                    ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                    : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
+                }`}
+              >
+                {quickDownloadStatus === 'starting' ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="mr-2 h-4 w-4" />
+                )}
+                {quickDownloadStatus === 'started' ? 'Baixando...' : 'Baixar'}
+              </button>
+            )}
           </div>
+
+          {quickDownloadFeedback && (
+            <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300">
+              {quickDownloadFeedback}
+            </p>
+          )}
 
           {collectionsOpen && (
             <div
@@ -1350,6 +1422,16 @@ export function TVTitleDetailModal({
           language={resolvedTrailer.language}
           returnFocusEl={trailerReturnEl}
           onClose={() => setTrailerOpen(false)}
+        />
+      )}
+      {seriesDownloadOpen && (
+        <TVSeriesDownloadModal
+          item={item}
+          seasons={seasons}
+          isLightTheme={isLightTheme}
+          returnFocusEl={seriesDownloadReturnEl}
+          onClose={() => setSeriesDownloadOpen(false)}
+          onDownloadStarted={(msg) => setQuickDownloadFeedback(msg)}
         />
       )}
     </div>

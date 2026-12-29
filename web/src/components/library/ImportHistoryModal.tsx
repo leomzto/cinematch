@@ -37,6 +37,82 @@ const SUPPORTED_SERVICES: Array<{
   { id: 'CINEMATCH_BACKUP', label: 'Backup Claquet', formats: 'claquet-library.json' },
 ];
 
+const EXPRESS_SOURCES: Array<{
+  id: 'LETTERBOXD' | 'IMDB' | 'NETFLIX';
+  label: string;
+  hint: string;
+}> = [
+  { id: 'LETTERBOXD', label: 'Letterboxd CSV', hint: 'ratings.csv / diary.csv' },
+  { id: 'IMDB', label: 'IMDb ratings.csv', hint: 'ratings.csv' },
+  { id: 'NETFLIX', label: 'Netflix ViewingActivity.csv', hint: 'ViewingActivity.csv' },
+];
+
+interface ExpressPreviewItem {
+  title: string;
+  year: number | null;
+  ratingBucket: number | null;
+}
+
+function parseCsvLine(line: string): string[] {
+  const cols: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+function toBucketRating(raw: string | undefined, scaleMax: 5 | 10): number | null {
+  if (!raw) return null;
+  const num = Number(raw.replace(',', '.'));
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const normalized = Math.round((num / scaleMax) * 6);
+  return Math.max(1, Math.min(6, normalized));
+}
+
+function parseExpressCsvPreview(
+  text: string,
+  source: NonNullable<LibraryImportRequest['source']>,
+): ExpressPreviewItem[] {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return [];
+  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const titleIdx = headers.findIndex((h) => h === 'name' || h === 'title');
+  const yearIdx = headers.findIndex((h) => h === 'year');
+  const ratingIdx = headers.findIndex((h) => h === 'rating' || h === 'your rating');
+  const scaleMax: 5 | 10 =
+    source === 'IMDB' || headers.includes('your rating') ? 10 : 5;
+
+  const parsed: ExpressPreviewItem[] = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = parseCsvLine(lines[i]);
+    const rawTitle = titleIdx >= 0 ? cols[titleIdx] : cols[0];
+    if (!rawTitle) continue;
+    const rawYear = yearIdx >= 0 ? Number(cols[yearIdx]) : NaN;
+    parsed.push({
+      title: rawTitle,
+      year: Number.isFinite(rawYear) && rawYear > 1880 ? rawYear : null,
+      ratingBucket: ratingIdx >= 0 ? toBucketRating(cols[ratingIdx], scaleMax) : null,
+    });
+  }
+  return parsed;
+}
+
 export function ImportHistoryModal({
   open,
   onClose,
@@ -50,6 +126,7 @@ export function ImportHistoryModal({
   const [rawContent, setRawContent] = useState<string>('');
   const [detectedFormat, setDetectedFormat] = useState<'CSV' | 'JSON'>('CSV');
   const [preview, setPreview] = useState<LibraryImportResponse | null>(null);
+  const [expressPreview, setExpressPreview] = useState<ExpressPreviewItem[]>([]);
   const [result, setResult] = useState<LibraryImportResponse | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -61,6 +138,7 @@ export function ImportHistoryModal({
     setFileName(null);
     setRawContent('');
     setPreview(null);
+    setExpressPreview([]);
     setResult(null);
     setError(null);
   }
@@ -100,6 +178,11 @@ export function ImportHistoryModal({
       setFileName(file.name);
       setRawContent(text);
       setDetectedFormat(fmt);
+      if (fmt === 'CSV') {
+        setExpressPreview(parseExpressCsvPreview(text, source));
+      } else {
+        setExpressPreview([]);
+      }
       setLoadingPreview(true);
 
       const previewRes = await importLibraryFile({
@@ -173,6 +256,29 @@ export function ImportHistoryModal({
               {name}
             </Badge>
           ))}
+        </div>
+
+        <div className="space-y-1.5">
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            Importador Express 1-Clique
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {EXPRESS_SOURCES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSource(item.id)}
+                className={`rounded-[8px] border px-3 py-1.5 text-left text-[12px] transition-colors ${
+                  source === item.id
+                    ? 'border-[var(--primary)] bg-[var(--primary-tint)] font-semibold text-[var(--primary)]'
+                    : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <span className="block">{item.label}</span>
+                <span className="block text-[10px] opacity-80">{item.hint}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <ol className="grid gap-2.5 sm:grid-cols-3">
@@ -259,6 +365,23 @@ export function ImportHistoryModal({
           <div className="flex items-center gap-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/60 p-4 text-[13px] text-[var(--text-muted)]">
             <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" aria-hidden="true" />
             Analisando registros do arquivo selecionado...
+          </div>
+        ) : null}
+
+        {expressPreview.length > 0 && !preview && !result ? (
+          <div className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-muted)]/50 p-3 text-[12px]">
+            <p className="font-semibold text-[var(--text)]">
+              Prévia Express local: {expressPreview.length} itens detectados
+            </p>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+              {expressPreview
+                .slice(0, 3)
+                .map(
+                  (it) =>
+                    `${it.title}${it.year ? ` (${it.year})` : ''}${it.ratingBucket ? ` · ${it.ratingBucket}/6` : ''}`,
+                )
+                .join(' · ')}
+            </p>
           </div>
         ) : null}
 

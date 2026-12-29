@@ -29,6 +29,7 @@ import {
   SkipForward,
   SlidersHorizontal,
   Smartphone,
+  Tv,
   Unlock,
   Users,
   Volume2,
@@ -49,7 +50,8 @@ import {
 } from '@/components/cinestream/SubtitleSettingsPanel';
 import { Button } from '@/components/ui/Button';
 import { useClaquetCast } from '@/context/ClaquetCastContext';
-import { getApiBaseUrl, getTmdbPosterUrl, getTmdbProfileUrl } from '@/lib/api';
+import { apiRequest, getApiBaseUrl, getTmdbPosterUrl, getTmdbProfileUrl } from '@/lib/api';
+import { triggerSmartNextEpisodeDownload } from '@/lib/quick-download';
 import {
   detectPlaybackPlatform,
   type CinestreamSource,
@@ -332,6 +334,10 @@ export function CineStreamPlayer({
   const [sleepTimerMode, setSleepTimerMode] = useState<'off' | '15' | '30' | '45' | '60' | 'episode'>('off');
   const [sleepRemainingSeconds, setSleepRemainingSeconds] = useState<number | null>(null);
   const [introDismissed, setIntroDismissed] = useState(false);
+  const [introMarker, setIntroMarker] = useState<{ startSec: number; endSec: number } | null>(null);
+  const [markingIntroEnd, setMarkingIntroEnd] = useState(false);
+  const [sendingToTv, setSendingToTv] = useState(false);
+  const smartNextTriggeredForRef = useRef<string | null>(null);
   const [xrayOpen, setXrayOpen] = useState(false);
   const [zoomMode, setZoomMode] = useState<PlayerZoomMode>('contain');
   const [postPlayVisible, setPostPlayVisible] = useState(false);
@@ -1634,7 +1640,111 @@ export function CineStreamPlayer({
       platform: detectPlaybackPlatform(),
       watchedAt: new Date().toISOString(),
     });
-  }, [onPlaybackComplete, duration, currentTime]);
+    if (
+      mediaType === 'series' &&
+      contentId &&
+      typeof seasonNumber === 'number' &&
+      typeof episodeNumber === 'number' &&
+      smartNextTriggeredForRef.current !== `${contentId}:${seasonNumber}:${episodeNumber}`
+    ) {
+      smartNextTriggeredForRef.current = `${contentId}:${seasonNumber}:${episodeNumber}`;
+      void triggerSmartNextEpisodeDownload({
+        contentId,
+        title,
+        posterUrl,
+        seasonNumber,
+        episodeNumber,
+      });
+    }
+  }, [onPlaybackComplete, duration, currentTime, mediaType, contentId, seasonNumber, episodeNumber, title, posterUrl]);
+
+  // Carrega marcador inteligente de abertura (GET /cinestream/intro-markers/:contentId)
+  useEffect(() => {
+    if (!contentId) {
+      setIntroMarker(null);
+      return;
+    }
+    let cancelled = false;
+    const qs =
+      mediaType === 'series' && typeof seasonNumber === 'number' && typeof episodeNumber === 'number'
+        ? `?season=${seasonNumber}&episode=${episodeNumber}`
+        : '';
+    void apiRequest<{
+      introStartSec?: number | null;
+      introEndSec?: number | null;
+      startSec?: number | null;
+      endSec?: number | null;
+    }>(`/cinestream/intro-markers/${contentId}${qs}`)
+      .then((res) => {
+        if (cancelled || !res) return;
+        const startSec = Number(res.introStartSec ?? res.startSec);
+        const endSec = Number(res.introEndSec ?? res.endSec);
+        if (Number.isFinite(startSec) && Number.isFinite(endSec) && endSec > startSec) {
+          setIntroMarker({ startSec, endSec });
+        } else {
+          setIntroMarker(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setIntroMarker(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [contentId, mediaType, seasonNumber, episodeNumber]);
+
+  const handleMarkIntroEnd = useCallback(async () => {
+    if (!contentId || markingIntroEnd) return;
+    const endSec = Math.max(10, Math.round(currentTime));
+    const startSec = Math.max(0, endSec - 85);
+    setMarkingIntroEnd(true);
+    try {
+      await apiRequest(`/cinestream/intro-markers/${contentId}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          seasonNumber,
+          episodeNumber,
+          introStartSec: startSec,
+          introEndSec: endSec,
+          startSec,
+          endSec,
+        }),
+      });
+      setIntroMarker({ startSec, endSec });
+      showPlayerToast('Fim da abertura marcado!');
+    } catch {
+      showPlayerToast('Não foi possível salvar marcador de abertura.');
+    } finally {
+      setMarkingIntroEnd(false);
+    }
+  }, [contentId, markingIntroEnd, currentTime, seasonNumber, episodeNumber, showPlayerToast]);
+
+  const handleContinueOnTv = useCallback(async () => {
+    if (!contentId || sendingToTv) return;
+    setSendingToTv(true);
+    try {
+      await apiRequest('/auth/tv-remote/command', {
+        method: 'POST',
+        body: JSON.stringify({
+          command: 'PLAY_TITLE',
+          payload: {
+            contentId: Number(contentId) || contentId,
+            title,
+            mediaType: mediaType === 'series' ? 'SERIES' : 'MOVIE',
+            seasonNumber,
+            episodeNumber,
+            currentTime: Math.floor(currentTime),
+            positionSeconds: Math.floor(currentTime),
+          },
+        }),
+      });
+      showPlayerToast('Enviado para sua Smart TV!');
+    } catch {
+      showPlayerToast('Nenhuma Smart TV pareada ou disponível no momento.');
+    } finally {
+      setSendingToTv(false);
+    }
+  }, [contentId, sendingToTv, title, mediaType, seasonNumber, episodeNumber, currentTime, showPlayerToast]);
 
   const iframeSrc = useMemo(() => {
     if (!activeSource || activeSource.format !== 'IFRAME') return '';
@@ -2525,6 +2635,24 @@ export function CineStreamPlayer({
                 prewarmTriggeredForRef.current = prewarmEpisodeKey;
                 onPrewarmNextEpisode();
               }
+              if (
+                mediaType === 'series' &&
+                contentId &&
+                typeof seasonNumber === 'number' &&
+                typeof episodeNumber === 'number' &&
+                dur > 0 &&
+                pos / dur >= 0.9 &&
+                smartNextTriggeredForRef.current !== `${contentId}:${seasonNumber}:${episodeNumber}`
+              ) {
+                smartNextTriggeredForRef.current = `${contentId}:${seasonNumber}:${episodeNumber}`;
+                void triggerSmartNextEpisodeDownload({
+                  contentId,
+                  title,
+                  posterUrl,
+                  seasonNumber,
+                  episodeNumber,
+                });
+              }
               const now = Date.now();
               if (now - lastTimeUpdateProgressRef.current >= 4000) {
                 lastTimeUpdateProgressRef.current = now;
@@ -2620,23 +2748,47 @@ export function CineStreamPlayer({
           {!isNativePip &&
             !screenLocked &&
             !introDismissed &&
-            currentTime >= 30 &&
-            currentTime <= 180 &&
-            (duration <= 0 || currentTime + 85 < duration) && (
-              <div className="absolute bottom-20 right-4 z-20 flex items-center gap-1.5 sm:bottom-24">
+            currentTime >= (introMarker?.startSec ?? 30) &&
+            currentTime <= (introMarker?.endSec ?? 180) &&
+            (duration <= 0 ||
+              (introMarker ? introMarker.endSec < duration : currentTime + 85 < duration)) && (
+              <div className="absolute bottom-20 right-4 z-20 flex flex-wrap items-center justify-end gap-1.5 sm:bottom-24">
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    seekBy(85);
+                    if (introMarker) {
+                      seekBy(Math.max(5, Math.round(introMarker.endSec - currentTime)));
+                    } else {
+                      seekBy(85);
+                    }
                     setIntroDismissed(true);
                   }}
-                  aria-label="Pular abertura em 85 segundos"
+                  aria-label={
+                    introMarker
+                      ? `Pular abertura até ${Math.round(introMarker.endSec)} segundos`
+                      : 'Pular abertura em 85 segundos'
+                  }
                   className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-xl border border-white/25 bg-black/80 px-3.5 py-2 text-xs font-bold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[var(--primary)]"
                 >
                   <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                  Pular Abertura (+85s)
+                  {introMarker ? 'Pular Abertura' : 'Pular Abertura (+85s)'}
                 </button>
+                {contentId ? (
+                  <button
+                    type="button"
+                    disabled={markingIntroEnd}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleMarkIntroEnd();
+                    }}
+                    aria-label="Marcar fim da abertura"
+                    title="Marcar fim da abertura neste ponto"
+                    className="inline-flex min-h-[40px] touch-manipulation items-center rounded-xl border border-white/20 bg-black/70 px-2.5 py-2 text-[11px] font-medium text-white/85 hover:bg-black/90 disabled:opacity-60"
+                  >
+                    Marcar fim da abertura
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -3278,6 +3430,24 @@ export function CineStreamPlayer({
                         Bloquear tela
                       </span>
                     </button>
+                    {contentId ? (
+                      <button
+                        type="button"
+                        disabled={sendingToTv}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          void handleContinueOnTv();
+                        }}
+                        aria-label="Continuar na TV"
+                        title="Continuar reprodução na Smart TV"
+                        className="inline-flex min-h-[36px] w-full touch-manipulation items-center justify-between rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-100 transition-colors hover:bg-white/15 disabled:opacity-60"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Tv className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+                          Continuar na TV
+                        </span>
+                      </button>
+                    ) : null}
                     <Button
                       variant="secondary"
                       className="w-full justify-center px-2.5 py-1.5 text-xs"
