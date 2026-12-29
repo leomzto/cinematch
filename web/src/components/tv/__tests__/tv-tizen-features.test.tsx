@@ -732,4 +732,165 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     });
     expect(container.querySelector('[data-tv-subtitle-overlay="true"]')).not.toBeInTheDocument();
   });
+
+  it('executes claquet:remote-command events (PLAY_PAUSE, SEEK_DELTA, TOGGLE_SUBTITLES, NEXT_EPISODE)', () => {
+    const onSelectEpisode = vi.fn();
+    const { container } = render(
+      <TVPlayerOverlay
+        contentId={777}
+        title="Série Remota"
+        sources={sampleSources}
+        seasons={[
+          {
+            seasonNumber: 1,
+            name: 'Temporada 1',
+            airDate: null,
+            posterPath: null,
+            episodeCount: 2,
+            episodes: [
+              { episodeNumber: 1, name: 'Ep 1', overview: '', airDate: null, runtimeMinutes: null, stillPath: null, tmdbRating: null },
+              { episodeNumber: 2, name: 'Ep 2', overview: '', airDate: null, runtimeMinutes: null, stillPath: null, tmdbRating: null },
+            ],
+          },
+        ]}
+        currentSeasonNumber={1}
+        currentEpisodeNumber={1}
+        onSelectEpisode={onSelectEpisode}
+        preferences={{ ...DEFAULT_TV_PREFERENCES, subtitleLanguage: 'off' }}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    let paused = false;
+    Object.defineProperty(video, 'paused', {
+      configurable: true,
+      get: () => paused,
+    });
+    Object.defineProperty(video, 'readyState', { configurable: true, value: 4 });
+    Object.defineProperty(video, 'duration', { configurable: true, value: 600 });
+    let currentTime = 50;
+    Object.defineProperty(video, 'currentTime', {
+      configurable: true,
+      get: () => currentTime,
+      set: (v: number) => {
+        currentTime = v;
+      },
+    });
+    const pauseSpy = vi.spyOn(video, 'pause').mockImplementation(() => {
+      paused = true;
+    });
+    const playSpy = vi.spyOn(video, 'play').mockImplementation(async () => {
+      paused = false;
+    });
+
+    act(() => {
+      fireEvent.timeUpdate(video);
+    });
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('claquet:remote-command', { detail: { action: 'PLAY_PAUSE' } }),
+      );
+    });
+    expect(pauseSpy).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('claquet:remote-command', { detail: { action: 'PLAY_PAUSE' } }),
+      );
+    });
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('claquet:remote-command', {
+          detail: { action: 'SEEK_DELTA', deltaSeconds: 30 },
+        }),
+      );
+    });
+    expect(currentTime).toBe(80);
+
+    fireEvent.click(screen.getByRole('button', { name: /Legendas/i }));
+    expect(screen.getByText('Desativadas')).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('claquet:remote-command', { detail: { action: 'TOGGLE_SUBTITLES' } }),
+      );
+    });
+    expect(screen.getByText('Ativadas')).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('claquet:remote-command', { detail: { action: 'NEXT_EPISODE' } }),
+      );
+    });
+    expect(onSelectEpisode).toHaveBeenCalledWith(1, 2);
+  });
+
+  it('uses fetchIntroMarkers and autoSkipIntro to skip intro automatically with toast', async () => {
+    const apiRequestMock = vi.mocked(apiModule.apiRequest);
+    apiRequestMock.mockResolvedValueOnce({
+      marker: {
+        contentId: 555,
+        seasonNumber: 1,
+        episodeNumber: 1,
+        introStartSec: 12,
+        introEndSec: 95,
+      },
+    });
+
+    const { container } = render(
+      <TVPlayerOverlay
+        contentId={555}
+        title="Série Smart Intro"
+        sources={sampleSources}
+        seasons={[
+          {
+            seasonNumber: 1,
+            name: 'Temporada 1',
+            airDate: null,
+            posterPath: null,
+            episodeCount: 2,
+            episodes: [
+              { episodeNumber: 1, name: 'Ep 1', overview: '', airDate: null, runtimeMinutes: null, stillPath: null, tmdbRating: null },
+              { episodeNumber: 2, name: 'Ep 2', overview: '', airDate: null, runtimeMinutes: null, stillPath: null, tmdbRating: null },
+            ],
+          },
+        ]}
+        currentSeasonNumber={1}
+        currentEpisodeNumber={1}
+        preferences={{ ...DEFAULT_TV_PREFERENCES, autoSkipIntro: true }}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(apiRequestMock).toHaveBeenCalledWith(
+        '/cinestream/titles/555/intro-markers?seasonNumber=1&episodeNumber=1',
+        expect.objectContaining({ cache: 'no-store' }),
+      );
+    });
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    let currentTime = 20;
+    Object.defineProperty(video, 'readyState', { configurable: true, value: 4 });
+    Object.defineProperty(video, 'duration', { configurable: true, value: 600 });
+    Object.defineProperty(video, 'currentTime', {
+      configurable: true,
+      get: () => currentTime,
+      set: (v: number) => {
+        currentTime = v;
+      },
+    });
+
+    act(() => {
+      fireEvent.timeUpdate(video);
+    });
+
+    expect(currentTime).toBe(95);
+    expect(screen.getByText('Abertura pulada automaticamente')).toBeInTheDocument();
+  });
 });

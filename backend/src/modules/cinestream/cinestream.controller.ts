@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
+import { z } from 'zod';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/optional-jwt-auth.guard';
@@ -15,6 +16,22 @@ import {
 } from './cinestream.dto';
 import { CinestreamService } from './cinestream.service';
 import { ProviderManagerService } from './provider-manager.service';
+
+const introMarkersQuerySchema = z.object({
+  season: z.coerce.number().int().min(0).max(500).optional().default(0),
+  episode: z.coerce.number().int().min(0).max(5000).optional().default(0),
+});
+
+const upsertIntroMarkersSchema = z
+  .object({
+    seasonNumber: z.coerce.number().int().min(0).max(500).optional().default(0),
+    episodeNumber: z.coerce.number().int().min(0).max(5000).optional().default(0),
+    introStartSec: z.coerce.number().min(0).max(600),
+    introEndSec: z.coerce.number().min(0).max(600),
+  })
+  .refine((v) => v.introStartSec < v.introEndSec, {
+    message: 'introStartSec deve ser menor que introEndSec.',
+  });
 
 @Controller('cinestream')
 export class CinestreamController {
@@ -97,5 +114,25 @@ export class CinestreamController {
     @Param(new ZodValidationPipe(cinestreamTitleParamsSchema)) params: { contentId: number },
   ) {
     return this.cinestreamService.deletePlaybackProgress(user.id, params.contentId);
+  }
+
+  @Get('intro-markers/:contentId')
+  @UseGuards(OptionalJwtAuthGuard)
+  async getIntroMarkers(
+    @Param(new ZodValidationPipe(cinestreamTitleParamsSchema)) params: { contentId: number },
+    @Query(new ZodValidationPipe(introMarkersQuerySchema))
+    query: z.infer<typeof introMarkersQuerySchema>,
+  ) {
+    return this.cinestreamService.getIntroMarkers(params.contentId, query.season, query.episode);
+  }
+
+  @Post('intro-markers/:contentId')
+  @UseGuards(JwtAuthGuard)
+  async upsertIntroMarkers(
+    @Param(new ZodValidationPipe(cinestreamTitleParamsSchema)) params: { contentId: number },
+    @Body(new ZodValidationPipe(upsertIntroMarkersSchema))
+    body: z.infer<typeof upsertIntroMarkersSchema>,
+  ) {
+    return this.cinestreamService.upsertIntroMarkers(params.contentId, body);
   }
 }

@@ -33,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { ClaquetCastMiniController } from '@/components/cinestream/ClaquetCastMiniController';
+import { ClaquetRemoteModal } from '@/components/cinestream/ClaquetRemoteModal';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ClaquetCastProvider } from '@/context/ClaquetCastContext';
@@ -173,6 +174,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
   const [sidebarAccountMenuOpen, setSidebarAccountMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -869,6 +871,19 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               )}
             </button>
 
+            {isAuthenticated ? (
+              <button
+                type="button"
+                aria-label="Controle TV"
+                title="Controle TV"
+                onClick={() => setRemoteModalOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text)]"
+              >
+                <Tv className="h-[17px] w-[17px]" aria-hidden="true" />
+                <span className="hidden xl:inline">Controle TV</span>
+              </button>
+            ) : null}
+
             <Link
               href="/notificacoes"
               aria-label={
@@ -1173,6 +1188,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             })}
         </nav>
       </div>
+
+      <ClaquetRemoteModal
+        open={remoteModalOpen}
+        onClose={() => setRemoteModalOpen(false)}
+      />
     </div>
   );
 }

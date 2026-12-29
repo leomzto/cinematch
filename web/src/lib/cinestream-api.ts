@@ -775,3 +775,125 @@ export function partitionSourcesByPtBr(sources: CinestreamSource[]): {
     hasPtBrAudio: ptBrSources.length > 0,
   };
 }
+
+export interface CinestreamIntroMarker {
+  contentId: number;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  introStartSec: number;
+  introEndSec: number;
+  recapStartSec?: number | null;
+  recapEndSec?: number | null;
+  confidence?: number;
+  votes?: number;
+}
+
+export interface TvRemoteCommand {
+  id?: string;
+  action: 'PLAY_TITLE' | 'PLAY_PAUSE' | 'SEEK_DELTA' | 'TOGGLE_SUBTITLES' | 'NEXT_EPISODE';
+  contentId?: number;
+  mediaType?: 'MOVIE' | 'SERIES';
+  seasonNumber?: number;
+  episodeNumber?: number;
+  positionSeconds?: number;
+  deltaSeconds?: number;
+  createdAt?: string;
+}
+
+export async function fetchIntroMarkers(
+  contentId: number,
+  seasonNumber?: number,
+  episodeNumber?: number,
+): Promise<CinestreamIntroMarker | null> {
+  if (!Number.isFinite(contentId) || contentId <= 0) return null;
+  try {
+    const query = new URLSearchParams();
+    if (typeof seasonNumber === 'number' && Number.isFinite(seasonNumber)) {
+      query.set('seasonNumber', String(seasonNumber));
+    }
+    if (typeof episodeNumber === 'number' && Number.isFinite(episodeNumber)) {
+      query.set('episodeNumber', String(episodeNumber));
+    }
+    const qs = query.toString();
+    const res = await apiRequest<{ marker?: CinestreamIntroMarker | null } | CinestreamIntroMarker | null>(
+      `/cinestream/titles/${contentId}/intro-markers${qs ? `?${qs}` : ''}`,
+      { cache: 'no-store' },
+    );
+    if (!res) return null;
+    if (typeof res === 'object' && 'marker' in res) {
+      return res.marker ?? null;
+    }
+    if (
+      typeof res === 'object' &&
+      typeof (res as CinestreamIntroMarker).introStartSec === 'number' &&
+      typeof (res as CinestreamIntroMarker).introEndSec === 'number'
+    ) {
+      return res as CinestreamIntroMarker;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function submitIntroMarker(
+  contentId: number,
+  payload: {
+    seasonNumber?: number;
+    episodeNumber?: number;
+    introStartSec: number;
+    introEndSec: number;
+    recapStartSec?: number | null;
+    recapEndSec?: number | null;
+  },
+): Promise<CinestreamIntroMarker | null> {
+  if (!Number.isFinite(contentId) || contentId <= 0) return null;
+  try {
+    const res = await apiRequest<{ marker?: CinestreamIntroMarker | null } | CinestreamIntroMarker | null>(
+      `/cinestream/titles/${contentId}/intro-markers`,
+      {
+        method: 'POST',
+        body: payload,
+      },
+    );
+    if (!res) return null;
+    if (typeof res === 'object' && 'marker' in res) {
+      return res.marker ?? null;
+    }
+    return res as CinestreamIntroMarker;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendTvRemoteCommand(
+  cmd: TvRemoteCommand,
+): Promise<{ ok: boolean; command?: TvRemoteCommand } | null> {
+  try {
+    const res = await apiRequest<{ ok?: boolean; command?: TvRemoteCommand } | null>(
+      '/cinestream/tv-remote/commands',
+      {
+        method: 'POST',
+        body: cmd,
+      },
+    );
+    if (!res) return null;
+    return { ok: res.ok ?? true, command: res.command };
+  } catch {
+    return null;
+  }
+}
+
+export async function pollTvRemoteCommands(): Promise<TvRemoteCommand[]> {
+  try {
+    const res = await apiRequest<{ commands?: TvRemoteCommand[] } | TvRemoteCommand[] | null>(
+      '/cinestream/tv-remote/commands',
+      { cache: 'no-store' },
+    );
+    if (Array.isArray(res)) return res;
+    if (res && Array.isArray(res.commands)) return res.commands;
+    return [];
+  } catch {
+    return [];
+  }
+}

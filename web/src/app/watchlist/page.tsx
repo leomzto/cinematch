@@ -41,6 +41,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
   activateReleaseAlert,
+  apiRequest,
   deactivateReleaseAlert,
   getLibrary,
   getProviders,
@@ -105,6 +106,9 @@ export default function WatchlistPage() {
 
   const [providers, setProviders] = useState<StreamingProviderDto[]>([]);
   const [selectedProviderIds, setSelectedProviderIds] = useState<number[]>([]);
+  const [radarOnly, setRadarOnly] = useState(false);
+  const [radarContentIds, setRadarContentIds] = useState<Set<number> | null>(null);
+  const [radarLoading, setRadarLoading] = useState(false);
   const [items, setItems] = useState<LibraryItemDto[]>([]);
   const [total, setTotal] = useState(0);
   const [apiCounts, setApiCounts] = useState<{ all: number; movie: number; series: number } | null>(null);
@@ -356,7 +360,29 @@ export default function WatchlistPage() {
   }
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
-  const filteredItems = items;
+  const filteredItems = useMemo(() => {
+    if (!radarOnly || !radarContentIds) return items;
+    return items.filter((item) => radarContentIds.has(item.content.id));
+  }, [items, radarOnly, radarContentIds]);
+
+  async function handleToggleRadar() {
+    if (radarOnly) {
+      setRadarOnly(false);
+      return;
+    }
+    setRadarOnly(true);
+    if (radarContentIds !== null) return;
+    setRadarLoading(true);
+    try {
+      const res = await apiRequest<{ contentIds: number[] }>('/library/watchlist-radar');
+      setRadarContentIds(new Set(res.contentIds ?? []));
+    } catch {
+      setRadarOnly(false);
+      setError('Não foi possível consultar o Radar de disponibilidade.');
+    } finally {
+      setRadarLoading(false);
+    }
+  }
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -1076,7 +1102,27 @@ export default function WatchlistPage() {
       </div>
 
       {typeTab !== 'ALERTS' && providers.length > 0 ? (
-        <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+        <div className="space-y-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={radarLoading}
+              aria-pressed={radarOnly}
+              onClick={() => void handleToggleRadar()}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors ${
+                radarOnly
+                  ? 'border-[var(--primary)] bg-[var(--primary-tint)] text-[var(--primary)]'
+                  : 'border-[var(--border)] bg-[var(--bg-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <span>{radarLoading ? 'Consultando Radar...' : 'Disponível nos meus streamings (Radar)'}</span>
+              {radarOnly && radarContentIds ? (
+                <span className="rounded-full bg-[var(--primary)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--primary-foreground)]">
+                  {filteredItems.length}
+                </span>
+              ) : null}
+            </button>
+          </div>
           <StreamingFilterBar
             providers={providers}
             selectedProviderIds={selectedProviderIds}

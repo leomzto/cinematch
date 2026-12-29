@@ -28,18 +28,36 @@ const passwordLoginSchema = z.object({
   identifier: z.string().trim().min(1).max(200),
   password: z.string().min(1).max(500),
 });
+
+const tvRemoteCommandSchema = z.object({
+  action: z.enum(['PLAY_TITLE', 'PLAY_PAUSE', 'SEEK_DELTA', 'TOGGLE_SUBTITLES', 'NEXT_EPISODE']),
+  contentId: z.coerce.number().int().positive().optional(),
+  mediaType: z.enum(['MOVIE', 'SERIES']).optional(),
+  seasonNumber: z.coerce.number().int().min(0).max(500).optional(),
+  episodeNumber: z.coerce.number().int().min(0).max(5000).optional(),
+  positionSeconds: z.coerce.number().min(0).max(86400).optional(),
+  deltaSeconds: z.coerce.number().min(-3600).max(3600).optional(),
+});
+
+type TvRemoteCommand = z.infer<typeof tvRemoteCommandSchema> & {
+  id: string;
+  createdAt: string;
+};
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { signTvSessionToken } from '../../common/tv-token.util';
 import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const TV_PAIR_TTL_MS = 5 * 60_000;
+const TV_REMOTE_TTL_SEC = 30;
+const TV_REMOTE_MAX_COMMANDS = 10;
 
-@Controller('auth/tv-pair')
+@Controller('auth')
 export class TvPairingController {
   private readonly logger = new Logger(TvPairingController.name);
   private readonly approveFailures = new Map<string, { count: number; lockedUntil: number }>();
   private readonly deviceSecrets = new Map<string, { secretHash: string; expiresAt: number }>();
+  private readonly remoteFallback = new Map<string, { commands: TvRemoteCommand[]; expiresAt: number }>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -84,7 +102,7 @@ export class TvPairingController {
     return { secretHash: null, signInToken: raw };
   }
 
-  @Post('start')
+  @Post('tv-pair/start')
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async startPairing() {
@@ -157,7 +175,7 @@ export class TvPairingController {
     };
   }
 
-  @Get('status')
+  @Get('tv-pair/status')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async getStatus(
     @Query('code') rawCode?: string,
@@ -231,7 +249,7 @@ export class TvPairingController {
     return { status: 'pending' as const };
   }
 
-  @Post('approve')
+  @Post('tv-pair/approve')
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
@@ -355,7 +373,7 @@ export class TvPairingController {
     }
   }
 
-  @Post('password-login')
+  @Post('tv-pair/password-login')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async passwordLogin(
@@ -445,5 +463,78 @@ export class TvPairingController {
         avatarUrl: dbUser.avatarUrl ?? null,
       },
     };
+  }
+
+  @Post('tv-remote/command')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async sendRemoteCommand(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(tvRemoteCommandSchema)) body: z.infer<typeof tvRemoteCommandSchema>,
+  ) {
+    const userId = user?.id;
+    if (!userId) {
+      throw new BadRequestException('Usuário não autenticado.');
+    }
+
+    const key = `tv:remote:${userId}`;
+    const command: TvRemoteCommand = {
+      ...body,
+      id: randomBytes(8).toString('hex'),
+      createdAt: new Date().toISOString(),
+    };
+
+    const existing = this.redis
+      ? await this.redis.getJson<TvRemoteCommand[]>(key)
+      : (() => {
+          const entry = this.remoteFallback.get(key);
+          if (!entry || entry.expiresAt <= Date.now()) return null;
+          return entry.commands;
+        })();
+
+    const next = [...(Array.isArray(existing) ? existing : []), command].slice(
+      -TV_REMOTE_MAX_COMMANDS,
+    );
+
+    if (this.redis) {
+      await this.redis.setJson(key, next, TV_REMOTE_TTL_SEC);
+    } else {
+      this.remoteFallback.set(key, {
+        commands: next,
+        expiresAt: Date.now() + TV_REMOTE_TTL_SEC * 1000,
+      });
+    }
+
+    return { ok: true, queued: next.length, command };
+  }
+
+  @Get('tv-remote/poll')
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard)
+  async pollRemoteCommands(@CurrentUser() user: AuthenticatedUser) {
+    const userId = user?.id;
+    if (!userId) {
+      throw new BadRequestException('Usuário não autenticado.');
+    }
+
+    const key = `tv:remote:${userId}`;
+    let commands: TvRemoteCommand[] = [];
+
+    if (this.redis) {
+      const stored = await this.redis.getJson<TvRemoteCommand[]>(key);
+      if (Array.isArray(stored) && stored.length > 0) {
+        commands = stored;
+        await this.redis.del(key);
+      }
+    } else {
+      const entry = this.remoteFallback.get(key);
+      if (entry && entry.expiresAt > Date.now() && entry.commands.length > 0) {
+        commands = entry.commands;
+      }
+      this.remoteFallback.delete(key);
+    }
+
+    return { commands };
   }
 }

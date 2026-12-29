@@ -1,32 +1,32 @@
 {
-  "version": "1.10.45",
-  "versionCode": 185,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.45/Claquet-TV-v1.10.45-AndroidTV.apk",
-  "sha256": "a67e0435f3474111f0c7efe3524280a27bf26bfb9ca19379456afc96caa13494",
+  "version": "1.10.46",
+  "versionCode": 186,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.46/Claquet-TV-v1.10.46-AndroidTV.apk",
+  "sha256": "df6c00ab074892df738e8817cd13f00d1c892df263007a0bb2e0bd483ac0a883",
   "mandatory": false,
-  "changelog": "v1.10.45 (Fase 1 — Limpeza, Paridade Web ↔ Smart TVs & Ganhos Rápidos): Menu lateral enxugado no Web/Mobile com grupo Mais ferramentas; barra rápida + FAQ recolhível em Configurações; Cartão Wrapped PNG em Estatísticas; Exportação CSV do Diário no Histórico; HUD enxuto no CineStreamPlayer com menu Mais, indicador Termina às HH:MM, modo O Que Ele Disse? e Legenda Dupla; na TV: fundo/opacidade de legendas, teclado com Acentos (Á É Ç), remoção da faixa de chips acima de Continuar Assistindo, seção Avançado recolhível em Ajustes, check de versão Tizen/webOS e Estatísticas & Próximos Episódios no Perfil TV.",
+  "changelog": "v1.10.46 (Fase 2 — Claquet Remote, Smart Intro, Radar Watchlist, Importador Express & Quick/Smart Downloads): Controle remoto Claquet Remote + Abrir/Continuar na TV; Pular Abertura & Recap Inteligente com timestamps comunitários; Radar Watchlist (disponível nos seus streamings); Importador Express 1-Clique (Letterboxd, IMDb, Netflix); Downloads Rápidos por Long-Press (Mobile Touch 500ms / TV OK 600ms), Seletor de Episódio ou Temporada Completa em fila sequencial e Smart Downloads automáticos no Android.",
   "tv": {
-    "version": "1.10.45",
-    "versionCode": 185,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.45/Claquet-TV-v1.10.45-AndroidTV.apk",
-    "sha256": "a67e0435f3474111f0c7efe3524280a27bf26bfb9ca19379456afc96caa13494",
+    "version": "1.10.46",
+    "versionCode": 186,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.46/Claquet-TV-v1.10.46-AndroidTV.apk",
+    "sha256": "df6c00ab074892df738e8817cd13f00d1c892df263007a0bb2e0bd483ac0a883",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.45",
-    "versionCode": 185,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.45/Claquet-v1.10.45-Android-Mobile.apk",
-    "sha256": "a0209b27c27df469dde554a7f44fcbf112161f4bef0b1717307344210551bb43",
+    "version": "1.10.46",
+    "versionCode": 186,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.46/Claquet-v1.10.46-Android-Mobile.apk",
+    "sha256": "4793c29ac9b249cc3e2bda21e62c6b8901c66a94f9614fc3fb6c27cda00a1ca0",
     "mandatory": false
   },
   "webos": {
-    "version": "1.10.45",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.45/br.com.claquet.tv_1.10.45_all.ipk",
-    "sha256": "687830c29c0128127c64473e684203c39c2385c64ac40406d0a7bda6fe073112"
+    "version": "1.10.46",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.46/br.com.claquet.tv_1.10.46_all.ipk",
+    "sha256": "030547936cb4941c98480353e89457062fa589863b9aca6162a6dc7294e82354"
   },
   "tizen": {
-    "version": "1.10.45",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.45/Claquet-TV-v1.10.45-Tizen.wgt",
-    "sha256": "25876fe82fccf1601c3591cc521593476ea96aefb4e461a9c836d69a35e2df89"
+    "version": "1.10.46",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.46/Claquet-TV-v1.10.46-Tizen.wgt",
+    "sha256": "23c58b133b62cf0b5ec555e9140a54a8d2ad0a65946336581a46584932db36fc"
   }
 }

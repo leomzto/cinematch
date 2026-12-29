@@ -55,11 +55,13 @@ import { QuickActionsSheet } from '@/components/content/QuickActionsSheet';
 import { RatingsBreakdownModal } from '@/components/content/RatingsBreakdownModal';
 import { RemoveWatchedModal } from '@/components/content/RemoveWatchedModal';
 import { SeriesTrackerSection } from '@/components/series/SeriesTrackerSection';
+import { ClaquetRemoteModal } from '@/components/cinestream/ClaquetRemoteModal';
 import { useAuth } from '@/context/AuthContext';
 import {
   ApiError,
   activateReleaseAlert,
   addCollectionItem,
+  apiRequest,
   createCollection,
   createSession,
   deactivateReleaseAlert,
@@ -268,6 +270,8 @@ export default function ConteudoDetailPage() {
 
   // Add to collection modal
   const [collectionModalOpen, setCollectionModalOpen] = useState(false);
+  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
+  const [sendingToTv, setSendingToTv] = useState(false);
   const [userCollections, setUserCollections] = useState<CollectionSummaryDto[]>([]);
   const [loadingCollections, setLoadingCollections] = useState(false);
   const [addingCollectionId, setAddingCollectionId] = useState<string | null>(null);
@@ -1061,6 +1065,32 @@ export default function ConteudoDetailPage() {
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                 Assistir no Claquet TV+
               </Link>
+              <button
+                type="button"
+                disabled={sendingToTv}
+                onClick={async () => {
+                  setSendingToTv(true);
+                  try {
+                    await apiRequest('/auth/tv-remote/command', {
+                      method: 'POST',
+                      body: {
+                        action: 'PLAY_TITLE',
+                        contentId: detail.id,
+                        mediaType: detail.type,
+                      },
+                    });
+                    setRemoteModalOpen(true);
+                  } catch {
+                    setRemoteModalOpen(true);
+                  } finally {
+                    setSendingToTv(false);
+                  }
+                }}
+                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)] px-4 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)] disabled:opacity-50"
+              >
+                <Tv className="h-4 w-4" aria-hidden="true" />
+                {sendingToTv ? 'Enviando...' : 'Abrir na TV'}
+              </button>
               {primaryTrailer ? (
                 <button
                   type="button"
@@ -2673,6 +2703,12 @@ export default function ConteudoDetailPage() {
           onClose={() => setSelectedPerson(null)}
         />
       ) : null}
+
+      <ClaquetRemoteModal
+        open={remoteModalOpen}
+        onClose={() => setRemoteModalOpen(false)}
+        titleLabel={detail.title}
+      />
     </div>
   );
 }

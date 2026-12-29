@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Info, Play, Star } from 'lucide-react';
 import { tmdbImageUrl, type TVCatalogRailItem } from './tv-types';
 
@@ -13,6 +13,7 @@ interface TVHeroBannerProps {
   watchlistIds: Set<number>;
   isLightTheme?: boolean;
   onMoveLeftToSidebar?: () => void;
+  onOpenActions?: (item: TVCatalogRailItem, triggerEl?: HTMLElement | null) => void;
 }
 
 export const TVHeroBanner = memo(function TVHeroBanner({
@@ -24,7 +25,20 @@ export const TVHeroBanner = memo(function TVHeroBanner({
   watchlistIds,
   isLightTheme = false,
   onMoveLeftToSidebar,
+  onOpenActions,
 }: TVHeroBannerProps) {
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const enterPressedRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearLongPress(), []);
   const candidates = useMemo(
     () => items.filter((i) => Boolean(i.backdropPath || i.posterPath)).slice(0, 6),
     [items],
@@ -69,6 +83,16 @@ export const TVHeroBanner = memo(function TVHeroBanner({
   const current = candidates[activeIndex] ?? items[0] ?? null;
   if (!current) return null;
 
+  const triggerLongPressActions = (targetEl: HTMLElement | null, delayMs = 500) => {
+    clearLongPress();
+    if (!onOpenActions) return;
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressTriggeredRef.current = true;
+      onOpenActions(current, targetEl);
+    }, delayMs);
+  };
+
   const backdrop = tmdbImageUrl(current.backdropPath ?? current.posterPath, 'w1280');
   const inWatchlist = watchlistIds.has(current.id);
 
@@ -77,7 +101,25 @@ export const TVHeroBanner = memo(function TVHeroBanner({
       data-tv-hero-banner="true"
       aria-label={`Destaque: ${current.title}`}
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseLeave={() => {
+        setHovered(false);
+        clearLongPress();
+      }}
+      onPointerDown={(e) => {
+        longPressTriggeredRef.current = false;
+        if (e.pointerType === 'touch') {
+          triggerLongPressActions(e.currentTarget, 500);
+        }
+      }}
+      onPointerUp={clearLongPress}
+      onPointerCancel={clearLongPress}
+      onContextMenu={(e) => {
+        if (onOpenActions) {
+          e.preventDefault();
+          clearLongPress();
+          onOpenActions(current, e.currentTarget);
+        }
+      }}
       onFocus={() => {
         setFocused(true);
         if (typeof window !== 'undefined') {
@@ -174,15 +216,71 @@ export const TVHeroBanner = memo(function TVHeroBanner({
           <button
             type="button"
             data-tv-focusable="true"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              longPressTriggeredRef.current = false;
+              if (e.button === 0 || e.pointerType === 'touch') {
+                triggerLongPressActions(e.currentTarget, 500);
+              }
+            }}
+            onPointerUp={(e) => {
+              e.stopPropagation();
+              clearLongPress();
+            }}
+            onPointerCancel={clearLongPress}
+            onPointerLeave={clearLongPress}
+            onBlur={() => {
+              enterPressedRef.current = false;
+              clearLongPress();
+            }}
             onKeyDown={(e) => {
               const code = e.keyCode || e.which;
               if (e.key === 'ArrowLeft' || e.key === 'Left' || code === 37) {
                 e.preventDefault();
                 e.stopPropagation();
                 onMoveLeftToSidebar?.();
+                return;
+              }
+              if (
+                onOpenActions &&
+                (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23)
+              ) {
+                e.preventDefault();
+                e.stopPropagation();
+                enterPressedRef.current = true;
+                if (!e.repeat && !longPressTimerRef.current) {
+                  longPressTriggeredRef.current = false;
+                  triggerLongPressActions(e.currentTarget, 600);
+                }
               }
             }}
-            onClick={() => onPlay(current)}
+            onKeyUp={(e) => {
+              const code = e.keyCode || e.which;
+              if (
+                onOpenActions &&
+                (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23)
+              ) {
+                e.preventDefault();
+                e.stopPropagation();
+                clearLongPress();
+                if (!enterPressedRef.current) return;
+                enterPressedRef.current = false;
+                if (longPressTriggeredRef.current) {
+                  longPressTriggeredRef.current = false;
+                  return;
+                }
+                onPlay(current);
+              }
+            }}
+            onClick={(e) => {
+              if (longPressTriggeredRef.current) {
+                longPressTriggeredRef.current = false;
+                e.preventDefault();
+                return;
+              }
+              if (onOpenActions && e.detail === 0) return;
+              onPlay(current);
+            }}
             className="mr-2.5 mb-2 inline-flex touch-manipulation items-center rounded-xl border-2 border-white bg-[#0064FF] px-5 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1d75ff] focus:outline-none focus:ring-2 focus:ring-white"
           >
             <Play className="mr-2 h-4 w-4 fill-white" aria-hidden="true" />

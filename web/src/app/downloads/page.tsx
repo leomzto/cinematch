@@ -11,6 +11,7 @@ import {
   Play,
   RefreshCw,
   Smartphone,
+  Sparkles,
   Trash2,
   Tv,
   X,
@@ -39,6 +40,16 @@ import {
   type CacheStats,
   type OfflineDownloadItem,
 } from '@/lib/native-downloads';
+import {
+  cancelQuickDownloadQueue,
+  DEFAULT_SMART_DOWNLOAD_SETTINGS,
+  getQuickDownloadQueueState,
+  loadSmartDownloadSettings,
+  saveSmartDownloadSettings,
+  subscribeQuickDownloadQueue,
+  type QuickDownloadQueueState,
+  type SmartDownloadSettings,
+} from '@/lib/quick-download';
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -96,6 +107,12 @@ export default function OfflineDownloadsPage() {
     kind: 'cancel' | 'delete';
     item: OfflineDownloadItem;
   } | null>(null);
+  const [smartSettings, setSmartSettings] = useState<SmartDownloadSettings>(
+    DEFAULT_SMART_DOWNLOAD_SETTINGS,
+  );
+  const [queueState, setQueueState] = useState<QuickDownloadQueueState>(() =>
+    getQuickDownloadQueueState(),
+  );
 
   const refreshData = useCallback(async () => {
     setError(null);
@@ -125,6 +142,30 @@ export default function OfflineDownloadsPage() {
   useEffect(() => {
     void refreshData();
   }, [refreshData]);
+
+  useEffect(() => {
+    setSmartSettings(loadSmartDownloadSettings());
+    setQueueState(getQuickDownloadQueueState());
+    return subscribeQuickDownloadQueue((nextState) => {
+      setQueueState(nextState);
+    });
+  }, []);
+
+  const handleToggleSmartSetting = useCallback(
+    (key: 'enabled' | 'autoDeleteWatched' | 'wifiOnly') => {
+      setSmartSettings((prev) => {
+        const updated = saveSmartDownloadSettings({ [key]: !prev[key] });
+        return updated;
+      });
+    },
+    [],
+  );
+
+  const handleCancelQueue = useCallback(async () => {
+    const next = await cancelQuickDownloadQueue();
+    setQueueState(next);
+    setFeedback('Fila de downloads da temporada cancelada.');
+  }, []);
 
   useEffect(() => {
     if (!supported) return undefined;
@@ -397,6 +438,97 @@ export default function OfflineDownloadsPage() {
           </Button>
         </div>
       </Card>
+
+      {/* Smart Downloads Card */}
+      <Card className="rounded-[16px] p-5" data-testid="smart-downloads-card">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--primary-tint)] text-[var(--primary)]">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text)]">Smart Downloads</h2>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Gerenciamento automático de episódios offline
+                </p>
+              </div>
+            </div>
+            <Badge variant={smartSettings.enabled ? 'success' : 'default'}>
+              {smartSettings.enabled ? 'Ativo' : 'Desativado'}
+            </Badge>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 px-3 py-2 text-xs font-medium text-[var(--text)]">
+              <span>Baixar próximo episódio automaticamente</span>
+              <input
+                type="checkbox"
+                checked={smartSettings.enabled}
+                onChange={() => handleToggleSmartSetting('enabled')}
+                className="h-4 w-4 accent-[var(--primary)]"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 px-3 py-2 text-xs font-medium text-[var(--text)]">
+              <span>Apagar episódio assistido</span>
+              <input
+                type="checkbox"
+                checked={smartSettings.autoDeleteWatched}
+                onChange={() => handleToggleSmartSetting('autoDeleteWatched')}
+                className="h-4 w-4 accent-[var(--primary)]"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/40 px-3 py-2 text-xs font-medium text-[var(--text)]">
+              <span>Somente Wi-Fi</span>
+              <input
+                type="checkbox"
+                checked={smartSettings.wifiOnly}
+                onChange={() => handleToggleSmartSetting('wifiOnly')}
+                className="h-4 w-4 accent-[var(--primary)]"
+              />
+            </label>
+          </div>
+        </div>
+      </Card>
+
+      {/* Pending Season Download Queue */}
+      {(queueState.active || queueState.pending.length > 0) && (
+        <Card className="rounded-[16px] p-5" data-testid="quick-download-queue-card">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text)]">
+                Fila de Temporada ({queueState.pending.length + (queueState.active ? 1 : 0)}{' '}
+                episódios)
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                {queueState.active
+                  ? `Em andamento: ${queueState.active.title} · T${queueState.active.seasonNumber}:E${queueState.active.episodeNumber}`
+                  : 'Aguardando próximo episódio da fila'}
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => void handleCancelQueue()}
+              className="gap-1.5 text-xs text-red-400 hover:text-red-300"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Cancelar fila
+            </Button>
+          </div>
+          {queueState.pending.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {queueState.pending.slice(0, 8).map((entry) => (
+                <Badge key={entry.key} variant="default">
+                  T{entry.seasonNumber}:E{entry.episodeNumber}
+                </Badge>
+              ))}
+              {queueState.pending.length > 8 && (
+                <Badge variant="default">+{queueState.pending.length - 8}</Badge>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* Loading state */}
       {loading ? (

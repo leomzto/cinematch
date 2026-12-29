@@ -76,6 +76,11 @@ export class LibraryController {
     return this.libraryService.drawFromWishlist(user.id, query);
   }
 
+  @Get('watchlist-radar')
+  async watchlistRadar(@CurrentUser() user: AuthenticatedUser) {
+    return this.libraryService.getWatchlistRadar(user.id);
+  }
+
   @Get('export')
   async exportData(
     @CurrentUser() user: AuthenticatedUser,

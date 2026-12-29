@@ -1755,4 +1755,30 @@ export class LibraryService {
       preview,
     };
   }
+
+  async getWatchlistRadar(userId: string): Promise<{ contentIds: number[] }> {
+    const userProviders = await this.prisma.userStreamingProvider.findMany({
+      where: { userId },
+      select: { providerId: true },
+    });
+
+    const preferredIds = userProviders.map((p) => p.providerId);
+    const rows = await this.prisma.userContent.findMany({
+      where: {
+        userId,
+        inWishlist: true,
+        content: {
+          availability: {
+            some: {
+              country: 'BR',
+              ...(preferredIds.length > 0 ? { providerId: { in: preferredIds } } : {}),
+            },
+          },
+        },
+      },
+      select: { contentId: true },
+    });
+
+    return { contentIds: rows.map((r) => r.contentId) };
+  }
 }

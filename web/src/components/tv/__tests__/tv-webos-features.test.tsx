@@ -6,6 +6,7 @@ import { TVNavigationSidebar } from '../TVNavigationSidebar';
 import { TVProfileView } from '../TVProfileView';
 import { MediaCard } from '../MediaCard';
 import { TVSettingsView } from '../TVSettingsView';
+import { TVSeriesDownloadModal } from '../TVSeriesDownloadModal';
 import { TVTitleDetailModal } from '../TVTitleDetailModal';
 import { DEFAULT_TV_PREFERENCES, formatTVDurationHms, type TVCatalogRailItem } from '../tv-types';
 
@@ -133,6 +134,18 @@ vi.mock('@/lib/cinestream-addons-api', () => ({
   listCinestreamAddons: vi.fn().mockResolvedValue([]),
   removeCinestreamAddon: vi.fn(),
   updateCinestreamAddonPreference: vi.fn(),
+}));
+
+const mockIsOfflineDownloadSupported = vi.fn().mockResolvedValue(false);
+vi.mock('@/lib/native-downloads', () => ({
+  isOfflineDownloadSupported: () => mockIsOfflineDownloadSupported(),
+}));
+
+const mockStartQuickMovieDownload = vi.fn().mockResolvedValue({ ok: true });
+const mockStartQuickSeriesDownload = vi.fn().mockResolvedValue({ ok: true });
+vi.mock('@/lib/quick-download', () => ({
+  startQuickMovieDownload: (...args: unknown[]) => mockStartQuickMovieDownload(...args),
+  startQuickSeriesDownload: (...args: unknown[]) => mockStartQuickSeriesDownload(...args),
 }));
 
 const makeItem = (id: number, title: string): TVCatalogRailItem => ({
@@ -563,5 +576,178 @@ describe('Squad 3 — LG webOS 10-Foot & Lifecycle Features', () => {
     expect(screen.getByText(/4\.5/)).toBeInTheDocument();
     expect(screen.getByText('Severance')).toBeInTheDocument();
     expect(screen.getByText('S02E05')).toBeInTheDocument();
+  });
+
+  it('TVSeriesDownloadModal: exibe aviso limpo quando offline não é suportado', async () => {
+    mockIsOfflineDownloadSupported.mockResolvedValueOnce(false);
+    const seriesItem: TVCatalogRailItem = { ...makeItem(301, 'Série Offline'), type: 'SERIES' };
+
+    render(
+      <TVSeriesDownloadModal
+        item={seriesItem}
+        seasons={[
+          {
+            seasonNumber: 1,
+            name: 'Temporada 1',
+            airDate: null,
+            episodeCount: 1,
+            posterPath: null,
+            episodes: [{ episodeNumber: 1, name: 'Piloto', runtimeMinutes: 45, overview: null, airDate: null, stillPath: null, tmdbRating: null }],
+          },
+        ]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/Downloads offline indisponíveis nesta plataforma/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Baixar Temporada 1 inteira/i)).toBeNull();
+  });
+
+  it('TVSeriesDownloadModal: permite baixar temporada inteira ou episódios selecionados e restaura foco no Back', async () => {
+    mockIsOfflineDownloadSupported.mockResolvedValue(true);
+    mockStartQuickSeriesDownload.mockClear();
+
+    const returnBtn = document.createElement('button');
+    returnBtn.textContent = 'Voltar Origem';
+    document.body.appendChild(returnBtn);
+    const focusSpy = vi.spyOn(returnBtn, 'focus');
+
+    const onClose = vi.fn();
+    const seriesItem: TVCatalogRailItem = { ...makeItem(302, 'Severance'), type: 'SERIES' };
+
+    render(
+      <TVSeriesDownloadModal
+        item={seriesItem}
+        seasons={[
+          {
+            seasonNumber: 1,
+            name: 'Temporada 1',
+            airDate: null,
+            episodeCount: 2,
+            posterPath: null,
+            episodes: [
+              { episodeNumber: 1, name: 'Good News About Hell', runtimeMinutes: 57, overview: null, airDate: null, stillPath: null, tmdbRating: null },
+              { episodeNumber: 2, name: 'Half Loop', runtimeMinutes: 55, overview: null, airDate: null, stillPath: null, tmdbRating: null },
+            ],
+          },
+          {
+            seasonNumber: 2,
+            name: 'Temporada 2',
+            airDate: null,
+            episodeCount: 1,
+            posterPath: null,
+            episodes: [{ episodeNumber: 1, name: 'Hello, Ms. Cobel', runtimeMinutes: 50, overview: null, airDate: null, stillPath: null, tmdbRating: null }],
+          },
+        ]}
+        returnFocusEl={returnBtn}
+        onClose={onClose}
+      />,
+    );
+
+    const fullSeasonBtn = await screen.findByRole('button', {
+      name: /Baixar Temporada 1 inteira/i,
+    });
+    await act(async () => {
+      fireEvent.click(fullSeasonBtn);
+    });
+    expect(mockStartQuickSeriesDownload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contentId: 302,
+        seasonNumber: 1,
+        episodes: [
+          { episodeNumber: 1, title: 'Good News About Hell' },
+          { episodeNumber: 2, title: 'Half Loop' },
+        ],
+      }),
+    );
+
+    // Seleciona apenas E2 e baixa selecionados
+    mockStartQuickSeriesDownload.mockClear();
+    const ep2Checkbox = screen.getByRole('checkbox', { name: /E2 · Half Loop/i });
+    fireEvent.click(ep2Checkbox);
+    expect(ep2Checkbox).toHaveAttribute('aria-checked', 'true');
+
+    const selectedBtn = screen.getByRole('button', { name: /Baixar Selecionados \(1\)/i });
+    await act(async () => {
+      fireEvent.click(selectedBtn);
+    });
+    expect(mockStartQuickSeriesDownload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contentId: 302,
+        seasonNumber: 1,
+        episodes: [{ episodeNumber: 2, title: 'Half Loop' }],
+      }),
+    );
+
+    // Back (10009 Tizen/webOS) fecha e restaura foco
+    vi.useFakeTimers();
+    fireEvent.keyDown(window, { key: 'GoBack', keyCode: 10009, which: 10009 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(30);
+    });
+    expect(focusSpy).toHaveBeenCalled();
+    vi.useRealTimers();
+    returnBtn.remove();
+  });
+
+  it('MediaCard & TVHeroBanner: segurar Enter por 600ms dispara onOpenActions e toque curto dispara ação principal', () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn();
+    const onCardActions = vi.fn();
+    const onHeroPlay = vi.fn();
+    const onHeroActions = vi.fn();
+    const cardItem = makeItem(401, 'Filme Long Press');
+    const heroItem = makeItem(402, 'Hero Long Press');
+
+    const { container } = render(
+      <div>
+        <MediaCard item={cardItem} onSelect={onSelect} onOpenActions={onCardActions} />
+        <TVHeroBanner
+          items={[heroItem]}
+          watchlistIds={new Set()}
+          onPlay={onHeroPlay}
+          onDetails={vi.fn()}
+          onToggleWatchlist={vi.fn()}
+          onOpenActions={onHeroActions}
+        />
+      </div>,
+    );
+
+    const cardBtn = container.querySelector('[data-tv-card-id="401"]') as HTMLButtonElement;
+    // Segurar Enter por 600ms abre ações do card
+    fireEvent.keyDown(cardBtn, { key: 'Enter', keyCode: 13, which: 13 });
+    act(() => {
+      vi.advanceTimersByTime(590);
+    });
+    expect(onCardActions).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
+    expect(onCardActions).toHaveBeenCalledTimes(1);
+    fireEvent.keyUp(cardBtn, { key: 'Enter', keyCode: 13, which: 13 });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Segurar Enter por 600ms no Play do HeroBanner abre ações do Hero
+    const heroPlayBtn = screen.getByRole('button', { name: /^Assistir$/i });
+    fireEvent.keyDown(heroPlayBtn, { key: 'Enter', keyCode: 13, which: 13 });
+    act(() => {
+      vi.advanceTimersByTime(610);
+    });
+    expect(onHeroActions).toHaveBeenCalledTimes(1);
+    fireEvent.keyUp(heroPlayBtn, { key: 'Enter', keyCode: 13, which: 13 });
+    expect(onHeroPlay).not.toHaveBeenCalled();
+
+    // Pressão curta no Hero Play dispara onPlay
+    fireEvent.keyDown(heroPlayBtn, { key: 'Enter', keyCode: 13, which: 13 });
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    fireEvent.keyUp(heroPlayBtn, { key: 'Enter', keyCode: 13, which: 13 });
+    expect(onHeroPlay).toHaveBeenCalledTimes(1);
+
+    vi.useRealTimers();
   });
 });
