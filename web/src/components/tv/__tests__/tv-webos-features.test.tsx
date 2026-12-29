@@ -25,6 +25,59 @@ vi.mock('@/lib/api', () => ({
   getCoopRoom: vi.fn(),
   getCoopRooms: vi.fn().mockResolvedValue([]),
   getLibrary: vi.fn().mockResolvedValue([]),
+  getStatsOverview: vi.fn().mockResolvedValue({
+    year: null,
+    availableYears: [2026],
+    totals: {
+      watchedMovies: 12,
+      watchedSeries: 4,
+      watchedEpisodes: 40,
+      wishlistCount: 5,
+      favoritesCount: 3,
+      totalSessions: 52,
+      totalDiaryEntries: 16,
+      totalWatchMinutes: 1800,
+      completedSeries: 2,
+    },
+    yearTotals: {
+      watchedMovies: 12,
+      watchedSeries: 4,
+      watchedEpisodes: 40,
+      totalSessions: 52,
+      totalWatchMinutes: 1800,
+    },
+    ratings: {
+      averageEffectiveRating: 4.5,
+      ratedCount: 14,
+      distribution: [],
+    },
+    topGenres: [],
+    byDecade: [],
+    topCountries: [],
+    topPeople: [],
+    monthlyActivity: [],
+    streakDays: { current: 3, longest: 7 },
+    seriesCompletionRate: 0.5,
+  }),
+  getUpcomingSeriesEpisodes: vi.fn().mockResolvedValue({
+    items: [
+      {
+        episodeId: 901,
+        seriesId: 10,
+        seriesTitle: 'Severance',
+        posterPath: null,
+        backdropPath: null,
+        seasonNumber: 2,
+        episodeNumber: 5,
+        episodeName: 'Trojan Horse',
+        overview: null,
+        airDate: '2026-12-30',
+        daysUntil: 1,
+        watched: false,
+      },
+    ],
+    total: 1,
+  }),
   joinCoopRoom: vi.fn(),
   startCoopRound: vi.fn(),
   voteCoopRound: vi.fn(),
@@ -435,5 +488,80 @@ describe('Squad 3 — LG webOS 10-Foot & Lifecycle Features', () => {
     );
     const shortcuts = container.querySelector('[data-tv-nav-row="profile-shortcuts"]');
     expect(shortcuts).toHaveAttribute('data-tv-nav-wrap', 'true');
+  });
+
+  it('tv-types: DEFAULT_TV_PREFERENCES inclui subtitleBgOpacity, whatDidTheySayEnabled, secondarySubtitleLanguage e autoSkipIntro', () => {
+    expect(DEFAULT_TV_PREFERENCES.subtitleBgOpacity).toBe('medium');
+    expect(DEFAULT_TV_PREFERENCES.whatDidTheySayEnabled).toBe(true);
+    expect(DEFAULT_TV_PREFERENCES.secondarySubtitleLanguage).toBe('off');
+    expect(DEFAULT_TV_PREFERENCES.autoSkipIntro).toBe(false);
+  });
+
+  it('TVSettingsView: seção Avançado inicia recolhida, expande ao clicar e exibe Player Padrão, Fallback e Diagnóstico', async () => {
+    render(
+      <TVSettingsView
+        preferences={DEFAULT_TV_PREFERENCES}
+        onUpdatePreferences={vi.fn()}
+        onClearLocalCache={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('tv-settings-player-engine')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tv-settings-auto-fallback')).not.toBeInTheDocument();
+
+    const toggle = screen.getByTestId('tv-settings-advanced-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('tv-settings-player-engine')).toBeInTheDocument();
+    expect(screen.getByTestId('tv-settings-auto-fallback')).toBeInTheDocument();
+    expect(screen.getByText('Diagnóstico Técnico')).toBeInTheDocument();
+  });
+
+  it('TVSettingsView: handleCheckUpdates em webOS consulta /api/app-version?platform=webos e informa atualização .ipk', async () => {
+    document.documentElement.dataset.tvPlatform = 'webos';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ version: '9.9.9' }),
+    } as Response);
+
+    render(
+      <TVSettingsView
+        preferences={DEFAULT_TV_PREFERENCES}
+        onUpdatePreferences={vi.fn()}
+        onClearLocalCache={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Verificar Atualizações/i }));
+
+    expect(await screen.findByText(/Nova versão v9\.9\.9 disponível/i)).toBeInTheDocument();
+    expect(screen.getByText(/\.ipk/i)).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/app-version?platform=webos',
+      expect.objectContaining({ cache: 'no-store' }),
+    );
+    delete document.documentElement.dataset.tvPlatform;
+  });
+
+  it('TVProfileView: atalho Estatísticas & Próximos Episódios exibe horas assistidas, títulos vistos, média de baldes e agenda', async () => {
+    render(
+      <TVProfileView
+        watchlistItems={[]}
+        onSelectItem={vi.fn()}
+        onSignOut={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('tv-profile-stats-shortcut'));
+
+    expect(await screen.findByTestId('tv-profile-stats-view')).toBeInTheDocument();
+    expect(await screen.findByText('30h')).toBeInTheDocument();
+    expect(screen.getByText('16')).toBeInTheDocument();
+    expect(screen.getByText(/4\.5/)).toBeInTheDocument();
+    expect(screen.getByText('Severance')).toBeInTheDocument();
+    expect(screen.getByText('S02E05')).toBeInTheDocument();
   });
 });

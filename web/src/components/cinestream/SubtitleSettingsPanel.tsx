@@ -11,10 +11,17 @@ import {
   type SubtitleSettings,
 } from '@/lib/cinestream-subtitle-settings';
 
+export interface SubtitleOptionItem {
+  key: string;
+  label: string;
+  code: string;
+}
+
 interface SubtitleSettingsPanelProps {
   settings: SubtitleSettings;
   onChange: (next: SubtitleSettings) => void;
   onClose: () => void;
+  availableSubtitles?: SubtitleOptionItem[];
 }
 
 const COLOR_OPTIONS: Array<{ label: string; value: string }> = [
@@ -101,6 +108,7 @@ export function SubtitleSettingsPanel({
   settings,
   onChange,
   onClose,
+  availableSubtitles = [],
 }: SubtitleSettingsPanelProps) {
   const update = <K extends keyof SubtitleSettings>(key: K, value: SubtitleSettings[K]) => {
     onChange({ ...settings, [key]: value });
@@ -322,6 +330,52 @@ export function SubtitleSettingsPanel({
               ))}
             </select>
           </div>
+        </div>
+
+        {/* Modo "O Que Ele Disse?" */}
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-2">
+          <div className="min-w-0">
+            <span className="block font-semibold text-slate-200">O Que Ele Disse?</span>
+            <span className="block text-[10px] leading-tight text-slate-400">
+              Voltar 10s/15s sem legenda ativa PT-BR por 15s
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.whatDidTheySayEnabled}
+            aria-label="O Que Ele Disse?"
+            onClick={() => update('whatDidTheySayEnabled', !settings.whatDidTheySayEnabled)}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+              settings.whatDidTheySayEnabled
+                ? 'border-[var(--primary)] bg-[var(--primary)]'
+                : 'border-white/20 bg-white/10'
+            }`}
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                settings.whatDidTheySayEnabled ? 'translate-x-4' : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Legenda Dupla (Secundária) */}
+        <div className="space-y-1.5">
+          <span className="font-semibold text-slate-300">Legenda Secundária (Legenda Dupla)</span>
+          <select
+            aria-label="Legenda secundária"
+            value={settings.secondarySubtitleLanguage}
+            onChange={(e) => update('secondarySubtitleLanguage', e.target.value)}
+            className="w-full rounded-lg border border-white/15 bg-[#121928] px-2 py-1.5 text-[11px] text-white focus:border-[var(--primary)] focus:outline-none"
+          >
+            <option value="off">Desativada</option>
+            {availableSubtitles.map((sub) => (
+              <option key={sub.key} value={sub.key}>
+                {sub.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
     </div>

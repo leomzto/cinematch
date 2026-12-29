@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
+  Download,
   Film,
   Flame,
   Globe2,
@@ -281,25 +282,133 @@ export default function EstatisticasPage() {
                 {overview.totals.favoritesCount} favoritos
               </p>
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                const summary = `🎬 Meu Claquet Wrapped (${overview.year ?? currentYear}): ${overview.yearTotals?.watchedMovies ?? overview.totals.watchedMovies} filmes no ano (${overview.totals.watchedMovies} no total), ${overview.totals.watchedSeries} séries (${overview.totals.watchedEpisodes} eps) e ${overview.totals.favoritesCount} favoritos!`;
-                if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                  void navigator.clipboard
-                    .writeText(summary)
-                    .then(() => {
-                      setCopiedWrapped(true);
-                      window.setTimeout(() => setCopiedWrapped(false), 2000);
-                    })
-                    .catch(() => {
-                      setError('Não foi possível copiar o resumo.');
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  if (!overview || typeof document === 'undefined') return;
+                  const canvas = document.createElement('canvas');
+                  canvas.width = 1080;
+                  canvas.height = 1350;
+                  const ctx = canvas.getContext('2d');
+                  if (!ctx) {
+                    setError('Não foi possível inicializar o canvas para o cartão Wrapped.');
+                    return;
+                  }
+
+                  const yearLabel = String(selectedYear || (overview.year ?? currentYear));
+                  const totalMinutes = overview.yearTotals?.totalWatchMinutes ?? overview.totals.totalWatchMinutes ?? 0;
+                  const hoursWatched = Math.round(totalMinutes / 60);
+                  const titlesWatched =
+                    (overview.yearTotals?.watchedMovies ?? overview.totals.watchedMovies) +
+                    (overview.yearTotals?.watchedSeries ?? overview.totals.watchedSeries);
+                  const avgBuckets =
+                    overview.ratings?.averageEffectiveRating != null
+                      ? `${overview.ratings.averageEffectiveRating.toFixed(1)} / ${MAX_RATING_BUCKETS}`
+                      : '—';
+                  const topGenres = (overview.topGenres ?? []).slice(0, 5);
+
+                  const grad = ctx.createLinearGradient(0, 0, 1080, 1350);
+                  grad.addColorStop(0, '#0B0D14');
+                  grad.addColorStop(0.55, '#131726');
+                  grad.addColorStop(1, '#1B1124');
+                  ctx.fillStyle = grad;
+                  ctx.fillRect(0, 0, 1080, 1350);
+
+                  ctx.fillStyle = '#F5C518';
+                  ctx.font = 'bold 34px sans-serif';
+                  ctx.fillText(`CLAQUET WRAPPED · ${yearLabel}`, 80, 120);
+
+                  ctx.fillStyle = '#FFFFFF';
+                  ctx.font = 'bold 64px sans-serif';
+                  ctx.fillText('Seu ano no cinema', 80, 200);
+
+                  const statsBlocks = [
+                    { label: 'HORAS ASSISTIDAS', value: `${hoursWatched}h` },
+                    { label: 'TÍTULOS VISTOS', value: String(titlesWatched) },
+                    { label: 'MÉDIA DE BALDES', value: avgBuckets },
+                  ];
+
+                  statsBlocks.forEach((block, idx) => {
+                    const y = 280 + idx * 190;
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+                    ctx.fillRect(80, y, 920, 150);
+                    ctx.fillStyle = '#A1A1AA';
+                    ctx.font = 'bold 24px sans-serif';
+                    ctx.fillText(block.label, 116, y + 52);
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.font = 'bold 54px sans-serif';
+                    ctx.fillText(block.value, 116, y + 118);
+                  });
+
+                  ctx.fillStyle = '#F5C518';
+                  ctx.font = 'bold 28px sans-serif';
+                  ctx.fillText('TOP GÊNEROS DO ANO', 80, 910);
+
+                  if (topGenres.length === 0) {
+                    ctx.fillStyle = '#A1A1AA';
+                    ctx.font = '32px sans-serif';
+                    ctx.fillText('Nenhum gênero registrado ainda', 80, 970);
+                  } else {
+                    topGenres.forEach((g, idx) => {
+                      ctx.fillStyle = '#FFFFFF';
+                      ctx.font = 'bold 34px sans-serif';
+                      ctx.fillText(`${idx + 1}. ${g.name} (${g.count})`, 80, 970 + idx * 56);
                     });
-                }
-              }}
-            >
-              {copiedWrapped ? 'Resumo copiado!' : 'Copiar Resumo Wrapped'}
-            </Button>
+                  }
+
+                  ctx.fillStyle = '#71717A';
+                  ctx.font = '24px sans-serif';
+                  ctx.fillText('claquet.app', 80, 1275);
+
+                  const triggerDownload = (href: string, revokeAfter: boolean) => {
+                    const a = document.createElement('a');
+                    a.href = href;
+                    a.download = 'claquet-wrapped.png';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    if (revokeAfter) {
+                      setTimeout(() => URL.revokeObjectURL(href), 1000);
+                    }
+                  };
+
+                  if (typeof canvas.toBlob === 'function') {
+                    canvas.toBlob((blob) => {
+                      if (blob) {
+                        triggerDownload(URL.createObjectURL(blob), true);
+                      } else if (typeof canvas.toDataURL === 'function') {
+                        triggerDownload(canvas.toDataURL('image/png'), false);
+                      }
+                    }, 'image/png');
+                  } else if (typeof canvas.toDataURL === 'function') {
+                    triggerDownload(canvas.toDataURL('image/png'), false);
+                  }
+                }}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Baixar Cartão Wrapped (PNG)
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const summary = `🎬 Meu Claquet Wrapped (${overview.year ?? currentYear}): ${overview.yearTotals?.watchedMovies ?? overview.totals.watchedMovies} filmes no ano (${overview.totals.watchedMovies} no total), ${overview.totals.watchedSeries} séries (${overview.totals.watchedEpisodes} eps) e ${overview.totals.favoritesCount} favoritos!`;
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    void navigator.clipboard
+                      .writeText(summary)
+                      .then(() => {
+                        setCopiedWrapped(true);
+                        window.setTimeout(() => setCopiedWrapped(false), 2000);
+                      })
+                      .catch(() => {
+                        setError('Não foi possível copiar o resumo.');
+                      });
+                  }
+                }}
+              >
+                {copiedWrapped ? 'Resumo copiado!' : 'Copiar Resumo Wrapped'}
+              </Button>
+            </div>
           </Card>
 
           {/* Meta Anual de Cinema */}

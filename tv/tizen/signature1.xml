@@ -12,10 +12,10 @@ PJhR2J0wqA==</DigestValue>
 <DigestValue>yv+ATOKYGVkSnFQ7KF6TXlr3Ct52GFRABm5QDRSEbZuBK0hjkU3I+iPzx/a7WyZk3igN8pHnDwBs
 4AHjNpUQOQ==</DigestValue>
 </Reference>
-<Reference URI="assets%2Findex-legacy-CNruSNV4.js">
+<Reference URI="assets%2Findex-legacy-NlhvAY0E.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>M39kOsztOzHjXClhE3YFNyFE9oEv3emVz2s3tmZ2ehsAkRW3Vqam1eeD8qLLK6CBJQ5S9w86Adsl
-XuTzKS6bNw==</DigestValue>
+<DigestValue>fVP6GOAplh4qTGbG9zQjElV0jLieERZiiIGfaBeldMbUva/wedPAHuMhlYogmPpLoZnyjT2HAj9I
+4/DULQm7pQ==</DigestValue>
 </Reference>
 <Reference URI="assets%2Fpolyfills-legacy-BlndXoeq.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -24,13 +24,13 @@ kBD8N11hVQ==</DigestValue>
 </Reference>
 <Reference URI="author-signature.xml">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>DUFOXpb6ec/xX5uDZuyu0JVpRm0fZz3cALzpiTkVuTC4tZgQSH+Ds3PHLKiwEE3Uofj5kYQoiM5w
-gKh6XIhsQQ==</DigestValue>
+<DigestValue>3U4aZFNCYEq4+kpPK6+qflIBinNInJ6UvkN7ReA3fbERSeCMe6mOpGdi/IWrEN/d87F1U35CT5/n
+cxHlLSIuyQ==</DigestValue>
 </Reference>
 <Reference URI="config.xml">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>2141DJs7V0TeBzUq6ASRmBJ5/kE57X0WIQ4J3ye+qmzHRpVdOn1j5MKbC75tSJTw9aQmxhoF3Jr2
-20fES03Org==</DigestValue>
+<DigestValue>+VAC1C3y50+EwsQwoeAQEEco0TsZiL6swIFzbRok71CqDxtZs61q7MFAVg0w6n7t/RTAexPYpCYh
+HQmxiCbW7A==</DigestValue>
 </Reference>
 <Reference URI="icon.png">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -39,8 +39,8 @@ pdhLBygSEg==</DigestValue>
 </Reference>
 <Reference URI="index.html">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>/vyg782HSIBkVIf4YW2WpVAVCWcuaAsj06wp8e8TKRjBEVN36nGAgC/ZoTQALDzdOxS6nJspxR8x
-ab/LlQvP5A==</DigestValue>
+<DigestValue>xojBEtseb8yMvfSjeLkGgNPLzVnDrJbD+PlN0UHHOifZGBnFrLMyzuZxwk3Bf6gfDoUrcHrxUbeX
+4os+qLa/+A==</DigestValue>
 </Reference>
 <Reference URI="#prop">
 <Transforms>
@@ -52,9 +52,9 @@ GyvKX9Snig==</DigestValue>
 </Reference>
 </SignedInfo>
 <SignatureValue>
-p1p8rMXChHw1MI4YlsvvK5azbUcbSZAebS53qwMOmUXLahWjy1X/fr1AHKf6Hu6KgINkShfiy4hr
-38vqRm4ZLNpleSkv0rMCtBMBjEpE5LTVkWopYfxJGY1sVWcTUKeRNuYuGSXNu21QCF7JB2iz/ugC
-5W7kF7xqf3gQ4HlQqLc=
+Ts1/R9h6V5kJziFzMzwUraSA2h5tWvLjKGFelVWURlv6VYFDnLOAvMq8A7lYkIok75rpX1EukQk6
+9Dwz9L2P+aVGOkW3xXogVRt7yPfHoFRx1Ge/vJid2HGu6BzM1GV4MRPVhP+00ojJxqDeSKvzNH0m
+tiF9Bi1ufrqS4rZB9Pw=
 </SignatureValue>
 <KeyInfo>
 <X509Data>

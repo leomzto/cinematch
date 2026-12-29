@@ -961,4 +961,31 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
     fireEvent.keyDown(window, { key: 'Backspace' });
     expect(screen.queryByRole('button', { name: 'Todos os gêneros' })).not.toBeInTheDocument();
   });
+
+  it('TVSearchView toggles "Acentos (Á É Ç)" layer and types accented characters', () => {
+    render(
+      <TVSearchView
+        genres={[{ id: 28, name: 'Ação' }]}
+        watchlistIds={new Set()}
+        initialSuggestions={[]}
+        onSelectItem={vi.fn()}
+      />,
+    );
+
+    const toggle = screen.getByTestId('tv-search-accents-toggle');
+    expect(toggle).toHaveTextContent('Acentos (Á É Ç)');
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('A–Z / 0–9');
+    expect(screen.getByRole('button', { name: 'Á' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ç' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Á' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ç' }));
+    expect(screen.getByLabelText('Texto da busca')).toHaveTextContent('ÁÇ');
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
+  });
 });

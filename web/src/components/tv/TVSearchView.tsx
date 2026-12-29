@@ -52,6 +52,7 @@ const RECENT_SEARCHES_KEY = 'claquet:tv:recent-searches:v1';
 
 // Grade fixa 6x6 (26 letras + 10 dígitos = 36 teclas)
 const KEYBOARD_6X6 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
+const ACCENTS_KEYBOARD = 'ÁÀÂÃÉÊÍÓÔÕÚÇ'.split('');
 
 const QUICK_SUGGESTIONS = ['Ação', 'Ficção Científica', 'Suspense', 'Animação', 'Comédia', 'Drama'];
 
@@ -143,6 +144,7 @@ export function TVSearchView({
   registerLoadMore,
 }: TVSearchViewProps) {
   const [query, setQuery] = useState('');
+  const [keyboardLayer, setKeyboardLayer] = useState<'default' | 'accents'>('default');
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'MOVIE' | 'SERIES'>('ALL');
   const [selectedGenreId, setSelectedGenreId] = useState<number | undefined>(undefined);
@@ -600,13 +602,13 @@ export function TVSearchView({
             })()}
         </div>
 
-        {/* Teclado Alfanumérico 6x6 (A-Z, 0-9) */}
+        {/* Teclado Alfanumérico 6x6 (A-Z, 0-9) / Camada de Acentos */}
         <div
           data-tv-nav-row="search-kbd-grid"
           data-tv-nav-wrap="true"
           className="flex flex-wrap -m-0.5"
         >
-          {KEYBOARD_6X6.map((char) => (
+          {(keyboardLayer === 'accents' ? ACCENTS_KEYBOARD : KEYBOARD_6X6).map((char) => (
             <button
               key={char}
               type="button"
@@ -619,8 +621,23 @@ export function TVSearchView({
           ))}
         </div>
 
-        {/* Barra inferior: Espaço e Apagar */}
+        {/* Barra inferior: Acentos, Espaço e Apagar */}
         <div data-tv-nav-row="search-kbd-bottom" className="flex items-center">
+          <button
+            type="button"
+            data-testid="tv-search-accents-toggle"
+            aria-pressed={keyboardLayer === 'accents'}
+            onClick={() => setKeyboardLayer((l) => (l === 'default' ? 'accents' : 'default'))}
+            className={`mr-2 inline-flex shrink-0 touch-manipulation items-center justify-center rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              keyboardLayer === 'accents'
+                ? 'border-white bg-[#0064FF] text-white'
+                : isLightTheme
+                  ? 'border-slate-300 bg-white text-slate-900 hover:bg-slate-200'
+                  : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+            }`}
+          >
+            {keyboardLayer === 'accents' ? 'A–Z / 0–9' : 'Acentos (Á É Ç)'}
+          </button>
           <button
             type="button"
             onClick={() => setQuery((q) => (q + ' ').slice(0, 64))}

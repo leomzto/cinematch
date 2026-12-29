@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   Moon,
   Plus,
@@ -102,6 +104,7 @@ export function TVSettingsView({
   ]);
   const [dlnaDiag, setDlnaDiag] = useState<DlnaDiagnosticsInfo | null>(null);
   const [recentErrors, setRecentErrors] = useState<TVDiagnosticErrorEntry[]>([]);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [highContrast, setHighContrast] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -236,7 +239,54 @@ export function TVSettingsView({
         playerPlatform === 'tizen' ||
         playerPlatform === 'webos'
       ) {
-        setUpdateFeedback('Smart TVs Tizen/webOS são atualizadas via pacote da loja/instalador.');
+        const smartPlatform =
+          tvPlatform === 'tizen' || playerPlatform === 'tizen' ? 'tizen' : 'webos';
+        const pkgExt = smartPlatform === 'tizen' ? '.wgt' : '.ipk';
+        const nowIso = new Date().toISOString();
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem('claquet:tv-last-update-check', nowIso);
+          } catch {
+            // ignore
+          }
+        }
+        setLastUpdateCheck(nowIso);
+
+        try {
+          const resp = await fetch(`/api/app-version?platform=${smartPlatform}`, {
+            cache: 'no-store',
+          });
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          const data = (await resp.json()) as { version?: string };
+          const normalizeVer = (v?: string) => (v ?? '').replace(/^v/i, '').trim();
+          const parseParts = (v: string) =>
+            v.split('.').map((n) => Number.parseInt(n, 10) || 0);
+          const remoteVer = normalizeVer(data.version);
+          const currentVer = normalizeVer(CLAQUET_APP_VERSION);
+          const rParts = parseParts(remoteVer);
+          const cParts = parseParts(currentVer);
+          const isNewer =
+            Boolean(remoteVer) &&
+            (rParts[0] > cParts[0] ||
+              (rParts[0] === cParts[0] && rParts[1] > cParts[1]) ||
+              (rParts[0] === cParts[0] &&
+                rParts[1] === cParts[1] &&
+                rParts[2] > cParts[2]));
+
+          if (isNewer) {
+            setUpdateFeedback(
+              `Nova versão v${remoteVer} disponível! Baixe o pacote ${pkgExt} atualizado no GitHub Releases e instale via ${smartPlatform === 'tizen' ? 'Tizen Studio / USB' : 'webOS Dev Manager / USB'}.`,
+            );
+          } else {
+            setUpdateFeedback(`Você já está na última versão (${CLAQUET_APP_VERSION}).`);
+          }
+        } catch {
+          setUpdateFeedback(
+            `Não foi possível consultar atualizações agora. Smart TVs Tizen/webOS são atualizadas via pacote ${pkgExt}.`,
+          );
+        }
         return;
       }
 
@@ -695,56 +745,6 @@ export function TVSettingsView({
           </div>
 
           <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
-            <span className="opacity-70 block">Player Padrão</span>
-            <button
-              type="button"
-              data-testid="tv-settings-player-engine"
-              onClick={() => {
-                const idx = playerEngineCycle.indexOf(currentPreferredEngine);
-                const next = playerEngineCycle[(idx + 1) % playerEngineCycle.length] ?? 'auto';
-                onUpdatePreferences({ ...preferences, preferredPlayerEngine: next });
-              }}
-              className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
-              }`}
-            >
-              <span>
-                {currentPreferredEngine === 'auto'
-                  ? 'Automático'
-                  : getEngineDisplayLabel(currentPreferredEngine)}
-              </span>
-              <span className="text-[11px] opacity-60">OK alternar</span>
-            </button>
-          </div>
-
-          {isAndroidPlatform && (
-            <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
-              <span className="opacity-70 block">Player Externo (VLC/MX/MPV)</span>
-              <button
-                type="button"
-                data-testid="tv-settings-external-player"
-                onClick={() => {
-                  const order: Array<'off' | 'ask' | 'always'> = ['off', 'ask', 'always'];
-                  const next = order[(order.indexOf(externalPlayerMode) + 1) % order.length];
-                  onUpdatePreferences({ ...preferences, externalPlayerMode: next });
-                }}
-                className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                  isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
-                }`}
-              >
-                <span>
-                  {externalPlayerMode === 'always'
-                    ? 'Usar player externo'
-                    : externalPlayerMode === 'ask'
-                      ? 'Sempre perguntar'
-                      : 'Desligado'}
-                </span>
-                <span className="text-[11px] opacity-60">OK alternar</span>
-              </button>
-            </div>
-          )}
-
-          <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Sincronia de Legenda</span>
             <div className="flex items-center">
               <button
@@ -812,30 +812,6 @@ export function TVSettingsView({
           >
             {preferences.autoplayNextEpisode && <Check className="mr-2 h-3.5 w-3.5" />}
             Autoplay Próximo Episódio
-          </button>
-
-          <button
-            type="button"
-            data-testid="tv-settings-auto-fallback"
-            aria-pressed={autoFallbackEnabled}
-            onClick={() =>
-              onUpdatePreferences({
-                ...preferences,
-                autoFallbackPlayer: !autoFallbackEnabled,
-              })
-            }
-            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-              autoFallbackEnabled
-                ? isLight
-                  ? 'border-[#0064FF] bg-[#0064FF]/15 text-[#0050cc]'
-                  : 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
-                : isLight
-                  ? 'border-slate-300 bg-slate-100 text-slate-700'
-                  : 'border-white/30 bg-[#111827] text-white'
-            }`}
-          >
-            {autoFallbackEnabled && <Check className="mr-2 h-3.5 w-3.5" />}
-            Fallback Automático em Erro
           </button>
         </div>
       </section>
@@ -1006,9 +982,110 @@ export function TVSettingsView({
         </div>
       </section>
 
-      {/* 4. Diagnóstico Técnico */}
-      <section className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${cardSurface}`}>
-        <div data-tv-nav-row="settings-diag" className="flex items-center justify-between">
+      {/* 4. Avançado (Recolhível) */}
+      <section className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${cardSurface}`}>
+        <div data-tv-nav-row="settings-advanced-toggle" className="flex items-center justify-between">
+          <button
+            type="button"
+            data-testid="tv-settings-advanced-toggle"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((prev) => !prev)}
+            className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-base font-extrabold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              isLight
+                ? 'border-slate-300 bg-slate-50 text-slate-900 hover:bg-slate-100'
+                : 'border-white/20 bg-[#111827] text-white hover:bg-[#1e293b]'
+            }`}
+          >
+            <span>Avançado</span>
+            <span className="inline-flex items-center text-xs font-semibold opacity-75">
+              <span className="mr-1.5">{advancedOpen ? 'Recolher' : 'Expandir'}</span>
+              {advancedOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </span>
+          </button>
+        </div>
+
+        {advancedOpen && (
+          <div className="space-y-5 pt-2">
+            <div data-tv-nav-row="settings-advanced-player" data-tv-nav-wrap="true" className="flex flex-wrap -mx-2">
+              <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
+                <span className="opacity-70 block">Player Padrão</span>
+                <button
+                  type="button"
+                  data-testid="tv-settings-player-engine"
+                  onClick={() => {
+                    const idx = playerEngineCycle.indexOf(currentPreferredEngine);
+                    const next = playerEngineCycle[(idx + 1) % playerEngineCycle.length] ?? 'auto';
+                    onUpdatePreferences({ ...preferences, preferredPlayerEngine: next });
+                  }}
+                  className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
+                  }`}
+                >
+                  <span>
+                    {currentPreferredEngine === 'auto'
+                      ? 'Automático'
+                      : getEngineDisplayLabel(currentPreferredEngine)}
+                  </span>
+                  <span className="text-[11px] opacity-60">OK alternar</span>
+                </button>
+              </div>
+
+              {isAndroidPlatform && (
+                <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
+                  <span className="opacity-70 block">Player Externo (VLC/MX/MPV)</span>
+                  <button
+                    type="button"
+                    data-testid="tv-settings-external-player"
+                    onClick={() => {
+                      const order: Array<'off' | 'ask' | 'always'> = ['off', 'ask', 'always'];
+                      const next = order[(order.indexOf(externalPlayerMode) + 1) % order.length];
+                      onUpdatePreferences({ ...preferences, externalPlayerMode: next });
+                    }}
+                    className={`flex w-full touch-manipulation items-center justify-between rounded-xl border p-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      isLight ? 'border-slate-300 bg-white' : 'border-white/30 bg-[#111827] text-white'
+                    }`}
+                  >
+                    <span>
+                      {externalPlayerMode === 'always'
+                        ? 'Usar player externo'
+                        : externalPlayerMode === 'ask'
+                          ? 'Sempre perguntar'
+                          : 'Desligado'}
+                    </span>
+                    <span className="text-[11px] opacity-60">OK alternar</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 flex items-end">
+                <button
+                  type="button"
+                  data-testid="tv-settings-auto-fallback"
+                  aria-pressed={autoFallbackEnabled}
+                  onClick={() =>
+                    onUpdatePreferences({
+                      ...preferences,
+                      autoFallbackPlayer: !autoFallbackEnabled,
+                    })
+                  }
+                  className={`inline-flex w-full touch-manipulation items-center justify-center rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    autoFallbackEnabled
+                      ? isLight
+                        ? 'border-[#0064FF] bg-[#0064FF]/15 text-[#0050cc]'
+                        : 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
+                      : isLight
+                        ? 'border-slate-300 bg-slate-100 text-slate-700'
+                        : 'border-white/30 bg-[#111827] text-white'
+                  }`}
+                >
+                  {autoFallbackEnabled && <Check className="mr-2 h-3.5 w-3.5" />}
+                  Fallback Automático em Erro
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t border-white/10 pt-4">
+              <div data-tv-nav-row="settings-diag" className="flex items-center justify-between">
           <div className="mr-2">
             <h2 className="text-base font-extrabold">Diagnóstico Técnico</h2>
             <p className="text-[11px] opacity-60">
@@ -1100,6 +1177,9 @@ export function TVSettingsView({
           </div>
         ) : (
           <p className="text-[11px] opacity-55">Nenhum erro recente registrado.</p>
+        )}
+            </div>
+          </div>
         )}
       </section>
     </div>

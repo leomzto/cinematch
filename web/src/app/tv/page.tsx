@@ -2427,53 +2427,6 @@ export default function ClaquetTvPage() {
                     onMoveLeftToSidebar={handleOpenSidebar}
                   />
 
-                  {/* Chips rápidos de gênero/humor + Claquet Sofá e 3 Toques abaixo do Hero Banner */}
-                  <div
-                    data-tv-nav-row="home-genre-chips"
-                    data-tv-nav-wrap="true"
-                    className="flex flex-wrap items-center px-6 md:px-10 pb-2 pt-3"
-                  >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        threeTapsReturnFocusRef.current = e.currentTarget;
-                        setThreeTapsStep(0);
-                        setThreeTapsOpen(true);
-                      }}
-                      className="mr-1.5 mb-1.5 inline-flex items-center rounded-full bg-gradient-to-r from-[#0064FF] to-indigo-600 px-4 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-[0_0_18px_rgba(0,100,255,0.45)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
-                    >
-                      <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                      3 Toques: O que ver?
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => void openSofaModal(e.currentTarget)}
-                      className="mr-1.5 mb-1.5 inline-flex items-center rounded-full bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-[0_0_18px_rgba(244,63,94,0.4)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
-                    >
-                      <Users className="mr-1.5 h-3.5 w-3.5" />
-                      Claquet Sofá (Co-op)
-                    </button>
-                    {['Todos', 'Ação', 'Comédia', 'Drama', 'Terror', 'Ficção', 'Animação'].map((chip) => {
-                      const active = homeGenreFilter === chip;
-                      return (
-                        <button
-                          key={chip}
-                          type="button"
-                          onClick={() => setHomeGenreFilter(chip)}
-                          className={`mr-1.5 mb-1.5 last:mr-0 rounded-full px-4 py-2.5 text-sm font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                            active
-                              ? 'bg-[#0064FF] text-white shadow-[0_0_16px_rgba(0,100,255,0.45)]'
-                              : isLight
-                                ? 'border border-slate-300 bg-white/80 text-slate-800 hover:bg-slate-100'
-                                : 'border border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
-                          }`}
-                        >
-                          {chip}
-                        </button>
-                      );
-                    })}
-                  </div>
-
                   {/* Continuar Assistindo */}
                   {continueRailItems.length > 0 && (
                     <MediaRail
