@@ -353,6 +353,7 @@ export function clearAccessTokenCache(): void {
   cachedAccessToken = null;
   cachedAccessTokenExpiresAtMs = 0;
   inFlightTokenPromise = null;
+  inFlightGetRequests.clear();
   clearApiResponseCache();
 }
 
@@ -538,6 +539,9 @@ const NON_CACHEABLE_GET_PREFIXES = [
   '/notifications',
   '/cinestream/progress',
   '/timeline',
+  '/library/draw',
+  '/integrations/trakt/connect',
+  '/exports',
 ];
 const getResponseCache = new Map<string, { value: unknown; expiresAt: number }>();
 
@@ -651,6 +655,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         body: serializedBody,
       });
     } catch (err) {
+      if (rest.signal?.aborted) {
+        throw err;
+      }
       const isTimeout = err instanceof Error && err.name === 'AbortError';
       throw new ApiError({
         statusCode: 0,
@@ -708,7 +715,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return JSON.parse(text) as T;
   };
 
-  if (!dedupeKey) {
+  if (!dedupeKey || options.signal) {
     return run();
   }
 

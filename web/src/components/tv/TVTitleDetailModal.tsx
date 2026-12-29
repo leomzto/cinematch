@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bookmark,
@@ -151,6 +151,7 @@ export function TVTitleDetailModal({
     nonPtSources: CinestreamSource[];
     seasonNumber?: number;
     episodeNumber?: number;
+    initialPositionSeconds?: number;
   }>({ open: false, nonPtSources: [] });
   const [rating, setRating] = useState<number | null>(null);
   const [liked, setLiked] = useState<boolean | null>(null);
@@ -182,6 +183,34 @@ export function TVTitleDetailModal({
   const [addedCollectionIds, setAddedCollectionIds] = useState<Set<string>>(() => new Set());
   const [collectionFeedback, setCollectionFeedback] = useState<string | null>(null);
   const playButtonRef = useRef<HTMLButtonElement | null>(null);
+  const sourcesKeyRef = useRef<string>('');
+  const streamReqIdRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    sourcesKeyRef.current = '';
+    setSources([]);
+  }, [item.id]);
+
+  const rawReleaseDate = detail?.releaseDate ?? item.releaseDate ?? null;
+  const isComingSoon = useMemo(() => {
+    if (!rawReleaseDate) return false;
+    const dateStr = rawReleaseDate.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = now.getMonth() + 1;
+    const dd = now.getDate();
+    const todayStr = `${yyyy}-${mm < 10 ? `0${mm}` : mm}-${dd < 10 ? `0${dd}` : dd}`;
+    return dateStr > todayStr;
+  }, [rawReleaseDate]);
 
   const closeEnglishConfirmModal = useCallback(() => {
     setEnglishConfirmModal({ open: false, nonPtSources: [] });
@@ -192,8 +221,11 @@ export function TVTitleDetailModal({
     }, 20);
   }, []);
 
+  const resolvedTrailer = apiTrailer ?? pickBestTrailer(detail?.videos);
+  const isTrailerModalActive = trailerOpen && Boolean(resolvedTrailer);
+
   useTVGridNavigation({
-    enabled: !trailerOpen && !streamTrailerUrl && !englishConfirmModal.open,
+    enabled: !isTrailerModalActive && !streamTrailerUrl && !englishConfirmModal.open,
     sidebarExpanded: false,
     onOpenSidebar: () => {},
     onCloseSidebar: () => {},
@@ -223,8 +255,9 @@ export function TVTitleDetailModal({
         code === 10009;
       if (!isBack) return;
 
-      if (trailerOpen) return;
+      if (isTrailerModalActive) return;
       e.preventDefault();
+      e.stopImmediatePropagation();
       e.stopPropagation();
 
       if (streamTrailerUrl) {
@@ -242,7 +275,70 @@ export function TVTitleDetailModal({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [trailerOpen, streamTrailerUrl, englishConfirmModal.open, trailerReturnEl, onClose, closeEnglishConfirmModal]);
+  }, [isTrailerModalActive, streamTrailerUrl, englishConfirmModal.open, trailerReturnEl, onClose, closeEnglishConfirmModal]);
+
+  useEffect(() => {
+    if (!englishConfirmModal.open) return;
+    const onEnglishModalKeyDown = (e: KeyboardEvent) => {
+      const code = e.keyCode || e.which;
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'Left' ||
+        code === 37 ||
+        e.key === 'ArrowRight' ||
+        e.key === 'Right' ||
+        code === 39 ||
+        e.key === 'ArrowUp' ||
+        e.key === 'Up' ||
+        code === 38 ||
+        e.key === 'ArrowDown' ||
+        e.key === 'Down' ||
+        code === 40
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        const btns = Array.from(
+          document.querySelectorAll<HTMLButtonElement>(
+            '[data-tv-nav-row="english-confirm-actions"] button:not([disabled])',
+          ),
+        );
+        if (btns.length >= 2) {
+          const activeIdx = btns.indexOf(document.activeElement as HTMLButtonElement);
+          const nextIdx = activeIdx <= 0 ? 1 : 0;
+          btns[nextIdx]?.focus({ preventScroll: true });
+        } else {
+          btns[0]?.focus({ preventScroll: true });
+        }
+      } else if (e.key === 'Enter' || e.key === 'DPadCenter' || code === 13 || code === 23) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        const activeEl = document.activeElement as HTMLElement | null;
+        const container = document.querySelector('[data-tv-nav-row="english-confirm-actions"]');
+        if (activeEl && container?.contains(activeEl) && activeEl instanceof HTMLButtonElement) {
+          activeEl.click();
+        } else {
+          container?.querySelector<HTMLButtonElement>('button[data-tv-confirm-primary="true"]')?.click();
+        }
+      } else if (
+        e.key === 'Escape' ||
+        e.key === 'Backspace' ||
+        e.key === 'GoBack' ||
+        code === 27 ||
+        code === 4 ||
+        code === 461 ||
+        code === 10009
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+        closeEnglishConfirmModal();
+      }
+    };
+    window.addEventListener('keydown', onEnglishModalKeyDown, true);
+    return () => window.removeEventListener('keydown', onEnglishModalKeyDown, true);
+  }, [englishConfirmModal.open, closeEnglishConfirmModal]);
 
   useEffect(() => {
     setLocalWatchlist(inWatchlist);
@@ -314,8 +410,11 @@ export function TVTitleDetailModal({
   const fetchStreams = useCallback(
     async (seasonNum?: number, episodeNum?: number) => {
       const cacheKey = `${item.id}:${seasonNum ?? 0}:${episodeNum ?? 0}`;
+      const reqId = ++streamReqIdRef.current;
       const cached = getCachedStreams(cacheKey);
       if (cached && cached.length > 0) {
+        if (!mountedRef.current || streamReqIdRef.current !== reqId) return cached;
+        sourcesKeyRef.current = cacheKey;
         setSources(cached);
         setStreamError(null);
         return cached;
@@ -330,9 +429,16 @@ export function TVTitleDetailModal({
         if (res.playableSources.length > 0) {
           setCachedStreams(cacheKey, res.playableSources);
         }
+        if (!mountedRef.current || streamReqIdRef.current !== reqId) {
+          return [];
+        }
+        sourcesKeyRef.current = cacheKey;
         setSources(res.playableSources);
         return res.playableSources;
       } catch (err) {
+        if (!mountedRef.current || streamReqIdRef.current !== reqId) {
+          return [];
+        }
         recordTVDiagnosticError(
           'streams',
           err instanceof Error ? err.message : 'Falha ao consultar add-ons',
@@ -340,27 +446,48 @@ export function TVTitleDetailModal({
         setStreamError('Não foi possível consultar os add-ons instalados.');
         return [];
       } finally {
-        setLoadingStreams(false);
+        if (mountedRef.current && streamReqIdRef.current === reqId) {
+          setLoadingStreams(false);
+        }
       }
     },
     [item.id, item.type],
   );
 
   useEffect(() => {
+    if (isComingSoon) return;
     if (item.type === 'MOVIE') {
       void fetchStreams();
     } else if (seasons.length > 0) {
       void fetchStreams(selectedSeason, selectedEpisode);
     }
-  }, [item.type, seasons.length, selectedSeason, selectedEpisode, fetchStreams]);
+  }, [isComingSoon, item.type, seasons.length, selectedSeason, selectedEpisode, fetchStreams]);
+
+  useEffect(() => {
+    if (loadingStreams || isComingSoon || isTrailerModalActive || streamTrailerUrl || englishConfirmModal.open) {
+      return;
+    }
+    const modal = document.querySelector('[data-tv-detail-modal="true"]');
+    const active = document.activeElement;
+    if (!active || active === document.body || !modal?.contains(active)) {
+      playButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [loadingStreams, isComingSoon, isTrailerModalActive, streamTrailerUrl, englishConfirmModal.open]);
 
   const localSaved = getSavedPlaybackProgress(
     item.id,
     item.type === 'SERIES' ? selectedSeason : 0,
     item.type === 'SERIES' ? selectedEpisode : 0,
   );
+  const matchesSavedEpisode =
+    item.type !== 'SERIES' ||
+    (savedProgress?.seasonNumber === selectedSeason &&
+      savedProgress?.episodeNumber === selectedEpisode);
   const effectiveProgress =
-    savedProgress && !savedProgress.completed && savedProgress.positionSeconds > 10
+    savedProgress &&
+    !savedProgress.completed &&
+    savedProgress.positionSeconds > 10 &&
+    matchesSavedEpisode
       ? savedProgress
       : localSaved && !localSaved.completed && localSaved.positionSeconds > 10
         ? localSaved
@@ -372,8 +499,16 @@ export function TVTitleDetailModal({
     episodeNum?: number,
     startPositionSeconds = 0,
   ) => {
+    if (isComingSoon) {
+      setStreamError('Este título ainda não foi lançado.');
+      return;
+    }
+    if (loadingStreams) return;
+    const requestedKey = `${item.id}:${seasonNum ?? 0}:${episodeNum ?? 0}`;
     const list =
-      sources.length > 0 ? sources : await fetchStreams(seasonNum, episodeNum);
+      sources.length > 0 && sourcesKeyRef.current === requestedKey
+        ? sources
+        : await fetchStreams(seasonNum, episodeNum);
     if (list.length === 0) {
       setStreamError('Nenhuma fonte de reprodução encontrada nos add-ons ativos.');
       return;
@@ -389,11 +524,17 @@ export function TVTitleDetailModal({
     const preferOriginal = !preferPtBrAudio;
     const { nonPtBrSources, hasPtBrAudio } = partitionSourcesByPtBr(list);
     if (!preferOriginal && !hasPtBrAudio && nonPtBrSources.length > 0) {
+      const enPreferences: TVPreferences = {
+        ...effectivePreferences,
+        preferredAudioMode: 'legendado',
+        preferredAudio: 'en',
+      };
       setEnglishConfirmModal({
         open: true,
-        nonPtSources: orderSourcesByPreferences(nonPtBrSources, effectivePreferences),
+        nonPtSources: orderSourcesByPreferences(nonPtBrSources, enPreferences),
         seasonNumber: seasonNum,
         episodeNumber: episodeNum,
+        initialPositionSeconds: startPositionSeconds,
       });
       return;
     }
@@ -426,6 +567,8 @@ export function TVTitleDetailModal({
   const handleOpenTrailer = async (triggerEl: HTMLElement) => {
     setTrailerReturnEl(triggerEl);
     setLoadingTrailer(true);
+    setStreamError(null);
+    let nextTrailer: CinestreamTrailerInfo | null = resolvedTrailer ?? null;
     try {
       const res = await apiRequest<{ trailers?: StreailerEntry[] }>(
         `/cinestream/titles/${item.id}/trailers`,
@@ -438,19 +581,27 @@ export function TVTitleDetailModal({
       }
       const ytEntry = list.find((t) => t.kind === 'youtube' && t.key);
       if (ytEntry?.key) {
-        setApiTrailer({
+        nextTrailer = {
           key: ytEntry.key,
           name: ytEntry.title ?? detail?.title ?? item.title,
           language: ytEntry.language ?? null,
           kind: 'Trailer',
-        });
+        };
+        setApiTrailer(nextTrailer);
       }
     } catch {
       // Fallback para trailer TMDB já carregado
     } finally {
       setLoadingTrailer(false);
     }
-    setTrailerOpen(true);
+    if (nextTrailer) {
+      setTrailerOpen(true);
+    } else {
+      setStreamError('Trailer indisponível para este título.');
+      if (triggerEl && document.body.contains(triggerEl)) {
+        setTimeout(() => triggerEl.focus({ preventScroll: true }), 20);
+      }
+    }
   };
 
   const handleToggleWatchlist = async () => {
@@ -550,7 +701,6 @@ export function TVTitleDetailModal({
 
   const backdrop = tmdbImageUrl(detail?.backdropPath ?? item.backdropPath ?? item.posterPath, 'w1280');
   const activeSeasonObj = seasons.find((s) => s.seasonNumber === selectedSeason) ?? seasons[0];
-  const resolvedTrailer = apiTrailer ?? pickBestTrailer(detail?.videos);
   const castList = (detail?.credits ?? []).filter((c) => c.role === 'ACTOR');
 
   return (
@@ -643,7 +793,8 @@ export function TVTitleDetailModal({
                 <button
                   ref={playButtonRef}
                   type="button"
-                  disabled={loadingStreams}
+                  disabled={isComingSoon}
+                  aria-disabled={loadingStreams || isComingSoon}
                   onClick={() =>
                     void handlePlayAttempt(
                       item.type === 'SERIES' ? selectedSeason : undefined,
@@ -658,11 +809,12 @@ export function TVTitleDetailModal({
                   ) : (
                     <Play className="mr-2 h-4 w-4 fill-white" />
                   )}
-                  Continuar de {formatTVDurationHms(resumeSeconds)}
+                  {isComingSoon ? 'Em Breve' : `Continuar de ${formatTVDurationHms(resumeSeconds)}`}
                 </button>
                 <button
                   type="button"
-                  disabled={loadingStreams}
+                  disabled={isComingSoon}
+                  aria-disabled={loadingStreams || isComingSoon}
                   onClick={() =>
                     void handlePlayAttempt(
                       item.type === 'SERIES' ? selectedSeason : undefined,
@@ -683,7 +835,8 @@ export function TVTitleDetailModal({
               <button
                 ref={playButtonRef}
                 type="button"
-                disabled={loadingStreams}
+                disabled={isComingSoon}
+                aria-disabled={loadingStreams || isComingSoon}
                 onClick={() =>
                   void handlePlayAttempt(
                     item.type === 'SERIES' ? selectedSeason : undefined,
@@ -698,9 +851,11 @@ export function TVTitleDetailModal({
               ) : (
                 <Play className="mr-2 h-4 w-4 fill-white" />
               )}
-              {item.type === 'SERIES'
-                ? `Assistir T${selectedSeason} · E${selectedEpisode}`
-                : 'Assistir Agora'}
+              {isComingSoon
+                ? 'Em Breve'
+                : item.type === 'SERIES'
+                  ? `Assistir T${selectedSeason} · E${selectedEpisode}`
+                  : 'Assistir Agora'}
             </button>
             )}
 
@@ -732,7 +887,9 @@ export function TVTitleDetailModal({
               onClick={() => void handleToggleWatchlist()}
               className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-3 text-sm sm:text-base font-bold transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 localWatchlist
-                  ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-400'
+                  ? isLightTheme
+                    ? 'border-emerald-600/60 bg-emerald-500/15 text-emerald-800'
+                    : 'border-emerald-400/60 bg-emerald-500/20 text-emerald-400'
                   : isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-800'
                     : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -817,7 +974,7 @@ export function TVTitleDetailModal({
                 <div
                   data-tv-nav-row="detail-collections"
                   data-tv-nav-wrap="true"
-                  className="flex flex-wrap gap-2"
+                  className="flex flex-wrap"
                 >
                   {manualCollections.map((col) => {
                     const added = addedCollectionIds.has(col.id);
@@ -833,7 +990,7 @@ export function TVTitleDetailModal({
                             })
                             .catch(() => setStreamError(`Erro ao adicionar em "${col.name}".`));
                         }}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        className={`mr-2 mb-2 inline-flex items-center rounded-xl border px-3.5 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                           added
                             ? isLightTheme
                               ? 'border-emerald-600/60 bg-emerald-500/15 text-emerald-800'
@@ -843,7 +1000,7 @@ export function TVTitleDetailModal({
                               : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
                         }`}
                       >
-                        {added && <Check className="h-3.5 w-3.5" />}
+                        {added && <Check className="mr-1.5 h-3.5 w-3.5" />}
                         <span>{col.name}</span>
                       </button>
                     );
@@ -1090,38 +1247,6 @@ export function TVTitleDetailModal({
             <div data-tv-nav-row="english-confirm-actions" data-tv-nav-wrap="true" className="mt-5 flex flex-wrap justify-end">
               <button
                 type="button"
-                onKeyDown={(e) => {
-                  const kc = e.keyCode || e.which;
-                  if (
-                    e.key === 'ArrowRight' ||
-                    kc === 39 ||
-                    e.key === 'ArrowDown' ||
-                    kc === 40 ||
-                    e.key === 'ArrowLeft' ||
-                    kc === 37 ||
-                    e.key === 'ArrowUp' ||
-                    kc === 38
-                  ) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    (e.currentTarget.nextElementSibling as HTMLButtonElement | null)?.focus();
-                  } else if (e.key === 'DPadCenter' || kc === 23) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.currentTarget.click();
-                  } else if (
-                    e.key === 'Escape' ||
-                    e.key === 'Backspace' ||
-                    e.key === 'GoBack' ||
-                    kc === 4 ||
-                    kc === 10009 ||
-                    kc === 461
-                  ) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    closeEnglishConfirmModal();
-                  }
-                }}
                 onClick={closeEnglishConfirmModal}
                 className={`mr-2.5 touch-manipulation rounded-xl border px-4 py-3 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLightTheme
@@ -1134,38 +1259,7 @@ export function TVTitleDetailModal({
               <button
                 type="button"
                 autoFocus
-                onKeyDown={(e) => {
-                  const kc = e.keyCode || e.which;
-                  if (
-                    e.key === 'ArrowLeft' ||
-                    kc === 37 ||
-                    e.key === 'ArrowUp' ||
-                    kc === 38 ||
-                    e.key === 'ArrowRight' ||
-                    kc === 39 ||
-                    e.key === 'ArrowDown' ||
-                    kc === 40
-                  ) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    (e.currentTarget.previousElementSibling as HTMLButtonElement | null)?.focus();
-                  } else if (e.key === 'DPadCenter' || kc === 23) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.currentTarget.click();
-                  } else if (
-                    e.key === 'Escape' ||
-                    e.key === 'Backspace' ||
-                    e.key === 'GoBack' ||
-                    kc === 4 ||
-                    kc === 10009 ||
-                    kc === 461
-                  ) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    closeEnglishConfirmModal();
-                  }
-                }}
+                data-tv-confirm-primary="true"
                 onClick={() => {
                   const payload = englishConfirmModal;
                   setEnglishConfirmModal({ open: false, nonPtSources: [] });
@@ -1177,7 +1271,12 @@ export function TVTitleDetailModal({
                         : undefined,
                     sources: payload.nonPtSources,
                     initialSourceIndex: 0,
-                    initialPositionSeconds: resumeSeconds > 0 ? resumeSeconds : undefined,
+                    initialPositionSeconds:
+                      payload.initialPositionSeconds && payload.initialPositionSeconds > 0
+                        ? payload.initialPositionSeconds
+                        : resumeSeconds > 0
+                          ? resumeSeconds
+                          : undefined,
                     seasons,
                     seasonNumber: payload.seasonNumber,
                     episodeNumber: payload.episodeNumber,
@@ -1233,12 +1332,17 @@ export function TVTitleDetailModal({
               setStreamTrailerUrl(null);
               if (resolvedTrailer) {
                 setTrailerOpen(true);
+              } else {
+                setStreamError('Trailer indisponível para este título.');
+                if (trailerReturnEl && document.body.contains(trailerReturnEl)) {
+                  setTimeout(() => trailerReturnEl.focus({ preventScroll: true }), 20);
+                }
               }
             }}
           />
         </div>
       )}
-      {trailerOpen && resolvedTrailer && (
+      {isTrailerModalActive && resolvedTrailer && (
         <TVTrailerModal
           videoKey={resolvedTrailer.key}
           fallbackKeys={listTrailerKeys(detail?.videos)}

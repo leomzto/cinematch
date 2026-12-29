@@ -11,8 +11,8 @@ import { detectPlayerPlatform } from './platform-engines';
 
 const CACHE_STORAGE_NAME = 'claquet-hls-rolling-v1';
 
-export const LOW_SPEC_TV_CACHE_BYTES = 40 * 1024 * 1024; // 40 MB
-export const STANDARD_TV_CACHE_BYTES = 110 * 1024 * 1024; // 110 MB
+export const LOW_SPEC_TV_CACHE_BYTES = 16 * 1024 * 1024; // 16 MB
+export const STANDARD_TV_CACHE_BYTES = 32 * 1024 * 1024; // 32 MB
 export const DESKTOP_WEB_CACHE_BYTES = 160 * 1024 * 1024; // 160 MB
 
 export interface HlsRollingCacheEntry {
@@ -64,7 +64,10 @@ export function isLowSpecTv(): boolean {
   }
 
   const ua = nav.userAgent || '';
-  if (/Tizen\s+[1-5]\./i.test(ua) || /Web0S;\s*Linux\/SmartTV/i.test(ua)) {
+  if (/Tizen\s+[1-6]\./i.test(ua)) {
+    return true;
+  }
+  if (/Web0S;\s*Linux\/SmartTV/i.test(ua)) {
     const chromeMatch = ua.match(/Chrome\/(\d+)/i);
     if (chromeMatch && Number(chromeMatch[1]) < 80) {
       return true;
@@ -91,7 +94,10 @@ export class HlsRollingCache {
   private readonly cacheName: string;
   private readonly enableCacheStorage: boolean;
   private readonly entries = new Map<string, HlsRollingCacheEntry>();
-  private readonly inFlight = new Set<string>();
+  private readonly inFlight = new Map<string, Promise<boolean>>();
+  private generation = 0;
+  private abortController: AbortController | null =
+    typeof AbortController !== 'undefined' ? new AbortController() : null;
   private usedBytes = 0;
   private hits = 0;
   private misses = 0;
@@ -179,29 +185,57 @@ export class HlsRollingCache {
     if (!Array.isArray(urls) || urls.length === 0) return 0;
     if (typeof fetch !== 'function') return 0;
 
+    const gen = this.generation;
+    const internalSignal = this.abortController?.signal;
     let cachedCount = 0;
     const uniqueUrls = Array.from(
       new Set(urls.filter((u) => typeof u === 'string' && u.length > 0)),
     );
 
     const tasks = uniqueUrls.map(async (url) => {
-      if (signal?.aborted) return;
-      if (this.entries.has(url) || this.inFlight.has(url)) return;
+      if (signal?.aborted || internalSignal?.aborted || gen !== this.generation) return;
+      if (this.entries.has(url)) return;
 
-      this.inFlight.add(url);
-      try {
-        const response = await fetch(url, { signal });
-        if (!response.ok || signal?.aborted) return;
-        const buffer = await response.arrayBuffer();
-        if (signal?.aborted) return;
-        if (this.set(url, buffer)) {
-          cachedCount += 1;
-        }
-      } catch {
-        // Ignore network/abort/CORS errors during background prefetch
-      } finally {
-        this.inFlight.delete(url);
+      const existingFlight = this.inFlight.get(url);
+      if (existingFlight) {
+        await existingFlight;
+        return;
       }
+
+      const fetchController =
+        typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const onExternalAbort = () => fetchController?.abort();
+      signal?.addEventListener?.('abort', onExternalAbort, { once: true });
+      internalSignal?.addEventListener?.('abort', onExternalAbort, { once: true });
+
+      const flightPromise = (async (): Promise<boolean> => {
+        try {
+          const response = await fetch(url, {
+            signal: fetchController?.signal ?? signal ?? internalSignal,
+          });
+          if (!response.ok || signal?.aborted || internalSignal?.aborted || gen !== this.generation) {
+            return false;
+          }
+          const buffer = await response.arrayBuffer();
+          if (signal?.aborted || internalSignal?.aborted || gen !== this.generation) {
+            return false;
+          }
+          if (this.set(url, buffer)) {
+            cachedCount += 1;
+            return true;
+          }
+          return false;
+        } catch {
+          return false;
+        } finally {
+          this.inFlight.delete(url);
+          signal?.removeEventListener?.('abort', onExternalAbort);
+          internalSignal?.removeEventListener?.('abort', onExternalAbort);
+        }
+      })();
+
+      this.inFlight.set(url, flightPromise);
+      await flightPromise;
     });
 
     await Promise.all(tasks);
@@ -209,6 +243,14 @@ export class HlsRollingCache {
   }
 
   async clear(): Promise<void> {
+    this.generation += 1;
+    try {
+      this.abortController?.abort();
+    } catch {
+      // ignore
+    }
+    this.abortController =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
     this.entries.clear();
     this.inFlight.clear();
     this.usedBytes = 0;
@@ -220,6 +262,10 @@ export class HlsRollingCache {
         // Ignore CacheStorage teardown errors
       }
     }
+  }
+
+  async destroy(): Promise<void> {
+    await this.clear();
   }
 
   getStats(): HlsRollingCacheStats {
@@ -238,13 +284,12 @@ export class HlsRollingCache {
     if (!/^https?:\/\//i.test(url)) return;
 
     try {
-      const clone = data.slice(0);
       void caches
         .open(this.cacheName)
         .then((cache) =>
           cache.put(
             url,
-            new Response(clone, {
+            new Response(data, {
               headers: { 'Content-Type': 'application/octet-stream' },
             }),
           ),
@@ -293,6 +338,7 @@ export function parseHlsMediaPlaylistSegments(
   baseUrl: string,
 ): string[] {
   if (!playlistText || typeof playlistText !== 'string') return [];
+  if (playlistText.includes('#EXT-X-BYTERANGE')) return [];
 
   const segments: string[] = [];
   const lines = playlistText.split(/\r?\n/);
@@ -349,6 +395,34 @@ export function createRollingCacheHlsConfig(
   if (typeof DefaultLoader === 'function') {
     const knownSegmentsByPlaylist = new Map<string, string[]>();
     const segmentToPlaylist = new Map<string, string>();
+    const MAX_TRACKED_PLAYLISTS = 4;
+
+    const getFragmentCacheKey = (ctx: LoaderContext | undefined): string | null => {
+      const url = ctx?.url;
+      if (!url) return null;
+      if (typeof ctx.rangeStart === 'number' && Number.isFinite(ctx.rangeStart)) {
+        const endPart =
+          typeof ctx.rangeEnd === 'number' && Number.isFinite(ctx.rangeEnd)
+            ? ctx.rangeEnd
+            : '';
+        return `${url}#${ctx.rangeStart}-${endPart}`;
+      }
+      return url;
+    };
+
+    const pruneSegmentMaps = () => {
+      while (knownSegmentsByPlaylist.size > MAX_TRACKED_PLAYLISTS) {
+        const oldestPlaylist = knownSegmentsByPlaylist.keys().next().value;
+        if (typeof oldestPlaylist !== 'string') break;
+        const oldSegments = knownSegmentsByPlaylist.get(oldestPlaylist) ?? [];
+        knownSegmentsByPlaylist.delete(oldestPlaylist);
+        for (const seg of oldSegments) {
+          if (segmentToPlaylist.get(seg) === oldestPlaylist) {
+            segmentToPlaylist.delete(seg);
+          }
+        }
+      }
+    };
 
     const prefetchUpcoming = (currentUrl: string) => {
       const playlistUrl = segmentToPlaylist.get(currentUrl);
@@ -377,14 +451,20 @@ export function createRollingCacheHlsConfig(
             ctx: LoaderContext,
             networkDetails: Parameters<LoaderCallbacks<LoaderContext>['onSuccess']>[3],
           ) => {
-            if (typeof response?.data === 'string' && response.data.includes('#EXTINF')) {
+            if (
+              typeof response?.data === 'string' &&
+              response.data.includes('#EXTINF') &&
+              !response.data.includes('#EXT-X-BYTERANGE')
+            ) {
               const base = response.url || ctx.url;
               const parsed = parseHlsMediaPlaylistSegments(response.data, base);
               if (parsed.length > 0) {
+                knownSegmentsByPlaylist.delete(base);
                 knownSegmentsByPlaylist.set(base, parsed);
                 for (const seg of parsed) {
                   segmentToPlaylist.set(seg, base);
                 }
+                pruneSegmentMaps();
               }
             }
             callbacks.onSuccess(response, stats, ctx, networkDetails);
@@ -409,9 +489,10 @@ export function createRollingCacheHlsConfig(
       ): void {
         this.aborted = false;
         const url = context?.url;
-        const cached = url ? cache.get(url) : null;
+        const cacheKey = getFragmentCacheKey(context);
+        const cached = cacheKey ? cache.get(cacheKey) : null;
 
-        if (cached && url) {
+        if (cached && url && cacheKey) {
           const now =
             typeof performance !== 'undefined' ? performance.now() : Date.now();
           const stats: LoaderStats = {
@@ -429,11 +510,12 @@ export function createRollingCacheHlsConfig(
           Promise.resolve().then(() => {
             if (this.aborted) return;
             callbacks.onSuccess(
-              { url, data: cached.slice(0) },
+              { url, data: cached },
               stats,
               context,
               null,
             );
+            cache.evictWatched(cacheKey);
             prefetchUpcoming(url);
           });
           return;
@@ -447,8 +529,9 @@ export function createRollingCacheHlsConfig(
             ctx: LoaderContext,
             networkDetails: Parameters<LoaderCallbacks<LoaderContext>['onSuccess']>[3],
           ) => {
-            if (url && response?.data instanceof ArrayBuffer) {
-              cache.set(url, response.data.slice(0));
+            const key = getFragmentCacheKey(ctx) ?? cacheKey;
+            if (key && response?.data instanceof ArrayBuffer) {
+              cache.set(key, response.data);
             }
             callbacks.onSuccess(response, stats, ctx, networkDetails);
             if (url) {

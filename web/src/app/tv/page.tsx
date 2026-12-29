@@ -189,11 +189,19 @@ export default function ClaquetTvPage() {
         hist.push(next);
         if (hist.length > 24) hist.shift();
       }
+      if (typeof window !== 'undefined') {
+        window.scrollTo(0, 0);
+      }
       return next;
     });
   }, []);
   const lastFocusedCardRef = useRef<HTMLButtonElement | null>(null);
   const detailReturnFocusRef = useRef<HTMLElement | null>(null);
+  const playerReturnFocusRef = useRef<HTMLElement | null>(null);
+  const directPlaySeqRef = useRef(0);
+  const catalogReqSeqRef = useRef(0);
+  const streamingReqSeqRef = useRef(0);
+  const exploreReqSeqRef = useRef(0);
   const handleSelectDetailItem = useCallback((it: TVCatalogRailItem) => {
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       detailReturnFocusRef.current = document.activeElement;
@@ -248,6 +256,13 @@ export default function ClaquetTvPage() {
   const [exploreError, setExploreError] = useState<string | null>(null);
   const exploreSentinelRef = useRef<HTMLDivElement | null>(null);
   const streamingFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (streamingFocusTimerRef.current) {
+        clearTimeout(streamingFocusTimerRef.current);
+      }
+    };
+  }, []);
   const searchLoadMoreRef = useRef<(() => void) | null>(null);
   const pendingProgressSyncRef = useRef<Promise<unknown> | null>(null);
   const completedEpisodeKeysRef = useRef<Set<string>>(new Set());
@@ -463,7 +478,9 @@ export default function ClaquetTvPage() {
       const rawList = res.continueWatching ?? res.items ?? [];
       const merged = mergeRemotePlaybackProgress(user.id, rawList);
       if (merged.pendingSync && merged.pendingSync.length > 0) {
-        void Promise.allSettled(merged.pendingSync.map((item) => syncPlaybackProgressToServer(item)));
+        merged.pendingSync.forEach((item) => {
+          void syncPlaybackProgressToServer(item).catch(() => {});
+        });
       }
       const list = merged.continueWatching;
       setContinueWatching(list);
@@ -504,13 +521,24 @@ export default function ClaquetTvPage() {
 
   const handleRemoveContinueWatching = useCallback(
     async (item: TVCatalogRailItem) => {
+      if (pendingProgressSyncRef.current) {
+        await pendingProgressSyncRef.current.catch(() => {});
+      }
       removePlaybackProgress(item.id, user?.id ?? null);
       setContinueWatching((prev) => prev.filter((cw) => cw.contentId !== item.id));
       setUserBadges((prev) => {
-        const key = String(item.id);
-        const existing = prev[key];
-        if (!existing || existing.seriesStatus !== 'IN_PROGRESS') return prev;
-        return { ...prev, [key]: { ...existing, seriesStatus: undefined } };
+        const next: TVUserBadgesMap = { ...prev };
+        let changed = false;
+        const keysToCheck = [String(item.id)];
+        if (item.tmdbId) keysToCheck.push(`tmdb:${item.type}:${item.tmdbId}`);
+        for (const k of keysToCheck) {
+          const existing = next[k];
+          if (existing && existing.seriesStatus === 'IN_PROGRESS') {
+            next[k] = { ...existing, seriesStatus: undefined };
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
       });
       await deleteRemotePlaybackProgress(item.id);
     },
@@ -541,7 +569,9 @@ export default function ClaquetTvPage() {
 
       setUserBadges((prev) => {
         const merged: TVUserBadgesMap = { ...next };
-        for (const [k, v] of Object.entries(prev)) {
+        for (const k in prev) {
+          if (!Object.prototype.hasOwnProperty.call(prev, k)) continue;
+          const v = prev[k];
           if (!merged[k]) {
             merged[k] = v;
           } else if (v.seriesStatus === 'IN_PROGRESS' && !merged[k].seriesStatus) {
@@ -574,6 +604,7 @@ export default function ClaquetTvPage() {
 
   const loadCatalog = useCallback(
     async (targetSection: TVSection, page = 1, append = false) => {
+      const reqSeq = ++catalogReqSeqRef.current;
       if (!append) {
         setLoadingCatalog(true);
         setCatalogError(null);
@@ -587,6 +618,7 @@ export default function ClaquetTvPage() {
           page,
           limit: 14,
         });
+        if (catalogReqSeqRef.current !== reqSeq) return;
         setGenres(res.genres ?? []);
 
         if (!append) {
@@ -613,19 +645,21 @@ export default function ClaquetTvPage() {
           );
         }
       } catch {
+        if (catalogReqSeqRef.current !== reqSeq) return;
         if (!append) {
           setCatalogError('Não foi possível carregar o catálogo. Verifique sua conexão.');
         } else {
           setExploreError('Não foi possível carregar mais títulos. Tente novamente.');
         }
       } finally {
-        if (!append) setLoadingCatalog(false);
+        if (!append && catalogReqSeqRef.current === reqSeq) setLoadingCatalog(false);
       }
     },
     [],
   );
 
   const loadStreamingShelf = useCallback(async (streamingId: string, targetSection: TVSection) => {
+    const reqSeq = ++streamingReqSeqRef.current;
     setLoadingStreaming(true);
     setStreamingError(null);
     const typeParam =
@@ -637,6 +671,7 @@ export default function ClaquetTvPage() {
         streamingCatalogId: streamingId,
         limit: 14,
       });
+      if (streamingReqSeqRef.current !== reqSeq) return;
       const seen = new Set<number>();
       const items: CinestreamCatalogItem[] = [];
       for (const shelf of res.shelves ?? []) {
@@ -649,10 +684,11 @@ export default function ClaquetTvPage() {
       }
       setStreamingItems(items);
     } catch {
+      if (streamingReqSeqRef.current !== reqSeq) return;
       setStreamingItems([]);
       setStreamingError('Não foi possível carregar este catálogo de streaming.');
     } finally {
-      setLoadingStreaming(false);
+      if (streamingReqSeqRef.current === reqSeq) setLoadingStreaming(false);
     }
   }, []);
 
@@ -661,6 +697,7 @@ export default function ClaquetTvPage() {
       if (targetSection !== 'home' && targetSection !== 'movies' && targetSection !== 'series') {
         return;
       }
+      const reqSeq = ++exploreReqSeqRef.current;
       if (append) setLoadingExploreMore(true);
       setExploreError(null);
       const typeParam =
@@ -673,9 +710,12 @@ export default function ClaquetTvPage() {
           total: number;
           totalPages?: number;
         }>(`/search?type=${typeParam}&sort=popularity&page=${targetPage}&limit=28&saveHistory=false`);
+        if (exploreReqSeqRef.current !== reqSeq) return;
         const incoming = res.items ?? [];
-        const calcTotalPages =
-          res.totalPages ?? Math.max(1, Math.ceil((res.total ?? incoming.length) / (res.limit || 28)));
+        const calcTotalPages = Math.min(
+          8,
+          res.totalPages ?? Math.max(1, Math.ceil((res.total ?? incoming.length) / (res.limit || 28))),
+        );
         setExplorePage(res.page ?? targetPage);
         setExploreTotalPages(calcTotalPages);
         setExploreItems((prev) => {
@@ -684,13 +724,14 @@ export default function ClaquetTvPage() {
           return [...prev, ...incoming.filter((x) => !seen.has(x.id))];
         });
       } catch {
+        if (exploreReqSeqRef.current !== reqSeq) return;
         if (!append) {
           setCatalogError('Não foi possível carregar o catálogo. Verifique sua conexão.');
         } else {
           setExploreError('Não foi possível carregar mais títulos. Tente novamente.');
         }
       } finally {
-        if (append) setLoadingExploreMore(false);
+        if (append && exploreReqSeqRef.current === reqSeq) setLoadingExploreMore(false);
       }
     },
     [],
@@ -752,7 +793,9 @@ export default function ClaquetTvPage() {
       resumePrompt ||
       updateModalInfo ||
       exitModalOpen ||
-      cardActionsState
+      cardActionsState ||
+      sofaModalOpen ||
+      threeTapsOpen
     ) {
       return undefined;
     }
@@ -780,10 +823,29 @@ export default function ClaquetTvPage() {
     updateModalInfo,
     exitModalOpen,
     cardActionsState,
+    sofaModalOpen,
+    threeTapsOpen,
   ]);
 
   // Recuperação pós-suspensão da TV (visibilitychange, focus e Capacitor appStateChange)
   useEffect(() => {
+    const hasBlockingOverlay = () =>
+      Boolean(
+        introActive ||
+          sidebarExpanded ||
+          detailItem ||
+          playerState ||
+          pairModalOpen ||
+          directEnglishModal.open ||
+          heroTrailer ||
+          resumePrompt ||
+          updateModalInfo ||
+          exitModalOpen ||
+          cardActionsState ||
+          sofaModalOpen ||
+          threeTapsOpen,
+      );
+
     const handleResumeRecovery = () => {
       const now = Date.now();
       if (now - lastResumeRecoveryRef.current < 1500) return;
@@ -793,7 +855,7 @@ export default function ClaquetTvPage() {
         void loadWatchlist();
         void loadUserBadges();
       }
-      if (!detailItem && !playerState && !pairModalOpen && !resumePrompt && !updateModalInfo) {
+      if (!hasBlockingOverlay()) {
         setTimeout(() => {
           const active = document.activeElement as HTMLElement | null;
           if (!active || active === document.body) {
@@ -821,7 +883,7 @@ export default function ClaquetTvPage() {
     const onTvRelaunch = () => handleResumeRecovery();
     const onWebosCursor = (ev: Event) => {
       const detail = (ev as CustomEvent<{ visible?: boolean }>).detail;
-      if (detail && detail.visible === false && !detailItem && !playerState && !pairModalOpen && !resumePrompt && !updateModalInfo) {
+      if (detail && detail.visible === false && !hasBlockingOverlay()) {
         const active = document.activeElement as HTMLElement | null;
         if (!active || active === document.body) {
           if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
@@ -1216,6 +1278,9 @@ export default function ClaquetTvPage() {
       const target = hist[hist.length - 1] ?? 'home';
       setSection(target);
       if (target !== 'profile') setProfileSubPage('hub');
+      if (typeof window !== 'undefined') {
+        window.scrollTo(0, 0);
+      }
       return 'handled';
     }
     setExitModalOpen(true);
@@ -1367,8 +1432,12 @@ export default function ClaquetTvPage() {
     }
   }, [user]);
 
+  const sofaHasMatch = Boolean(
+    sofaRoom?.activeRound?.chosenContent ?? sofaRoom?.activeRound?.matches?.[0]?.content,
+  );
+
   useEffect(() => {
-    if (!sofaModalOpen || !sofaRoom?.code) return;
+    if (!sofaModalOpen || !sofaRoom?.code || sofaHasMatch) return;
     let active = true;
     const poll = async () => {
       try {
@@ -1385,7 +1454,7 @@ export default function ClaquetTvPage() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [sofaModalOpen, sofaRoom?.code]);
+  }, [sofaModalOpen, sofaRoom?.code, sofaHasMatch]);
 
   // D-Pad navigation inside Claquet Sofá & 3 Toques modals
   useEffect(() => {
@@ -1396,7 +1465,12 @@ export default function ClaquetTvPage() {
         : null;
     if (!activeSelector) return;
     const rafId = requestAnimationFrame(() => {
-      const firstBtn = document.querySelector<HTMLButtonElement>(`${activeSelector} button:not(:disabled)`);
+      const primaryBtn = document.querySelector<HTMLButtonElement>(
+        `${activeSelector} button[data-tv-modal-primary="true"]:not(:disabled)`,
+      );
+      const firstBtn =
+        primaryBtn ??
+        document.querySelector<HTMLButtonElement>(`${activeSelector} button:not(:disabled)`);
       firstBtn?.focus({ preventScroll: true });
     });
     const onModalKeyDown = (e: KeyboardEvent) => {
@@ -1442,14 +1516,14 @@ export default function ClaquetTvPage() {
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onModalKeyDown, true);
     };
-  }, [sofaModalOpen, threeTapsOpen, threeTapsStep]);
+  }, [sofaModalOpen, sofaLoading, sofaHasMatch, threeTapsOpen, threeTapsStep]);
 
   const threeTapsResults = useMemo(() => {
     const rawPool: TVCatalogRailItem[] =
       threeTapsOrigin === 'watchlist' && watchlistItems.length > 0
         ? watchlistItems
         : [
-            ...shelves.flatMap((s) => s.items),
+            ...shelves.reduce<CinestreamCatalogItem[]>((acc, s) => acc.concat(s.items), []),
             ...smartDiscoveryItems,
             ...trendsItems,
             ...exploreItems,
@@ -1610,9 +1684,12 @@ export default function ClaquetTvPage() {
   }, [loginIdentifier, loginPassword]);
 
   useEffect(() => {
-    if (!pairModalOpen || pairStatus !== 'waiting' || !pairCode) return undefined;
+    if (!pairModalOpen || pairMode !== 'qr' || pairStatus !== 'waiting' || !pairCode) return undefined;
     let cancelled = false;
+    let inFlight = false;
     const interval = setInterval(async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       try {
         const secretQuery = pairDeviceSecret ? `&deviceSecret=${encodeURIComponent(pairDeviceSecret)}` : '';
         const statusPath = `/auth/tv-pair/status?code=${encodeURIComponent(pairCode)}${secretQuery}&_t=${Date.now()}`;
@@ -1710,13 +1787,15 @@ export default function ClaquetTvPage() {
         }
       } catch {
         // Ignore transient poll errors
+      } finally {
+        inFlight = false;
       }
     }, 2500);
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [pairModalOpen, pairStatus, pairCode, pairDeviceSecret, clerk]);
+  }, [pairModalOpen, pairMode, pairStatus, pairCode, pairDeviceSecret, clerk]);
 
   const watchlistIds = useMemo(
     () => new Set(watchlistItems.map((i) => i.id)),
@@ -1882,29 +1961,6 @@ export default function ClaquetTvPage() {
     };
   }, [cardActionsState]);
 
-  useEffect(() => {
-    if (!user || typeof window === 'undefined') return undefined;
-    let lastRefreshAt = 0;
-    const refreshFromServer = () => {
-      const now = Date.now();
-      if (now - lastRefreshAt < 2000) return;
-      lastRefreshAt = now;
-      void loadContinueWatching();
-      void loadUserBadges();
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        refreshFromServer();
-      }
-    };
-    window.addEventListener('focus', refreshFromServer);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.removeEventListener('focus', refreshFromServer);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [user, loadContinueWatching, loadUserBadges]);
-
   const handleDirectPlay = useCallback(
     async (
       item: TVCatalogRailItem,
@@ -1912,6 +1968,10 @@ export default function ClaquetTvPage() {
       overrideEpisode?: number,
       initialPos = 0,
     ) => {
+      const reqSeq = ++directPlaySeqRef.current;
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        playerReturnFocusRef.current = document.activeElement;
+      }
       if (activePlayerContentIdRef.current !== null && activePlayerContentIdRef.current !== item.id) {
         clearPrewarmedEpisodes();
       }
@@ -1922,6 +1982,7 @@ export default function ClaquetTvPage() {
         let episodeNum = overrideEpisode ?? item.episodeNumber;
 
         const detail = await getCinestreamTitleDetail(item.id).catch(() => null);
+        if (directPlaySeqRef.current !== reqSeq) return;
         if (item.type === 'SERIES') {
           seasons = detail?.seasons ?? [];
           if (!seasonNum) seasonNum = seasons[0]?.seasonNumber ?? 1;
@@ -1950,10 +2011,12 @@ export default function ClaquetTvPage() {
             season: item.type === 'SERIES' ? seasonNum : undefined,
             episode: item.type === 'SERIES' ? episodeNum : undefined,
           });
+          if (directPlaySeqRef.current !== reqSeq) return;
           sources = streamsRes.playableSources;
         }
 
         if (sources.length === 0) {
+          setPlayerState(null);
           setDetailItem(item);
           return;
         }
@@ -1962,6 +2025,7 @@ export default function ClaquetTvPage() {
         const preferOriginal =
           preferences.preferredAudioMode === 'legendado' || preferences.preferredAudio === 'en';
         if (!preferOriginal && !hasPtBrAudio && nonPtBrSources.length > 0) {
+          setPlayerState(null);
           setDirectEnglishModal({
             open: true,
             item,
@@ -1998,13 +2062,17 @@ export default function ClaquetTvPage() {
           cast: castPayload,
         });
       } catch (err) {
+        if (directPlaySeqRef.current !== reqSeq) return;
         recordTVDiagnosticError(
           'direct-play',
           err instanceof Error ? err.message : 'Falha ao iniciar reprodução',
         );
+        setPlayerState(null);
         setDetailItem(item);
       } finally {
-        setLoadingDirectPlay(false);
+        if (directPlaySeqRef.current === reqSeq) {
+          setLoadingDirectPlay(false);
+        }
       }
     },
     [preferences.preferredAudio, preferences.preferredAudioMode],
@@ -2273,10 +2341,10 @@ export default function ClaquetTvPage() {
           {!user && (
             <div
               data-tv-nav-row="guest-login"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 px-4 py-3"
+              className="flex flex-wrap items-center justify-between rounded-2xl border border-[#0064FF]/40 bg-[#0064FF]/15 px-4 py-3"
             >
-              <div className="flex items-center gap-3">
-                <Tv className="h-5 w-5 text-[#0064FF]" />
+              <div className="mr-3 mb-2 sm:mb-0 flex items-center">
+                <Tv className="mr-3 h-5 w-5 shrink-0 text-[#0064FF]" />
                 <p className="text-xs sm:text-sm font-semibold">
                   Entre com sua conta Claquet para sincronizar Minha Lista, Continuar Assistindo e
                   Add-ons.
@@ -2288,9 +2356,9 @@ export default function ClaquetTvPage() {
                   setPairModalOpen(true);
                   void startTvPairing();
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white transition focus:outline-none focus:ring-2 focus:ring-white"
+                className="inline-flex items-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white transition focus:outline-none focus:ring-2 focus:ring-white"
               >
-                <QrCode className="h-4 w-4" />
+                <QrCode className="mr-2 h-4 w-4" />
                 Entrar com QR Code
               </button>
             </div>
@@ -2300,14 +2368,14 @@ export default function ClaquetTvPage() {
             <>
               {loadingCatalog ? (
                 <div className="flex h-80 items-center justify-center rounded-3xl border border-white/10 bg-white/5">
-                  <div className="flex items-center gap-3 text-sm font-semibold opacity-80">
-                    <Loader2 className="h-6 w-6 animate-spin text-[#0064FF]" />
+                  <div className="flex items-center text-sm font-semibold opacity-80">
+                    <Loader2 className="mr-3 h-6 w-6 animate-spin text-[#0064FF]" />
                     Carregando catálogo Claquet TV+...
                   </div>
                 </div>
               ) : catalogError && heroItems.length === 0 && shelves.length === 0 ? (
-                <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-3xl border border-rose-500/30 bg-rose-500/10 p-6 text-center">
-                  <p className={`text-sm font-bold ${isLight ? 'text-rose-700' : 'text-rose-200'}`}>
+                <div className="flex h-80 flex-col items-center justify-center rounded-3xl border border-rose-500/30 bg-rose-500/10 p-6 text-center">
+                  <p className={`mb-3 text-sm font-bold ${isLight ? 'text-rose-700' : 'text-rose-200'}`}>
                     {catalogError}
                   </p>
                   <button
@@ -2363,7 +2431,7 @@ export default function ClaquetTvPage() {
                   <div
                     data-tv-nav-row="home-genre-chips"
                     data-tv-nav-wrap="true"
-                    className="flex flex-wrap items-center gap-1.5 px-6 md:px-10 pb-2 pt-3"
+                    className="flex flex-wrap items-center px-6 md:px-10 pb-2 pt-3"
                   >
                     <button
                       type="button"
@@ -2372,17 +2440,17 @@ export default function ClaquetTvPage() {
                         setThreeTapsStep(0);
                         setThreeTapsOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0064FF] to-indigo-600 px-4 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-[0_0_18px_rgba(0,100,255,0.45)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
+                      className="mr-1.5 mb-1.5 inline-flex items-center rounded-full bg-gradient-to-r from-[#0064FF] to-indigo-600 px-4 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-[0_0_18px_rgba(0,100,255,0.45)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                       3 Toques: O que ver?
                     </button>
                     <button
                       type="button"
                       onClick={(e) => void openSofaModal(e.currentTarget)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-[0_0_18px_rgba(244,63,94,0.4)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
+                      className="mr-1.5 mb-1.5 inline-flex items-center rounded-full bg-gradient-to-r from-rose-600 to-pink-600 px-4 py-2.5 text-sm sm:text-base font-extrabold text-white shadow-[0_0_18px_rgba(244,63,94,0.4)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
                     >
-                      <Users className="h-3.5 w-3.5" />
+                      <Users className="mr-1.5 h-3.5 w-3.5" />
                       Claquet Sofá (Co-op)
                     </button>
                     {['Todos', 'Ação', 'Comédia', 'Drama', 'Terror', 'Ficção', 'Animação'].map((chip) => {
@@ -2392,7 +2460,7 @@ export default function ClaquetTvPage() {
                           key={chip}
                           type="button"
                           onClick={() => setHomeGenreFilter(chip)}
-                          className={`rounded-full px-4 py-2.5 text-sm font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          className={`mr-1.5 mb-1.5 last:mr-0 rounded-full px-4 py-2.5 text-sm font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                             active
                               ? 'bg-[#0064FF] text-white shadow-[0_0_16px_rgba(0,100,255,0.45)]'
                               : isLight
@@ -2453,10 +2521,24 @@ export default function ClaquetTvPage() {
                     continueRailItems.length > 0 &&
                     (() => {
                       const anchor = continueRailItems[0];
-                      const genreNames = new Set((anchor.genres ?? []).map((g) => g.name.toLowerCase()));
+                      const catalogPool = [
+                        ...shelves.reduce<CinestreamCatalogItem[]>((acc, s) => acc.concat(s.items), []),
+                        ...smartDiscoveryItems,
+                        ...trendsItems,
+                        ...exploreItems,
+                      ];
+                      const anchorGenres =
+                        anchor.genres && anchor.genres.length > 0
+                          ? anchor.genres
+                          : (catalogPool.find(
+                              (c) =>
+                                c.id === anchor.id ||
+                                (anchor.tmdbId && c.tmdbId === anchor.tmdbId && c.type === anchor.type),
+                            )?.genres ?? []);
+                      const genreNames = new Set(anchorGenres.map((g) => g.name.toLowerCase()));
                       if (genreNames.size === 0) return null;
                       const relatedPool = shelves
-                        .flatMap((s) => s.items)
+                        .reduce<CinestreamCatalogItem[]>((acc, s) => acc.concat(s.items), [])
                         .filter(
                           (it, idx, arr) =>
                             it.id !== anchor.id &&
@@ -2614,7 +2696,7 @@ export default function ClaquetTvPage() {
                                 }
                                 setSelectedStreamingId(svc.catalogId);
                               }}
-                              className={`mr-2 last:mr-0 inline-flex shrink-0 items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                              className={`mr-2 last:mr-0 inline-flex shrink-0 items-center rounded-xl border px-4 py-2 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                                 active
                                   ? 'border-[#0064FF] bg-[#0064FF] text-white'
                                   : isLight
@@ -2625,7 +2707,7 @@ export default function ClaquetTvPage() {
                               <img
                                 src={svc.logoUrl}
                                 alt={svc.name}
-                                className="h-4 w-4 rounded object-cover"
+                                className="mr-2 h-4 w-4 rounded object-cover"
                               />
                               {svc.name}
                             </button>
@@ -2635,18 +2717,18 @@ export default function ClaquetTvPage() {
                     </div>
 
                     {loadingStreaming ? (
-                      <div className="flex items-center gap-2 py-6 text-xs opacity-70">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#0064FF]" /> Carregando
+                      <div className="flex items-center py-6 text-xs opacity-70">
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#0064FF]" /> Carregando
                         catálogo do streaming...
                       </div>
                     ) : streamingError ? (
                       <div
                         data-tv-nav-row="streaming-error"
-                        className={`flex items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-semibold ${
+                        className={`flex items-center justify-between rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs font-semibold ${
                           isLight ? 'text-rose-700' : 'text-rose-200'
                         }`}
                       >
-                        <span>{streamingError}</span>
+                        <span className="mr-3">{streamingError}</span>
                         <button
                           type="button"
                           onClick={() => void loadStreamingShelf(selectedStreamingId, section)}
@@ -2706,14 +2788,26 @@ export default function ClaquetTvPage() {
                           Array.from({ length: 7 }).map((_, sk) => (
                             <div
                               key={`exp-sk-${sk}`}
-                              className="mr-3 mb-3 sm:mr-4 sm:mb-4 aspect-[2/3] w-36 sm:w-44 md:w-48 shrink-0 animate-pulse rounded-xl bg-white/10"
-                            />
+                              className="mr-3 mb-3 sm:mr-4 sm:mb-4 w-36 sm:w-44 md:w-48 shrink-0"
+                            >
+                              <div
+                                className={`w-full h-0 animate-pulse rounded-xl ${
+                                  isLight ? 'bg-slate-200' : 'bg-white/10'
+                                }`}
+                                style={{ paddingBottom: '150%' }}
+                              />
+                            </div>
                           ))}
                       </div>
-                      <div ref={exploreSentinelRef} className="flex flex-col items-center gap-3 py-4">
+                      <div ref={exploreSentinelRef} className="flex flex-col items-center py-4">
                         {exploreError && (
-                          <div data-tv-nav-row="explore-error" className="flex items-center gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-200">
-                            <span>{exploreError}</span>
+                          <div
+                            data-tv-nav-row="explore-error"
+                            className={`mb-3 flex items-center rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold ${
+                              isLight ? 'text-rose-700' : 'text-rose-200'
+                            }`}
+                          >
+                            <span className="mr-3">{exploreError}</span>
                             <button
                               type="button"
                               onClick={() => void loadExploreGrid(section, explorePage + 1, true)}
@@ -2757,11 +2851,15 @@ export default function ClaquetTvPage() {
                 <div className="space-y-8">
                   {releasedWatchlistItems.length > 0 && (
                     <section className="space-y-3" aria-label="Já Lançados">
-                      <div className="flex items-center gap-2.5">
-                        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
+                      <div className="flex items-center">
+                        <h2 className="mr-2.5 text-lg sm:text-xl font-extrabold tracking-tight">
                           Já Lançados
                         </h2>
-                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                            isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'
+                          }`}
+                        >
                           {releasedWatchlistItems.length}
                         </span>
                       </div>
@@ -2796,8 +2894,12 @@ export default function ClaquetTvPage() {
                       className="space-y-3 rounded-2xl border border-indigo-500/35 bg-indigo-950/20 p-4 sm:p-5"
                       aria-label="Em Breve"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-indigo-300">
+                      <div className="flex items-center">
+                        <h2
+                          className={`mr-2.5 text-lg sm:text-xl font-extrabold tracking-tight ${
+                            isLight ? 'text-indigo-700' : 'text-indigo-300'
+                          }`}
+                        >
                           Em Breve
                         </h2>
                         <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
@@ -2921,10 +3023,10 @@ export default function ClaquetTvPage() {
             const fallbackEl = detailReturnFocusRef.current;
             detailReturnFocusRef.current = null;
             setTimeout(() => {
-              if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
-                lastFocusedCardRef.current.focus({ preventScroll: true });
-              } else if (fallbackEl && document.body.contains(fallbackEl)) {
+              if (fallbackEl && document.body.contains(fallbackEl)) {
                 fallbackEl.focus({ preventScroll: true });
+              } else if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+                lastFocusedCardRef.current.focus({ preventScroll: true });
               }
             }, 30);
           }}
@@ -2944,6 +3046,11 @@ export default function ClaquetTvPage() {
           }}
           onStartPlayback={(payload) => {
             const currentDetail = detailItem;
+            if (detailReturnFocusRef.current && document.body.contains(detailReturnFocusRef.current)) {
+              playerReturnFocusRef.current = detailReturnFocusRef.current;
+            } else if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+              playerReturnFocusRef.current = document.activeElement;
+            }
             if (
               activePlayerContentIdRef.current !== null &&
               activePlayerContentIdRef.current !== currentDetail.id
@@ -3065,29 +3172,48 @@ export default function ClaquetTvPage() {
             };
 
             if (playerState.type === 'SERIES') {
+              const epKey = `${user.id}:${playerState.contentId}:${playerState.seasonNumber ?? 0}:${playerState.episodeNumber ?? 0}`;
+              const epFullKey = `${epKey}:full`;
               const episodeFinished = safeDur > 0 && safePos / safeDur >= 0.9;
               if (episodeFinished) {
-                const epKey = `${user.id}:${playerState.contentId}:${playerState.seasonNumber ?? 0}:${playerState.episodeNumber ?? 0}`;
-                if (completedEpisodeKeysRef.current.has(epKey)) {
-                  return;
-                }
-                completedEpisodeKeysRef.current.add(epKey);
                 const nextEp = findNextEpisodeInSeasons(
                   playerState.seasons,
                   playerState.seasonNumber,
                   playerState.episodeNumber,
                 );
+                const lastEpFullyWatched =
+                  !nextEp && safeDur > 0 && (safePos / safeDur >= 0.98 || safePos >= safeDur - 1);
+
+                if (nextEp) {
+                  if (completedEpisodeKeysRef.current.has(epKey)) {
+                    return;
+                  }
+                  completedEpisodeKeysRef.current.add(epKey);
+                } else if (lastEpFullyWatched) {
+                  if (completedEpisodeKeysRef.current.has(epFullKey)) {
+                    return;
+                  }
+                  completedEpisodeKeysRef.current.add(epFullKey);
+                  completedEpisodeKeysRef.current.add(epKey);
+                } else {
+                  if (completedEpisodeKeysRef.current.has(epKey)) {
+                    return;
+                  }
+                  completedEpisodeKeysRef.current.add(epKey);
+                }
+
                 const finishedEpisodeEntry: CinestreamContinueWatchingEntry = {
                   ...baseEntry,
                   completed: true,
                 };
                 savePlaybackProgress(finishedEpisodeEntry);
-                pendingProgressSyncRef.current = syncPlaybackProgressToServer(
-                  finishedEpisodeEntry,
-                ).finally(() => {
+                const refreshAfterSync = () => {
                   void loadContinueWatching();
                   void loadUserBadges();
-                });
+                };
+                pendingProgressSyncRef.current = syncPlaybackProgressToServer(
+                  finishedEpisodeEntry,
+                ).then(refreshAfterSync, refreshAfterSync);
 
                 if (nextEp) {
                   upsertLocalContinueWatching({
@@ -3105,8 +3231,6 @@ export default function ClaquetTvPage() {
                   return;
                 }
 
-                const lastEpFullyWatched =
-                  safeDur > 0 && (safePos / safeDur >= 0.98 || safePos >= safeDur - 1);
                 if (lastEpFullyWatched) {
                   upsertLocalContinueWatching(finishedEpisodeEntry);
                   handleUserBadgeUpdate(playerState.contentId, {
@@ -3120,6 +3244,11 @@ export default function ClaquetTvPage() {
                   });
                 }
                 return;
+              }
+
+              if (safePos === 0 || (safeDur > 0 && safePos / safeDur < 0.5)) {
+                completedEpisodeKeysRef.current.delete(epKey);
+                completedEpisodeKeysRef.current.delete(epFullKey);
               }
 
               const inProgressEntry: CinestreamContinueWatchingEntry = {
@@ -3145,16 +3274,23 @@ export default function ClaquetTvPage() {
           onClose={() => {
             clearPrewarmedEpisodes();
             setPlayerState(null);
+            const retPlayerEl = playerReturnFocusRef.current;
+            playerReturnFocusRef.current = null;
             setTimeout(() => {
-              if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
+              if (retPlayerEl && document.body.contains(retPlayerEl)) {
+                retPlayerEl.focus({ preventScroll: true });
+              } else if (lastFocusedCardRef.current && document.body.contains(lastFocusedCardRef.current)) {
                 lastFocusedCardRef.current.focus({ preventScroll: true });
+              } else {
+                focusFirstInTVMain('[data-tv-main="true"]');
               }
             }, 30);
             const pending = pendingProgressSyncRef.current;
             if (pending) {
-              void pending.finally(() => {
+              const reloadCw = () => {
                 void loadContinueWatching();
-              });
+              };
+              void pending.then(reloadCw, reloadCw);
             } else {
               void loadContinueWatching();
             }
@@ -3165,8 +3301,8 @@ export default function ClaquetTvPage() {
       {/* Loading overlay ao abrir direto do Hero/Continuar Assistindo */}
       {loadingDirectPlay && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85">
-          <div className="flex items-center gap-3 rounded-2xl bg-[#0d1424] px-6 py-4 text-white shadow-2xl">
-            <Loader2 className="h-5 w-5 animate-spin text-[#0064FF]" />
+          <div className="flex items-center rounded-2xl bg-[#0d1424] px-6 py-4 text-white shadow-2xl">
+            <Loader2 className="mr-3 h-5 w-5 animate-spin text-[#0064FF]" />
             <span className="text-sm font-bold">Buscando fontes nos seus add-ons...</span>
           </div>
         </div>
@@ -3181,8 +3317,8 @@ export default function ClaquetTvPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
         >
           <div className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#0d1424] p-6 text-white shadow-2xl">
-            <div className="flex items-center gap-3 text-amber-400">
-              <AlertTriangle className="h-6 w-6 shrink-0" />
+            <div className="flex items-center text-amber-400">
+              <AlertTriangle className="mr-3 h-6 w-6 shrink-0" />
               <h3 className="text-lg font-extrabold">Áudio em Português (PT-BR) indisponível</h3>
             </div>
             <p className="mt-3 text-sm text-slate-300 leading-relaxed">
@@ -3190,7 +3326,7 @@ export default function ClaquetTvPage() {
               <strong>{directEnglishModal.item.title}</strong>. Deseja buscar e reproduzir fontes com
               áudio em inglês?
             </p>
-            <div data-tv-nav-row="direct-english-actions" className="mt-5 flex justify-end gap-2.5">
+            <div data-tv-nav-row="direct-english-actions" className="mt-5 flex justify-end">
               <button
                 type="button"
                 onClick={() => {
@@ -3209,7 +3345,7 @@ export default function ClaquetTvPage() {
                     }
                   }, 30);
                 }}
-                className="rounded-xl border border-white/35 bg-[#111827] px-4 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b]"
+                className="mr-2.5 rounded-xl border border-white/35 bg-[#111827] px-4 py-3 text-sm sm:text-base font-bold text-white hover:bg-[#1e293b]"
               >
                 Cancelar / Voltar
               </button>
@@ -3283,11 +3419,11 @@ export default function ClaquetTvPage() {
               <X className="h-4 w-4" />
             </button>
             <h2 className="text-xl font-black">Entrar na TV</h2>
-            <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl bg-white/5 p-1">
+            <div className="mt-4 flex items-center justify-center rounded-2xl bg-white/5 p-1">
               <button
                 type="button"
                 onClick={() => setPairMode('qr')}
-                className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
+                className={`mr-2 flex-1 rounded-xl px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
                   pairMode === 'qr' ? 'bg-[#0064FF] text-white' : 'text-slate-300 hover:bg-white/10'
                 }`}
               >
@@ -3346,9 +3482,9 @@ export default function ClaquetTvPage() {
                     <button
                       type="button"
                       onClick={() => void startTvPairing()}
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white"
+                      className="inline-flex items-center rounded-xl bg-[#0064FF] px-4 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-white"
                     >
-                      <RefreshCw className="h-4 w-4" />
+                      <RefreshCw className="mr-2 h-4 w-4" />
                       Gerar Novo Código
                     </button>
                   </div>
@@ -3439,7 +3575,7 @@ export default function ClaquetTvPage() {
                 </p>
               )}
             </div>
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col space-y-2.5">
               <button
                 type="button"
                 autoFocus
@@ -3625,11 +3761,13 @@ export default function ClaquetTvPage() {
                   const ret = cardActionsState.returnFocusEl;
                   setCardActionsState(null);
                   void handleRemoveContinueWatching(it);
-                  if (ret && document.body.contains(ret)) {
-                    setTimeout(() => {
-                      if (document.body.contains(ret)) ret.focus({ preventScroll: true });
-                    }, 20);
-                  }
+                  setTimeout(() => {
+                    if (ret && document.body.contains(ret)) {
+                      ret.focus({ preventScroll: true });
+                    } else {
+                      focusFirstInTVMain('[data-tv-main="true"]');
+                    }
+                  }, 40);
                 }}
                 className={`w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-left text-sm sm:text-base font-bold text-rose-300 hover:bg-rose-500/25 transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-rose-400 ${
                   cardActionsFocusIdx === 3 ? 'ring-2 ring-rose-400 bg-rose-500/30' : ''
@@ -3677,15 +3815,15 @@ export default function ClaquetTvPage() {
         >
           <div
             data-tv-sofa-modal="true"
-            className={`w-full max-w-2xl rounded-3xl border p-6 shadow-2xl space-y-5 ${
+            className={`w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border p-6 shadow-2xl space-y-5 ${
               isLight
                 ? 'border-slate-200 bg-white text-slate-900'
                 : 'border-white/15 bg-[#0d1424] text-white'
             }`}
           >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-extrabold uppercase tracking-wider text-rose-500">
+            <div className="flex items-center justify-between">
+              <div className="mr-3">
+                <p className={`text-xs font-extrabold uppercase tracking-wider ${isLight ? 'text-rose-700' : 'text-rose-500'}`}>
                   Claquet Sofá · Match em Grupo
                 </p>
                 <h3 className="text-2xl font-black">Decidam juntos pelo celular</h3>
@@ -3704,15 +3842,16 @@ export default function ClaquetTvPage() {
             </div>
 
             {sofaLoading ? (
-              <div className="flex items-center justify-center gap-3 py-10 text-sm font-semibold opacity-80">
-                <Loader2 className="h-5 w-5 animate-spin text-[#0064FF]" />
+              <div className="flex items-center justify-center py-10 text-sm font-semibold opacity-80">
+                <Loader2 className="mr-3 h-5 w-5 animate-spin text-[#0064FF]" />
                 Criando sala do Claquet Sofá...
               </div>
             ) : sofaError ? (
               <div className="space-y-4 py-4 text-center">
-                <p className="text-sm font-semibold text-rose-400">{sofaError}</p>
+                <p className={`text-sm font-semibold ${isLight ? 'text-rose-700' : 'text-rose-400'}`}>{sofaError}</p>
                 <button
                   type="button"
+                  data-tv-modal-primary="true"
                   onClick={() => void openSofaModal()}
                   className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                 >
@@ -3737,7 +3876,7 @@ export default function ClaquetTvPage() {
                   <div className="space-y-5">
                     {matchedContent ? (
                       <div
-                        className={`flex flex-col sm:flex-row items-center gap-5 rounded-2xl border p-4 ${
+                        className={`flex flex-col sm:flex-row items-center rounded-2xl border p-4 ${
                           isLight
                             ? 'border-emerald-500/40 bg-emerald-50'
                             : 'border-emerald-400/40 bg-emerald-500/10'
@@ -3747,17 +3886,18 @@ export default function ClaquetTvPage() {
                           <img
                             src={`https://image.tmdb.org/t/p/w342${matchedContent.posterPath}`}
                             alt={matchedContent.title}
-                            className="h-36 w-24 shrink-0 rounded-xl object-cover shadow-lg"
+                            className="mb-4 sm:mb-0 sm:mr-5 h-36 w-24 shrink-0 rounded-xl object-cover shadow-lg"
                           />
                         )}
                         <div className="flex-1 space-y-2 text-center sm:text-left">
-                          <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-500">
+                          <p className={`text-xs font-extrabold uppercase tracking-wider ${isLight ? 'text-emerald-700' : 'text-emerald-500'}`}>
                             Match encontrado no Sofá!
                           </p>
                           <h4 className="text-xl font-black">{matchedContent.title}</h4>
-                          <div className="flex flex-wrap justify-center sm:justify-start gap-2.5 pt-1">
+                          <div className="flex flex-wrap justify-center sm:justify-start pt-1">
                             <button
                               type="button"
+                              data-tv-modal-primary="true"
                               onClick={() => {
                                 const targetItem: TVCatalogRailItem = {
                                   id: matchedContent.id,
@@ -3783,9 +3923,9 @@ export default function ClaquetTvPage() {
                                 setSofaModalOpen(false);
                                 void handleDirectPlay(targetItem);
                               }}
-                              className="inline-flex items-center gap-2 rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+                              className="mr-2.5 mb-2 inline-flex items-center rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-extrabold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
                             >
-                              <Play className="h-4 w-4 fill-white" />
+                              <Play className="mr-2 h-4 w-4 fill-white" />
                               Assistir agora
                             </button>
                             <button
@@ -3815,7 +3955,7 @@ export default function ClaquetTvPage() {
                                 setSofaModalOpen(false);
                                 handleSelectDetailItem(targetItem);
                               }}
-                              className={`rounded-xl border px-4 py-2.5 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                              className={`mb-2 rounded-xl border px-4 py-2.5 text-sm sm:text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                                 isLight
                                   ? 'border-slate-300 bg-white text-slate-800'
                                   : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -3827,8 +3967,8 @@ export default function ClaquetTvPage() {
                         </div>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-center">
-                        <div className="flex flex-col items-center space-y-3">
+                      <div className="flex flex-wrap items-center -mx-2.5">
+                        <div className="w-full sm:w-[calc(50%-20px)] mx-2.5 mb-4 sm:mb-0 flex flex-col items-center space-y-3">
                           <img
                             src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
                               joinUrl,
@@ -3841,7 +3981,7 @@ export default function ClaquetTvPage() {
                             {sofaRoom.code}
                           </div>
                         </div>
-                        <div className="space-y-3">
+                        <div className="w-full sm:w-[calc(50%-20px)] mx-2.5 space-y-3">
                           <p className="text-sm font-semibold opacity-85">
                             1. Escaneie o QR Code no celular ou acesse <strong>/coop</strong> e digite o código.
                           </p>
@@ -3862,15 +4002,17 @@ export default function ClaquetTvPage() {
                           {!sofaRoom.activeRound && (
                             <button
                               type="button"
+                              data-tv-modal-primary="true"
                               disabled={sofaStartingRound}
                               onClick={() => {
                                 setSofaStartingRound(true);
+                                const finishStart = () => setSofaStartingRound(false);
                                 void startCoopRound(sofaRoom.code, { targetMatches: 1 })
                                   .then((updated) => setSofaRoom(updated))
                                   .catch(() =>
                                     setSofaError('Aguarde mais participantes ou tente iniciar novamente.'),
                                   )
-                                  .finally(() => setSofaStartingRound(false));
+                                  .then(finishStart, finishStart);
                               }}
                               className="w-full rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
                             >
@@ -3901,15 +4043,15 @@ export default function ClaquetTvPage() {
         >
           <div
             data-tv-three-taps-modal="true"
-            className={`w-full max-w-2xl rounded-3xl border p-6 shadow-2xl space-y-5 ${
+            className={`w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border p-6 shadow-2xl space-y-5 ${
               isLight
                 ? 'border-slate-200 bg-white text-slate-900'
                 : 'border-white/15 bg-[#0d1424] text-white'
             }`}
           >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-extrabold uppercase tracking-wider text-[#3b82f6]">
+            <div className="flex items-center justify-between">
+              <div className="mr-3">
+                <p className={`text-xs font-extrabold uppercase tracking-wider ${isLight ? 'text-[#0050cc]' : 'text-[#3b82f6]'}`}>
                   Escolha em 3 Toques {threeTapsStep < 3 ? `· Passo ${threeTapsStep + 1} de 3` : '· Suas 3 Escolhas'}
                 </p>
                 <h3 className="text-2xl font-black">
@@ -3933,22 +4075,23 @@ export default function ClaquetTvPage() {
             </div>
 
             {threeTapsStep === 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex flex-wrap -mx-1.5">
                 {(
                   [
                     { id: 'short', label: '≤ 35 min', desc: 'Episódio rápido ou curta' },
                     { id: 'medium', label: '≤ 100 min', desc: 'Filme direto ao ponto' },
                     { id: 'any', label: 'Sem pressa', desc: 'Épico ou maratona' },
                   ] as const
-                ).map((opt) => (
+                ).map((opt, idx) => (
                   <button
                     key={opt.id}
                     type="button"
+                    data-tv-modal-primary={idx === 0 ? 'true' : undefined}
                     onClick={() => {
                       setThreeTapsTime(opt.id);
                       setThreeTapsStep(1);
                     }}
-                    className={`flex flex-col items-start rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`w-full sm:w-[calc(33.333%-12px)] mx-1.5 mb-3 flex flex-col items-start rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       isLight
                         ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
                         : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -3963,7 +4106,7 @@ export default function ClaquetTvPage() {
             )}
 
             {threeTapsStep === 1 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="flex flex-wrap -mx-1.5">
                 {(
                   [
                     { id: 'laugh', label: 'Rir leve', desc: 'Comédia & Animação' },
@@ -3971,15 +4114,16 @@ export default function ClaquetTvPage() {
                     { id: 'emotion', label: 'Emocionar', desc: 'Drama & Romance' },
                     { id: 'relax', label: 'Relax', desc: 'Aventura & Fantasia' },
                   ] as const
-                ).map((opt) => (
+                ).map((opt, idx) => (
                   <button
                     key={opt.id}
                     type="button"
+                    data-tv-modal-primary={idx === 0 ? 'true' : undefined}
                     onClick={() => {
                       setThreeTapsVibe(opt.id);
                       setThreeTapsStep(2);
                     }}
-                    className={`flex flex-col items-start rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`w-[calc(50%-12px)] sm:w-[calc(25%-12px)] mx-1.5 mb-3 flex flex-col items-start rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       isLight
                         ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
                         : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -3993,14 +4137,15 @@ export default function ClaquetTvPage() {
             )}
 
             {threeTapsStep === 2 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-wrap -mx-1.5">
                 <button
                   type="button"
+                  data-tv-modal-primary="true"
                   onClick={() => {
                     setThreeTapsOrigin('watchlist');
                     setThreeTapsStep(3);
                   }}
-                  className={`flex flex-col items-start rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`w-full sm:w-[calc(50%-12px)] mx-1.5 mb-3 flex flex-col items-start rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLight
                       ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
                       : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -4019,7 +4164,7 @@ export default function ClaquetTvPage() {
                     setThreeTapsOrigin('catalog');
                     setThreeTapsStep(3);
                   }}
-                  className={`flex flex-col items-start rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`w-full sm:w-[calc(50%-12px)] mx-1.5 mb-3 flex flex-col items-start rounded-2xl border p-5 text-left transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLight
                       ? 'border-slate-300 bg-slate-50 hover:bg-slate-100'
                       : 'border-white/35 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -4040,11 +4185,11 @@ export default function ClaquetTvPage() {
                     Nenhum título carregado ainda. Volte para a Home e tente novamente.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {threeTapsResults.map((pick) => (
+                  <div className="flex flex-wrap -mx-1.5">
+                    {threeTapsResults.map((pick, idx) => (
                       <div
                         key={`3t-${pick.type}-${pick.id}`}
-                        className={`flex flex-col justify-between rounded-2xl border p-3 space-y-2.5 ${
+                        className={`w-full sm:w-[calc(33.333%-12px)] mx-1.5 mb-3 flex flex-col justify-between rounded-2xl border p-3 space-y-2.5 ${
                           isLight
                             ? 'border-slate-200 bg-slate-50'
                             : 'border-white/15 bg-white/5'
@@ -4064,9 +4209,10 @@ export default function ClaquetTvPage() {
                             {pick.releaseYear ? ` · ${pick.releaseYear}` : ''}
                           </p>
                         </div>
-                        <div className="flex flex-col gap-1.5">
+                        <div className="flex flex-col space-y-1.5">
                           <button
                             type="button"
+                            data-tv-modal-primary={idx === 0 ? 'true' : undefined}
                             onClick={() => {
                               setThreeTapsOpen(false);
                               void handleDirectPlay(pick);
@@ -4128,7 +4274,7 @@ export default function ClaquetTvPage() {
             </p>
             <div
               data-tv-nav-row="exit-modal-actions"
-              className="flex justify-end gap-2.5"
+              className="flex justify-end"
             >
               <button
                 ref={exitCancelBtnRef}
@@ -4144,7 +4290,7 @@ export default function ClaquetTvPage() {
                     }
                   }, 30);
                 }}
-                className="rounded-xl border border-white/25 bg-[#0064FF] px-5 py-2.5 text-sm sm:text-base font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                className="mr-2.5 rounded-xl border border-white/25 bg-[#0064FF] px-5 py-2.5 text-sm sm:text-base font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
               >
                 Continuar
               </button>

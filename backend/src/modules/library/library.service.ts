@@ -479,8 +479,29 @@ export class LibraryService {
         dto.isFavorite !== undefined ||
         dto.inWishlist !== undefined)
     ) {
+      const delta =
+        dto.isFavorite === true
+          ? 1.5
+          : dto.liked === true
+            ? 1
+            : dto.liked === false
+              ? -1
+              : typeof dto.rating === 'number'
+                ? dto.rating >= 4
+                  ? 1
+                  : dto.rating <= 2
+                    ? -1
+                    : 0.2
+                : 0;
       try {
-        await this.recommendationsService.recalibrateActiveProfile(userId);
+        if (
+          delta !== 0 &&
+          typeof this.recommendationsService.applyContentInteractionDelta === 'function'
+        ) {
+          await this.recommendationsService.applyContentInteractionDelta(userId, contentId, delta);
+        } else {
+          await this.recommendationsService.recalibrateActiveProfile(userId);
+        }
       } catch (err) {
         this.logger.warn(
           `Recalibração automática do perfil após updateItem falhou para ${userId}: ${
@@ -833,36 +854,40 @@ export class LibraryService {
       });
     }
 
-    // Apply conservative BR age filter if query.maxBrAge or user settings limit is active
-    if (query.maxBrAge !== undefined) {
-      contentAnd.push({ effectiveBrAge: { not: null, lte: query.maxBrAge } });
-    } else if (settings) {
-      if (query.type === 'MOVIE' && typeof settings.maxCertificationMovie === 'number') {
-        contentAnd.push({ effectiveBrAge: { not: null, lte: settings.maxCertificationMovie } });
-      } else if (query.type === 'SERIES' && typeof settings.maxCertificationSeries === 'number') {
-        contentAnd.push({ effectiveBrAge: { not: null, lte: settings.maxCertificationSeries } });
-      } else if (
-        query.type === 'ALL' &&
-        (typeof settings.maxCertificationMovie === 'number' ||
-          typeof settings.maxCertificationSeries === 'number')
-      ) {
-        contentAnd.push({
-          OR: [
-            {
-              type: 'MOVIE',
-              ...(typeof settings.maxCertificationMovie === 'number'
-                ? { effectiveBrAge: { not: null, lte: settings.maxCertificationMovie } }
-                : {}),
-            },
-            {
-              type: 'SERIES',
-              ...(typeof settings.maxCertificationSeries === 'number'
-                ? { effectiveBrAge: { not: null, lte: settings.maxCertificationSeries } }
-                : {}),
-            },
-          ],
-        });
-      }
+    // Apply conservative BR age filter combining query.maxBrAge and user settings via Math.min
+    const movieMaxAge =
+      typeof query.maxBrAge === 'number' && typeof settings?.maxCertificationMovie === 'number'
+        ? Math.min(query.maxBrAge, settings.maxCertificationMovie)
+        : (query.maxBrAge ?? settings?.maxCertificationMovie ?? null);
+    const seriesMaxAge =
+      typeof query.maxBrAge === 'number' && typeof settings?.maxCertificationSeries === 'number'
+        ? Math.min(query.maxBrAge, settings.maxCertificationSeries)
+        : (query.maxBrAge ?? settings?.maxCertificationSeries ?? null);
+
+    if (query.type === 'MOVIE' && typeof movieMaxAge === 'number') {
+      contentAnd.push({ effectiveBrAge: { not: null, lte: movieMaxAge } });
+    } else if (query.type === 'SERIES' && typeof seriesMaxAge === 'number') {
+      contentAnd.push({ effectiveBrAge: { not: null, lte: seriesMaxAge } });
+    } else if (
+      query.type === 'ALL' &&
+      (typeof movieMaxAge === 'number' || typeof seriesMaxAge === 'number')
+    ) {
+      contentAnd.push({
+        OR: [
+          {
+            type: 'MOVIE',
+            ...(typeof movieMaxAge === 'number'
+              ? { effectiveBrAge: { not: null, lte: movieMaxAge } }
+              : {}),
+          },
+          {
+            type: 'SERIES',
+            ...(typeof seriesMaxAge === 'number'
+              ? { effectiveBrAge: { not: null, lte: seriesMaxAge } }
+              : {}),
+          },
+        ],
+      });
     }
 
     const candidates = await this.prisma.userContent.findMany({
@@ -1143,9 +1168,14 @@ export class LibraryService {
       const sessionRatings = sess?.ratings ?? [];
       const { effectiveRating } = computeEffectiveRating(uc?.rating ?? null, sessionRatings);
       const hasAnySession = sessionRatings.length > 0;
-      const isWatched = Boolean(
-        uc?.isWatched || (type === 'MOVIE' && hasAnySession) || seriesStatus === 'COMPLETED',
-      );
+      const isWatched =
+        uc?.isWatched === false
+          ? false
+          : Boolean(
+              uc?.isWatched ||
+                (type === 'MOVIE' && hasAnySession) ||
+                seriesStatus === 'COMPLETED',
+            );
 
       return {
         contentId,
@@ -1531,33 +1561,69 @@ export class LibraryService {
       }
     }
 
+    const pendingWrites: Array<{
+      item: ParsedImportRow;
+      matched: { id: number; type: 'MOVIE' | 'SERIES' };
+    }> = [];
+
+    // Pré-carrega títulos existentes em lote para reduzir queries N+1
+    const unmatchedTitles = Array.from(
+      new Set(
+        itemsToProcess
+          .filter(
+            (item) =>
+              !(item.imdbId && contentByImdb.has(item.imdbId)) &&
+              !(item.tmdbId && item.type && contentByTypeTmdb.has(`${item.type}:${item.tmdbId}`)),
+          )
+          .map((item) => item.title.trim())
+          .filter(Boolean),
+      ),
+    );
+    const titleMatchedContents =
+      unmatchedTitles.length > 0 && typeof this.prisma.content?.findMany === 'function'
+        ? await this.prisma.content.findMany({
+            where: {
+              OR: [
+                { originalTitle: { in: unmatchedTitles, mode: 'insensitive' } },
+                { translations: { some: { title: { in: unmatchedTitles, mode: 'insensitive' } } } },
+              ],
+            },
+            select: {
+              id: true,
+              type: true,
+              releaseYear: true,
+              originalTitle: true,
+              translations: { select: { title: true } },
+            },
+          })
+        : [];
+    const contentByTitleKey = new Map<string, { id: number; type: 'MOVIE' | 'SERIES' }>();
+    for (const c of titleMatchedContents) {
+      const titles = [c.originalTitle, ...c.translations.map((t) => t.title)];
+      for (const t of titles) {
+        const lower = t.trim().toLowerCase();
+        if (!lower) continue;
+        const specificKey = `${lower}:${c.type}:${c.releaseYear ?? ''}`;
+        if (!contentByTitleKey.has(specificKey)) {
+          contentByTitleKey.set(specificKey, { id: c.id, type: c.type });
+        }
+        const broadKey = `${lower}::`;
+        if (!contentByTitleKey.has(broadKey)) {
+          contentByTitleKey.set(broadKey, { id: c.id, type: c.type });
+        }
+      }
+    }
+
     for (const item of itemsToProcess) {
+      const lowerTitle = item.title.trim().toLowerCase();
       let matched =
-        (item.imdbId
-          ? (contentByImdb.get(item.imdbId) ??
-            (await this.prisma.content.findFirst({
-              where: { imdbId: item.imdbId },
-              select: { id: true, type: true },
-            })))
-          : null) ??
+        (item.imdbId ? contentByImdb.get(item.imdbId) ?? null : null) ??
         (item.tmdbId && item.type
-          ? (contentByTypeTmdb.get(`${item.type}:${item.tmdbId}`) ??
-            (await this.prisma.content.findUnique({
-              where: { type_tmdbId: { type: item.type, tmdbId: item.tmdbId } },
-              select: { id: true, type: true },
-            })))
+          ? contentByTypeTmdb.get(`${item.type}:${item.tmdbId}`) ?? null
           : null) ??
-        (await this.prisma.content.findFirst({
-          where: {
-            ...(item.type ? { type: item.type } : {}),
-            ...(item.year ? { releaseYear: item.year } : {}),
-            OR: [
-              { originalTitle: { equals: item.title, mode: 'insensitive' } },
-              { translations: { some: { title: { equals: item.title, mode: 'insensitive' } } } },
-            ],
-          },
-          select: { id: true, type: true },
-        }));
+        contentByTitleKey.get(`${lowerTitle}:${item.type ?? ''}:${item.year ?? ''}`) ??
+        contentByTitleKey.get(`${lowerTitle}::`) ??
+        null;
 
       if (
         !matched &&
@@ -1577,7 +1643,7 @@ export class LibraryService {
           }) ?? res?.results?.[0];
         if (top?.id) {
           const synced = await this.catalogService
-            .syncFromTmdb(searchType, top.id, { skipEpisodes: true })
+            .syncFromTmdb(searchType, top.id, { skipEpisodes: true, skipDetailReturn: true })
             .catch(() => null);
           if (synced?.id) {
             matched = { id: synced.id, type: searchType };
@@ -1604,64 +1670,78 @@ export class LibraryService {
       }
 
       if (!dto.dryRun && matched) {
-        const now = item.watchedAt ?? new Date();
-        const isWatched = !item.inWishlist;
-        const liked = item.rating !== null ? classifyRatingBucket(item.rating) : isWatched ? true : null;
+        pendingWrites.push({ item, matched });
+      }
+    }
 
+    if (!dto.dryRun && pendingWrites.length > 0) {
+      for (let i = 0; i < pendingWrites.length; i += 20) {
+        const chunk = pendingWrites.slice(i, i + 20);
+        const chunkContentIds = Array.from(new Set(chunk.map((c) => c.matched.id)));
         await this.prisma.$transaction(async (tx) => {
-          const existing = await tx.userContent.findUnique({
-            where: { userId_contentId: { userId, contentId: matched!.id } },
+          const existingRows = await tx.userContent.findMany({
+            where: { userId, contentId: { in: chunkContentIds } },
           });
+          const existingByContentId = new Map(existingRows.map((r) => [r.contentId, r]));
 
-          await tx.userContent.upsert({
-            where: { userId_contentId: { userId, contentId: matched!.id } },
-            update: {
-              isWatched: existing?.isWatched || isWatched,
-              watchedAddedAt: existing?.watchedAddedAt ?? (isWatched ? now : null),
-              inWishlist: existing?.inWishlist || item.inWishlist,
-              wishlistAddedAt: existing?.wishlistAddedAt ?? (item.inWishlist ? now : null),
-              isFavorite: existing?.isFavorite || item.isFavorite,
-              favoriteAddedAt: existing?.favoriteAddedAt ?? (item.isFavorite ? now : null),
-              rating: existing?.rating ?? item.rating,
-              ratedAt: existing?.ratedAt ?? (item.rating !== null ? now : null),
-              liked: existing?.liked ?? liked,
-              note: existing?.note ?? item.note,
-            },
-            create: {
-              userId,
-              contentId: matched!.id,
-              isWatched,
-              watchedAddedAt: isWatched ? now : null,
-              inWishlist: item.inWishlist,
-              wishlistAddedAt: item.inWishlist ? now : null,
-              isFavorite: item.isFavorite,
-              favoriteAddedAt: item.isFavorite ? now : null,
-              rating: item.rating,
-              ratedAt: item.rating !== null ? now : null,
-              liked,
-              note: item.note,
-            },
-          });
+          for (const { item, matched } of chunk) {
+            const now = item.watchedAt ?? new Date();
+            const isWatched = !item.inWishlist;
+            const liked =
+              item.rating !== null ? classifyRatingBucket(item.rating) : isWatched ? true : null;
+            const existing = existingByContentId.get(matched.id);
 
-          if (isWatched && item.watchedAt) {
-            const sessionKey = `${matched!.id}:${item.watchedAt.toISOString().slice(0, 10)}`;
-            if (!existingSessionsSet.has(sessionKey)) {
-              existingSessionsSet.add(sessionKey);
-              await tx.watchSession.create({
-                data: {
-                  userId,
-                  contentId: matched!.id,
-                  status: 'FINISHED',
-                  watchedAt: item.watchedAt,
-                  hasTime: false,
-                  rating: item.rating,
-                  note: item.note,
-                },
-              });
+            const savedUc = await tx.userContent.upsert({
+              where: { userId_contentId: { userId, contentId: matched.id } },
+              update: {
+                isWatched: existing?.isWatched || isWatched,
+                watchedAddedAt: existing?.watchedAddedAt ?? (isWatched ? now : null),
+                inWishlist: existing?.inWishlist || item.inWishlist,
+                wishlistAddedAt: existing?.wishlistAddedAt ?? (item.inWishlist ? now : null),
+                isFavorite: existing?.isFavorite || item.isFavorite,
+                favoriteAddedAt: existing?.favoriteAddedAt ?? (item.isFavorite ? now : null),
+                rating: existing?.rating ?? item.rating,
+                ratedAt: existing?.ratedAt ?? (item.rating !== null ? now : null),
+                liked: existing?.liked ?? liked,
+                note: existing?.note ?? item.note,
+              },
+              create: {
+                userId,
+                contentId: matched.id,
+                isWatched,
+                watchedAddedAt: isWatched ? now : null,
+                inWishlist: item.inWishlist,
+                wishlistAddedAt: item.inWishlist ? now : null,
+                isFavorite: item.isFavorite,
+                favoriteAddedAt: item.isFavorite ? now : null,
+                rating: item.rating,
+                ratedAt: item.rating !== null ? now : null,
+                liked,
+                note: item.note,
+              },
+            });
+            existingByContentId.set(matched.id, savedUc);
+
+            if (isWatched && item.watchedAt) {
+              const sessionKey = `${matched.id}:${item.watchedAt.toISOString().slice(0, 10)}`;
+              if (!existingSessionsSet.has(sessionKey)) {
+                existingSessionsSet.add(sessionKey);
+                await tx.watchSession.create({
+                  data: {
+                    userId,
+                    contentId: matched.id,
+                    status: 'FINISHED',
+                    watchedAt: item.watchedAt,
+                    hasTime: false,
+                    rating: item.rating,
+                    note: item.note,
+                  },
+                });
+              }
             }
           }
         });
-        importedCount += 1;
+        importedCount += chunk.length;
       }
     }
 

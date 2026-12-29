@@ -22,6 +22,10 @@ export async function OPTIONS() {
 const GITHUB_RAW_VERSION_URL =
   'https://raw.githubusercontent.com/leomzto/cinematch/main/web/public/tv/version.json';
 
+function isValidSha256(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-fA-F]{64}$/.test(value.trim());
+}
+
 async function resolveLatestManifest(): Promise<typeof versionManifest> {
   try {
     const res = await fetch(GITHUB_RAW_VERSION_URL, {
@@ -35,8 +39,12 @@ async function resolveLatestManifest(): Promise<typeof versionManifest> {
         typeof remote.version === 'string' &&
         remote.tv?.apkUrl &&
         typeof remote.tv?.version === 'string' &&
+        Number(remote.tv?.versionCode ?? 0) >= Number(versionManifest.tv.versionCode) &&
+        isValidSha256(remote.tv?.sha256) &&
         remote.mobile?.apkUrl &&
-        typeof remote.mobile?.version === 'string'
+        typeof remote.mobile?.version === 'string' &&
+        Number(remote.mobile?.versionCode ?? 0) >= Number(versionManifest.mobile.versionCode) &&
+        isValidSha256(remote.mobile?.sha256)
       ) {
         return remote as typeof versionManifest;
       }

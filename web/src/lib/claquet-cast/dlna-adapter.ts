@@ -232,6 +232,7 @@ export async function castToDlnaDeviceViaApi(params: {
   title: string;
   mimeType?: string;
   subtitleUrl?: string;
+  startPositionSeconds?: number;
   durationSeconds?: number;
 }): Promise<{ ok: true; deviceId: string; deviceName: string; state: 'PLAYING' }> {
   const nativePlugin = getNativeDlnaPlugin();
@@ -246,6 +247,9 @@ export async function castToDlnaDeviceViaApi(params: {
       title: params.title,
       ...(params.mimeType ? { mimeType: params.mimeType } : {}),
       ...(params.subtitleUrl ? { subtitleUrl: params.subtitleUrl } : {}),
+      ...(typeof params.startPositionSeconds === 'number' && params.startPositionSeconds > 0
+        ? { startPositionSeconds: Math.round(params.startPositionSeconds) }
+        : {}),
       ...(typeof params.durationSeconds === 'number' && params.durationSeconds > 0
         ? { durationSeconds: Math.round(params.durationSeconds) }
         : {}),

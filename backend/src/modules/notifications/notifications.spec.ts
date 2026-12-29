@@ -316,4 +316,34 @@ describe('Notifications (Module 11 - N6/S2)', () => {
       }),
     );
   });
+
+  it('soft-deletes notifications and filters deletedAt: null in reads', async () => {
+    const updateMock = jest.fn().mockResolvedValue({ id: 'n-1' });
+    const countMock = jest.fn().mockResolvedValue(0);
+    const findManyMock = jest.fn().mockResolvedValue([]);
+    const mockPrisma = {
+      notification: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'n-1' }),
+        update: updateMock,
+        count: countMock,
+        findMany: findManyMock,
+      },
+    };
+
+    const service = new NotificationsService(mockPrisma as never);
+    const delRes = await service.deleteNotification('u1', 'n-1');
+    expect(delRes).toEqual({ ok: true, id: 'n-1' });
+    expect(updateMock).toHaveBeenCalledWith({
+      where: { id: 'n-1' },
+      data: { deletedAt: expect.any(Date) },
+    });
+
+    await service.listNotifications('u1', { page: 1, limit: 20, unreadOnly: false });
+    expect(countMock).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ deletedAt: null }) }),
+    );
+    expect(findManyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ deletedAt: null }) }),
+    );
+  });
 });

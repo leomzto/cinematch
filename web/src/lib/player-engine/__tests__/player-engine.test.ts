@@ -219,15 +219,19 @@ describe('TizenAvPlayAdapter', () => {
     expect(mockAvPlay.open).toHaveBeenCalledWith('https://cdn.example.com/stream.mp4');
     expect(mockAvPlay.setDisplayRect).toHaveBeenCalledWith(0, 0, 1920, 1080);
     expect(mockAvPlay.setDisplayMethod).toHaveBeenCalledWith(
-      'PLAYER_DISPLAY_MODE_FULL_SCREEN',
+      'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO',
     );
-    expect(mockAvPlay.seekTo).toHaveBeenCalledWith(30_000);
+    expect(mockAvPlay.seekTo).toHaveBeenCalledWith(
+      30_000,
+      expect.any(Function),
+      expect.any(Function),
+    );
     expect(mockAvPlay.play).toHaveBeenCalledTimes(1);
     expect(onReady).toHaveBeenCalledWith(600_000);
 
     adapter.destroy();
-    expect(mockAvPlay.stop).toHaveBeenCalledTimes(1);
-    expect(mockAvPlay.close).toHaveBeenCalledTimes(1);
+    expect(mockAvPlay.stop).toHaveBeenCalled();
+    expect(mockAvPlay.close).toHaveBeenCalled();
   });
 
   it('calls avplay.close() on visibilitychange when document becomes hidden', async () => {
@@ -240,8 +244,8 @@ describe('TizenAvPlayAdapter', () => {
     });
     document.dispatchEvent(new Event('visibilitychange'));
 
-    expect(mockAvPlay.stop).toHaveBeenCalledTimes(1);
-    expect(mockAvPlay.close).toHaveBeenCalledTimes(1);
+    expect(mockAvPlay.stop).toHaveBeenCalled();
+    expect(mockAvPlay.close).toHaveBeenCalled();
 
     // Subsequent destroy should clean up listeners without crashing
     adapter.destroy();

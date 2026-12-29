@@ -37,7 +37,7 @@ describe('RedisService (fallback em memória)', () => {
 
   it('expira entradas em memória após o TTL', async () => {
     await service.set('chave:ttl', 'expira', 1);
-    jest.spyOn(Date, 'now').mockReturnValueOnce(Date.now() + 2000);
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
     expect(await service.get('chave:ttl')).toBeNull();
     jest.restoreAllMocks();
   });

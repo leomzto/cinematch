@@ -20,11 +20,12 @@ import androidx.media3.datasource.cache.CacheKeyFactory;
 import androidx.media3.datasource.cache.CacheWriter;
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -303,11 +304,18 @@ public final class ClaquetMediaCacheManager {
             .build();
 
         final CacheWriter[] holder = new CacheWriter[1];
+        final AtomicLong lastWifiCheckBytes = new AtomicLong(0L);
         CacheWriter writer = new CacheWriter(
             cacheDataSource,
             dataSpec,
             new byte[32 * 1024],
             (requestLength, bytesCached, newBytesCached) -> {
+                if (bytesCached - lastWifiCheckBytes.get() >= 128 * 1024) {
+                    lastWifiCheckBytes.set(bytesCached);
+                    if (!"tv".equals(BuildConfig.FLAVOR) && !isWifiOrUnmeteredNetwork(context)) {
+                        cancelFlag.set(true);
+                    }
+                }
                 if (cancelFlag.get() || bytesCached >= budgetBytes) {
                     if (holder[0] != null) {
                         holder[0].cancel();
@@ -373,10 +381,15 @@ public final class ClaquetMediaCacheManager {
             .createDataSource();
 
         final AtomicLong totalCached = new AtomicLong(0L);
+        final AtomicLong lastWifiCheckBytes = new AtomicLong(0L);
         byte[] buffer = new byte[32 * 1024];
 
         for (String segUrl : segmentUrls) {
             if (cancelFlag.get() || totalCached.get() >= budgetBytes) {
+                break;
+            }
+            if (!"tv".equals(BuildConfig.FLAVOR) && !isWifiOrUnmeteredNetwork(context)) {
+                cancelFlag.set(true);
                 break;
             }
             DataSpec segSpec = new DataSpec.Builder()
@@ -392,6 +405,12 @@ public final class ClaquetMediaCacheManager {
                 buffer,
                 (requestLength, bytesCached, newBytesCached) -> {
                     long accumulated = totalCached.addAndGet(Math.max(0L, newBytesCached));
+                    if (accumulated - lastWifiCheckBytes.get() >= 128 * 1024) {
+                        lastWifiCheckBytes.set(accumulated);
+                        if (!"tv".equals(BuildConfig.FLAVOR) && !isWifiOrUnmeteredNetwork(context)) {
+                            cancelFlag.set(true);
+                        }
+                    }
                     if (cancelFlag.get() || accumulated >= budgetBytes) {
                         if (holder[0] != null) {
                             holder[0].cancel();
@@ -512,10 +531,78 @@ public final class ClaquetMediaCacheManager {
         }
     }
 
+    private static boolean isDisallowedAddress(InetAddress addr) {
+        if (
+            addr == null ||
+            addr.isLoopbackAddress() ||
+            addr.isLinkLocalAddress() ||
+            addr.isAnyLocalAddress() ||
+            addr.isMulticastAddress() ||
+            addr.isSiteLocalAddress()
+        ) {
+            return true;
+        }
+        byte[] bytes = addr.getAddress();
+        if (bytes.length == 4) {
+            int b0 = bytes[0] & 0xFF;
+            int b1 = bytes[1] & 0xFF;
+            if (b0 == 100 && (b1 & 0xC0) == 64) return true; // CGNAT 100.64.0.0/10
+        } else if (bytes.length == 16) {
+            int b0 = bytes[0] & 0xFF;
+            if ((b0 & 0xFE) == 0xFC) return true; // IPv6 ULA fc00::/7
+        }
+        return false;
+    }
+
+    private static void validatePublicHttpUrl(String rawUrl) throws IOException {
+        if (TextUtils.isEmpty(rawUrl)) {
+            throw new IOException("URL vazia.");
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost() : "";
+            if ((!"http".equals(scheme) && !"https".equals(scheme)) || host.trim().isEmpty()) {
+                throw new IOException("Esquema ou host inválido.");
+            }
+            InetAddress[] addrs = InetAddress.getAllByName(host);
+            if (addrs == null || addrs.length == 0) {
+                throw new IOException("Host não resolvido.");
+            }
+            for (InetAddress addr : addrs) {
+                if (isDisallowedAddress(addr)) {
+                    throw new IOException("Endereço IP não permitido para pré-carregamento.");
+                }
+            }
+        } catch (IOException io) {
+            throw io;
+        } catch (Exception e) {
+            throw new IOException("URL inválida para pré-carregamento.", e);
+        }
+    }
+
+    private static String extractOriginKey(String rawUrl) {
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+            int port = uri.getPort();
+            if (port == -1) {
+                port = "https".equals(scheme) ? 443 : 80;
+            }
+            return scheme + "://" + host + ":" + port;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     @Nullable
     static FetchedText fetchTextWithRedirects(String urlStr, @Nullable Map<String, String> headers) throws IOException {
         String currentUrl = urlStr;
+        String initialOrigin = extractOriginKey(urlStr);
         for (int hops = 0; hops <= MAX_REDIRECTS; hops++) {
+            validatePublicHttpUrl(currentUrl);
+            boolean sameOrigin = initialOrigin.equals(extractOriginKey(currentUrl));
             HttpURLConnection conn = (HttpURLConnection) new URL(currentUrl).openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(HTTP_CONNECT_TIMEOUT_MS);
@@ -523,9 +610,13 @@ public final class ClaquetMediaCacheManager {
             conn.setRequestMethod("GET");
             if (headers != null) {
                 for (Map.Entry<String, String> entry : headers.entrySet()) {
-                    if (!TextUtils.isEmpty(entry.getKey()) && !TextUtils.isEmpty(entry.getValue())) {
-                        conn.setRequestProperty(entry.getKey(), entry.getValue());
+                    String k = entry.getKey();
+                    String v = entry.getValue();
+                    if (TextUtils.isEmpty(k) || TextUtils.isEmpty(v)) continue;
+                    if (!sameOrigin && ("authorization".equalsIgnoreCase(k) || "cookie".equalsIgnoreCase(k))) {
+                        continue;
                     }
+                    conn.setRequestProperty(k, v);
                 }
             }
             int code = conn.getResponseCode();
@@ -550,23 +641,22 @@ public final class ClaquetMediaCacheManager {
                 conn.disconnect();
                 return null;
             }
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)
-            )) {
-                String line;
-                int totalChars = 0;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line).append('\n');
-                    totalChars += line.length();
-                    if (totalChars > 2 * 1024 * 1024) {
-                        break; // Safety cap 2MB for playlists
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = conn.getInputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                int totalBytes = 0;
+                while ((n = in.read(buf)) != -1) {
+                    totalBytes += n;
+                    if (totalBytes > 2 * 1024 * 1024) {
+                        throw new IOException("Playlist excede o limite de 2 MB.");
                     }
+                    out.write(buf, 0, n);
                 }
             } finally {
                 conn.disconnect();
             }
-            return new FetchedText(currentUrl, sb.toString());
+            return new FetchedText(currentUrl, new String(out.toByteArray(), StandardCharsets.UTF_8));
         }
         return null;
     }

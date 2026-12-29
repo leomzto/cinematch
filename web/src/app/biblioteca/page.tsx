@@ -120,6 +120,10 @@ function CarouselPosterItem({
     startRef.current = null;
   }
 
+  useEffect(() => {
+    return () => clearTimer();
+  }, []);
+
   return (
     <div
       onPointerDown={(event) => {

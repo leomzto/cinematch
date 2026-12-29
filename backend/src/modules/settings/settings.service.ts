@@ -375,6 +375,8 @@ export class SettingsService {
         await tx.userSeries.deleteMany({ where: { userId } });
         await tx.userSeasonRating.deleteMany({ where: { userId } });
         await tx.cineStreamPlaybackProgress?.deleteMany({ where: { userId } });
+        await tx.activity.deleteMany({ where: { userId } });
+        await tx.swipe.deleteMany({ where: { userId } });
         await tx.userContent.updateMany({
           where: { userId },
           data: {
@@ -398,7 +400,19 @@ export class SettingsService {
       }
 
       if (clearCollections) {
+        const userCollections = await tx.collection.findMany({
+          where: { userId },
+          select: { coverImageKey: true },
+        });
+        const coverKeys = userCollections
+          .map((c) => c.coverImageKey ?? null)
+          .filter((k): k is string => Boolean(k));
         await tx.collection.deleteMany({ where: { userId } });
+        if (coverKeys.length > 0 && tx.collectionCoverBlob?.deleteMany) {
+          await tx.collectionCoverBlob.deleteMany({
+            where: { key: { in: coverKeys } },
+          });
+        }
       }
 
       if (dto.scope === 'ALL') {

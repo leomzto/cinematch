@@ -217,11 +217,13 @@ export async function getCinestreamAddonStreams(
     const resolvedLists = await Promise.all(
       clientRequests.map(async (req): Promise<CinestreamSource[]> => {
         for (const reqUrl of req.requestUrls) {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 12_000);
           try {
             const response = await fetch(reqUrl, {
               method: 'GET',
               headers: { Accept: 'application/json' },
-              signal: AbortSignal.timeout(12_000),
+              signal: controller.signal,
             });
             if (!response.ok) {
               throw new Error(`HTTP ${response.status}`);
@@ -275,6 +277,8 @@ export async function getCinestreamAddonStreams(
                     : 'Falha ao consultar add-on diretamente pelo navegador.',
               });
             }
+          } finally {
+            clearTimeout(timeoutId);
           }
         }
         return [];

@@ -339,9 +339,12 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
 
     const deviceId = session.device.id;
     let cancelled = false;
+    let inFlight = false;
     let consecutiveFailures = 0;
 
     const poll = async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       try {
         const status = await getDlnaDeviceStatusViaApi(deviceId);
         if (cancelled) return;
@@ -417,7 +420,17 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
       } catch {
         if (cancelled) return;
         consecutiveFailures += 1;
-        if (consecutiveFailures >= 2) {
+        if (consecutiveFailures >= 15) {
+          cancelled = true;
+          setSession((prev) => {
+            if (prev.protocol !== 'dlna' || prev.device?.id !== deviceId) return prev;
+            return {
+              ...prev,
+              status: 'error',
+              error: 'Conexão com a TV DLNA perdida após múltiplas tentativas.',
+            };
+          });
+        } else if (consecutiveFailures >= 2) {
           setSession((prev) => {
             if (prev.protocol !== 'dlna' || prev.device?.id !== deviceId) return prev;
             return {
@@ -426,6 +439,8 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
             };
           });
         }
+      } finally {
+        inFlight = false;
       }
     };
 
@@ -466,7 +481,7 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
     }
 
     if (
-      session.playbackState === 'STOPPED' &&
+      (session.playbackState === 'STOPPED' || session.playbackState === 'IDLE') &&
       currentSnap.autoplayNextEpisode &&
       !currentSnap.loadingEpisode &&
       session.durationSeconds >= 60 &&
@@ -544,6 +559,33 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
 
         // Solicita sessão imediatamente dentro do gesto do usuário antes de qualquer chamada de rede
         const dev = await adapter.requestSession();
+        adapter.subscribe({
+          onStateChange: (snap) => {
+            setSession((prev) => {
+              if (prev.protocol === 'dlna' && prev.status === 'connected') return prev;
+              if (!snap.connected) {
+                if (prev.protocol === 'google_cast') {
+                  return INITIAL_SESSION;
+                }
+                return prev;
+              }
+              return {
+                ...prev,
+                status: 'connected',
+                protocol: 'google_cast',
+                device: {
+                  id: snap.deviceId || 'google-cast',
+                  friendlyName: snap.deviceName || prev.device?.friendlyName || 'TV Google Cast',
+                  protocol: 'google_cast',
+                },
+                playbackState: snap.playbackState,
+                positionSeconds: snap.positionSeconds,
+                durationSeconds: snap.durationSeconds,
+                error: null,
+              };
+            });
+          },
+        });
 
         const prepared = await prepareMediaSafely(media, 'google_cast');
         const effectiveUrl = prepared.resolvedUrl || media.streamUrl;
@@ -613,6 +655,7 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
           title: media.subtitle ? `${media.title} · ${media.subtitle}` : media.title,
           mimeType: prepared.mimeType,
           subtitleUrl: media.subtitleUrl,
+          startPositionSeconds: media.currentTimeSeconds,
           durationSeconds: media.durationSeconds,
         });
 
@@ -820,6 +863,7 @@ export function ClaquetCastProvider({ children }: { children: ReactNode }) {
           streamUrl: bestSource.url,
           format: bestSource.format,
           subtitle: episodeTitle,
+          subtitleUrl: streamsRes.subtitles?.[0]?.url ?? undefined,
           seasonNumber,
           episodeNumber,
           currentTimeSeconds: 0,

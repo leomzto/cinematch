@@ -314,7 +314,8 @@ describe('CineStreamPlayer', () => {
           status: 200,
         }),
       )
-      .mockRejectedValueOnce(new TypeError('Failed to fetch (CORS)'));
+      .mockRejectedValueOnce(new TypeError('Failed to fetch (CORS)'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch (Proxy fallback)'));
 
     const sources: CinestreamSource[] = [
       {
@@ -344,7 +345,7 @@ describe('CineStreamPlayer', () => {
     render(<CineStreamPlayer title="Filme com SRT" sources={sources} />);
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
       const trackEl = document.querySelector('track');
       expect(trackEl).not.toBeNull();
       expect(trackEl?.getAttribute('src')).toBe('blob:http://localhost/converted-subtitle.vtt');

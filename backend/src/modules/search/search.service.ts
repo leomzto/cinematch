@@ -358,6 +358,7 @@ export class SearchService {
     query: SearchQueryDto,
     userId?: string,
     tmdbIdsFilter?: number[],
+    options?: { skipCount?: boolean },
   ): Promise<{ ids: number[]; total: number }> {
     const conditions = this.buildContentFilterConditions(
       ctx,
@@ -367,14 +368,17 @@ export class SearchService {
     const whereSql =
       conditions.length > 0 ? Prisma.join(conditions, ' AND ') : Prisma.sql`TRUE`;
 
-    const countRows = await this.prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
-      SELECT COUNT(*)::bigint AS total
-      FROM "Content" c
-      WHERE ${whereSql}
-    `);
-    const total = Number(countRows[0]?.total ?? 0n);
-    if (total === 0) {
-      return { ids: [], total: 0 };
+    let total = 0;
+    if (!options?.skipCount) {
+      const countRows = await this.prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
+        SELECT COUNT(*)::bigint AS total
+        FROM "Content" c
+        WHERE ${whereSql}
+      `);
+      total = Number(countRows[0]?.total ?? 0n);
+      if (total === 0) {
+        return { ids: [], total: 0 };
+      }
     }
 
     const offset = (query.page - 1) * query.limit;
@@ -683,6 +687,7 @@ export class SearchService {
     return [
       query.type,
       query.genreIds?.join(',') ?? '',
+      query.providerIds?.slice().sort((a, b) => a - b).join(',') ?? '',
       query.yearFrom ?? '',
       query.yearTo ?? '',
       query.releaseDateFrom ?? '',
@@ -1004,6 +1009,9 @@ export class SearchService {
         limit: 8,
         saveHistory: false,
       }),
+      undefined,
+      undefined,
+      { skipCount: true },
     );
 
     const [contentRows, people, franchises] = await Promise.all([
@@ -1306,8 +1314,12 @@ export class SearchService {
 
     const allCardIds = new Set<number>(visibleContentIds);
     const localContentByPair = new Map<string, number>();
+    const excludedPairKeys = new Set<string>();
     for (const c of extraLocalContents) {
-      if (!this.isContentVisibleForContext(c, ctx)) continue;
+      if (!this.isContentVisibleForContext(c, ctx)) {
+        excludedPairKeys.add(`${c.type}:${c.tmdbId}`);
+        continue;
+      }
       localContentByPair.set(`${c.type}:${c.tmdbId}`, c.id);
       allCardIds.add(c.id);
     }
@@ -1378,6 +1390,7 @@ export class SearchService {
       if (!title) continue;
 
       const pairKey = `${type}:${item.id}`;
+      if (excludedPairKeys.has(pairKey)) continue;
       const localId = localContentByPair.get(pairKey) ?? null;
       const localCard = localId ? cardMap.get(localId) : undefined;
 

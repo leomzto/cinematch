@@ -269,7 +269,7 @@ describe('CineStream Add-ons Platform', () => {
   describe('DefaultAddonsService & Isolamento de Falhas', () => {
     it('sincroniza FenixFlix, SubDL e Streailer como add-ons padrão idempotentes sem duplicação e remove legados', async () => {
       delete process.env.CINESTREAM_FENIXFLIX_MANIFEST_URL;
-      delete process.env.CINESTREAM_SUBDL_MANIFEST_URL;
+      process.env.CINESTREAM_SUBDL_MANIFEST_URL = 'https://subdl.example.test/fake-token/manifest.json';
       delete process.env.CINESTREAM_STREAILER_MANIFEST_URL;
       delete process.env.CINESTREAM_TMDB_ADDON_MANIFEST_URL;
       delete process.env.CINESTREAM_BXSTREAMS_MANIFEST_URL;
@@ -337,7 +337,7 @@ describe('CineStream Add-ons Platform', () => {
             idPrefixes: ['tt', 'tmdb'],
           };
         }
-        if (url.includes('subdl.strem.top')) {
+        if (url.includes('subdl.example.test')) {
           if (url.includes('king-cine')) {
           return {
             id: 'com.kingcine',
@@ -408,6 +408,76 @@ describe('CineStream Add-ons Platform', () => {
       expect(
         (prismaMock.userCineStreamAddonPreference.deleteMany as jest.Mock).mock.calls.length,
       ).toBe(0);
+    });
+
+    it('não usa URL SubDL hardcoded quando CINESTREAM_SUBDL_MANIFEST_URL está ausente e preserva linha já configurada', async () => {
+      delete process.env.CINESTREAM_SUBDL_MANIFEST_URL;
+
+      const store = new Map<string, Record<string, unknown>>();
+      const prismaMock = {
+        cineStreamAddon: {
+          findUnique: jest.fn(async ({ where }: { where: { addonKey: string } }) =>
+            store.get(where.addonKey) ?? null,
+          ),
+          findMany: jest.fn().mockResolvedValue([]),
+          upsert: jest.fn(
+            async ({
+              where,
+              create,
+              update,
+            }: {
+              where: { addonKey: string };
+              create: Record<string, unknown>;
+              update: Record<string, unknown>;
+            }) => {
+              const prev = store.get(where.addonKey);
+              const next = prev
+                ? { ...prev, ...update }
+                : { id: `id-${where.addonKey}`, ...create };
+              store.set(where.addonKey, next);
+              return next;
+            },
+          ),
+          deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        },
+        userCineStreamAddonPreference: {
+          deleteMany: jest.fn(),
+        },
+      } as unknown as PrismaService;
+
+      const security = new AddonSecurityService();
+      const stremio = new StremioCompatibilityService();
+      const cache = new AddonCacheService();
+      const manifestService = new AddonManifestService(security, cache, stremio);
+      jest
+        .spyOn(security, 'validateExternalUrl')
+        .mockImplementation(async (rawUrl: string) => new URL(rawUrl));
+      jest.spyOn(manifestService, 'fetchAndValidateManifest').mockResolvedValue({
+        id: 'com.fenixflix',
+        version: '1.0.0',
+        name: 'FenixFlix',
+        types: ['movie'],
+        resources: ['stream'],
+        catalogs: [],
+      });
+
+      const defaultAddons = new DefaultAddonsService(prismaMock, manifestService, security, cache);
+      await defaultAddons.syncDefaults();
+      expect(store.get('global:subdl.ptbr')?.status).toBe('PENDING_CONFIGURATION');
+      expect(store.get('global:subdl.ptbr')?.manifestUrlEnc).toBeNull();
+
+      // Se já houver URL configurada no banco, preserva sem sobrescrever
+      store.set('global:subdl.ptbr', {
+        id: 'id-global:subdl.ptbr',
+        addonKey: 'global:subdl.ptbr',
+        manifestUrlEnc: 'aes256:existing',
+        manifestHost: 'subdl.example.test',
+        manifestCache: { id: 'subdl.ptbr', version: '1.0.0', name: 'SubDL', types: ['movie'], resources: ['subtitles'], catalogs: [] },
+        isBlocked: false,
+      });
+      await defaultAddons.syncDefaults();
+      expect(store.get('global:subdl.ptbr')?.status).toBe('ACTIVE');
+      expect(store.get('global:subdl.ptbr')?.manifestUrlEnc).toBe('aes256:existing');
     });
 
     it('isola falha de um add-on sem derrubar os catálogos ou streams dos demais', async () => {

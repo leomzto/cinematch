@@ -104,7 +104,7 @@ public class MainActivity extends BridgeActivity {
                     getResources().getDisplayMetrics().widthPixels,
                     getResources().getDisplayMetrics().heightPixels
                 );
-                int tvScale = Math.min(150, Math.max(100, Math.round(widthPx * 100f / 1280f)));
+                int tvScale = Math.min(300, Math.max(100, Math.round(widthPx * 100f / 1280f)));
                 webView.setInitialScale(tvScale);
             }
             settings.setSupportZoom(false);
@@ -266,7 +266,9 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
-                lp.screenBrightness = Math.max(0.05f, Math.min(1.0f, level));
+                lp.screenBrightness = level < 0f
+                    ? android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    : Math.max(0.05f, Math.min(1.0f, level));
                 getWindow().setAttributes(lp);
             });
         }
@@ -359,7 +361,13 @@ public class MainActivity extends BridgeActivity {
                 intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Fale o nome do filme ou série");
                 startActivityForResult(intent, 4201);
             } catch (Throwable ignored) {
-                // Dispositivo sem reconhecimento de voz nativo
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    WebView wv = getBridge().getWebView();
+                    wv.post(() -> wv.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('claquet:tv-voice-unavailable'));",
+                        null
+                    ));
+                }
             }
         });
     }
@@ -401,34 +409,30 @@ public class MainActivity extends BridgeActivity {
     public void onStop() {
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if ("tv".equals(BuildConfig.FLAVOR) && webView != null) {
-            webView.post(() -> {
-                try {
-                    if (!isDestroyed() && webView.isAttachedToWindow()) {
-                        if (isFinishing()) {
-                            webView.onPause();
-                        } else {
-                            // Do NOT call webView.onPause() on TV background/screensaver:
-                            // keeping WebView media state intact avoids losing currentTime or resetting to 0:00.
-                            webView.evaluateJavascript(
-                                "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));"
-                                    + "window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));",
-                                null
-                            );
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            });
-        } else if (webView != null) {
-            webView.post(() -> {
-                try {
-                    if (!isDestroyed() && webView.isAttachedToWindow()) {
+            try {
+                if (!isDestroyed() && webView.isAttachedToWindow()) {
+                    if (isFinishing()) {
+                        webView.onPause();
+                    } else {
+                        // Do NOT call webView.onPause() on TV background/screensaver:
+                        // keeping WebView media state intact avoids losing currentTime or resetting to 0:00.
                         webView.evaluateJavascript(
-                            "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
+                            "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));"
+                                + "window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));",
                             null
                         );
                     }
-                } catch (Throwable ignored) {}
-            });
+                }
+            } catch (Throwable ignored) {}
+        } else if (webView != null) {
+            try {
+                if (!isDestroyed() && webView.isAttachedToWindow()) {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));",
+                        null
+                    );
+                }
+            } catch (Throwable ignored) {}
         }
         super.onStop();
         try {
@@ -595,6 +599,9 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void handleAppLinkIntent(Intent intent) {
+        if ("tv".equals(BuildConfig.FLAVOR)) {
+            return;
+        }
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
             return;
         }

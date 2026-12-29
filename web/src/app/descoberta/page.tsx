@@ -141,6 +141,7 @@ export default function DescobertaPage() {
   const deckIdsRef = useRef<Set<number>>(new Set());
   const interactedIdsRef = useRef<Set<number>>(new Set());
   const swipingRef = useRef(false);
+  const inFlightSwipeRef = useRef<Promise<void> | null>(null);
 
   // Swipe gesture toggle (persisted per browser, available on both Mobile & PC)
   const [swipeEnabled, setSwipeEnabled] = useState(true);
@@ -586,7 +587,9 @@ export default function DescobertaPage() {
         setPromptRatingValue(current.userState?.rating ?? null);
       }
 
-      void (async () => {
+      const swipeEpoch = filtersEpochRef.current;
+        let swipePromise: Promise<void> | null = null;
+      swipePromise = (async () => {
         try {
           const res = (await swipeDiscovery({ contentId: current.id, action })) as {
             canUndo?: boolean;
@@ -618,9 +621,11 @@ export default function DescobertaPage() {
             setPromptRatingValue(current.userState?.rating ?? null);
           }
         } catch (err) {
-          // Rollback otimista em caso de erro
+          // Rollback otimista em caso de erro (somente se o epoch dos filtros não mudou)
           interactedIdsRef.current.delete(current.id);
-          setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+          if (swipeEpoch === filtersEpochRef.current) {
+            setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+          }
           setRatingPromptItem((prev) => (prev?.id === current.id ? null : prev));
           setUndoCount((prev) => Math.max(0, prev - 1));
           hideUndoToast();
@@ -630,8 +635,13 @@ export default function DescobertaPage() {
               ? err.message
               : 'Não foi possível registrar sua escolha. Tente novamente.',
           );
+        } finally {
+          if (inFlightSwipeRef.current === swipePromise) {
+            inFlightSwipeRef.current = null;
+          }
         }
       })();
+      inFlightSwipeRef.current = swipePromise;
     },
     [
       topCard,
@@ -666,7 +676,9 @@ export default function DescobertaPage() {
       showUndoToast();
       resetDragState(false);
 
-      void (async () => {
+      const swipeEpoch = filtersEpochRef.current;
+      let ratePromise: Promise<void> | null = null;
+      ratePromise = (async () => {
         try {
           const res = (await swipeDiscovery({
             contentId: current.id,
@@ -689,7 +701,9 @@ export default function DescobertaPage() {
           }
         } catch (err) {
           interactedIdsRef.current.delete(current.id);
-          setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+          if (swipeEpoch === filtersEpochRef.current) {
+            setDeck((prev) => [current, ...prev.filter((item) => item.id !== current.id)]);
+          }
           setUndoCount((prev) => Math.max(0, prev - 1));
           hideUndoToast();
           setFeedback(null);
@@ -698,8 +712,13 @@ export default function DescobertaPage() {
               ? err.message
               : 'Não foi possível salvar sua avaliação. Tente novamente.',
           );
+        } finally {
+          if (inFlightSwipeRef.current === ratePromise) {
+            inFlightSwipeRef.current = null;
+          }
         }
       })();
+      inFlightSwipeRef.current = ratePromise;
     },
     [topCard, swiping, isAuthenticated, undoCount, resetDragState, showUndoToast, hideUndoToast],
   );
@@ -711,6 +730,9 @@ export default function DescobertaPage() {
     setError(null);
     setFeedback(null);
     try {
+      if (inFlightSwipeRef.current) {
+        await inFlightSwipeRef.current.catch(() => undefined);
+      }
       const res = await undoDiscovery();
       const remaining = Math.max(0, undoCount - 1);
       setUndoCount(remaining);

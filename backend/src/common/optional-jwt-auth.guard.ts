@@ -32,30 +32,41 @@ export class OptionalJwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = extractBearerToken(request.headers.authorization);
     if (!token) {
-      const tvHeader = request.headers['x-claquet-tv-token'];
-      const tvToken = Array.isArray(tvHeader) ? tvHeader[0] : tvHeader;
-      const tvPayload = verifyTvSessionTokenPayload(tvToken);
-      if (tvPayload) {
-        const revokedRemote = await this.redis?.get(`tv:revoked:${tvPayload.jti}`);
-        if (revokedRemote === '1') {
-          request.user = undefined;
-          return true;
+      try {
+        const tvHeader = request.headers['x-claquet-tv-token'];
+        const tvToken = Array.isArray(tvHeader) ? tvHeader[0] : tvHeader;
+        const tvPayload = verifyTvSessionTokenPayload(tvToken);
+        if (tvPayload) {
+          const revokedRemote = await this.redis?.get(`tv:revoked:${tvPayload.jti}`);
+          if (revokedRemote === '1') {
+            request.user = undefined;
+            return true;
+          }
+          const dbUser = await this.prisma.user.findUnique({
+            where: { id: tvPayload.sub },
+            select: {
+              id: true,
+              email: true,
+              clerkUserId: true,
+              externalAuthUnlinkedAt: true,
+            },
+          });
+          if (dbUser && dbUser.clerkUserId && dbUser.externalAuthUnlinkedAt === null) {
+            request.user = {
+              id: dbUser.id,
+              email: dbUser.email,
+              clerkUserId: dbUser.clerkUserId,
+              tokenExp: tvPayload.exp,
+              authMethod: 'tv',
+              tvJti: tvPayload.jti,
+            };
+            return true;
+          }
         }
-        const dbUser = await this.prisma.user.findUnique({
-          where: { id: tvPayload.sub },
-          select: { id: true, email: true, clerkUserId: true },
-        });
-        if (dbUser) {
-          request.user = {
-            id: dbUser.id,
-            email: dbUser.email,
-            clerkUserId: dbUser.clerkUserId ?? undefined,
-            tokenExp: tvPayload.exp,
-            authMethod: 'tv',
-            tvJti: tvPayload.jti,
-          };
-          return true;
-        }
+      } catch (err) {
+        this.logger.debug(
+          `TV token opcional ignorado: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
       request.user = undefined;
       return true;

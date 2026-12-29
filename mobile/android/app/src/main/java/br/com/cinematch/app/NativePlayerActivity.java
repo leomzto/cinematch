@@ -1,13 +1,18 @@
 package br.com.cinematch.app;
 
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,11 +28,13 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
@@ -123,6 +130,31 @@ public class NativePlayerActivity extends AppCompatActivity {
     private boolean osdVisible = true;
     private boolean resultDelivered = false;
     private boolean vlcSubtitlesAttached = false;
+    private boolean vlcViewsDetached = false;
+    @Nullable private AlertDialog activeDialog = null;
+    @Nullable private AudioManager audioManager = null;
+    @Nullable private AudioFocusRequest vlcAudioFocusRequest = null;
+    private boolean noisyReceiverRegistered = false;
+    private long pendingDpadSeekTargetMs = -1L;
+
+    private final AudioManager.OnAudioFocusChangeListener vlcAudioFocusListener = focusChange -> {
+        if (
+            focusChange == AudioManager.AUDIOFOCUS_LOSS ||
+            focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
+            focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+        ) {
+            runOnUiThread(this::pauseIfPlaying);
+        }
+    };
+
+    private final BroadcastReceiver noisyAudioReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                pauseIfPlaying();
+            }
+        }
+    };
 
     // Engines
     @Nullable private ExoPlayer exoPlayer;
@@ -152,6 +184,13 @@ public class NativePlayerActivity extends AppCompatActivity {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable hideOsdRunnable = this::hideOsd;
+    private final Runnable dpadSeekRunnable = () -> {
+        if (pendingDpadSeekTargetMs >= 0L) {
+            long target = pendingDpadSeekTargetMs;
+            pendingDpadSeekTargetMs = -1L;
+            seekToPosition(target);
+        }
+    };
     private final Runnable progressPollRunnable = new Runnable() {
         @Override
         public void run() {
@@ -174,7 +213,31 @@ public class NativePlayerActivity extends AppCompatActivity {
         getWindow().getDecorView().setBackgroundColor(Color.BLACK);
         applyImmersiveMode();
 
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (osdVisible) {
+                    hideOsd();
+                } else {
+                    finishWithResult();
+                }
+            }
+        });
+
         parseIntentExtras(getIntent());
+        if (savedInstanceState != null) {
+            long savedPos = savedInstanceState.getLong("lastKnownPositionMs", -1L);
+            if (savedPos >= 0L) {
+                pendingSeekMs = savedPos;
+                lastKnownPositionMs = savedPos;
+            }
+            String savedEngine = savedInstanceState.getString("activeEngine");
+            if (ENGINE_LIBVLC.equalsIgnoreCase(savedEngine) || ENGINE_EXOPLAYER.equalsIgnoreCase(savedEngine)) {
+                activeEngine = savedEngine;
+            }
+        }
         if (TextUtils.isEmpty(streamUrl)) {
             Toast.makeText(this, "URL de reproducao invalida.", Toast.LENGTH_SHORT).show();
             finishWithResult();
@@ -228,8 +291,11 @@ public class NativePlayerActivity extends AppCompatActivity {
                 while (keys.hasNext()) {
                     String k = keys.next();
                     String v = obj.optString(k, "");
-                    if (!TextUtils.isEmpty(k) && !TextUtils.isEmpty(v)) {
-                        requestHeaders.put(k, v);
+                    if (k == null || v == null) continue;
+                    String cleanKey = k.replace("\r", "").replace("\n", "").trim();
+                    String cleanVal = v.replace("\r", "").replace("\n", "").trim();
+                    if (!cleanKey.isEmpty() && !cleanVal.isEmpty()) {
+                        requestHeaders.put(cleanKey, cleanVal);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -386,6 +452,12 @@ public class NativePlayerActivity extends AppCompatActivity {
                 if (fromUser && lastKnownDurationMs > 0L) {
                     long targetMs = (long) ((progress / 1000.0) * lastKnownDurationMs);
                     txtCurrentTime.setText(formatTime(targetMs));
+                    if (!isUserSeeking) {
+                        pendingDpadSeekTargetMs = targetMs;
+                        mainHandler.removeCallbacks(dpadSeekRunnable);
+                        mainHandler.postDelayed(dpadSeekRunnable, 250L);
+                        resetOsdHideTimer();
+                    }
                 }
             }
 
@@ -417,15 +489,23 @@ public class NativePlayerActivity extends AppCompatActivity {
         bottomBar.addView(seekRow);
 
         // Controls Row
-        LinearLayout controlsRow = new LinearLayout(this);
-        controlsRow.setOrientation(LinearLayout.HORIZONTAL);
-        controlsRow.setGravity(Gravity.CENTER);
+        HorizontalScrollView controlsScroll = new HorizontalScrollView(this);
+        controlsScroll.setHorizontalScrollBarEnabled(false);
+        controlsScroll.setFillViewport(true);
         LinearLayout.LayoutParams controlsLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         );
         controlsLp.topMargin = dp(12);
-        controlsRow.setLayoutParams(controlsLp);
+        controlsScroll.setLayoutParams(controlsLp);
+
+        LinearLayout controlsRow = new LinearLayout(this);
+        controlsRow.setOrientation(LinearLayout.HORIZONTAL);
+        controlsRow.setGravity(Gravity.CENTER);
+        controlsRow.setLayoutParams(new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
 
         btnRewind = createOsdButton("-15s", false);
         btnRewind.setOnClickListener(v -> {
@@ -470,7 +550,8 @@ public class NativePlayerActivity extends AppCompatActivity {
         addControlWithMargin(controlsRow, btnSubtitles, dp(6));
         addControlWithMargin(controlsRow, btnSwitchEngine, dp(6));
 
-        bottomBar.addView(controlsRow);
+        controlsScroll.addView(controlsRow);
+        bottomBar.addView(controlsScroll);
         osdOverlay.addView(bottomBar);
         rootLayout.addView(osdOverlay);
 
@@ -588,6 +669,8 @@ public class NativePlayerActivity extends AppCompatActivity {
         exoPlayer = new ExoPlayer.Builder(this, renderersFactory)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(new DefaultMediaSourceFactory(dataSourceFactory))
+            .setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
             .build();
 
         exoPlayerView.setPlayer(exoPlayer);
@@ -621,9 +704,7 @@ public class NativePlayerActivity extends AppCompatActivity {
                             lastKnownDurationMs = dur;
                         }
                         if (pendingSeekMs > 0L) {
-                            long target = pendingSeekMs;
                             pendingSeekMs = 0L;
-                            exoPlayer.seekTo(target);
                         }
                     }
                     updatePlayPauseLabel();
@@ -673,7 +754,11 @@ public class NativePlayerActivity extends AppCompatActivity {
         };
 
         exoPlayer.addListener(exoListener);
-        exoPlayer.setMediaItem(itemBuilder.build());
+        if (pendingSeekMs > 0L) {
+            exoPlayer.setMediaItem(itemBuilder.build(), pendingSeekMs);
+        } else {
+            exoPlayer.setMediaItem(itemBuilder.build());
+        }
         exoPlayer.prepare();
         exoPlayer.setPlayWhenReady(true);
     }
@@ -697,9 +782,14 @@ public class NativePlayerActivity extends AppCompatActivity {
             options.add("--audio-time-stretch");
 
             libVlc = new LibVLC(this, options);
+            String uaHeader = findHeaderIgnoreCase("User-Agent");
+            libVlc.setUserAgent("Claquet", uaHeader != null ? uaHeader : BuildConfig.VERSION_NAME);
             vlcMediaPlayer = new MediaPlayer(libVlc);
             vlcMediaPlayer.attachViews(vlcVideoLayout, null, true, false);
+            vlcViewsDetached = false;
             vlcMediaPlayer.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT);
+            requestVlcAudioFocus();
+            registerNoisyReceiver();
 
             vlcMediaPlayer.setEventListener(event -> {
                 switch (event.type) {
@@ -748,7 +838,7 @@ public class NativePlayerActivity extends AppCompatActivity {
                         break;
                     case MediaPlayer.Event.TimeChanged:
                         long t = event.getTimeChanged();
-                        if (t >= 0L) {
+                        if (t >= 0L && pendingSeekMs <= 0L) {
                             lastKnownPositionMs = t;
                         }
                         break;
@@ -788,11 +878,13 @@ public class NativePlayerActivity extends AppCompatActivity {
             Media media = new Media(libVlc, Uri.parse(streamUrl));
             media.setHWDecoderEnabled(true, false);
             media.addOption(":network-caching=1500");
-            if (requestHeaders.containsKey("User-Agent")) {
-                media.addOption(":http-user-agent=" + requestHeaders.get("User-Agent"));
+            String uaOpt = findHeaderIgnoreCase("User-Agent");
+            if (uaOpt != null) {
+                media.addOption(":http-user-agent=" + uaOpt);
             }
-            if (requestHeaders.containsKey("Referer")) {
-                media.addOption(":http-referrer=" + requestHeaders.get("Referer"));
+            String refOpt = findHeaderIgnoreCase("Referer");
+            if (refOpt != null) {
+                media.addOption(":http-referrer=" + refOpt);
             }
             vlcMediaPlayer.setMedia(media);
             media.release();
@@ -822,15 +914,20 @@ public class NativePlayerActivity extends AppCompatActivity {
     }
 
     private void releaseLibVlc() {
+        unregisterNoisyReceiver();
+        abandonVlcAudioFocus();
         if (vlcMediaPlayer != null) {
             try {
                 vlcMediaPlayer.setEventListener(null);
                 vlcMediaPlayer.stop();
-                vlcMediaPlayer.detachViews();
+                if (!vlcViewsDetached) {
+                    vlcMediaPlayer.detachViews();
+                }
                 vlcMediaPlayer.release();
             } catch (Throwable ignored) {}
             vlcMediaPlayer = null;
         }
+        vlcViewsDetached = false;
         if (libVlc != null) {
             try {
                 libVlc.release();
@@ -841,6 +938,9 @@ public class NativePlayerActivity extends AppCompatActivity {
     }
 
     private long getCurrentPositionMs() {
+        if (pendingSeekMs > 0L) {
+            return Math.max(0L, lastKnownPositionMs);
+        }
         if (ENGINE_EXOPLAYER.equals(activeEngine) && exoPlayer != null) {
             long pos = exoPlayer.getCurrentPosition();
             if (pos >= 0L) {
@@ -1032,7 +1132,8 @@ public class NativePlayerActivity extends AppCompatActivity {
                 return;
             }
 
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            dismissActiveDialog();
+            activeDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Faixa de Áudio (ExoPlayer)")
                 .setSingleChoiceItems(labels.toArray(new String[0]), selectedIndex, (dialog, which) -> {
                     if (exoPlayer != null && which >= 0 && which < groups.size()) {
@@ -1045,7 +1146,9 @@ public class NativePlayerActivity extends AppCompatActivity {
                     dialog.dismiss();
                 })
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+            activeDialog.setOnDismissListener(d -> applyImmersiveMode());
+            activeDialog.show();
             return;
         }
 
@@ -1066,7 +1169,8 @@ public class NativePlayerActivity extends AppCompatActivity {
                     checked = i;
                 }
             }
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            dismissActiveDialog();
+            activeDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Faixa de Áudio (libVLC)")
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     if (vlcMediaPlayer != null && which >= 0 && which < ids.length) {
@@ -1075,7 +1179,9 @@ public class NativePlayerActivity extends AppCompatActivity {
                     dialog.dismiss();
                 })
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+            activeDialog.setOnDismissListener(d -> applyImmersiveMode());
+            activeDialog.show();
         }
     }
 
@@ -1110,7 +1216,8 @@ public class NativePlayerActivity extends AppCompatActivity {
             }
             if (selectedIndex < 0) selectedIndex = 0;
 
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            dismissActiveDialog();
+            activeDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Legendas (ExoPlayer)")
                 .setSingleChoiceItems(labels.toArray(new String[0]), selectedIndex, (dialog, which) -> {
                     if (exoPlayer != null) {
@@ -1129,7 +1236,9 @@ public class NativePlayerActivity extends AppCompatActivity {
                     dialog.dismiss();
                 })
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+            activeDialog.setOnDismissListener(d -> applyImmersiveMode());
+            activeDialog.show();
             return;
         }
 
@@ -1152,7 +1261,8 @@ public class NativePlayerActivity extends AppCompatActivity {
                     checked = i;
                 }
             }
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            dismissActiveDialog();
+            activeDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Legendas (libVLC)")
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     if (vlcMediaPlayer != null && which >= 0 && which < ids.length) {
@@ -1161,7 +1271,9 @@ public class NativePlayerActivity extends AppCompatActivity {
                     dialog.dismiss();
                 })
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+            activeDialog.setOnDismissListener(d -> applyImmersiveMode());
+            activeDialog.show();
         }
     }
 
@@ -1174,7 +1286,8 @@ public class NativePlayerActivity extends AppCompatActivity {
         };
         int checked = ENGINE_LIBVLC.equals(activeEngine) ? 1 : 0;
 
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        dismissActiveDialog();
+        activeDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Escolher Player")
             .setSingleChoiceItems(options, checked, (dialog, which) -> {
                 dialog.dismiss();
@@ -1190,7 +1303,9 @@ public class NativePlayerActivity extends AppCompatActivity {
                 }
             })
             .setNegativeButton("Cancelar", null)
-            .show();
+            .create();
+        activeDialog.setOnDismissListener(d -> applyImmersiveMode());
+        activeDialog.show();
     }
 
     private void launchExternalPlayer(long resumePosMs) {
@@ -1351,6 +1466,39 @@ public class NativePlayerActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        if (ENGINE_LIBVLC.equals(activeEngine) && vlcMediaPlayer != null && vlcVideoLayout != null && vlcViewsDetached) {
+            try {
+                vlcMediaPlayer.attachViews(vlcVideoLayout, null, true, false);
+                vlcViewsDetached = false;
+                if (lastKnownPositionMs > 0L) {
+                    vlcMediaPlayer.setTime(lastKnownPositionMs);
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (ENGINE_LIBVLC.equals(activeEngine) && vlcMediaPlayer != null && !vlcViewsDetached) {
+            try {
+                getCurrentPositionMs();
+                vlcMediaPlayer.detachViews();
+                vlcViewsDetached = true;
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putLong("lastKnownPositionMs", getCurrentPositionMs());
+        outState.putString("activeEngine", activeEngine);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         applyImmersiveMode();
@@ -1360,6 +1508,7 @@ public class NativePlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        dismissActiveDialog();
         mainHandler.removeCallbacksAndMessages(null);
         releaseExoPlayer();
         releaseLibVlc();
@@ -1367,6 +1516,84 @@ public class NativePlayerActivity extends AppCompatActivity {
             evictPreDownloadIfCompleted();
         }
         super.onDestroy();
+    }
+
+    private void dismissActiveDialog() {
+        if (activeDialog != null) {
+            try {
+                if (activeDialog.isShowing()) {
+                    activeDialog.dismiss();
+                }
+            } catch (Throwable ignored) {}
+            activeDialog = null;
+        }
+    }
+
+    @Nullable
+    private String findHeaderIgnoreCase(String name) {
+        for (Map.Entry<String, String> entry : requestHeaders.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(name)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    private void requestVlcAudioFocus() {
+        if (audioManager == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vlcAudioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .build())
+                    .setOnAudioFocusChangeListener(vlcAudioFocusListener)
+                    .build();
+                audioManager.requestAudioFocus(vlcAudioFocusRequest);
+            } else {
+                audioManager.requestAudioFocus(
+                    vlcAudioFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN
+                );
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void abandonVlcAudioFocus() {
+        if (audioManager == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vlcAudioFocusRequest != null) {
+                audioManager.abandonAudioFocusRequest(vlcAudioFocusRequest);
+                vlcAudioFocusRequest = null;
+            } else {
+                audioManager.abandonAudioFocus(vlcAudioFocusListener);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void registerNoisyReceiver() {
+        if (!noisyReceiverRegistered) {
+            try {
+                IntentFilter filter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(noisyAudioReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                } else {
+                    registerReceiver(noisyAudioReceiver, filter);
+                }
+                noisyReceiverRegistered = true;
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void unregisterNoisyReceiver() {
+        if (noisyReceiverRegistered) {
+            try {
+                unregisterReceiver(noisyAudioReceiver);
+            } catch (Throwable ignored) {}
+            noisyReceiverRegistered = false;
+        }
     }
 
     private boolean isLocalStream() {

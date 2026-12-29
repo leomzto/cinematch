@@ -28,8 +28,12 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -79,7 +83,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
             return;
         }
         String trimmedUrl = apkUrl.trim();
-        if (!isAllowedApkUrl(trimmedUrl)) {
+        if (!isAllowedApkUrlSyntax(trimmedUrl)) {
             call.reject("URL do APK não autorizada. Apenas releases oficiais HTTPS são permitidas.");
             return;
         }
@@ -152,7 +156,7 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 sha = prefs.getString(KEY_PENDING_SHA256, null);
             } catch (Exception ignored) {}
         }
-        if (url == null || !isAllowedApkUrl(url) || sha == null || sha.trim().isEmpty()) {
+        if (url == null || !isAllowedApkUrlSyntax(url) || sha == null || !sha.trim().matches("^[0-9a-fA-F]{64}$")) {
             return;
         }
         clearPendingUpdate(appContext);
@@ -181,16 +185,17 @@ public class ClaquetUpdaterPlugin extends Plugin {
             if (call != null) call.reject("Contexto indisponível.");
             return;
         }
-        if (apkUrl == null || !isAllowedApkUrl(apkUrl.trim())) {
+        if (apkUrl == null || !isAllowedApkUrlSyntax(apkUrl.trim())) {
             String msg = "URL do APK não autorizada. Apenas releases oficiais HTTPS são permitidas.";
             emitProgress(webView, listener, 0, "error", msg);
             if (call != null) call.reject(msg);
             return;
         }
         String normalizedSha256 = expectedSha256 != null ? expectedSha256.trim() : "";
-        if (normalizedSha256.isEmpty()) {
-            emitProgress(webView, listener, 0, "error", "SHA-256 obrigatório para atualizar o aplicativo.");
-            if (call != null) call.reject("SHA-256 obrigatório para atualizar o aplicativo.");
+        if (!normalizedSha256.matches("^[0-9a-fA-F]{64}$")) {
+            String msg = "SHA-256 inválido ou ausente (esperado 64 caracteres hexadecimais).";
+            emitProgress(webView, listener, 0, "error", msg);
+            if (call != null) call.reject(msg);
             return;
         }
         final Activity activeActivity = context instanceof Activity ? (Activity) context : null;
@@ -213,18 +218,12 @@ public class ClaquetUpdaterPlugin extends Plugin {
             try {
                 emitProgress(webView, listener, 0, "downloading", null);
 
-                File externalDownloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                File cacheUpdatesDir = new File(appContext.getCacheDir(), "updates");
-                File updatesDir = externalDownloadsDir != null ? externalDownloadsDir : cacheUpdatesDir;
+                File updatesDir = new File(appContext.getCacheDir(), "updates");
                 if (!updatesDir.exists() && !updatesDir.mkdirs()) {
-                    updatesDir = cacheUpdatesDir;
-                    if (!updatesDir.exists()) {
-                        updatesDir.mkdirs();
-                    }
+                    throw new IllegalStateException("Não foi possível criar diretório de atualizações.");
                 }
                 cleanupOldApks(appContext.getCacheDir());
-                cleanupOldApks(cacheUpdatesDir);
-                cleanupOldApks(externalDownloadsDir);
+                cleanupOldApks(updatesDir);
 
                 apkFile = new File(updatesDir, "claquet-update-" + System.currentTimeMillis() + ".apk");
 
@@ -452,40 +451,67 @@ public class ClaquetUpdaterPlugin extends Plugin {
         return false;
     }
 
-    private static boolean isAllowedApkUrl(String rawUrl) {
+    private static boolean isAllowedApkUrlSyntax(String rawUrl) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
         try {
             URI uri = URI.create(rawUrl.trim());
             String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
             String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
-            String path = uri.getPath() != null ? uri.getPath() : "";
+            String path = uri.normalize().getPath() != null ? uri.normalize().getPath() : "";
             if (!"https".equals(scheme) || host.isEmpty()) return false;
             if (host.equals("github.com")) {
-                if (!path.startsWith("/leomzto/cinematch/releases/download/")) return false;
-            } else if (
-                !host.equals("objects.githubusercontent.com") &&
-                !host.equals("release-assets.githubusercontent.com") &&
-                !host.equals("cinematch-azure.vercel.app")
-            ) {
-                return false;
+                return path.startsWith("/leomzto/cinematch/releases/download/");
             }
-            InetAddress[] addrs = InetAddress.getAllByName(host);
-            if (addrs == null || addrs.length == 0) return false;
-            for (InetAddress addr : addrs) {
-                if (
-                    addr.isLoopbackAddress() ||
-                    addr.isLinkLocalAddress() ||
-                    addr.isAnyLocalAddress() ||
-                    addr.isMulticastAddress() ||
-                    addr.isSiteLocalAddress()
-                ) {
-                    return false;
-                }
-            }
-            return true;
+            return (
+                host.equals("objects.githubusercontent.com") ||
+                host.equals("release-assets.githubusercontent.com") ||
+                host.equals("cinematch-azure.vercel.app")
+            );
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private static boolean isDisallowedAddress(InetAddress addr) {
+        if (addr == null) return true;
+        if (
+            addr.isLoopbackAddress() ||
+            addr.isLinkLocalAddress() ||
+            addr.isAnyLocalAddress() ||
+            addr.isMulticastAddress() ||
+            addr.isSiteLocalAddress()
+        ) {
+            return true;
+        }
+        byte[] bytes = addr.getAddress();
+        if (bytes.length == 4) {
+            int b0 = bytes[0] & 0xFF;
+            int b1 = bytes[1] & 0xFF;
+            // CGNAT 100.64.0.0/10
+            if (b0 == 100 && (b1 & 0xC0) == 64) {
+                return true;
+            }
+        } else if (bytes.length == 16) {
+            int b0 = bytes[0] & 0xFF;
+            // IPv6 ULA fc00::/7
+            if ((b0 & 0xFE) == 0xFC) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static InetAddress resolveAndValidateHost(String host) throws Exception {
+        InetAddress[] addrs = InetAddress.getAllByName(host);
+        if (addrs == null || addrs.length == 0) {
+            throw new IllegalArgumentException("Host de atualização não resolvido: " + host);
+        }
+        for (InetAddress addr : addrs) {
+            if (isDisallowedAddress(addr)) {
+                throw new IllegalArgumentException("Endereço IP de atualização não permitido.");
+            }
+        }
+        return addrs[0];
     }
 
     private static Set<String> collectSignatureDigests(PackageInfo info) throws Exception {
@@ -539,11 +565,62 @@ public class ClaquetUpdaterPlugin extends Plugin {
     private static HttpURLConnection openWithRedirects(String startUrl, int maxRedirects) throws Exception {
         String currentUrl = startUrl;
         for (int i = 0; i <= maxRedirects; i++) {
-            if (!isAllowedApkUrl(currentUrl)) {
+            if (!isAllowedApkUrlSyntax(currentUrl)) {
                 throw new IllegalArgumentException("URL ou redirect de atualização não autorizado.");
             }
             URL url = new URL(currentUrl);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            final String host = url.getHost();
+            final InetAddress pinnedAddr = resolveAndValidateHost(host);
+            final int port = url.getPort() > 0 ? url.getPort() : 443;
+
+            HttpsURLConnection conn = (HttpsURLConnection) url.openConnection();
+            final SSLSocketFactory defaultFactory = conn.getSSLSocketFactory();
+            conn.setSSLSocketFactory(new SSLSocketFactory() {
+                @Override
+                public String[] getDefaultCipherSuites() {
+                    return defaultFactory.getDefaultCipherSuites();
+                }
+
+                @Override
+                public String[] getSupportedCipherSuites() {
+                    return defaultFactory.getSupportedCipherSuites();
+                }
+
+                @Override
+                public Socket createSocket(Socket s, String h, int p, boolean autoClose) throws java.io.IOException {
+                    return defaultFactory.createSocket(s, h, p, autoClose);
+                }
+
+                @Override
+                public Socket createSocket(String h, int p) throws java.io.IOException {
+                    Socket raw = new Socket();
+                    raw.connect(new InetSocketAddress(pinnedAddr, port), CONNECT_TIMEOUT_MS);
+                    return defaultFactory.createSocket(raw, host, port, true);
+                }
+
+                @Override
+                public Socket createSocket(String h, int p, InetAddress localHost, int localPort) throws java.io.IOException {
+                    Socket raw = new Socket();
+                    raw.bind(new InetSocketAddress(localHost, localPort));
+                    raw.connect(new InetSocketAddress(pinnedAddr, port), CONNECT_TIMEOUT_MS);
+                    return defaultFactory.createSocket(raw, host, port, true);
+                }
+
+                @Override
+                public Socket createSocket(InetAddress address, int p) throws java.io.IOException {
+                    Socket raw = new Socket();
+                    raw.connect(new InetSocketAddress(pinnedAddr, port), CONNECT_TIMEOUT_MS);
+                    return defaultFactory.createSocket(raw, host, port, true);
+                }
+
+                @Override
+                public Socket createSocket(InetAddress address, int p, InetAddress localAddress, int localPort) throws java.io.IOException {
+                    Socket raw = new Socket();
+                    raw.bind(new InetSocketAddress(localAddress, localPort));
+                    raw.connect(new InetSocketAddress(pinnedAddr, port), CONNECT_TIMEOUT_MS);
+                    return defaultFactory.createSocket(raw, host, port, true);
+                }
+            });
             conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -653,8 +730,8 @@ public class ClaquetUpdaterPlugin extends Plugin {
                 return;
             }
             String normalized = expectedSha256 != null ? expectedSha256.trim() : "";
-            if (normalized.isEmpty()) {
-                emitProgress(webView, null, 0, "error", "SHA-256 obrigatório para atualizar o aplicativo.");
+            if (!normalized.matches("^[0-9a-fA-F]{64}$")) {
+                emitProgress(webView, null, 0, "error", "SHA-256 inválido ou ausente para atualizar o aplicativo.");
                 return;
             }
             startDownloadAndInstall(context, apkUrl, normalized, webView, null, null);

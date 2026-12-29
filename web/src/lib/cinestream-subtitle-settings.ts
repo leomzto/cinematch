@@ -231,10 +231,10 @@ export type SourceProbeStatus = 'ok' | 'broken' | 'unknown';
  */
 export async function probeStreamSource(
   source: CinestreamSource,
-  signal: AbortSignal,
+  signal?: AbortSignal,
   timeoutMs = 4500,
 ): Promise<SourceProbeStatus> {
-  if (signal.aborted) return 'unknown';
+  if (signal?.aborted) return 'unknown';
   if (source.format === 'IFRAME') return 'ok';
   if (!source.url || !/^https?:\/\/|^\//i.test(source.url)) return 'broken';
 
@@ -244,15 +244,15 @@ export async function probeStreamSource(
   }
 
   if (source.format === 'HLS' || source.format === 'DASH') {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const onAbort = () => controller.abort();
-    signal.addEventListener('abort', onAbort, { once: true });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => controller?.abort(), timeoutMs);
+    const onAbort = () => controller?.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     try {
       const res = await fetch(source.url, {
         method: 'GET',
-        signal: controller.signal,
+        signal: controller?.signal ?? signal,
       });
       if (!res.ok) return 'broken';
       const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
@@ -281,10 +281,10 @@ export async function probeStreamSource(
       if (source.format === 'DASH' && !/<MPD/i.test(headText)) return 'broken';
       return 'ok';
     } catch {
-      return signal.aborted ? 'unknown' : 'broken';
+      return signal?.aborted || controller?.signal.aborted ? 'unknown' : 'broken';
     } finally {
       clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
+      signal?.removeEventListener('abort', onAbort);
     }
   }
 
@@ -302,7 +302,7 @@ export async function probeStreamSource(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
+      signal?.removeEventListener('abort', onAbort);
       video.onloadedmetadata = null;
       video.onerror = null;
       try {
@@ -315,9 +315,9 @@ export async function probeStreamSource(
     };
 
     const onAbort = () => finish('unknown');
-    const timer = setTimeout(() => finish('broken'), timeoutMs);
+    const timer = setTimeout(() => finish('unknown'), timeoutMs);
 
-    signal.addEventListener('abort', onAbort, { once: true });
+    signal?.addEventListener('abort', onAbort, { once: true });
     video.onloadedmetadata = () => finish('ok');
     video.onerror = () => finish('broken');
     video.src = source.url;

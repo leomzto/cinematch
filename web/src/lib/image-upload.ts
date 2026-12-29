@@ -45,7 +45,7 @@ export async function compressImageFile(
     return rawDataUrl;
   }
 
-  return new Promise<string>((resolve) => {
+  return new Promise<string>((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       const ratio = Math.min(
@@ -70,7 +70,7 @@ export async function compressImageFile(
       const output = canvas.toDataURL('image/webp', quality);
       resolve(output.startsWith('data:image/webp') ? output : canvas.toDataURL('image/jpeg', quality));
     };
-    img.onerror = () => resolve(rawDataUrl);
+    img.onerror = () => reject(new Error('Não foi possível carregar a imagem selecionada.'));
     img.src = rawDataUrl;
   });
 }

@@ -1,9 +1,14 @@
 package br.com.cinematch.app;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Environment;
 import androidx.activity.result.ActivityResult;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.util.Locale;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -79,7 +84,7 @@ public class ClaquetPlayerPlugin extends Plugin {
         long durationMs = 0L;
         boolean completed = false;
         String engineUsed = fallbackEngine != null ? fallbackEngine : "exoplayer";
-        boolean returnedProgress = true;
+        boolean returnedProgress = false;
 
         if (data != null) {
             positionMs = data.getLongExtra(NativePlayerActivity.RESULT_POSITION_MS, fallbackStart);
@@ -113,12 +118,58 @@ public class ClaquetPlayerPlugin extends Plugin {
             return;
         }
 
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity indisponivel para abrir player externo.");
+            return;
+        }
+
+        String trimmedUrl = url.trim();
+        Uri parsedUri = Uri.parse(trimmedUrl);
+        String scheme = parsedUri.getScheme() != null ? parsedUri.getScheme().toLowerCase(Locale.ROOT) : "";
+        if (!"http".equals(scheme) && !"https".equals(scheme) && !"file".equals(scheme)) {
+            call.reject("Esquema de URL nao suportado para player externo.");
+            return;
+        }
+
+        Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+        Uri targetUri = parsedUri;
+        if ("file".equals(scheme)) {
+            String path = parsedUri.getPath();
+            if (path == null || path.trim().isEmpty()) {
+                call.reject("Caminho de arquivo invalido.");
+                return;
+            }
+            try {
+                File localFile = new File(path).getCanonicalFile();
+                File extMovies = activity.getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+                File offlineExt = extMovies != null ? new File(extMovies, "claquet_offline").getCanonicalFile() : null;
+                File offlineInt = new File(activity.getFilesDir(), "claquet_offline").getCanonicalFile();
+                String canonicalPath = localFile.getPath();
+                boolean insideOffline =
+                    (offlineExt != null && (canonicalPath.equals(offlineExt.getPath()) || canonicalPath.startsWith(offlineExt.getPath() + File.separator))) ||
+                    (canonicalPath.equals(offlineInt.getPath()) || canonicalPath.startsWith(offlineInt.getPath() + File.separator));
+                if (!insideOffline || !localFile.exists()) {
+                    call.reject("Arquivo local fora do diretorio offline autorizado.");
+                    return;
+                }
+                targetUri = FileProvider.getUriForFile(
+                    activity,
+                    BuildConfig.APPLICATION_ID + ".fileprovider",
+                    localFile
+                );
+                viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Throwable err) {
+                call.reject("Falha ao preparar arquivo local para player externo.");
+                return;
+            }
+        }
+
         String title = call.getString("title", "Claquet");
         long startPositionMs = extractLong(call, "startPositionMs", extractLong(call, "positionMs", 0L));
         int positionInt = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, startPositionMs));
 
-        Intent viewIntent = new Intent(Intent.ACTION_VIEW);
-        viewIntent.setDataAndType(Uri.parse(url.trim()), "video/*");
+        viewIntent.setDataAndType(targetUri, "video/*");
         viewIntent.putExtra("position", positionInt);
         viewIntent.putExtra("title", title != null ? title : "Claquet");
         viewIntent.putExtra("return_result", true);
@@ -128,7 +179,11 @@ public class ClaquetPlayerPlugin extends Plugin {
             viewIntent,
             (title != null && !title.trim().isEmpty()) ? title : "Abrir com player externo"
         );
-        startActivityForResult(call, chooser, "onExternalPlayerResult");
+        try {
+            startActivityForResult(call, chooser, "onExternalPlayerResult");
+        } catch (ActivityNotFoundException err) {
+            call.reject("Nenhum player externo encontrado no dispositivo.");
+        }
     }
 
     @ActivityCallback

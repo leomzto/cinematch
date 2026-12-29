@@ -133,7 +133,7 @@ function MediaCardImpl({
         : 'w-36 sm:w-44 md:w-48';
 
   return (
-    <div className={`relative h-full shrink-0 snap-start ${variant === 'top10' ? 'pl-6 sm:pl-8' : ''}`}>
+    <div className={`group/card relative h-full shrink-0 snap-start ${variant === 'top10' ? 'pl-6 sm:pl-8' : ''}`}>
       {variant === 'top10' && typeof rank === 'number' && (
         <span
           aria-hidden="true"
@@ -293,7 +293,9 @@ function MediaCardImpl({
             {inWatchlist && (
               <span
                 title="Na Minha Lista"
-                className="inline-flex shrink-0 items-center justify-center rounded-md bg-emerald-500/90 p-1 text-white shadow"
+                className={`inline-flex shrink-0 items-center justify-center rounded-md bg-emerald-500/90 p-1 text-white shadow ${
+                  onOpenActions ? 'sm:mr-8' : ''
+                }`}
               >
                 <BookmarkCheck className="h-3 w-3" />
               </span>
@@ -302,13 +304,13 @@ function MediaCardImpl({
 
           {(personalRating !== null || hasPersonalReaction) && (
             <div
-              className={`absolute left-2 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-black/85 px-1.5 py-0.5 text-[10px] font-extrabold text-white ${
+              className={`absolute left-2 inline-flex items-center rounded-md border border-white/15 bg-black/85 px-1.5 py-0.5 text-[10px] font-extrabold text-white ${
                 isContinue ? 'bottom-2.5' : 'bottom-2'
               }`}
             >
               {personalRating !== null && (
-                <span className="inline-flex items-center gap-1 text-amber-300">
-                  <Popcorn className="h-3 w-3 text-amber-400" />
+                <span className={`inline-flex items-center text-amber-300 ${hasPersonalReaction ? 'mr-1.5' : ''}`}>
+                  <Popcorn className="mr-1 h-3 w-3 text-amber-400" />
                   {Number.isInteger(personalRating) ? personalRating : personalRating.toFixed(1)}
                 </span>
               )}
@@ -359,7 +361,7 @@ function MediaCardImpl({
               e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-tv-focusable="true"]'),
             );
           }}
-          className="hidden sm:flex md:opacity-0 md:group-hover:opacity-100 hover:opacity-100 absolute right-2 top-2 z-20 h-7 w-7 touch-manipulation items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md transition hover:bg-[#0064FF]"
+          className="hidden sm:flex md:opacity-0 md:group-hover/card:opacity-100 hover:opacity-100 absolute right-2 top-2 z-20 h-7 w-7 touch-manipulation items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md transition hover:bg-[#0064FF]"
         >
           <MoreVertical className="h-3.5 w-3.5" />
         </button>

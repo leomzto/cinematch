@@ -114,9 +114,45 @@ export async function mountHlsPlayback(opts: MountHlsPlaybackOptions): Promise<v
       });
       const hls = new Hls(hlsConfig);
       hlsRef.current = hls;
-      let recoveredMediaOnce = false;
+      const NETWORK_RETRY_DELAYS = [500, 1500, 3000];
+      let networkRetryCount = 0;
+      let mediaRecoveryStage = 0;
+      let networkRetryTimer: ReturnType<typeof setTimeout> | null = null;
+      let recoveryResetTimer: ReturnType<typeof setTimeout> | null = null;
       let nativeFallbackTried = false;
       let preferredApplied = false;
+
+      const applyNativeStartPosition = () => {
+        if (
+          typeof startPositionSeconds === 'number' &&
+          Number.isFinite(startPositionSeconds) &&
+          startPositionSeconds > 3
+        ) {
+          video.addEventListener(
+            'loadedmetadata',
+            () => {
+              if (isCancelled()) return;
+              try {
+                video.currentTime = startPositionSeconds;
+              } catch {
+                // Ignore early seek error
+              }
+            },
+            { once: true },
+          );
+        }
+      };
+
+      const clearRecoveryTimers = () => {
+        if (networkRetryTimer) {
+          clearTimeout(networkRetryTimer);
+          networkRetryTimer = null;
+        }
+        if (recoveryResetTimer) {
+          clearTimeout(recoveryResetTimer);
+          recoveryResetTimer = null;
+        }
+      };
 
       const syncHlsAudioTracks = () => {
         if (isCancelled()) return;
@@ -163,11 +199,27 @@ export async function mountHlsPlayback(opts: MountHlsPlaybackOptions): Promise<v
         syncHlsAudioTracks();
         onManifestParsed?.();
       });
+      hls.on(Hls.Events.FRAG_BUFFERED, () => {
+        if (isCancelled()) return;
+        if ((networkRetryCount > 0 || mediaRecoveryStage > 0) && !recoveryResetTimer) {
+          recoveryResetTimer = setTimeout(() => {
+            recoveryResetTimer = null;
+            networkRetryCount = 0;
+            mediaRecoveryStage = 0;
+          }, 30_000);
+        }
+      });
+      hls.on(Hls.Events.DESTROYING, clearRecoveryTimers);
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (isCancelled() || !data?.fatal) return;
+        if (recoveryResetTimer) {
+          clearTimeout(recoveryResetTimer);
+          recoveryResetTimer = null;
+        }
         const detailStr = typeof data.details === 'string' ? data.details : '';
         if (detailStr === 'manifestParsingError' && !nativeFallbackTried) {
           nativeFallbackTried = true;
+          clearRecoveryTimers();
           if (hlsRef.current) {
             try {
               hlsRef.current.destroy();
@@ -176,19 +228,49 @@ export async function mountHlsPlayback(opts: MountHlsPlaybackOptions): Promise<v
             }
             hlsRef.current = null;
           }
+          applyNativeStartPosition();
           video.src = url;
           onNativeFallback?.();
           return;
         }
         if (
-          data.type === Hls.ErrorTypes.MEDIA_ERROR &&
-          !recoveredMediaOnce &&
-          typeof hls.recoverMediaError === 'function'
+          data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+          networkRetryCount < NETWORK_RETRY_DELAYS.length &&
+          typeof hls.startLoad === 'function'
         ) {
-          recoveredMediaOnce = true;
-          hls.recoverMediaError();
+          const delay = NETWORK_RETRY_DELAYS[networkRetryCount];
+          networkRetryCount += 1;
+          if (networkRetryTimer) clearTimeout(networkRetryTimer);
+          networkRetryTimer = setTimeout(() => {
+            networkRetryTimer = null;
+            if (!isCancelled() && hlsRef.current === hls) {
+              try {
+                hls.startLoad();
+              } catch {
+                // ignore
+              }
+            }
+          }, delay);
           return;
         }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          if (mediaRecoveryStage === 0 && typeof hls.recoverMediaError === 'function') {
+            mediaRecoveryStage = 1;
+            hls.recoverMediaError();
+            return;
+          }
+          if (
+            mediaRecoveryStage === 1 &&
+            typeof hls.swapAudioCodec === 'function' &&
+            typeof hls.recoverMediaError === 'function'
+          ) {
+            mediaRecoveryStage = 2;
+            hls.swapAudioCodec();
+            hls.recoverMediaError();
+            return;
+          }
+        }
+        clearRecoveryTimers();
         if (hlsRef.current) {
           try {
             hlsRef.current.destroy();
@@ -209,6 +291,24 @@ export async function mountHlsPlayback(opts: MountHlsPlaybackOptions): Promise<v
       typeof video.canPlayType === 'function' &&
       video.canPlayType('application/vnd.apple.mpegurl')
     ) {
+      if (
+        typeof startPositionSeconds === 'number' &&
+        Number.isFinite(startPositionSeconds) &&
+        startPositionSeconds > 3
+      ) {
+        video.addEventListener(
+          'loadedmetadata',
+          () => {
+            if (isCancelled()) return;
+            try {
+              video.currentTime = startPositionSeconds;
+            } catch {
+              // Ignore early seek error
+            }
+          },
+          { once: true },
+        );
+      }
       video.src = url;
       onNativeFallback?.();
       return;

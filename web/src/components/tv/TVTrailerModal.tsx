@@ -35,6 +35,8 @@ export function TVTrailerModal({
     (typeof window !== 'undefined' &&
       (!window.location.origin.startsWith('http') || window.location.hostname === 'localhost'));
   const trailerBase = isPackagedOrigin ? 'https://cinematch-azure.vercel.app' : '';
+  const trailerOrigin =
+    trailerBase || (typeof window !== 'undefined' ? window.location.origin : 'https://cinematch-azure.vercel.app');
   // Wrapper hospedado (HTML ES5 + YT.Player) com fallback entre chaves: funciona em Web, Android TV, Tizen e webOS.
   const embedSrc = `${trailerBase}/tv/trailer?v=${encodeURIComponent(activeKey)}&keys=${encodeURIComponent(
     allKeys.join(','),
@@ -44,11 +46,11 @@ export function TVTrailerModal({
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     try {
-      win.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*');
+      win.postMessage(JSON.stringify({ event: 'command', func, args: [] }), trailerOrigin);
     } catch {
       // ignore
     }
-  }, []);
+  }, [trailerOrigin]);
 
   const handleClose = useCallback(() => {
     onClose();
@@ -56,6 +58,11 @@ export function TVTrailerModal({
       setTimeout(() => returnFocusEl.focus(), 30);
     }
   }, [onClose, returnFocusEl]);
+
+  useEffect(() => {
+    setPaused(false);
+    setMuted(false);
+  }, [activeKey]);
 
   useEffect(() => {
     const firstBtn = controlsBarRef.current?.querySelector<HTMLButtonElement>('button');
@@ -146,7 +153,7 @@ export function TVTrailerModal({
         toggleMute();
         return;
       }
-      if ((k === 'MediaTrackNext' || kc === 417 || kc === 176) && allKeys.length > 1) {
+      if ((k === 'MediaTrackNext' || kc === 417 || kc === 176 || kc === 10233) && allKeys.length > 1) {
         e.preventDefault();
         e.stopPropagation();
         setTrailerIdx((prev) => (prev + 1) % allKeys.length);
@@ -165,7 +172,11 @@ export function TVTrailerModal({
         }
         return;
       }
-      if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'ArrowRight' || k === 'ArrowDown') {
+      const isLeft = k === 'ArrowLeft' || k === 'Left' || kc === 37;
+      const isUp = k === 'ArrowUp' || k === 'Up' || kc === 38;
+      const isRight = k === 'ArrowRight' || k === 'Right' || kc === 39;
+      const isDown = k === 'ArrowDown' || k === 'Down' || kc === 40;
+      if (isLeft || isUp || isRight || isDown) {
         const buttons = Array.from(
           controlsBarRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [],
         );
@@ -174,7 +185,7 @@ export function TVTrailerModal({
         e.stopPropagation();
         const curIdx = buttons.findIndex((b) => b === document.activeElement);
         const baseIdx = curIdx >= 0 ? curIdx : 0;
-        const delta = k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 1;
+        const delta = isLeft || isUp ? -1 : 1;
         const nextIdx = (baseIdx + delta + buttons.length) % buttons.length;
         buttons[nextIdx]?.focus();
       }

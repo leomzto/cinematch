@@ -164,13 +164,16 @@ export class CatalogService {
   async syncFromTmdb(
     type: ContentType,
     tmdbId: number,
-    options?: { skipEpisodes?: boolean },
+    options?: { skipEpisodes?: boolean; skipDetailReturn?: boolean },
   ) {
     if (this.tmdb.isConfigured()) {
       if (type === 'MOVIE') {
         const details = await this.tmdb.getMovieDetails(tmdbId, 'pt-BR');
         if (details) {
           const saved = await this.upsertMovieFromTmdb(details);
+          if (options?.skipDetailReturn) {
+            return { id: saved.id } as Awaited<ReturnType<CatalogService['getContentById']>>;
+          }
           return this.getContentById(saved.id);
         }
       } else {
@@ -180,6 +183,9 @@ export class CatalogService {
             details,
             options?.skipEpisodes ?? false,
           );
+          if (options?.skipDetailReturn) {
+            return { id: saved.id } as Awaited<ReturnType<CatalogService['getContentById']>>;
+          }
           return this.getContentById(saved.id);
         }
       }
@@ -191,6 +197,12 @@ export class CatalogService {
       select: { id: true },
     });
     if (existing) {
+      if (options?.skipDetailReturn) {
+        return {
+          id: existing.id,
+          syncSource: 'DB_CACHE_FALLBACK' as const,
+        } as unknown as Awaited<ReturnType<CatalogService['getContentById']>>;
+      }
       const detail = await this.getContentById(existing.id);
       return { ...detail, syncSource: 'DB_CACHE_FALLBACK' as const };
     }
@@ -713,7 +725,7 @@ export class CatalogService {
         .toLowerCase()
         .replace(/plus/g, '+')
         .replace(/amazon prime video|amazon video/g, 'prime video')
-        .replace(/^max$/g, 'hbo max')
+        .replace(/^(?:hbo\s*)?max$/g, 'hbo max')
         .replace(/apple tv\+|appletv\+/g, 'appletv+')
         .replace(/\s+/g, '')
         .trim();
@@ -1776,10 +1788,16 @@ export class CatalogService {
           .filter((tmdbId) => !existingSet.has(tmdbId))
           .slice(0, perType);
 
-        for (const tmdbId of toSync) {
-          await this.syncFromTmdb(targetType, tmdbId, {
-            skipEpisodes: true,
-          }).catch(() => null);
+        for (let i = 0; i < toSync.length; i += 4) {
+          const chunk = toSync.slice(i, i + 4);
+          await Promise.all(
+            chunk.map((tmdbId) =>
+              this.syncFromTmdb(targetType, tmdbId, {
+                skipEpisodes: true,
+                skipDetailReturn: true,
+              }).catch(() => null),
+            ),
+          );
         }
       } catch {
         // Keep popular endpoint resilient when TMDB is unavailable

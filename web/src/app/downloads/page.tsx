@@ -21,6 +21,11 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import {
+  getSavedPlaybackProgress,
+  savePlaybackProgress,
+  syncPlaybackProgressToServer,
+} from '@/lib/cinestream-api';
+import {
   cancelOfflineDownload,
   clearNativePreDownloadCache,
   deleteOfflineDownload,
@@ -186,7 +191,43 @@ export default function OfflineDownloadsPage() {
     setFeedback(null);
     setError(null);
     try {
-      await playOfflineDownload(item.id);
+      const numericContentId = Number(item.contentId);
+      const saved =
+        Number.isFinite(numericContentId) && numericContentId > 0
+          ? getSavedPlaybackProgress(numericContentId, item.season, item.episode)
+          : null;
+      const startPositionMs =
+        saved && !saved.completed && saved.positionSeconds > 3
+          ? Math.round(saved.positionSeconds * 1000)
+          : undefined;
+      const res =
+        startPositionMs !== undefined
+          ? await playOfflineDownload(item.id, startPositionMs)
+          : await playOfflineDownload(item.id);
+      if (
+        (res.returnedProgress || res.completed) &&
+        Number.isFinite(numericContentId) &&
+        numericContentId > 0
+      ) {
+        const posSec = Math.max(0, Math.round(res.positionMs / 1000));
+        const durSec = Math.max(0, Math.round(res.durationMs / 1000));
+        const entry = {
+          userId: null,
+          contentId: numericContentId,
+          type: item.mediaType === 'tv' || item.mediaType === 'series' ? ('SERIES' as const) : ('MOVIE' as const),
+          title: item.title,
+          posterPath: saved?.posterPath ?? null,
+          backdropPath: saved?.backdropPath ?? null,
+          seasonNumber: item.season,
+          episodeNumber: item.episode,
+          positionSeconds: res.completed && durSec > 0 ? durSec : posSec,
+          durationSeconds: durSec,
+          completed: res.completed,
+          updatedAt: new Date().toISOString(),
+        };
+        savePlaybackProgress(entry);
+        void syncPlaybackProgressToServer(entry);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível iniciar a reprodução offline.');
     } finally {
@@ -347,7 +388,7 @@ export default function OfflineDownloadsPage() {
 
           <Button
             variant="secondary"
-            disabled={clearingCache}
+            disabled={clearingCache || !cacheStats.supported}
             onClick={() => void handleClearCache()}
             className="shrink-0 gap-2 text-xs"
           >

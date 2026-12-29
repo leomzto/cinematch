@@ -58,7 +58,14 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hid
     player = new YT.Player('player', {
       videoId: keys[idx],
       host: 'https://www.youtube.com',
-      playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, controls: 1, origin: 'https://cinematch-azure.vercel.app' },
+      playerVars: {
+        autoplay: 1,
+        playsinline: 1,
+        rel: 0,
+        modestbranding: 1,
+        controls: 1,
+        origin: (window.location.origin && window.location.origin !== 'null') ? window.location.origin : 'https://cinematch-azure.vercel.app'
+      },
       events: {
         onReady: function (e) {
           try { var f = player.getIframe(); f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin'); } catch (x) {}
@@ -78,8 +85,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hid
     var isAllowedOrigin =
       origin === window.location.origin ||
       origin === 'https://cinematch-azure.vercel.app' ||
-      origin === 'https://localhost' ||
-      origin === 'http://localhost' ||
+      origin.indexOf('http://localhost') === 0 ||
+      origin.indexOf('https://localhost') === 0 ||
+      origin.indexOf('file://') === 0 ||
       origin === 'capacitor://localhost' ||
       origin === 'null';
     if (!isAllowedOrigin || e.source !== window.parent) return;
@@ -125,7 +133,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hid
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Access-Control-Allow-Origin': '*',
+      'Content-Security-Policy':
+        "default-src 'self' https://www.youtube.com https://s.ytimg.com; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; style-src 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com;",
+      'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
     },
   });

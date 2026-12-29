@@ -10,7 +10,6 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     allowNavigation: [
       'cinematch-azure.vercel.app',
-      '*.vercel.app',
       '*.clerk.accounts.dev',
       '*.clerk.com',
     ],

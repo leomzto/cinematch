@@ -86,7 +86,10 @@ export async function loadContentCardMap(
               userRatings: { where: { userId }, select: { rating: true } },
               episodes: {
                 select: {
-                  userProgress: { where: { userId }, select: { rating: true } },
+                  userProgress: {
+                    where: { userId, rating: { not: null } },
+                    select: { rating: true },
+                  },
                 },
               },
             },

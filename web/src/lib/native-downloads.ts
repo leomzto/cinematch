@@ -245,13 +245,10 @@ export async function evictNativePreDownload(url: string): Promise<void> {
 
 export async function clearNativePreDownloadCache(): Promise<void> {
   const plugin = getDownloadPlugin();
-  if (!plugin || typeof plugin.clearPreDownloadCache !== 'function') return;
-
-  try {
-    await plugin.clearPreDownloadCache();
-  } catch {
-    // Fail gracefully
+  if (!plugin || typeof plugin.clearPreDownloadCache !== 'function') {
+    return;
   }
+  await plugin.clearPreDownloadCache();
 }
 
 export async function getNativeCacheStats(): Promise<CacheStats> {
@@ -322,35 +319,26 @@ export async function startOfflineDownload(
 
 export async function pauseOfflineDownload(id: string): Promise<void> {
   const plugin = getDownloadPlugin();
-  if (!plugin || typeof plugin.pauseOfflineDownload !== 'function' || !id) return;
-
-  try {
-    await plugin.pauseOfflineDownload({ id });
-  } catch {
-    // Fail gracefully
+  if (!plugin || typeof plugin.pauseOfflineDownload !== 'function' || !id) {
+    return;
   }
+  await plugin.pauseOfflineDownload({ id });
 }
 
 export async function cancelOfflineDownload(id: string): Promise<void> {
   const plugin = getDownloadPlugin();
-  if (!plugin || typeof plugin.cancelOfflineDownload !== 'function' || !id) return;
-
-  try {
-    await plugin.cancelOfflineDownload({ id });
-  } catch {
-    // Fail gracefully
+  if (!plugin || typeof plugin.cancelOfflineDownload !== 'function' || !id) {
+    return;
   }
+  await plugin.cancelOfflineDownload({ id });
 }
 
 export async function deleteOfflineDownload(id: string): Promise<void> {
   const plugin = getDownloadPlugin();
-  if (!plugin || typeof plugin.deleteOfflineDownload !== 'function' || !id) return;
-
-  try {
-    await plugin.deleteOfflineDownload({ id });
-  } catch {
-    // Fail gracefully
+  if (!plugin || typeof plugin.deleteOfflineDownload !== 'function' || !id) {
+    return;
   }
+  await plugin.deleteOfflineDownload({ id });
 }
 
 export async function listOfflineDownloads(): Promise<OfflineDownloadItem[]> {

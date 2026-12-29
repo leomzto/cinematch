@@ -69,6 +69,12 @@ const LOGICAL_PAIR_MAP: Record<string, [string, string]> = {
 const LOGICAL_SINGLE_MAP: Record<string, string> = {
   'inline-size': 'width',
   'block-size': 'height',
+  'inset-inline-start': 'left',
+  'inset-inline-end': 'right',
+  'margin-inline-start': 'margin-left',
+  'margin-inline-end': 'margin-right',
+  'padding-inline-start': 'padding-left',
+  'padding-inline-end': 'padding-right',
 };
 
 function tizenLegacyCssPlugin(): AcceptedPlugin {
@@ -392,10 +398,91 @@ function replaceColorMix(value: string): string {
   return out;
 }
 
+function oklabToRgba(L: number, a: number, b: number, alpha: number): string {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+  const lr = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const lb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+  const toSrgb = (c: number) => {
+    const cl = Math.max(0, Math.min(1, c));
+    return Math.round((cl <= 0.0031308 ? 12.92 * cl : 1.055 * Math.pow(cl, 1 / 2.4) - 0.055) * 255);
+  };
+  const r = toSrgb(lr);
+  const g = toSrgb(lg);
+  const bl = toSrgb(lb);
+  return alpha < 1 ? formatRgba(r, g, bl, alpha) : `rgb(${r}, ${g}, ${bl})`;
+}
+
+function parsePercentOrNumber(raw: string, percentScale: number): number {
+  const trimmed = raw.trim();
+  if (trimmed.endsWith('%')) {
+    return (Number(trimmed.slice(0, -1)) / 100) * percentScale;
+  }
+  return Number(trimmed);
+}
+
+function parseHueDeg(raw: string): number {
+  const s = raw.trim().toLowerCase();
+  if (s.endsWith('rad')) return (Number(s.slice(0, -3)) * 180) / Math.PI;
+  if (s.endsWith('turn')) return Number(s.slice(0, -4)) * 360;
+  if (s.endsWith('grad')) return Number(s.slice(0, -4)) * 0.9;
+  if (s.endsWith('deg')) return Number(s.slice(0, -3));
+  return Number(s);
+}
+
+function replaceModernColorSyntax(value: string): string {
+  let out = value;
+  out = out.replace(
+    /oklch\(\s*([^\s/)]+)\s+([^\s/)]+)\s+([^\s/)]+)(?:\s*\/\s*([^)]+))?\s*\)/gi,
+    (_m, lRaw, cRaw, hRaw, aRaw) => {
+      const L = parsePercentOrNumber(lRaw, 1);
+      const C = parsePercentOrNumber(cRaw, 0.4);
+      const H = parseHueDeg(hRaw);
+      if (!Number.isFinite(L) || !Number.isFinite(C) || !Number.isFinite(H)) return _m;
+      const rad = (H * Math.PI) / 180;
+      const alpha = aRaw !== undefined ? parsePercentOrNumber(aRaw, 1) : 1;
+      return oklabToRgba(L, C * Math.cos(rad), C * Math.sin(rad), Number.isFinite(alpha) ? alpha : 1);
+    },
+  );
+  out = out.replace(
+    /oklab\(\s*([^\s/)]+)\s+([^\s/)]+)\s+([^\s/)]+)(?:\s*\/\s*([^)]+))?\s*\)/gi,
+    (_m, lRaw, aRaw, bRaw, alphaRaw) => {
+      const L = parsePercentOrNumber(lRaw, 1);
+      const a = parsePercentOrNumber(aRaw, 0.4);
+      const b = parsePercentOrNumber(bRaw, 0.4);
+      if (!Number.isFinite(L) || !Number.isFinite(a) || !Number.isFinite(b)) return _m;
+      const alpha = alphaRaw !== undefined ? parsePercentOrNumber(alphaRaw, 1) : 1;
+      return oklabToRgba(L, a, b, Number.isFinite(alpha) ? alpha : 1);
+    },
+  );
+  out = out.replace(
+    /rgba?\(\s*([0-9.]+%?)\s+([0-9.]+%?)\s+([0-9.]+%?)(?:\s*\/\s*([0-9.]+%?))?\s*\)/gi,
+    (_m, rRaw, gRaw, bRaw, aRaw) => {
+      const r = Math.max(0, Math.min(255, Math.round(parsePercentOrNumber(rRaw, 255))));
+      const g = Math.max(0, Math.min(255, Math.round(parsePercentOrNumber(gRaw, 255))));
+      const b = Math.max(0, Math.min(255, Math.round(parsePercentOrNumber(bRaw, 255))));
+      if (aRaw !== undefined) {
+        const a = parsePercentOrNumber(aRaw, 1);
+        return formatRgba(r, g, b, Number.isFinite(a) ? a : 1);
+      }
+      return `rgb(${r}, ${g}, ${b})`;
+    },
+  );
+  return out;
+}
+
       root.walkDecls((decl) => {
         if (typeof decl.value === 'string') {
           if (/gradient\(/i.test(decl.value) && /\s+in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/i.test(decl.value)) {
             decl.value = decl.value.replace(/\s+in\s+(oklab|oklch|srgb|hsl|lab|lch)\b/gi, '');
+          }
+          if (/oklch\(|oklab\(|rgba?\(\s*[0-9.]+%?\s+[0-9.]+%?/i.test(decl.value)) {
+            decl.value = replaceModernColorSyntax(decl.value);
           }
           if (/color-mix\(/i.test(decl.value)) {
             decl.value = replaceColorMix(decl.value);
@@ -438,6 +525,7 @@ function replaceColorMix(value: string): string {
 
       root.walkRules((rule) => {
         const transformParts: string[] = [];
+        const convertedNodes: any[] = [];
         let existingTransformDecl: any = null;
         let firstIndividualDecl: any = null;
 
@@ -461,6 +549,7 @@ function replaceColorMix(value: string): string {
             }
             if (!firstIndividualDecl) firstIndividualDecl = node;
             transformParts.push(transformVal);
+            convertedNodes.push(node);
           }
         });
 
@@ -475,6 +564,9 @@ function replaceColorMix(value: string): string {
             existingTransformDecl.value = merged;
           } else if (firstIndividualDecl) {
             firstIndividualDecl.cloneBefore({ prop: 'transform', value: merged });
+          }
+          for (const node of convertedNodes) {
+            node.remove();
           }
         }
       });
@@ -501,6 +593,7 @@ export default defineConfig({
     react(),
     legacy({
       targets: ['chrome >= 53', 'safari >= 12'],
+      renderModernChunks: false,
       modernPolyfills: true,
     }),
     stripCrossoriginForTv(),

@@ -94,6 +94,14 @@ export const envSchema = z
       emptyToUndefined,
       z.string().trim().url('CINESTREAM_FLIXSTREAMS_MANIFEST_URL deve ser uma URL válida.').optional(),
     ),
+    CINESTREAM_SUBDL_MANIFEST_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().url('CINESTREAM_SUBDL_MANIFEST_URL deve ser uma URL válida.').optional(),
+    ),
+    CINESTREAM_STREAILER_MANIFEST_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().url('CINESTREAM_STREAILER_MANIFEST_URL deve ser uma URL válida.').optional(),
+    ),
     CINESTREAM_ADDON_ENCRYPTION_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     CINESTREAM_ADMIN_USER_IDS: z.preprocess(emptyToUndefined, z.string().trim().optional()),
   })
@@ -156,13 +164,14 @@ export const envSchema = z
         });
       }
       if (
-        env.CINESTREAM_ADDON_ENCRYPTION_KEY !== undefined &&
+        !env.CINESTREAM_ADDON_ENCRYPTION_KEY ||
         env.CINESTREAM_ADDON_ENCRYPTION_KEY.length < 16
       ) {
         ctx.addIssue({
           code: 'custom',
           path: ['CINESTREAM_ADDON_ENCRYPTION_KEY'],
-          message: 'CINESTREAM_ADDON_ENCRYPTION_KEY deve ter ao menos 16 caracteres.',
+          message:
+            'CINESTREAM_ADDON_ENCRYPTION_KEY é obrigatória (mínimo 16 caracteres) em produção.',
         });
       }
       if (env.RESEND_API_KEY && !env.RESEND_API_KEY.startsWith('re_')) {

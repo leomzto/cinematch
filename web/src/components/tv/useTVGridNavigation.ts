@@ -284,6 +284,14 @@ export function useTVGridNavigation({
   });
   const upHoldTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const upHoldStartRef = useRef<number | null>(null);
+  const onOpenSidebarRef = useRef(onOpenSidebar);
+  onOpenSidebarRef.current = onOpenSidebar;
+  const onCloseSidebarRef = useRef(onCloseSidebar);
+  onCloseSidebarRef.current = onCloseSidebar;
+  const onNearBottomRef = useRef(onNearBottom);
+  onNearBottomRef.current = onNearBottom;
+  const onBackToTopProgressRef = useRef(onBackToTopProgress);
+  onBackToTopProgressRef.current = onBackToTopProgress;
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -395,11 +403,11 @@ export function useTVGridNavigation({
         upHoldTimerRef.current = null;
       }
       upHoldStartRef.current = null;
-      onBackToTopProgress?.(null);
+      onBackToTopProgressRef.current?.(null);
     };
 
     const startUpHold = () => {
-      if (upHoldStartRef.current !== null) return;
+      if (sidebarExpanded || upHoldStartRef.current !== null) return;
       upHoldStartRef.current = Date.now();
       upHoldTimerRef.current = setInterval(() => {
         if (upHoldStartRef.current === null) return;
@@ -425,7 +433,7 @@ export function useTVGridNavigation({
           const matrix = getCachedMatrix(root, null, true);
           if (matrix.length > 0) focusCoord(matrix, 0, 0);
         } else if (elapsed >= 500) {
-          onBackToTopProgress?.(Math.min(1, (elapsed - 500) / 1300));
+          onBackToTopProgressRef.current?.(Math.min(1, (elapsed - 500) / 1300));
         }
       }, 100);
     };
@@ -444,18 +452,52 @@ export function useTVGridNavigation({
       // PageUp/ChannelUp (427/33) & PageDown/ChannelDown (428/34) para zapping rápido
       if (e.key === 'PageUp' || e.key === 'ChannelUp' || code === 427 || code === 33) {
         const root = getRoot();
+        const split = getSplitPanes(root);
+        if (split) {
+          const inRight = Boolean(active && split.right.contains(active));
+          const paneName: 'left' | 'right' = inRight ? 'right' : 'left';
+          const scope = inRight ? split.right : split.left;
+          const mat = getCachedMatrix(scope, active, true);
+          const curRow = active ? mat.findIndex((row) => row.includes(active)) : -1;
+          if (mat.length > 0) {
+            e.preventDefault();
+            const nextRow = curRow >= 0 ? Math.max(0, curRow - 3) : 0;
+            focusCoord(mat, nextRow, 0, paneName);
+          }
+          return;
+        }
         const matrix = getCachedMatrix(root, null, true);
         const curRow = active ? matrix.findIndex((row) => row.includes(active)) : -1;
         if (matrix.length > 0) {
           e.preventDefault();
           const nextRow = curRow >= 0 ? Math.max(0, curRow - 3) : 0;
-          if (nextRow === 0) window.scrollTo({ top: 0, behavior: tvScrollBehavior() });
+          if (nextRow === 0) {
+            if (tvScrollBehavior() === 'auto') {
+              window.scrollTo(0, 0);
+            } else {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }
           focusCoord(matrix, nextRow, 0);
         }
         return;
       }
       if (e.key === 'PageDown' || e.key === 'ChannelDown' || code === 428 || code === 34) {
         const root = getRoot();
+        const split = getSplitPanes(root);
+        if (split) {
+          const inRight = Boolean(active && split.right.contains(active));
+          const paneName: 'left' | 'right' = inRight ? 'right' : 'left';
+          const scope = inRight ? split.right : split.left;
+          const mat = getCachedMatrix(scope, active, true);
+          const curRow = active ? mat.findIndex((row) => row.includes(active)) : -1;
+          if (mat.length > 0) {
+            e.preventDefault();
+            const nextRow = curRow >= 0 ? Math.min(mat.length - 1, curRow + 3) : 0;
+            focusCoord(mat, nextRow, 0, paneName);
+          }
+          return;
+        }
         const matrix = getCachedMatrix(root, null, true);
         const curRow = active ? matrix.findIndex((row) => row.includes(active)) : -1;
         if (matrix.length > 0) {
@@ -498,7 +540,7 @@ export function useTVGridNavigation({
       }
 
       const key = normalizeTVDirection(e);
-      if (key !== 'ArrowUp') {
+      if (key !== 'ArrowUp' || sidebarExpanded) {
         clearUpHold();
       } else {
         startUpHold();
@@ -535,7 +577,7 @@ export function useTVGridNavigation({
         if (key === 'ArrowRight') {
           e.preventDefault();
           e.stopPropagation();
-          onCloseSidebar();
+          onCloseSidebarRef.current();
           invalidateMatrixCache();
           if (split) {
             const preferRight = lastCoordRef.current.pane === 'right';
@@ -568,7 +610,7 @@ export function useTVGridNavigation({
         direction: 'ArrowLeft' | 'ArrowRight',
         activeEl: HTMLElement,
       ): boolean => {
-        const rowContainer = activeEl.closest<HTMLElement>('[data-tv-nav-row]');
+        const rowContainer = activeEl.closest<HTMLElement>('[data-tv-rail]');
         if (
           !rowContainer ||
           !rowContainer.isConnected ||
@@ -827,10 +869,6 @@ export function useTVGridNavigation({
   }, [
     enabled,
     sidebarExpanded,
-    onOpenSidebar,
-    onCloseSidebar,
-    onNearBottom,
-    onBackToTopProgress,
     containerSelector,
   ]);
 }

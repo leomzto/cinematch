@@ -92,7 +92,13 @@ const COOP_SOCKET_EVENTS = [
 export default function CoopRoomPage() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
-  const code = decodeURIComponent(params?.code ?? '').toUpperCase();
+  const rawCodeParam = params?.code ?? '';
+  let code = rawCodeParam.toUpperCase();
+  try {
+    code = decodeURIComponent(rawCodeParam).toUpperCase();
+  } catch {
+    code = rawCodeParam.toUpperCase();
+  }
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   const [room, setRoom] = useState<CoopRoomDetailWithAutoClose | null>(null);

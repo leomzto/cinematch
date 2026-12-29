@@ -65,12 +65,12 @@ export default function LoginPage() {
   const { user, isAuthenticated, isLoading, authError: sessionAuthError, logout } = useAuth();
   const { signIn, errors, fetchStatus } = useSignIn();
 
-  const [safeTarget, setSafeTarget] = useState<string | null>(() => resolveSafeRedirectTarget());
+  const [safeTarget, setSafeTarget] = useState<string | null>(null);
   const [queryAuthError, setQueryAuthError] = useState<{
     title: string;
     message: string;
     showVerifyLink: boolean;
-  } | null>(() => resolveQueryAuthError());
+  } | null>(null);
 
   const [loginMode, setLoginMode] = useState<'username' | 'email'>('username');
   const [identifierInput, setIdentifierInput] = useState('');

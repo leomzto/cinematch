@@ -1,7 +1,7 @@
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { CLAQUET_STREAMING_CATALOG_SERVICES } from '@/lib/streaming-providers';
 
-export const CLAQUET_APP_VERSION = 'v1.10.42';
+export const CLAQUET_APP_VERSION = 'v1.10.44';
 
 export type TVSection = 'home' | 'movies' | 'series' | 'watchlist' | 'search' | 'profile' | 'settings';
 
@@ -175,7 +175,8 @@ export function formatTVDurationHms(totalSeconds: number): string {
   const h = Math.floor(safe / 3600);
   const m = Math.floor((safe % 3600) / 60);
   const s = safe % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+  return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
 }
 
 export interface NormalizedMediaIdentity {

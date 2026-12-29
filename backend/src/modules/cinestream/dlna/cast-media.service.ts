@@ -1,6 +1,45 @@
-import { Injectable, Optional } from '@nestjs/common';
+import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { AddonSecurityService } from '../addons/addon-security.service';
 import type { PrepareCastMediaDto } from './dlna.dto';
+
+const MAX_PROBE_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+
+function isPrivateOrReservedStreamIp(ip: string): boolean {
+  const normalized = ip.trim().toLowerCase();
+  if (!normalized) return true;
+  if (net.isIPv4(normalized)) {
+    const parts = normalized.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && (b === 168 || b === 0)) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+    return a >= 224;
+  }
+  if (net.isIPv6(normalized)) {
+    if (normalized === '::1' || normalized === '::') return true;
+    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
+    if (/^fe[89ab]/.test(normalized)) return true;
+    if (normalized.startsWith('64:ff9b:') || normalized.startsWith('2002:') || normalized.startsWith('ff')) {
+      return true;
+    }
+    if (normalized.startsWith('::ffff:')) {
+      return isPrivateOrReservedStreamIp(normalized.slice('::ffff:'.length));
+    }
+    if (normalized === '::7f00:1') return true;
+    return false;
+  }
+  return true;
+}
 
 export interface PreparedCastMediaDto {
   compatible: boolean;
@@ -80,6 +119,128 @@ function detectSignedUrl(rawUrl: string): boolean {
 export class CastMediaService {
   constructor(@Optional() private readonly security?: AddonSecurityService) {}
 
+  private async validateAndPinStreamUrl(
+    rawUrl: string,
+  ): Promise<{ url: URL; pinnedAddress: string; pinnedFamily: number }> {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl.trim());
+    } catch {
+      throw new BadRequestException('URL de mídia inválida.');
+    }
+
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new BadRequestException('Somente URLs http(s) são permitidas para cast.');
+    }
+    if (parsed.username || parsed.password) {
+      throw new BadRequestException('Credenciais embutidas na URL não são permitidas.');
+    }
+
+    const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      !hostname ||
+      hostname === 'localhost' ||
+      hostname.endsWith('.localhost') ||
+      hostname.endsWith('.local') ||
+      hostname.endsWith('.internal') ||
+      hostname === 'metadata.google.internal'
+    ) {
+      throw new BadRequestException('Destino local ou privado não permitido (SSRF).');
+    }
+
+    const ipFamily = net.isIP(hostname);
+    if (ipFamily) {
+      if (isPrivateOrReservedStreamIp(hostname)) {
+        throw new BadRequestException('Endereço IP privado ou reservado não permitido (SSRF).');
+      }
+      return { url: parsed, pinnedAddress: hostname, pinnedFamily: ipFamily };
+    }
+
+    let resolved: dns.LookupAddress[];
+    try {
+      resolved = await dns.promises.lookup(hostname, { all: true, verbatim: true });
+    } catch {
+      throw new BadRequestException('Não foi possível resolver o host da mídia.');
+    }
+    if (!resolved.length || resolved.some((entry) => isPrivateOrReservedStreamIp(entry.address))) {
+      throw new BadRequestException('Host resolve para endereço privado/reservado (SSRF).');
+    }
+
+    return {
+      url: parsed,
+      pinnedAddress: resolved[0].address,
+      pinnedFamily: resolved[0].family || (net.isIPv6(resolved[0].address) ? 6 : 4),
+    };
+  }
+
+  private pinnedProbeRequest(
+    target: { url: URL; pinnedAddress: string; pinnedFamily: number },
+    method: 'HEAD' | 'GET',
+    headers: Record<string, string>,
+    timeoutMs: number,
+  ): Promise<{
+    statusCode: number;
+    location?: string;
+    contentType: string | null;
+    acceptRanges: string;
+    contentLength: number | null;
+  }> {
+    return new Promise((resolve, reject) => {
+      const transport = target.url.protocol === 'https:' ? https : http;
+      const req = transport.request(
+        target.url,
+        {
+          method,
+          headers,
+          timeout: timeoutMs,
+          lookup: ((_hostname: string, opts: unknown, cb?: unknown) => {
+            const callback = (typeof opts === 'function' ? opts : cb) as (
+              err: NodeJS.ErrnoException | null,
+              address: string | dns.LookupAddress[],
+              family?: number,
+            ) => void;
+            if (typeof opts === 'object' && opts !== null && (opts as { all?: boolean }).all) {
+              callback(null, [{ address: target.pinnedAddress, family: target.pinnedFamily }]);
+              return;
+            }
+            callback(null, target.pinnedAddress, target.pinnedFamily);
+          }) as never,
+        },
+        (res) => {
+          const statusCode = res.statusCode ?? 0;
+          const locationHeader = res.headers.location;
+          const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
+          const contentType =
+            res.headers['content-type']?.split(';')[0]?.trim().toLowerCase() || null;
+          const acceptRanges = (res.headers['accept-ranges'] || '').toLowerCase();
+          const rawLen = res.headers['content-length'];
+          const contentLength =
+            typeof rawLen === 'string' && /^\d+$/.test(rawLen) ? Number(rawLen) : null;
+
+          if (method === 'GET' && contentLength !== null && contentLength > MAX_PROBE_BODY_BYTES && statusCode !== 206) {
+            res.destroy();
+          } else {
+            let received = 0;
+            res.on('data', (chunk: Buffer) => {
+              received += chunk.byteLength;
+              if (received > MAX_PROBE_BODY_BYTES) {
+                res.destroy();
+              }
+            });
+            res.resume();
+          }
+
+          resolve({ statusCode, location, contentType, acceptRanges, contentLength });
+        },
+      );
+      req.on('timeout', () => {
+        req.destroy(new Error('Probe timeout'));
+      });
+      req.on('error', (err) => reject(err));
+      req.end();
+    });
+  }
+
   private async resolveDirectStreamMetadata(
     initialUrl: string,
     headers: Record<string, string>,
@@ -92,94 +253,61 @@ export class CastMediaService {
   }> {
     let currentUrl = initialUrl;
     let redirected = false;
+    const deadline = Date.now() + 8000;
 
     for (let hop = 0; hop <= 5; hop += 1) {
-      if (this.security && currentUrl.toLowerCase().startsWith('https://')) {
-        await this.security.validateExternalUrl(currentUrl);
-      } else if (this.security && currentUrl.toLowerCase().startsWith('http://')) {
-        await this.security.validateExternalUrl(`https://${currentUrl.slice('http://'.length)}`);
+      const target = await this.validateAndPinStreamUrl(currentUrl);
+      const remainingMs = Math.max(500, Math.min(3500, deadline - Date.now()));
+      const defaultUserAgent =
+        headers['user-agent'] ||
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+      const baseHeaders: Record<string, string> = {
+        'User-Agent': defaultUserAgent,
+        ...(headers.referer ? { Referer: headers.referer } : {}),
+        ...(headers.origin ? { Origin: headers.origin } : {}),
+      };
+
+      let res = await this.pinnedProbeRequest(target, 'HEAD', baseHeaders, remainingMs);
+
+      if (res.statusCode >= 300 && res.statusCode < 400) {
+        if (!res.location) break;
+        currentUrl = new URL(res.location, target.url).toString();
+        redirected = true;
+        continue;
       }
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      try {
-        const defaultUserAgent =
-          headers['user-agent'] ||
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-
-        let res = await fetch(currentUrl, {
-          method: 'HEAD',
-          redirect: 'manual',
-          signal: controller.signal,
-          headers: {
-            'User-Agent': defaultUserAgent,
-            ...(headers.referer ? { Referer: headers.referer } : {}),
-            ...(headers.origin ? { Origin: headers.origin } : {}),
-          },
-        });
-
-        if (res.status >= 300 && res.status < 400) {
-          await res.body?.cancel().catch(() => undefined);
-          const loc = res.headers.get('location');
-          if (!loc) break;
-          currentUrl = new URL(loc, currentUrl).toString();
+      if (res.statusCode === 403 || res.statusCode === 405 || res.statusCode === 501) {
+        res = await this.pinnedProbeRequest(
+          target,
+          'GET',
+          { ...baseHeaders, Range: 'bytes=0-0' },
+          remainingMs,
+        );
+        if (res.statusCode >= 300 && res.statusCode < 400) {
+          if (!res.location) break;
+          currentUrl = new URL(res.location, target.url).toString();
           redirected = true;
           continue;
         }
+      }
 
-        // Fallback para Range GET 0-0 se o CDN recusar HEAD (403 / 405 / 501)
-        if (res.status === 403 || res.status === 405 || res.status === 501) {
-          await res.body?.cancel().catch(() => undefined);
-          res = await fetch(currentUrl, {
-            method: 'GET',
-            redirect: 'manual',
-            signal: controller.signal,
-            headers: {
-              Range: 'bytes=0-0',
-              'User-Agent': defaultUserAgent,
-              ...(headers.referer ? { Referer: headers.referer } : {}),
-              ...(headers.origin ? { Origin: headers.origin } : {}),
-            },
-          });
-          if (res.status >= 300 && res.status < 400) {
-            await res.body?.cancel().catch(() => undefined);
-            const loc = res.headers.get('location');
-            if (!loc) break;
-            currentUrl = new URL(loc, currentUrl).toString();
-            redirected = true;
-            continue;
-          }
-        }
-
-        await res.body?.cancel().catch(() => undefined);
-
-        // Só confia no Content-Type se o servidor respondeu 2xx; páginas 403/503 de proteção anti-bot
-        // ao IP do servidor não significam que a URL é HTML na rede do usuário.
-        if (!res.ok) {
-          return {
-            finalUrl: currentUrl,
-            redirected,
-            contentType: null,
-            supportsRange: false,
-            contentLength: null,
-          };
-        }
-
-        const contentTypeHeader = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() || null;
-        const acceptRanges = (res.headers.get('accept-ranges') || '').toLowerCase();
-        const rawLen = res.headers.get('content-length');
-        const contentLength = rawLen && /^\d+$/.test(rawLen) ? Number(rawLen) : null;
-
+      if (res.statusCode < 200 || res.statusCode >= 300) {
         return {
           finalUrl: currentUrl,
           redirected,
-          contentType: contentTypeHeader,
-          supportsRange: res.status === 206 || acceptRanges.includes('bytes'),
-          contentLength,
+          contentType: null,
+          supportsRange: false,
+          contentLength: null,
         };
-      } finally {
-        clearTimeout(timer);
       }
+
+      return {
+        finalUrl: currentUrl,
+        redirected,
+        contentType: res.contentType,
+        supportsRange: res.statusCode === 206 || res.acceptRanges.includes('bytes'),
+        contentLength: res.contentLength,
+      };
     }
 
     return {
@@ -210,9 +338,7 @@ export class CastMediaService {
       };
     }
 
-    if (this.security) {
-      await this.security.validateExternalUrl(dto.streamUrl);
-    }
+    await this.validateAndPinStreamUrl(dto.streamUrl);
 
     const sanitizedHeaders = sanitizeCustomHeaders(dto.requestHeaders);
     const requiresProxy = hasRestrictedHeaders(sanitizedHeaders);

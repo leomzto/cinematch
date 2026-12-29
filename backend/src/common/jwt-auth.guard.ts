@@ -48,13 +48,18 @@ export class JwtAuthGuard implements CanActivate {
         }
         const dbUser = await this.prisma.user.findUnique({
           where: { id: tvPayload.sub },
-          select: { id: true, email: true, clerkUserId: true },
+          select: {
+            id: true,
+            email: true,
+            clerkUserId: true,
+            externalAuthUnlinkedAt: true,
+          },
         });
-        if (dbUser) {
+        if (dbUser && dbUser.clerkUserId && dbUser.externalAuthUnlinkedAt === null) {
           request.user = {
             id: dbUser.id,
             email: dbUser.email,
-            clerkUserId: dbUser.clerkUserId ?? undefined,
+            clerkUserId: dbUser.clerkUserId,
             tokenExp: tvPayload.exp,
             authMethod: 'tv',
             tvJti: tvPayload.jti,

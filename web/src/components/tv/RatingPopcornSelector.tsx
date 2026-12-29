@@ -44,11 +44,15 @@ export function RatingPopcornSelector({
                 aria-pressed={active}
                 aria-label={`Avaliar com ${value} baldes de pipoca`}
                 onClick={() => onRate(value)}
-                className={`mr-1.5 last:mr-0 flex h-9 w-9 touch-manipulation items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-white ${
+                className={`mr-1.5 last:mr-0 flex h-9 w-9 touch-manipulation items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 ${
+                  isLightTheme ? 'focus:ring-slate-900' : 'focus:ring-white'
+                } ${
                   active
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-400'
+                    ? isLightTheme
+                      ? 'border-amber-500 bg-amber-500/15 text-amber-700'
+                      : 'border-amber-400 bg-amber-500/20 text-amber-400'
                     : isLightTheme
-                      ? 'border-slate-300 bg-white text-slate-400 hover:text-amber-500'
+                      ? 'border-slate-300 bg-white text-slate-600 hover:text-amber-700'
                       : 'border-white/15 bg-white/5 text-slate-400 hover:text-amber-300'
                 }`}
               >
@@ -67,11 +71,15 @@ export function RatingPopcornSelector({
             disabled={saving}
             aria-pressed={liked === true}
             onClick={() => onToggleLike(true)}
-            className={`mr-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
+            className={`mr-2 inline-flex touch-manipulation items-center rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 ${
+              isLightTheme ? 'focus:ring-slate-900' : 'focus:ring-white'
+            } ${
               liked === true
-                ? 'border-emerald-400 bg-emerald-500/20 text-emerald-400'
+                ? isLightTheme
+                  ? 'border-emerald-600 bg-emerald-500/15 text-emerald-800'
+                  : 'border-emerald-400 bg-emerald-500/20 text-emerald-400'
                 : isLightTheme
-                  ? 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100'
+                  ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                   : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
             }`}
           >
@@ -84,11 +92,15 @@ export function RatingPopcornSelector({
             disabled={saving}
             aria-pressed={liked === false}
             onClick={() => onToggleLike(false)}
-            className={`inline-flex touch-manipulation items-center rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-white ${
+            className={`inline-flex touch-manipulation items-center rounded-xl border px-3 py-2 text-xs font-bold transition focus:outline-none focus:ring-2 ${
+              isLightTheme ? 'focus:ring-slate-900' : 'focus:ring-white'
+            } ${
               liked === false
-                ? 'border-rose-400 bg-rose-500/20 text-rose-400'
+                ? isLightTheme
+                  ? 'border-rose-600 bg-rose-500/15 text-rose-800'
+                  : 'border-rose-400 bg-rose-500/20 text-rose-400'
                 : isLightTheme
-                  ? 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100'
+                  ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                   : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/15'
             }`}
           >

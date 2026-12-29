@@ -8,6 +8,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser, type AuthenticatedUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -105,6 +106,7 @@ export class CoopController {
   }
 
   @Post(':code/invite')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async inviteByEmail(
     @CurrentUser() user: AuthenticatedUser,

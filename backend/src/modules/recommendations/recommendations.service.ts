@@ -819,9 +819,10 @@ export class RecommendationsService {
       });
 
       const entries = Array.from(aggregated.values());
-      if (entries.length > 0) {
+      for (let i = 0; i < entries.length; i += 50) {
+        const chunk = entries.slice(i, i + 50);
         await Promise.all(
-          entries.map((entry) =>
+          chunk.map((entry) =>
             tx.tasteWeight.upsert({
               where: {
                 profileId_dimension_refKey: {
@@ -877,6 +878,89 @@ export class RecommendationsService {
     await this.persistProfileLearnedWeights(profileId, aggregated, 'RECOMPUTE');
 
     return this.hydrateProfileDetail(userId, profileId);
+  }
+
+  async applyContentInteractionDelta(
+    userId: string,
+    contentId: number,
+    delta: number,
+  ): Promise<void> {
+    if (delta === 0) return;
+    const settings = await this.prisma.userSettings.findUnique({
+      where: { userId },
+      select: { learningEnabled: true },
+    });
+    if (settings && !settings.learningEnabled) {
+      return;
+    }
+
+    const activeProfile =
+      (await this.prisma.tasteProfile.findFirst({
+        where: { userId, isActive: true },
+        select: { id: true },
+      })) ??
+      (await this.prisma.tasteProfile.findFirst({
+        where: { userId, kind: 'GENERAL' },
+        select: { id: true },
+      }));
+    if (!activeProfile) return;
+
+    const content = await this.prisma.content.findUnique({
+      where: { id: contentId },
+      select: {
+        genres: { select: { genreId: true } },
+        credits: {
+          where: { role: { in: ['DIRECTOR', 'CREATOR', 'ACTOR'] } },
+          orderBy: { castOrder: 'asc' },
+          take: 5,
+          select: { personId: true },
+        },
+        franchises: { select: { franchiseId: true } },
+      },
+    });
+    if (!content) return;
+
+    const signals: Array<{ dimension: TasteDimension; refKey: string; delta: number }> = [
+      ...content.genres.map((g) => ({
+        dimension: 'GENRE' as TasteDimension,
+        refKey: String(g.genreId),
+        delta,
+      })),
+      ...content.credits.map((c) => ({
+        dimension: 'PERSON' as TasteDimension,
+        refKey: String(c.personId),
+        delta: delta * 0.6,
+      })),
+      ...content.franchises.map((f) => ({
+        dimension: 'FRANCHISE' as TasteDimension,
+        refKey: String(f.franchiseId),
+        delta: delta * 0.8,
+      })),
+    ];
+    if (signals.length === 0) return;
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const sig of signals) {
+        await tx.tasteWeight.upsert({
+          where: {
+            profileId_dimension_refKey: {
+              profileId: activeProfile.id,
+              dimension: sig.dimension,
+              refKey: sig.refKey,
+            },
+          },
+          update: {
+            learnedWeight: { increment: sig.delta },
+          },
+          create: {
+            profileId: activeProfile.id,
+            dimension: sig.dimension,
+            refKey: sig.refKey,
+            learnedWeight: sig.delta,
+          },
+        });
+      }
+    });
   }
 
   async recalibrateActiveProfile(userId: string): Promise<void> {
@@ -1656,16 +1740,47 @@ export class RecommendationsService {
 
     let candidates = filterItems(data.sections);
     if (candidates.length === 0) {
-      const [userSettings, blocks] = await Promise.all([
+      const now = new Date();
+      const [
+        userSettings,
+        blocks,
+        excludedUserContents,
+        excludedUserSeries,
+        recentSkips,
+        irrelevantFeedbacks,
+      ] = await Promise.all([
         this.prisma.userSettings.findUnique({
           where: { userId },
-          select: { maxCertificationMovie: true, maxCertificationSeries: true },
+          select: {
+            maxCertificationMovie: true,
+            maxCertificationSeries: true,
+            skipReappearDays: true,
+          },
         }),
         this.prisma.blockedEntity.findMany({
           where: { userId },
           select: { contentId: true, personId: true, franchiseId: true },
         }),
+        this.prisma.userContent.findMany({
+          where: { userId, OR: [{ isWatched: true }, { inWishlist: true }] },
+          select: { contentId: true },
+        }),
+        this.prisma.userSeries.findMany({
+          where: { userId },
+          select: { seriesId: true },
+        }),
+        this.prisma.swipe.findMany({
+          where: { userId, action: 'SKIP', undoneAt: null },
+          select: { contentId: true, createdAt: true },
+        }),
+        this.prisma.recommendationFeedback.findMany({
+          where: { userId, value: 'IRRELEVANT' },
+          select: { contentId: true },
+        }),
       ]);
+      const skipCutoff = new Date(
+        now.getTime() - (userSettings?.skipReappearDays ?? 30) * 24 * 60 * 60 * 1000,
+      );
       const blockedContentIds = blocks
         .map((b) => b.contentId)
         .filter((v): v is number => v !== null);
@@ -1675,7 +1790,16 @@ export class RecommendationsService {
       const blockedFranchiseIds = blocks
         .map((b) => b.franchiseId)
         .filter((v): v is number => v !== null);
-      const allExcluded = Array.from(new Set([...excludeSet, ...blockedContentIds]));
+      const allExcluded = Array.from(
+        new Set([
+          ...excludeSet,
+          ...blockedContentIds,
+          ...excludedUserContents.map((uc) => uc.contentId),
+          ...excludedUserSeries.map((us) => us.seriesId),
+          ...recentSkips.filter((s) => s.createdAt > skipCutoff).map((s) => s.contentId),
+          ...irrelevantFeedbacks.map((f) => f.contentId),
+        ]),
+      );
 
       const movieCap =
         dto.maxBrAge !== undefined
@@ -1686,7 +1810,15 @@ export class RecommendationsService {
           ? Math.min(dto.maxBrAge, userSettings?.maxCertificationSeries ?? dto.maxBrAge)
           : (userSettings?.maxCertificationSeries ?? null);
 
-      const andWhere: Prisma.ContentWhereInput[] = [EXCLUDED_REALITY_VARIETY_WHERE];
+      const andWhere: Prisma.ContentWhereInput[] = [
+        EXCLUDED_REALITY_VARIETY_WHERE,
+        {
+          OR: [
+            { releaseDate: { lte: now } },
+            { status: { in: ['RELEASED', 'RETURNING', 'ENDED'] } },
+          ],
+        },
+      ];
       if (dto.type === 'MOVIE') {
         andWhere.push({
           type: 'MOVIE',

@@ -39,6 +39,14 @@ const webosDir = path.join(repoRoot, 'tv', 'webos');
 const androidTvPublicDir = path.join(repoRoot, 'mobile', 'android', 'app', 'src', 'tv', 'assets', 'public');
 
 copyDirClean(distDir, tizenDir, new Set(['config.xml', 'icon.png', '.tproject', '.project', '.settings']));
+const tizenIndexPath = path.join(tizenDir, 'index.html');
+if (fs.existsSync(tizenIndexPath)) {
+  const html = fs.readFileSync(tizenIndexPath, 'utf8');
+  const webapisScript = '<script type="text/javascript" src="$WEBAPIS/webapis/webapis.js"></script>';
+  if (!html.includes('$WEBAPIS/webapis/webapis.js')) {
+    fs.writeFileSync(tizenIndexPath, html.replace('</head>', `  ${webapisScript}\n  </head>`), 'utf8');
+  }
+}
 copyDirClean(distDir, webosDir, new Set(['appinfo.json', 'icon.png', 'largeIcon.png']));
 copyDirClean(distDir, androidTvPublicDir, new Set());
 

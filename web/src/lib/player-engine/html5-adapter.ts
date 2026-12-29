@@ -59,13 +59,16 @@ export class Html5PlayerAdapter implements PlayerEngine {
   private subtitleTracks: PlayerTrack[] = [];
   private injectedTrackElements: HTMLTrackElement[] = [];
   private destroyed = false;
+  private isTearingDown = false;
   private loadToken = 0;
+  private currentFormat: 'HLS' | 'DASH' | 'DIRECT' = 'DIRECT';
   private pendingStartPositionMs: number | null = null;
-  private readyNotified = false;
+  private lastNotifiedDurationMs = -1;
 
   private readonly handleLoadedMetadata = (): void => {
-    if (this.destroyed) return;
+    if (this.destroyed || this.isTearingDown) return;
     if (
+      this.currentFormat === 'DIRECT' &&
       this.pendingStartPositionMs !== null &&
       this.pendingStartPositionMs > 0 &&
       Number.isFinite(this.pendingStartPositionMs)
@@ -79,9 +82,19 @@ export class Html5PlayerAdapter implements PlayerEngine {
       }
     }
     this.syncNativeAudioTracksIfEmpty();
-    if (!this.readyNotified) {
-      this.readyNotified = true;
-      this.callbacks?.onReady?.(this.getDuration());
+    const dur = this.getDuration();
+    if (dur > 0 && this.lastNotifiedDurationMs <= 0) {
+      this.lastNotifiedDurationMs = dur;
+      this.callbacks?.onReady?.(dur);
+    }
+  };
+
+  private readonly handleDurationChange = (): void => {
+    if (this.destroyed || this.isTearingDown) return;
+    const dur = this.getDuration();
+    if (dur > 0 && this.lastNotifiedDurationMs <= 0) {
+      this.lastNotifiedDurationMs = dur;
+      this.callbacks?.onReady?.(dur);
     }
   };
 
@@ -111,7 +124,7 @@ export class Html5PlayerAdapter implements PlayerEngine {
   };
 
   private readonly handleError = (): void => {
-    if (this.destroyed) return;
+    if (this.destroyed || this.isTearingDown) return;
     const mediaError = this.video.error;
     const code = mediaError ? `HTML5_MEDIA_ERR_${mediaError.code}` : 'HTML5_MEDIA_ERR';
     const message =
@@ -124,6 +137,7 @@ export class Html5PlayerAdapter implements PlayerEngine {
     this.callbacks = callbacks;
 
     this.video.addEventListener('loadedmetadata', this.handleLoadedMetadata);
+    this.video.addEventListener('durationchange', this.handleDurationChange);
     this.video.addEventListener('timeupdate', this.handleTimeUpdate);
     this.video.addEventListener('waiting', this.handleWaiting);
     this.video.addEventListener('playing', this.handlePlaying);
@@ -141,12 +155,14 @@ export class Html5PlayerAdapter implements PlayerEngine {
     const isCancelled = () => this.destroyed || this.loadToken !== token;
 
     this.clearInjectedSubtitles();
+    this.isTearingDown = true;
     cleanupMediaEngines(this.video, this.hlsRef, this.dashRef, this.dashTracksRef, true);
+    this.isTearingDown = false;
 
     this.audioTracks = [];
     this.audioTrackMeta = [];
     this.subtitleTracks = [];
-    this.readyNotified = false;
+    this.lastNotifiedDurationMs = -1;
     this.pendingStartPositionMs =
       typeof startPositionMs === 'number' && startPositionMs > 0
         ? startPositionMs
@@ -160,6 +176,7 @@ export class Html5PlayerAdapter implements PlayerEngine {
         : undefined;
 
     const format = inferFormat(source);
+    this.currentFormat = format;
 
     if (format === 'HLS') {
       await mountHlsPlayback({
@@ -186,13 +203,19 @@ export class Html5PlayerAdapter implements PlayerEngine {
           }));
           this.emitTracksChanged();
         },
+        onNativeFallback: () => {
+          this.currentFormat = 'DIRECT';
+        },
         onFatalError: (message) => {
           this.callbacks?.onError?.('HLS_FATAL', message, true);
         },
         onManifestParsed: () => {
-          if (!isCancelled() && !this.readyNotified) {
-            this.readyNotified = true;
-            this.callbacks?.onReady?.(this.getDuration());
+          if (!isCancelled()) {
+            const dur = this.getDuration();
+            if (dur > 0 && this.lastNotifiedDurationMs <= 0) {
+              this.lastNotifiedDurationMs = dur;
+              this.callbacks?.onReady?.(dur);
+            }
           }
         },
       });
@@ -229,9 +252,12 @@ export class Html5PlayerAdapter implements PlayerEngine {
           this.callbacks?.onError?.('DASH_FATAL', message, true);
         },
         onStreamInitialized: () => {
-          if (!isCancelled() && !this.readyNotified) {
-            this.readyNotified = true;
-            this.callbacks?.onReady?.(this.getDuration());
+          if (!isCancelled()) {
+            const dur = this.getDuration();
+            if (dur > 0 && this.lastNotifiedDurationMs <= 0) {
+              this.lastNotifiedDurationMs = dur;
+              this.callbacks?.onReady?.(dur);
+            }
           }
         },
       });
@@ -356,9 +382,11 @@ export class Html5PlayerAdapter implements PlayerEngine {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.isTearingDown = true;
     this.loadToken += 1;
 
     this.video.removeEventListener('loadedmetadata', this.handleLoadedMetadata);
+    this.video.removeEventListener('durationchange', this.handleDurationChange);
     this.video.removeEventListener('timeupdate', this.handleTimeUpdate);
     this.video.removeEventListener('waiting', this.handleWaiting);
     this.video.removeEventListener('playing', this.handlePlaying);
@@ -367,7 +395,7 @@ export class Html5PlayerAdapter implements PlayerEngine {
     this.video.removeEventListener('error', this.handleError);
 
     this.clearInjectedSubtitles();
-    cleanupMediaEngines(this.video, this.hlsRef, this.dashRef, this.dashTracksRef, true);
+    cleanupMediaEngines(this.video, this.hlsRef, this.dashRef, this.dashTracksRef, true, true);
 
     this.audioTracks = [];
     this.audioTrackMeta = [];

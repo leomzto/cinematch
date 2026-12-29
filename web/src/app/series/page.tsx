@@ -188,6 +188,10 @@ export default function SeriesPage() {
     }
   }
 
+  useEffect(() => {
+    return () => cancelLongPress();
+  }, []);
+
   const seriesSeqRef = useRef(0);
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
 

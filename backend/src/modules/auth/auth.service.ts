@@ -20,6 +20,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { AppEnv } from '../../config/env.schema';
+import { RedisService } from '../../common/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CoopGateway } from '../coop/coop.gateway';
 import { MailService } from '../mail/mail.service';
@@ -163,6 +164,7 @@ export class AuthService {
     @Optional()
     @Inject(ClerkTokenVerifierService)
     private readonly clerkTokenVerifier?: ClerkTokenVerifierService,
+    @Optional() @Inject(RedisService) private readonly redis?: RedisService,
   ) {}
 
   private normalizeAvatarUrl(avatarUrl?: string | null): string | null {
@@ -1016,7 +1018,13 @@ export class AuthService {
         !currentUser || currentUser.username.toLowerCase() !== dto.username.toLowerCase();
 
       if (isChangingUsername) {
-        const lastChangedAt = this.usernameChangedAtByUser.get(userId);
+        const cooldownKey = `auth:username_cooldown:${userId}`;
+        const redisChangedRaw = await this.redis?.get(cooldownKey);
+        const redisChangedAt = redisChangedRaw ? Number(redisChangedRaw) : undefined;
+        const lastChangedAt =
+          redisChangedAt && Number.isFinite(redisChangedAt)
+            ? redisChangedAt
+            : this.usernameChangedAtByUser.get(userId);
         if (lastChangedAt && Date.now() - lastChangedAt < USERNAME_CHANGE_COOLDOWN_MS) {
           throw new BadRequestException(
             'Você só pode alterar seu @username uma vez a cada 7 dias.',
@@ -1123,7 +1131,13 @@ export class AuthService {
         select: USER_PROFILE_SELECT,
       });
       if (dto.username !== undefined && isChangingUsername) {
-        this.usernameChangedAtByUser.set(userId, Date.now());
+        const changedAt = Date.now();
+        this.usernameChangedAtByUser.set(userId, changedAt);
+        await this.redis?.set(
+          `auth:username_cooldown:${userId}`,
+          String(changedAt),
+          Math.ceil(USERNAME_CHANGE_COOLDOWN_MS / 1000),
+        );
       }
       if (dto.username !== undefined && user.clerkUserId) {
         void this.clerkTokenVerifier?.syncUsernameToClerk(user.clerkUserId, user.username);

@@ -24,7 +24,13 @@ export function NativeMobileIntroGate() {
     }
     const win = window as Window & {
       Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+      ClaquetNativeApp?: { isTv?: () => boolean; getFlavor?: () => string };
     };
+    if (win.ClaquetNativeApp?.isTv?.() === true || win.ClaquetNativeApp?.getFlavor?.() === 'tv') {
+      setIsNativeMobile(false);
+      setIsNativeAndroid(false);
+      return;
+    }
     const platform = win.Capacitor?.getPlatform?.();
     const native =
       Boolean(win.Capacitor?.isNativePlatform?.()) ||

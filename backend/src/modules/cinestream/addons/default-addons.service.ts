@@ -41,8 +41,6 @@ const GLOBAL_DEFAULT_ADDONS: GlobalAddonSeedSpec[] = [
     defaultDescription:
       'Add-on padrão global compatível com Stremio para legendas em Português (PT-BR) via SubDL.',
     envVar: 'CINESTREAM_SUBDL_MANIFEST_URL',
-    defaultManifestUrl:
-      'https://subdl.strem.top/c3ViZGxfS2FDbUpVTmRBMElyMjY1TElyZUZRRUh5UG9CSm5LMWJobFdpNEhLOTV1by9CUl9QVC9oaUluY2x1ZGUv/manifest.json',
   },
   {
     addonKey: 'global:streailer.ptbr',

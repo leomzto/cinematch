@@ -122,14 +122,14 @@ function formatRelativeActivityDate(iso: string): string {
   if (Number.isNaN(date.getTime())) return iso;
 
   const now = new Date();
-  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const targetUtc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
   const diffDays = Math.round((todayUtc - targetUtc) / 86_400_000);
 
   if (diffDays === 0) return 'Hoje';
   if (diffDays === 1) return 'Ontem';
 
-  const sameYear = date.getUTCFullYear() === now.getFullYear();
+  const sameYear = date.getUTCFullYear() === now.getUTCFullYear();
   return new Intl.DateTimeFormat('pt-BR', {
     day: 'numeric',
     month: 'short',
@@ -290,6 +290,12 @@ export default function HistoricoPage() {
   const limit = 20;
   const timelineSeqRef = useRef(0);
   const timelineAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      timelineAbortRef.current?.abort();
+    };
+  }, []);
 
   const loadTimeline = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -896,11 +902,16 @@ export default function HistoricoPage() {
                 .filter(Boolean)
                 .join('\n');
               if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                void navigator.clipboard.writeText(summaryText).then(() => {
-                  setCopiedMonthShare(true);
-                  setFeedback('Resumo do mês copiado para a área de transferência!');
-                  window.setTimeout(() => setCopiedMonthShare(false), 2500);
-                });
+                void navigator.clipboard
+                  .writeText(summaryText)
+                  .then(() => {
+                    setCopiedMonthShare(true);
+                    setFeedback('Resumo do mês copiado para a área de transferência!');
+                    window.setTimeout(() => setCopiedMonthShare(false), 2500);
+                  })
+                  .catch(() => {
+                    setError('Não foi possível copiar o resumo para a área de transferência.');
+                  });
               }
             }}
             className="h-9 px-3 text-xs"

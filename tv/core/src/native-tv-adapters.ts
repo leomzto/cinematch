@@ -170,8 +170,15 @@ export function initNativeTvAdapters(): void {
     });
 
     // Samsung Tizen / webOS: recupera foco espacial ao retornar do Smart Hub / Launcher / Overlays
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
+    let lastHidden: boolean | null = null;
+    const handleVisibilityChange = () => {
+      const isHidden =
+        document.visibilityState === 'hidden' ||
+        Boolean((document as Document & { webkitHidden?: boolean }).webkitHidden);
+      if (isHidden === lastHidden) return;
+      lastHidden = isHidden;
+
+      if (!isHidden) {
         requestAnimationFrame(() => ensureTvFocusReady());
         window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
       } else {
@@ -188,26 +195,9 @@ export function initNativeTvAdapters(): void {
           // ignore
         }
       }
-    });
-    document.addEventListener('webkitvisibilitychange', () => {
-      if (!(document as Document & { webkitHidden?: boolean }).webkitHidden) {
-        ensureTvFocusReady();
-        window.dispatchEvent(new CustomEvent('claquet:tv-visible'));
-      } else {
-        document.documentElement.dataset.tvWindowFocused = 'false';
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-pause-if-playing'));
-          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
-          if (w.tizen || isWebOsEnv) {
-            document.querySelectorAll('video').forEach((v) => {
-              if (!v.paused) v.pause();
-            });
-          }
-        } catch {
-          // ignore
-        }
-      }
-    });
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('webkitvisibilitychange', handleVisibilityChange);
     window.addEventListener('focus', ensureTvFocusReady);
     window.addEventListener('blur', () => {
       document.documentElement.dataset.tvWindowFocused = 'false';
@@ -235,29 +225,35 @@ export function initNativeTvAdapters(): void {
       }
     });
     // Samsung Tizen: garante registro de teclas de mídia do controle remoto e lê app-control de deep-link
-    try {
-      const app = w.tizen?.application?.getCurrentApplication?.() as
-        | {
-            getRequestedAppControl?: () => {
-              appControl?: { data?: Array<{ key?: string; value?: string[] }> };
-            };
+    const readTizenAppControl = () => {
+      try {
+        const app = w.tizen?.application?.getCurrentApplication?.() as
+          | {
+              getRequestedAppControl?: () => {
+                appControl?: { data?: Array<{ key?: string; value?: string[] }> };
+              };
+            }
+          | undefined;
+        const appData = app?.getRequestedAppControl?.()?.appControl?.data ?? [];
+        if (appData.length > 0) {
+          const mapped: Record<string, string> = {};
+          for (const entry of appData) {
+            if (entry?.key && Array.isArray(entry.value) && entry.value[0]) {
+              mapped[entry.key] = entry.value[0];
+            }
           }
-        | undefined;
-      const appData = app?.getRequestedAppControl?.()?.appControl?.data ?? [];
-      if (appData.length > 0) {
-        const mapped: Record<string, string> = {};
-        for (const entry of appData) {
-          if (entry?.key && Array.isArray(entry.value) && entry.value[0]) {
-            mapped[entry.key] = entry.value[0];
+          if (mapped.contentId || mapped.section || mapped.url) {
+            (w as Window & { __claquetPendingDeepLink?: Record<string, string> }).__claquetPendingDeepLink =
+              mapped;
+            window.dispatchEvent(new CustomEvent('claquet:tv-deep-link', { detail: mapped }));
           }
         }
-        if (mapped.contentId || mapped.section || mapped.url) {
-          window.dispatchEvent(new CustomEvent('claquet:tv-deep-link', { detail: mapped }));
-        }
+      } catch {
+        // ignore unsupported Tizen app-control
       }
-    } catch {
-      // ignore unsupported Tizen app-control
-    }
+    };
+    readTizenAppControl();
+    window.addEventListener('appcontrol', readTizenAppControl);
     window.addEventListener('hashchange', ensureTvFocusReady);
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       window.dispatchEvent(new CustomEvent('claquet:network-lost'));
@@ -280,7 +276,14 @@ export function initNativeTvAdapters(): void {
       }
     });
     document.addEventListener('selectstart', (ev: Event) => {
-      if (w.tizen || isWebOsEnv) {
+      const targetEl = ev.target as HTMLElement | null;
+      const isInput = Boolean(
+        targetEl &&
+          (targetEl.tagName === 'INPUT' ||
+            targetEl.tagName === 'TEXTAREA' ||
+            targetEl.isContentEditable),
+      );
+      if ((w.tizen || isWebOsEnv) && !isInput) {
         ev.preventDefault();
       }
     });
@@ -298,11 +301,6 @@ export function initNativeTvAdapters(): void {
       if (kc === 10182 || ev.key === 'Exit') {
         ev.preventDefault();
         ev.stopPropagation();
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
-        } catch {
-          // ignore
-        }
         w.ClaquetNativeApp?.exitApp?.();
         return;
       }
@@ -313,96 +311,116 @@ export function initNativeTvAdapters(): void {
             targetEl.tagName === 'TEXTAREA' ||
             targetEl.isContentEditable),
       );
-      const colorMap: Record<number, 'red' | 'green' | 'yellow' | 'blue'> = {
-        403: 'red',
-        183: 'red',
-        404: 'green',
-        184: 'green',
-        405: 'yellow',
-        185: 'yellow',
-        406: 'blue',
-        186: 'blue',
-      };
-      const color =
-        colorMap[kc] ??
-        (ev.key === 'ColorF0Red'
-          ? 'red'
-          : ev.key === 'ColorF1Green'
-            ? 'green'
-            : ev.key === 'ColorF2Yellow'
-              ? 'yellow'
-              : ev.key === 'ColorF3Blue'
-                ? 'blue'
-                : undefined);
-      if (color) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color } }));
-        } catch {
-          // ignore
-        }
-      }
-      if (ev.key === 'Search' || ev.key === 'BrowserSearch') {
-        const bridge = w.ClaquetNativeApp as
-          | (Record<string, unknown> & { startVoiceSearch?: () => void })
-          | undefined;
-        if (typeof bridge?.startVoiceSearch === 'function') {
-          ev.preventDefault();
-          bridge.startVoiceSearch();
-        } else {
+      if (!isTextInputFocused) {
+        const colorMap: Record<number, 'red' | 'green' | 'yellow' | 'blue'> = {
+          403: 'red',
+          183: 'red',
+          404: 'green',
+          184: 'green',
+          405: 'yellow',
+          185: 'yellow',
+          406: 'blue',
+          186: 'blue',
+        };
+        const color =
+          colorMap[kc] ??
+          (ev.key === 'ColorF0Red'
+            ? 'red'
+            : ev.key === 'ColorF1Green'
+              ? 'green'
+              : ev.key === 'ColorF2Yellow'
+                ? 'yellow'
+                : ev.key === 'ColorF3Blue'
+                  ? 'blue'
+                  : undefined);
+        if (color) {
           try {
-            window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'yellow' } }));
+            window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color } }));
+          } catch {
+            // ignore
+          }
+        }
+        if (ev.key === 'Search' || ev.key === 'BrowserSearch' || kc === 10225) {
+          const bridge = w.ClaquetNativeApp as
+            | (Record<string, unknown> & { startVoiceSearch?: () => void })
+            | undefined;
+          if (typeof bridge?.startVoiceSearch === 'function') {
+            ev.preventDefault();
+            bridge.startVoiceSearch();
+          } else {
+            try {
+              window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'yellow' } }));
+            } catch {
+              // ignore
+            }
+          }
+        }
+        if (
+          ev.key === 'Info' ||
+          ev.key === 'Guide' ||
+          ev.key === 'Menu' ||
+          ev.key === 'ContextMenu' ||
+          ev.key === 'Settings' ||
+          ev.key === 'Tools' ||
+          kc === 457 ||
+          kc === 458 ||
+          kc === 10132 ||
+          kc === 10133 ||
+          kc === 10135
+        ) {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'blue' } }));
+          } catch {
+            // ignore
+          }
+        }
+        if (ev.key === 'BrowserHome' || ev.key === 'HomePage' || kc === 10071) {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'red' } }));
+          } catch {
+            // ignore
+          }
+        }
+        if (ev.key === 'Favorites' || ev.key === 'Bookmarks') {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'green' } }));
+          } catch {
+            // ignore
+          }
+        }
+        if (ev.key === 'Captions' || ev.key === 'Caption' || ev.key === 'Subtitle' || kc === 10221 || kc === 460) {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-toggle-captions'));
+          } catch {
+            // ignore
+          }
+        }
+        if (ev.key === 'AudioTrack' || ev.key === 'MediaAudioTrack' || kc === 10209) {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-toggle-audio'));
+          } catch {
+            // ignore
+          }
+        }
+        if (ev.key === 'MediaTrackNext' || kc === 176 || kc === 10233) {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-next-episode'));
+          } catch {
+            // ignore
+          }
+        }
+        if (ev.key === 'MediaTrackPrevious' || kc === 177 || kc === 10232) {
+          try {
+            window.dispatchEvent(new CustomEvent('claquet:tv-prev-episode'));
           } catch {
             // ignore
           }
         }
       }
-      if (
-        ev.key === 'Info' ||
-        ev.key === 'Guide' ||
-        ev.key === 'Menu' ||
-        ev.key === 'ContextMenu' ||
-        ev.key === 'Settings' ||
-        kc === 457 ||
-        kc === 10132 ||
-        kc === 10133
-      ) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'blue' } }));
-        } catch {
-          // ignore
-        }
-      }
-      if (ev.key === 'BrowserHome' || ev.key === 'HomePage' || kc === 10071) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'red' } }));
-        } catch {
-          // ignore
-        }
-      }
-      if (ev.key === 'Favorites' || ev.key === 'Bookmarks') {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-shortcut', { detail: { color: 'green' } }));
-        } catch {
-          // ignore
-        }
-      }
-      if (ev.key === 'Captions' || ev.key === 'Subtitle' || kc === 10221 || kc === 460) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-toggle-captions'));
-        } catch {
-          // ignore
-        }
-      }
-      if (ev.key === 'AudioTrack' || ev.key === 'MediaAudioTrack' || kc === 10209) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-toggle-audio'));
-        } catch {
-          // ignore
-        }
-      }
       if (ev.key === 'MediaStop' || kc === 413) {
         try {
-          if (document.querySelector('video')) {
+          if (document.querySelector('video, object[type="application/avplayer"]')) {
+            ev.preventDefault();
             window.dispatchEvent(new CustomEvent('claquet:tv-back'));
           }
         } catch {
@@ -418,20 +436,6 @@ export function initNativeTvAdapters(): void {
         ev.preventDefault();
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-back'));
-        } catch {
-          // ignore
-        }
-      }
-      if (ev.key === 'MediaTrackNext' || kc === 176 || kc === 10233) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-next-episode'));
-        } catch {
-          // ignore
-        }
-      }
-      if (ev.key === 'MediaTrackPrevious' || kc === 177 || kc === 10232) {
-        try {
-          window.dispatchEvent(new CustomEvent('claquet:tv-prev-episode'));
         } catch {
           // ignore
         }
@@ -482,6 +486,17 @@ export function initNativeTvAdapters(): void {
         try {
           window.dispatchEvent(new CustomEvent('claquet:tv-flush-progress'));
           window.dispatchEvent(new CustomEvent('claquet:tv-exit-requested'));
+        } catch {
+          // ignore
+        }
+        try {
+          const avplay = (
+            w as Window & {
+              webapis?: { avplay?: { stop?: () => void; close?: () => void } };
+            }
+          ).webapis?.avplay;
+          avplay?.stop?.();
+          avplay?.close?.();
         } catch {
           // ignore
         }

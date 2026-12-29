@@ -449,7 +449,9 @@ export default function NotificacoesPage() {
             <ul className="space-y-3">
               {notifications.map((n) => {
                 const isUnread = !n.readAt;
-                const targetLink = n.link || (n.contentId ? `/conteudo/${n.contentId}` : null);
+                const safeLink =
+                  typeof n.link === 'string' && /^\/[^/\\]/.test(n.link) ? n.link : null;
+                const targetLink = safeLink || (n.contentId ? `/conteudo/${n.contentId}` : null);
                 return (
                   <li
                     key={n.id}

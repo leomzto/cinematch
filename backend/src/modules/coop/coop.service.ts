@@ -66,6 +66,7 @@ interface LockedCoopRoundRow {
   requiredVotes: number;
   targetMatches: number;
   matchCount: number;
+  chosenContentId: number | null;
 }
 
 interface AutoCloseEventOutcome {
@@ -204,7 +205,8 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
         "participantCount",
         "requiredVotes",
         "targetMatches",
-        "matchCount"
+        "matchCount",
+        "chosenContentId"
       FROM "CoopRound"
       WHERE "roomId" = ${roomId}::uuid
         AND "status" = 'ACTIVE'
@@ -228,7 +230,8 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
         "participantCount",
         "requiredVotes",
         "targetMatches",
-        "matchCount"
+        "matchCount",
+        "chosenContentId"
       FROM "CoopRound"
       WHERE "id" = ${roundId}::uuid
         AND "roomId" = ${roomId}::uuid
@@ -1277,7 +1280,6 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
           inviterName,
           recipientEmail: dto.email,
           roomCode: room.code,
-          userId,
           dedupeKey: `coop-invite:${room.id}:${dto.email}:${dayKey}`,
         });
       } catch (err) {
@@ -2333,6 +2335,10 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
         throw new ForbiddenException('Apenas o dono da sala pode registrar a escolha final.');
       }
 
+      if (round.chosenContentId !== null) {
+        return { autoClosedOutcome: null, chosen: null, alreadyChosenRoomCode: room.code };
+      }
+
       const matched = await tx.coopRoundContent.findMany({
         where: { roundId: round.id, matchedAt: { not: null } },
         orderBy: [{ matchedAt: 'asc' }, { position: 'asc' }],
@@ -2445,6 +2451,10 @@ export class CoopService implements OnModuleInit, OnModuleDestroy {
     if (outcome.autoClosedOutcome) {
       this.emitAutoCloseOutcome(outcome.autoClosedOutcome);
       throw new ConflictException('Sala Coop encerrada.');
+    }
+
+    if ('alreadyChosenRoomCode' in outcome && outcome.alreadyChosenRoomCode) {
+      return this.getRoomDetail(userId, outcome.alreadyChosenRoomCode);
     }
 
     const chosen = outcome.chosen!;

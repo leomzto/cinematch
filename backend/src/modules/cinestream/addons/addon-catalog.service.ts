@@ -137,27 +137,23 @@ export class AddonCatalogService {
     const providerId = TMDB_STREAMING_PROVIDER_IDS[catalogId];
     const searchQuery = extra.search?.trim();
 
+    const isBearer = apiKey.startsWith('eyJ');
+    const authParam = isBearer ? '' : `api_key=${encodeURIComponent(apiKey)}&`;
+    const extraHeaders = isBearer ? { Authorization: `Bearer ${apiKey}` } : undefined;
+
     let tmdbUrl: string | null = null;
     if (providerId) {
-      tmdbUrl = `https://api.themoviedb.org/3/discover/${mediaPath}?api_key=${encodeURIComponent(
-        apiKey,
-      )}&language=pt-BR&watch_region=BR&with_watch_providers=${providerId}&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
+      tmdbUrl = `https://api.themoviedb.org/3/discover/${mediaPath}?${authParam}language=pt-BR&watch_region=BR&with_watch_providers=${providerId}&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
     } else if (
       addon.manifestUrl?.includes('tmdb-addon') ||
       catalogId.startsWith('tmdb.')
     ) {
       if (searchQuery) {
-        tmdbUrl = `https://api.themoviedb.org/3/search/${mediaPath}?api_key=${encodeURIComponent(
-          apiKey,
-        )}&language=pt-BR&query=${encodeURIComponent(searchQuery)}&page=1`;
+        tmdbUrl = `https://api.themoviedb.org/3/search/${mediaPath}?${authParam}language=pt-BR&query=${encodeURIComponent(searchQuery)}&page=1`;
       } else if (catalogId.includes('trending')) {
-        tmdbUrl = `https://api.themoviedb.org/3/trending/${mediaPath}/week?api_key=${encodeURIComponent(
-          apiKey,
-        )}&language=pt-BR`;
+        tmdbUrl = `https://api.themoviedb.org/3/trending/${mediaPath}/week?${authParam}language=pt-BR`;
       } else {
-        tmdbUrl = `https://api.themoviedb.org/3/discover/${mediaPath}?api_key=${encodeURIComponent(
-          apiKey,
-        )}&language=pt-BR&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
+        tmdbUrl = `https://api.themoviedb.org/3/discover/${mediaPath}?${authParam}language=pt-BR&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
       }
     }
 
@@ -177,7 +173,7 @@ export class AddonCatalogService {
           vote_average?: number;
           genre_ids?: number[];
         }>;
-      }>(tmdbUrl, 5_000);
+      }>(tmdbUrl, 5_000, extraHeaders);
 
       const results = Array.isArray(data?.results) ? data.results : [];
       if (results.length === 0) return null;

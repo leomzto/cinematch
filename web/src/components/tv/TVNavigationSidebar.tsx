@@ -57,6 +57,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
   const sidebarRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const returnFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoveredSectionRef = useRef<TVSection | null>(null);
   const [focusedIdx, setFocusedIdx] = useState(2);
   const focusedIdxRef = useRef(2);
   const [isOnline, setIsOnline] = useState(() =>
@@ -89,7 +90,8 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
   useEffect(() => {
     if (!expanded) return;
 
-    const idx = Math.max(0, SIDEBAR_ORDER.indexOf(activeSection));
+    const targetSection = hoveredSectionRef.current ?? activeSection;
+    const idx = Math.max(0, SIDEBAR_ORDER.indexOf(targetSection));
     focusedIdxRef.current = idx;
     setFocusedIdx(idx);
 
@@ -103,6 +105,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
   }, [expanded, activeSection]);
 
   const handleItemMouseEnter = useCallback((sectionId: TVSection) => {
+    hoveredSectionRef.current = sectionId;
     const idx = SIDEBAR_ORDER.indexOf(sectionId);
     if (idx < 0) return;
     focusedIdxRef.current = idx;
@@ -198,6 +201,7 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       data-tv-sidebar="true"
       onMouseEnter={() => onExpandedChange(true)}
       onMouseLeave={() => {
+        hoveredSectionRef.current = null;
         onExpandedChange(false);
         if (
           typeof document !== 'undefined' &&
@@ -243,7 +247,9 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               ? 'ring-2 ring-white bg-[#0064FF] text-white'
               : `focus:ring-2 focus:ring-[#0064FF] ${
                   activeSection === 'profile'
-                    ? 'bg-[#0064FF]/20 text-[#3b82f6]'
+                    ? isLightTheme
+                      ? 'bg-[#0064FF]/15 text-[#0050cc]'
+                      : 'bg-[#0064FF]/20 text-[#3b82f6]'
                     : isLightTheme
                       ? 'hover:bg-slate-200/80'
                       : 'hover:bg-white/10'
@@ -261,7 +267,11 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
               className="h-8 w-8 shrink-0 rounded-full object-cover ring-2 ring-white/20"
             />
           ) : (
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10">
+            <div
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                isLightTheme ? 'bg-slate-200 text-slate-700' : 'bg-white/10'
+              }`}
+            >
               <User className="h-4 w-4" />
             </div>
           )}
@@ -318,7 +328,15 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
                 <span className="ml-3.5 flex flex-1 items-center justify-between truncate text-sm font-semibold">
                   <span className="truncate">{item.label}</span>
                   {item.id === 'watchlist' && watchlistCount > 0 && (
-                    <span className="ml-2 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold">
+                    <span
+                      className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        active || isFocused
+                          ? 'bg-white/20 text-white'
+                          : isLightTheme
+                            ? 'bg-slate-200 text-slate-800'
+                            : 'bg-white/15 text-white'
+                      }`}
+                    >
                       {watchlistCount}
                     </span>
                   )}
@@ -335,8 +353,12 @@ export const TVNavigationSidebar = memo(function TVNavigationSidebar({
       {/* Base: Configurações */}
       <div className="px-3 pb-5">
         {!isOnline && (
-          <div className="mb-2 flex items-center justify-center gap-1.5 rounded-lg bg-rose-500/15 px-2 py-1 text-[10px] font-bold text-rose-300">
-            <span className="h-2 w-2 rounded-full bg-rose-400" />
+          <div
+            className={`mb-2 flex items-center justify-center rounded-lg px-2 py-1 text-[10px] font-bold ${
+              isLightTheme ? 'bg-rose-100 text-rose-800' : 'bg-rose-500/15 text-rose-300'
+            }`}
+          >
+            <span className={`${expanded ? 'mr-1.5 ' : ''}h-2 w-2 rounded-full bg-rose-500`} />
             {expanded && <span>Sem internet</span>}
           </div>
         )}

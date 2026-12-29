@@ -202,8 +202,12 @@ const TVPlayerSeekBar = memo(
       (targetSeconds: number) => {
         const clamped = clampTime(targetSeconds, durationRef.current);
         const video = videoRef.current;
-        if (video && Number.isFinite(clamped)) {
-          video.currentTime = clamped;
+        if (video && Number.isFinite(clamped) && video.readyState > 0) {
+          try {
+            video.currentTime = clamped;
+          } catch {
+            // ignore seek error before metadata
+          }
         }
         currentTimeRef.current = clamped;
         pendingTargetRef.current = null;
@@ -600,7 +604,12 @@ export function TVPlayerOverlay({
     });
   }, [subtitleSize, subtitleColor, subtitleDelaySeconds]);
 
+  const prevEpisodeKeyRef = useRef(`${currentSeasonNumber ?? 0}-${currentEpisodeNumber ?? 0}`);
   useEffect(() => {
+    const epKey = `${currentSeasonNumber ?? 0}-${currentEpisodeNumber ?? 0}`;
+    const episodeChanged = prevEpisodeKeyRef.current !== epKey;
+    prevEpisodeKeyRef.current = epKey;
+
     setActiveSourceIndex(initialSourceIndex);
     setErrorMsg(null);
     setNextEpCountdown(null);
@@ -608,6 +617,12 @@ export function TVPlayerOverlay({
     setPostPlayOpen(false);
     setPostPlayRating(null);
     retriedAfterPauseRef.current = false;
+    isChangingEpisodeRef.current = false;
+    if (episodeChanged) {
+      lastKnownPositionRef.current = 0;
+      resumeOverridePositionRef.current = null;
+      lastSavedProgressAtRef.current = 0;
+    }
   }, [sources, initialSourceIndex, currentSeasonNumber, currentEpisodeNumber]);
 
   useEffect(() => {
@@ -617,7 +632,6 @@ export function TVPlayerOverlay({
     }
     let cancelled = false;
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    if (!controller) return;
     const initial: Record<number, 'checking' | 'ok' | 'unavailable'> = {};
     sources.forEach((_, idx) => {
       initial[idx] = idx === activeSourceIndex ? 'ok' : 'checking';
@@ -632,7 +646,7 @@ export function TVPlayerOverlay({
           }
           return;
         }
-        const status = await probeStreamSource(src, controller.signal).catch(() => 'unknown');
+        const status = await probeStreamSource(src, controller?.signal).catch(() => 'unknown');
         if (!cancelled) {
           setSourceAvailability((prev) => ({
             ...prev,
@@ -782,7 +796,6 @@ export function TVPlayerOverlay({
     }
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    if (!controller) return;
     let cancelled = false;
     const apiBaseUrl = getApiBaseUrl();
 
@@ -1307,6 +1320,53 @@ export function TVPlayerOverlay({
   ]);
 
   // Samsung Tizen AVPlay
+  const avplaySuspendedRef = useRef(false);
+  const refreshActiveSubtitleOverlayRef = useRef(refreshActiveSubtitleOverlay);
+  refreshActiveSubtitleOverlayRef.current = refreshActiveSubtitleOverlay;
+  const onProgressRef = useRef(onProgress);
+  onProgressRef.current = onProgress;
+  const onSelectEpisodeRef = useRef(onSelectEpisode);
+  onSelectEpisodeRef.current = onSelectEpisode;
+  const nextEpisodeRef = useRef(nextEpisode);
+  nextEpisodeRef.current = nextEpisode;
+  const autoplayNextEpisodeRef = useRef(preferences.autoplayNextEpisode);
+  autoplayNextEpisodeRef.current = preferences.autoplayNextEpisode;
+  const sleepTimerOptionRef = useRef(sleepTimerOption);
+  sleepTimerOptionRef.current = sleepTimerOption;
+  const showPlayerToastRef = useRef(showPlayerToast);
+  showPlayerToastRef.current = showPlayerToast;
+  const autoFallbackPlayerRef = useRef(preferences.autoFallbackPlayer !== false);
+  autoFallbackPlayerRef.current = preferences.autoFallbackPlayer !== false;
+  const seasonsLengthRef = useRef(seasons.length);
+  seasonsLengthRef.current = seasons.length;
+  const currentEpisodeKeyRef = useRef(currentEpisodeKey);
+  currentEpisodeKeyRef.current = currentEpisodeKey;
+  hudVisibleRef.current = hudVisible;
+  const errorMsgRef = useRef(errorMsg);
+  errorMsgRef.current = errorMsg;
+  const isTizenAvPlayActiveRef = useRef(isTizenAvPlayActive);
+  isTizenAvPlayActiveRef.current = isTizenAvPlayActive;
+  const currentSeasonNumberRef = useRef(currentSeasonNumber);
+  currentSeasonNumberRef.current = currentSeasonNumber;
+  const currentEpisodeNumberRef = useRef(currentEpisodeNumber);
+  currentEpisodeNumberRef.current = currentEpisodeNumber;
+
+  useEffect(() => {
+    if (!isTizenAvPlayActive) return undefined;
+    const onAvPlaySubtitle = (ev: Event) => {
+      const text = (ev as CustomEvent<{ text?: string }>).detail?.text ?? '';
+      const lines = text ? text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
+      if (lastSubtitleTextRef.current !== text) {
+        lastSubtitleTextRef.current = text;
+        setActiveSubtitleLines(lines);
+      }
+    };
+    window.addEventListener('claquet:avplay-subtitle', onAvPlaySubtitle);
+    return () => {
+      window.removeEventListener('claquet:avplay-subtitle', onAvPlaySubtitle);
+    };
+  }, [isTizenAvPlayActive]);
+
   useEffect(() => {
     if (!isTizenAvPlayActive || !activeSource || activeSource.format === 'IFRAME') {
       if (avplayRef.current) {
@@ -1321,7 +1381,7 @@ export function TVPlayerOverlay({
     }
 
     let cancelled = false;
-    const autoFallback = preferences.autoFallbackPlayer !== false;
+    const autoFallback = autoFallbackPlayerRef.current;
     const startPos =
       resumeOverridePositionRef.current !== null
         ? resumeOverridePositionRef.current
@@ -1338,6 +1398,7 @@ export function TVPlayerOverlay({
       },
       onBufferingComplete: () => {
         if (!cancelled) {
+          isChangingEpisodeRef.current = false;
           setBuffering(false);
           setPlaying(true);
         }
@@ -1348,12 +1409,35 @@ export function TVPlayerOverlay({
         const durSec = Math.max(0, durationMs / 1000);
         lastKnownPositionRef.current = posSec;
         seekBarRef.current?.syncTime(posSec, durSec);
-        refreshActiveSubtitleOverlay(posSec);
+        refreshActiveSubtitleOverlayRef.current(posSec);
         maybePrewarmNextEpisodeRef.current(posSec, durSec);
+        const shouldShowSkip = seasonsLengthRef.current > 0 && posSec >= 5 && posSec <= 180;
+        if (shouldShowSkip !== showSkipIntroRef.current) {
+          setShowSkipIntro(shouldShowSkip);
+        }
         const now = Date.now();
-        if (onProgress && durSec > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
+        if (onProgressRef.current && durSec > 0 && now - lastSavedProgressAtRef.current >= 5_000) {
           lastSavedProgressAtRef.current = now;
-          onProgress(posSec, durSec);
+          onProgressRef.current(posSec, durSec);
+        }
+        if (
+          nextEpisodeRef.current &&
+          autoplayNextEpisodeRef.current &&
+          sleepTimerOptionRef.current !== 'episode' &&
+          durSec > 60 &&
+          !isChangingEpisodeRef.current
+        ) {
+          const remaining = Math.ceil(durSec - posSec);
+          if (
+            remaining <= 20 &&
+            remaining > 0 &&
+            nextEpCountdownRef.current === null &&
+            dismissedEpisodeKeyRef.current !== currentEpisodeKeyRef.current
+          ) {
+            setNextEpCountdown(Math.min(10, remaining));
+          } else if (remaining > 22 && nextEpCountdownRef.current !== null) {
+            setNextEpCountdown(null);
+          }
         }
       },
       onEnded: () => {
@@ -1363,12 +1447,29 @@ export function TVPlayerOverlay({
         }
         void clearSharedHlsRollingCache();
         const dur = seekBarRef.current?.getPosition().duration ?? 0;
-        if (onProgress && dur > 0) {
+        if (onProgressRef.current && dur > 0) {
           lastSavedProgressAtRef.current = Date.now();
-          onProgress(dur, dur);
+          onProgressRef.current(dur, dur);
         }
-        if (nextEpisode && preferences.autoplayNextEpisode && onSelectEpisode) {
-          onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
+        if (sleepTimerOptionRef.current === 'episode') {
+          try {
+            adapter.pause();
+          } catch {
+            // ignore
+          }
+          setPlaying(false);
+          setNextEpCountdown(null);
+          setSleepTimerOption('off');
+          setSleepRemainingSeconds(null);
+          showHudTemporarily();
+        } else if (nextEpisodeRef.current && autoplayNextEpisodeRef.current && onSelectEpisodeRef.current) {
+          if (!isChangingEpisodeRef.current) {
+            isChangingEpisodeRef.current = true;
+            onSelectEpisodeRef.current(
+              nextEpisodeRef.current.seasonNumber,
+              nextEpisodeRef.current.episodeNumber,
+            );
+          }
         } else {
           setPlaying(false);
           setHudVisible(false);
@@ -1377,6 +1478,7 @@ export function TVPlayerOverlay({
       },
       onError: (_code: string, errMsg: string) => {
         if (cancelled) return;
+        isChangingEpisodeRef.current = false;
         setBuffering(false);
         const savedPos = lastKnownPositionRef.current;
         try {
@@ -1390,7 +1492,7 @@ export function TVPlayerOverlay({
             resumeOverridePositionRef.current = savedPos;
             pendingSeekTargetRef.current = savedPos;
           }
-          showPlayerToast('AVPlay falhou. Alternando para HTML5...');
+          showPlayerToastRef.current('AVPlay falhou. Alternando para HTML5...');
           setActiveEngine('html5');
         } else {
           setErrorMsg(errMsg || 'Erro na reprodução AVPlay.');
@@ -1406,6 +1508,15 @@ export function TVPlayerOverlay({
           format: activeSource.format,
           title,
           subtitle,
+          subtitles: activeSource.subtitleTracks
+            ?.filter((s): s is typeof s & { url: string } => typeof s.url === 'string' && s.url.length > 0)
+            .map((s) => ({
+              url: s.url,
+              label: s.label,
+              code: s.code,
+              language: s.code,
+              format: s.format,
+            })),
         },
         Math.max(0, Math.floor(startPos * 1000)),
       )
@@ -1416,7 +1527,7 @@ export function TVPlayerOverlay({
           resumeOverridePositionRef.current = startPos;
           pendingSeekTargetRef.current = startPos;
         }
-        showPlayerToast('AVPlay indisponível. Alternando para HTML5...');
+        showPlayerToastRef.current('AVPlay indisponível. Alternando para HTML5...');
         setActiveEngine('html5');
       } else {
         setErrorMsg('Falha ao iniciar reprodução via AVPlay.');
@@ -1434,17 +1545,7 @@ export function TVPlayerOverlay({
         avplayRef.current = null;
       }
     };
-  }, [
-    isTizenAvPlayActive,
-    activeSource,
-    preferences.autoFallbackPlayer,
-    preferences.autoplayNextEpisode,
-    onProgress,
-    onSelectEpisode,
-    nextEpisode,
-    refreshActiveSubtitleOverlay,
-    showPlayerToast,
-  ]);
+  }, [isTizenAvPlayActive, activeSource, reloadNonce]);
 
   // Carrega stream (HLS.js ou nativo)
   useEffect(() => {
@@ -1729,6 +1830,10 @@ export function TVPlayerOverlay({
   }, [onProgress, isTizenAvPlayActive, isAndroidNativeActive]);
 
   const toggleNightMode = useCallback(() => {
+    if (isTizenAvPlayActiveRef.current) {
+      showPlayerToast('Modo Noturno não suportado no AVPlay');
+      return;
+    }
     const v = videoRef.current;
     if (!v) return;
     const srcUrl = v.currentSrc || activeSource?.url || '';
@@ -1857,6 +1962,7 @@ export function TVPlayerOverlay({
   useEffect(() => {
     const onPauseIfPlaying = () => {
       if (isTizenAvPlayActive && avplayRef.current) {
+        avplaySuspendedRef.current = true;
         avplayRef.current.pause();
         setPlaying(false);
       } else {
@@ -1869,11 +1975,19 @@ export function TVPlayerOverlay({
     };
     const onToggleCaptions = () => {
       showHudTemporarily();
-      setActiveDrawer((d) => (d === 'subtitles' ? 'none' : 'subtitles'));
+      setActiveDrawer((d) => {
+        const next = d === 'subtitles' ? 'none' : 'subtitles';
+        setFocusZone(next === 'none' ? 'buttons' : 'drawer');
+        return next;
+      });
     };
     const onToggleAudio = () => {
       showHudTemporarily();
-      setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
+      setActiveDrawer((d) => {
+        const next = d === 'sources' ? 'none' : 'sources';
+        setFocusZone(next === 'none' ? 'buttons' : 'drawer');
+        return next;
+      });
     };
     const onBufferCleared = () => {
       bufferClearedRef.current = true;
@@ -1891,6 +2005,10 @@ export function TVPlayerOverlay({
       } else if (color === 'green') {
         setSubtitlesEnabled((v) => !v);
       } else if (color === 'yellow') {
+        if (isTizenAvPlayActive) {
+          showPlayerToast('Velocidade não suportada no AVPlay');
+          return;
+        }
         const speeds = [0.75, 1, 1.25, 1.5];
         setPlaybackRate((prev) => {
           const next = speeds[(speeds.indexOf(prev) + 1) % speeds.length];
@@ -1898,11 +2016,18 @@ export function TVPlayerOverlay({
           return next;
         });
       } else if (color === 'blue') {
-        setActiveDrawer((d) => (d === 'sources' ? 'none' : 'sources'));
+        setActiveDrawer((d) => {
+          const next = d === 'sources' ? 'none' : 'sources';
+          setFocusZone(next === 'none' ? 'buttons' : 'drawer');
+          return next;
+        });
       }
     };
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
+      const isHidden =
+        document.visibilityState === 'hidden' ||
+        Boolean((document as Document & { webkitHidden?: boolean }).webkitHidden);
+      if (isHidden) {
         flushCurrentProgress();
       }
     };
@@ -1913,6 +2038,7 @@ export function TVPlayerOverlay({
     window.addEventListener('claquet:tv-buffer-cleared', onBufferCleared);
     window.addEventListener('claquet:tv-shortcut', onShortcut);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('webkitvisibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('claquet:tv-pause-if-playing', onPauseIfPlaying);
       window.removeEventListener('claquet:tv-flush-progress', flushCurrentProgress);
@@ -1921,8 +2047,9 @@ export function TVPlayerOverlay({
       window.removeEventListener('claquet:tv-buffer-cleared', onBufferCleared);
       window.removeEventListener('claquet:tv-shortcut', onShortcut);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('webkitvisibilitychange', onVisibilityChange);
     };
-  }, [flushCurrentProgress, isTizenAvPlayActive, showHudTemporarily, toggleNightMode]);
+  }, [flushCurrentProgress, isTizenAvPlayActive, showHudTemporarily, showPlayerToast, toggleNightMode]);
 
   useEffect(() => {
     if (!nextEpisode || !preferences.autoplayNextEpisode || sleepTimerOption === 'episode') {
@@ -1965,6 +2092,9 @@ export function TVPlayerOverlay({
 
   // Foco visual nos botões quando focusZone === 'buttons' e na seekbar quando focusZone === 'seekbar'
   useEffect(() => {
+    if (exitConfirmOpen || postPlayOpen) return;
+    const activeId = document.activeElement?.id;
+    if (activeId === 'tv-next-ep-play-btn' || activeId === 'tv-next-ep-cancel-btn') return;
     if (focusZone === 'buttons' && hudVisible && activeDrawer === 'none') {
       const barButtons = hudButtonsBarRef.current
         ? Array.from(hudButtonsBarRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
@@ -1973,7 +2103,7 @@ export function TVPlayerOverlay({
     } else if (focusZone === 'seekbar' && hudVisible && activeDrawer === 'none') {
       seekBarRef.current?.focus();
     }
-  }, [focusZone, focusedBtnIndex, hudVisible, activeDrawer]);
+  }, [focusZone, focusedBtnIndex, hudVisible, activeDrawer, exitConfirmOpen, postPlayOpen]);
 
   // Foco inicial dentro dos drawers ('subtitles', 'sources', 'episodes')
   useEffect(() => {
@@ -2002,6 +2132,7 @@ export function TVPlayerOverlay({
     const onKeyDown = (e: KeyboardEvent) => {
       if (screensaverActive) {
         e.preventDefault();
+        e.stopPropagation();
         setScreensaverActive(false);
         showHudTemporarily();
         return;
@@ -2016,7 +2147,7 @@ export function TVPlayerOverlay({
       const isDown = key === 'ArrowDown' || keyCode === 40;
       const isEnter = key === 'Enter' || key === 'DPadCenter' || keyCode === 13 || keyCode === 23;
 
-      if (errorMsg && activeDrawer === 'none') {
+      if (errorMsgRef.current && activeDrawer === 'none') {
         const errBtns = Array.from(
           document.querySelectorAll<HTMLButtonElement>('[data-tv-player-error-actions] button'),
         );
@@ -2127,6 +2258,7 @@ export function TVPlayerOverlay({
       // Teclas dedicadas de mídia funcionam sempre
       if (key === 'MediaFastForward' || key === 'FastForward' || keyCode === 417) {
         e.preventDefault();
+        e.stopPropagation();
         clearPendingSeek();
         showHudTemporarily();
         seekBarRef.current?.seekBy(15);
@@ -2134,6 +2266,7 @@ export function TVPlayerOverlay({
       }
       if (key === '[') {
         e.preventDefault();
+        e.stopPropagation();
         showHudTemporarily();
         setSubtitleDelaySeconds((prev) =>
           Math.max(
@@ -2145,6 +2278,7 @@ export function TVPlayerOverlay({
       }
       if (key === ']') {
         e.preventDefault();
+        e.stopPropagation();
         showHudTemporarily();
         setSubtitleDelaySeconds((prev) =>
           Math.min(
@@ -2156,6 +2290,7 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaStepForward') {
         e.preventDefault();
+        e.stopPropagation();
         clearPendingSeek();
         showHudTemporarily();
         seekBarRef.current?.seekBy(10);
@@ -2163,6 +2298,7 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaStepBackward') {
         e.preventDefault();
+        e.stopPropagation();
         clearPendingSeek();
         showHudTemporarily();
         seekBarRef.current?.seekBy(-10);
@@ -2170,11 +2306,13 @@ export function TVPlayerOverlay({
       }
       if (key === 'Menu' || key === 'Tools' || keyCode === 10135) {
         e.preventDefault();
+        e.stopPropagation();
         setHudVisible((v) => !v);
         return;
       }
       if (key === 'MediaRewind' || key === 'Rewind' || keyCode === 412) {
         e.preventDefault();
+        e.stopPropagation();
         clearPendingSeek();
         showHudTemporarily();
         seekBarRef.current?.seekBy(-15);
@@ -2182,13 +2320,15 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaPlayPause' || key === 'PlayPause' || key === ' ' || keyCode === 10252) {
         e.preventDefault();
+        e.stopPropagation();
         stopAndCommitSeekHold();
         togglePlayPause();
         return;
       }
       if (key === 'MediaPlay' || key === 'Play' || keyCode === 415) {
         e.preventDefault();
-        if (isTizenAvPlayActive && avplayRef.current) {
+        e.stopPropagation();
+        if (isTizenAvPlayActiveRef.current && avplayRef.current) {
           avplayRef.current.play();
           setPlaying(true);
         } else {
@@ -2202,7 +2342,8 @@ export function TVPlayerOverlay({
       }
       if (key === 'MediaPause' || key === 'Pause' || keyCode === 19) {
         e.preventDefault();
-        if (isTizenAvPlayActive && avplayRef.current) {
+        e.stopPropagation();
+        if (isTizenAvPlayActiveRef.current && avplayRef.current) {
           avplayRef.current.pause();
           setPlaying(false);
         } else {
@@ -2219,7 +2360,7 @@ export function TVPlayerOverlay({
         e.preventDefault();
         e.stopPropagation();
         stopAndCommitSeekHold();
-        if (isTizenAvPlayActive && avplayRef.current) {
+        if (isTizenAvPlayActiveRef.current && avplayRef.current) {
           avplayRef.current.pause();
           setPlaying(false);
         } else {
@@ -2234,32 +2375,46 @@ export function TVPlayerOverlay({
         setExitConfirmOpen(true);
         return;
       }
-      if ((key === 'MediaTrackNext' || key === 'MediaNext' || keyCode === 10233) && nextEpisode && onSelectEpisode) {
+      if ((key === 'MediaTrackNext' || key === 'MediaNext' || keyCode === 10233) && nextEpisodeRef.current && onSelectEpisodeRef.current) {
         e.preventDefault();
+        e.stopPropagation();
         stopAndCommitSeekHold();
         if (!isChangingEpisodeRef.current) {
           isChangingEpisodeRef.current = true;
           setNextEpCountdown(null);
           flushCurrentProgress();
-          onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber);
+          onSelectEpisodeRef.current(
+            nextEpisodeRef.current.seasonNumber,
+            nextEpisodeRef.current.episodeNumber,
+          );
         }
         return;
       }
-      if ((key === 'MediaTrackPrevious' || key === 'MediaPrevious' || keyCode === 10232) && onSelectEpisode && currentEpisodeNumber && currentEpisodeNumber > 1 && currentSeasonNumber) {
+      if (
+        (key === 'MediaTrackPrevious' || key === 'MediaPrevious' || keyCode === 10232) &&
+        onSelectEpisodeRef.current &&
+        currentEpisodeNumberRef.current &&
+        currentEpisodeNumberRef.current > 1 &&
+        currentSeasonNumberRef.current
+      ) {
         e.preventDefault();
+        e.stopPropagation();
         stopAndCommitSeekHold();
         if (!isChangingEpisodeRef.current) {
           isChangingEpisodeRef.current = true;
           setNextEpCountdown(null);
           flushCurrentProgress();
-          onSelectEpisode(currentSeasonNumber, currentEpisodeNumber - 1);
+          onSelectEpisodeRef.current(
+            currentSeasonNumberRef.current,
+            currentEpisodeNumberRef.current - 1,
+          );
         }
         return;
       }
       if (key === 'Info' || key === 'i' || key === 'I' || keyCode === 457) {
         e.preventDefault();
         e.stopPropagation();
-        if (hudVisible) {
+        if (hudVisibleRef.current) {
           setHudVisible(false);
         } else {
           showHudTemporarily();
@@ -2279,11 +2434,16 @@ export function TVPlayerOverlay({
         e.preventDefault();
         e.stopPropagation();
         showHudTemporarily();
-        setActiveDrawer((prev) => (prev === 'subtitles' ? 'none' : 'subtitles'));
+        setActiveDrawer((prev) => {
+          const next = prev === 'subtitles' ? 'none' : 'subtitles';
+          setFocusZone(next === 'none' ? 'buttons' : 'drawer');
+          return next;
+        });
         return;
       }
       if (key === 'm' || key === 'M') {
         e.preventDefault();
+        e.stopPropagation();
         const video = videoRef.current;
         if (video) {
           video.muted = !video.muted;
@@ -2293,6 +2453,7 @@ export function TVPlayerOverlay({
       }
       if (key === 'f' || key === 'F') {
         e.preventDefault();
+        e.stopPropagation();
         if (document.fullscreenElement) {
           void document.exitFullscreen?.().catch(() => {});
         } else {
@@ -2310,6 +2471,7 @@ export function TVPlayerOverlay({
 
         if (isUp || isDown) {
           e.preventDefault();
+          e.stopPropagation();
           if (buttons.length === 0) return;
           const activeEl = document.activeElement as HTMLElement | null;
           let currentIdx = activeEl ? buttons.indexOf(activeEl) : -1;
@@ -2332,6 +2494,7 @@ export function TVPlayerOverlay({
 
         if (isLeft || isRight) {
           e.preventDefault();
+          e.stopPropagation();
           const activeEl = document.activeElement as HTMLElement | null;
           const groupEl = activeEl?.closest<HTMLElement>('[data-drawer-group]');
           if (groupEl) {
@@ -2349,6 +2512,7 @@ export function TVPlayerOverlay({
 
         if (isEnter) {
           e.preventDefault();
+          e.stopPropagation();
           const activeEl = document.activeElement as HTMLElement | null;
           if (activeEl && container.contains(activeEl)) {
             activeEl.click();
@@ -2359,12 +2523,12 @@ export function TVPlayerOverlay({
         return;
       }
 
-      if (nextEpCountdownRef.current !== null && nextEpisode && onSelectEpisode) {
+      if (nextEpCountdownRef.current !== null && nextEpisodeRef.current && onSelectEpisodeRef.current) {
         const cancelBtn = document.getElementById('tv-next-ep-cancel-btn');
         const playBtn = document.getElementById('tv-next-ep-play-btn');
         const isOnNextEp =
           document.activeElement === playBtn || document.activeElement === cancelBtn;
-        if ((isLeft || isRight) && (isOnNextEp || !hudVisible)) {
+        if ((isLeft || isRight) && (isOnNextEp || !hudVisibleRef.current)) {
           e.preventDefault();
           e.stopPropagation();
           if (document.activeElement === playBtn) {
@@ -2382,20 +2546,42 @@ export function TVPlayerOverlay({
         }
       }
 
+      if (showSkipIntroRef.current && isEnter && document.activeElement?.getAttribute('data-testid') === 'tv-skip-intro-btn') {
+        e.preventDefault();
+        e.stopPropagation();
+        (document.activeElement as HTMLButtonElement).click();
+        return;
+      }
+
       if (nextEpCountdownRef.current === null) {
         showHudTemporarily();
       }
 
       if (isUp) {
         e.preventDefault();
+        e.stopPropagation();
         stopAndCommitSeekHold();
+        if (focusZone === 'seekbar' && showSkipIntroRef.current) {
+          const skipBtn = document.querySelector<HTMLButtonElement>('[data-testid="tv-skip-intro-btn"]');
+          if (skipBtn) {
+            skipBtn.focus();
+            return;
+          }
+        }
         setFocusZone('seekbar');
       } else if (isDown) {
         e.preventDefault();
+        e.stopPropagation();
         stopAndCommitSeekHold();
+        if (document.activeElement?.getAttribute('data-testid') === 'tv-skip-intro-btn') {
+          setFocusZone('seekbar');
+          seekBarRef.current?.focus();
+          return;
+        }
         setFocusZone('buttons');
       } else if (isLeft || isRight) {
         e.preventDefault();
+        e.stopPropagation();
         const direction: -1 | 1 = isLeft ? -1 : 1;
         if (focusZone === 'seekbar') {
           clearPendingSeek();
@@ -2440,6 +2626,7 @@ export function TVPlayerOverlay({
         }
       } else if (isEnter) {
         e.preventDefault();
+        e.stopPropagation();
         stopAndCommitSeekHold();
         if (focusZone === 'seekbar') {
           togglePlayPause();
@@ -2512,7 +2699,7 @@ export function TVPlayerOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black text-white select-none overflow-hidden"
+      className={`fixed inset-0 z-50 ${isTizenAvPlayActive ? 'bg-transparent' : 'bg-black'} text-white select-none overflow-hidden`}
       onMouseMove={showHudTemporarily}
       onClick={showHudTemporarily}
     >
@@ -2527,7 +2714,9 @@ export function TVPlayerOverlay({
       <video
         ref={videoRef}
         data-claquet-active-player="true"
-        className={`cm-tv-player-video h-full w-full bg-black ${
+        className={`cm-tv-player-video h-full w-full ${
+          isTizenAvPlayActive ? 'hidden' : 'bg-black'
+        } ${
           videoZoomMode === 'cover' ? 'object-cover' : 'object-contain'
         }`}
         style={videoZoomMode === 'zoom110' ? { transform: 'scale(1.1)' } : undefined}
@@ -2694,7 +2883,7 @@ export function TVPlayerOverlay({
       {subtitlesEnabled && activeSecondarySubtitleLines.length > 0 && !screensaverActive && (
         <div
           data-tv-subtitle-secondary="true"
-          className="pointer-events-none fixed inset-x-0 top-12 z-25 flex justify-center px-8 transition-none"
+          className="pointer-events-none fixed inset-x-0 top-12 z-[25] flex justify-center px-8 transition-none"
         >
           <div className="max-w-[78%] rounded-xl bg-black/70 px-4 py-1.5 text-center text-sm font-semibold text-slate-200">
             {activeSecondarySubtitleLines.map((line, idx) => (
@@ -2709,7 +2898,7 @@ export function TVPlayerOverlay({
       {subtitlesEnabled && activeSubtitleLines.length > 0 && !screensaverActive && (
         <div
           data-tv-subtitle-overlay="true"
-          className={`pointer-events-none fixed inset-x-0 z-25 flex justify-center px-8 transition-none ${
+          className={`pointer-events-none fixed inset-x-0 z-[25] flex justify-center px-8 transition-none ${
             hudVisible ? 'bottom-32' : 'bottom-12'
           }`}
         >
@@ -3644,6 +3833,10 @@ export function TVPlayerOverlay({
                 type="button"
                 aria-label="Alternar velocidade de reprodução"
                 onClick={() => {
+                  if (isTizenAvPlayActive) {
+                    showPlayerToast('Velocidade não suportada no AVPlay');
+                    return;
+                  }
                   const speeds = [0.75, 1, 1.25, 1.5];
                   const next = speeds[(speeds.indexOf(playbackRate) + 1) % speeds.length];
                   setPlaybackRate(next);
@@ -3865,10 +4058,16 @@ export function TVPlayerOverlay({
                 type="button"
                 onClick={() => {
                   setPostPlayOpen(false);
-                  const video = videoRef.current;
-                  if (video) {
-                    video.currentTime = 0;
-                    void video.play().catch(() => {});
+                  if (isTizenAvPlayActive && avplayRef.current) {
+                    avplayRef.current.seekTo(0);
+                    avplayRef.current.play();
+                    setPlaying(true);
+                  } else {
+                    const video = videoRef.current;
+                    if (video) {
+                      video.currentTime = 0;
+                      void video.play().catch(() => {});
+                    }
                   }
                   showHudTemporarily();
                 }}

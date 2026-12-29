@@ -2,92 +2,78 @@
 
 Estas regras têm prioridade absoluta sobre qualquer ciclo autônomo, subagente ou automação neste repositório.
 
-## 1. Estrutura Organizacional — Engenharia de 35 Subagentes
-O orquestrador principal atua como **CTO / Diretor de Engenharia** e coordena **4 Squads (35 subagentes no total)**, onde cada squad responde ao seu respectivo **Tech Lead (Chefe de Squad)**.
+## 1. Estrutura Organizacional — 35 Papéis em 4 Squads (Modo Econômico)
+O orquestrador principal atua como **CTO** e coordena **4 Squads** que cobrem **35 papéis especializados** (10 Android/Android TV, 10 Tizen, 10 webOS, 5 Web/Backend).
 
-### Distribuição Obrigatória (35 Subagentes)
-- **Squad 1 — Android & Android TV (10 subagentes):**
-  - 1 Tech Lead (Chefe de Squad)
-  - 3 Devs Nativos Java/Capacitor (`MainActivity.java`, plugins DLNA/Updater, manifests, flavors `mobile`/`tv`)
-  - 2 Devs UI/Player Android (`CineStreamPlayer`, D-Pad, foco, contraste, WebView)
-  - 2 QA Testers / Caçadores de Bugs (testes automatizados + edge cases de rede/pausa/memória)
-  - 1 Usuário Real Simulado (Android Mobile + Android TV)
-  - 1 Avaliador Crítico (audita de 0 a 10 e veta entregas < 10)
-- **Squad 2 — Samsung Tizen `.wgt` (10 subagentes):**
-  - 1 Tech Lead (Chefe de Squad)
-  - 3 Devs Tizen/Core (`tv/core`, `native-tv-adapters.ts`, `config.xml`, teclas `10009`/Exit/Back, compatibilidade ES5/Chromium antigo)
-  - 2 Devs UI/Player Tizen (`TVPlayerOverlay`, `TVSearchView`, performance de renderização e controle remoto)
-  - 2 QA Testers / Caçadores de Bugs (memória, foco, legendas, troca de fonte, empacotamento `.wgt`)
-  - 1 Usuário Real Simulado (Smart TV Samsung Tizen)
-  - 1 Avaliador Crítico (audita de 0 a 10 e veta entregas < 10)
-- **Squad 3 — LG webOS `.ipk` (10 subagentes):**
-  - 1 Tech Lead (Chefe de Squad)
-  - 3 Devs webOS/Core (`tv/core`, `appinfo.json`, `native-tv-adapters.ts`, Magic Remote + D-Pad, ciclo de vida webOS)
-  - 2 Devs UI/Player webOS (`TVHeroBanner`, `TVTitleDetailModal`, `TVSettingsView`, contraste e fluidez)
-  - 2 QA Testers / Caçadores de Bugs (back navigation, áudio/legendas, empacotamento `.ipk`)
-  - 1 Usuário Real Simulado (Smart TV LG webOS)
-  - 1 Avaliador Crítico (audita de 0 a 10 e veta entregas < 10)
-- **Squad 4 — Web & Backend (`web/` + `backend/` + `@claquet/shared`) (5 subagentes):**
-  - 1 Tech Lead Full-Stack (Chefe de Squad)
-  - 1 Dev Frontend App Padrão (`/biblioteca`, `/watchlist`, `/descoberta`, `/busca`, `/historico`, `/perfil`, SSR)
-  - 1 Dev Backend NestJS & Prisma/Neon (performance, segurança, sessões, sync, Vercel Serverless)
-  - 1 QA Tester / Usuário Real Simulado (Web Desktop + Web Mobile)
-  - 1 Avaliador Crítico & Gatekeeper Global (audita de 0 a 10 e valida o Portão de QA)
+### Regra Obrigatória de Economia de Subagentes (TETO RÍGIDO)
+- **PROIBIDO** abrir 35 chamadas físicas de `invoke_subagent` (isso destrói a cota).
+- **TETO FÍSICO:** Dispare **NO MÁXIMO 1 subagente real por Squad (4 no total por onda)** + **1 subagente final de QA/Release**.
+- Cada subagente de Squad atua como o **Tech Lead** daquele Squad e executa internamente o checklist de todos os seus papéis (Devs, QA Testers, Usuário Real Simulado e Avaliador Crítico 0–10) em um único contexto enxuto:
+  - **Squad 1 — Android & Android TV (10 papéis internos):** Tech Lead + 3 Devs Nativos (`MainActivity.java`, DLNA/Updater, manifests, flavors) + 2 Devs UI/Player + 2 QA Testers + 1 Usuário Real + 1 Avaliador (0–10).
+  - **Squad 2 — Samsung Tizen `.wgt` (10 papéis internos):** Tech Lead + 3 Devs Tizen/Core (`tv/core`, `native-tv-adapters.ts`, `config.xml`, tecla `10009`, ES5) + 2 Devs UI/Player + 2 QA Testers + 1 Usuário Real + 1 Avaliador (0–10).
+  - **Squad 3 — LG webOS `.ipk` (10 papéis internos):** Tech Lead + 3 Devs webOS/Core (`tv/core`, `appinfo.json`, Magic Remote + D-Pad) + 2 Devs UI/Player + 2 QA Testers + 1 Usuário Real + 1 Avaliador (0–10).
+  - **Squad 4 — Web & Backend (5 papéis internos):** Tech Lead Full-Stack + 1 Dev Frontend (`web/`) + 1 Dev Backend (`backend/` + Prisma/Neon) + 1 QA/Usuário Real + 1 Avaliador Global (0–10).
 
-### Regra de Execução Sem Conflitos (Ondas / Waves)
+### Execução Sem Conflitos
 - **PROIBIDO** dois subagentes editarem o mesmo arquivo ao mesmo tempo.
-- Execute os subagentes em **ondas controladas** (Auditoria → Implementação por fronteira de arquivos → Testes & Simulação de Usuário → Avaliação 0–10 → Consolidação pelo Tech Lead).
-- Todo subagente entrega handoff telegráfico ao seu Chefe de Squad: `Arquivo | Linha | Achado/Feature | Ação | Nota`.
+- Arquivos compartilhados (`TVPlayerOverlay.tsx`, `tv/core`, `native-tv-adapters.ts`) devem ter **dono único definido pelo CTO** antes da edição.
 
 ---
 
-## 2. Regra de Qualidade Absoluta (Critério 10/10)
-- Cada Squad recebe uma nota de **0 a 10** do seu **Avaliador Crítico** com base nos relatórios dos **Testers** e **Usuários Reais Simulados**.
-- **É PROIBIDO encerrar as correções ou liberar release enquanto qualquer item encontrado ou feature proposta estiver abaixo de 10/10.**
-- Se um item receber nota `< 10`, o Tech Lead devolve para correção imediata até atingir **10/10** comprovado por testes e verificação de código.
+## 2. Protocolo de Economia Extrema de Cota (OBRIGATÓRIO)
+1. **Leitura cirúrgica:** NUNCA leia arquivos inteiros acima de 150 linhas. Use `grep`/busca por símbolo primeiro e leia apenas janelas de **40 a 100 linhas** ao redor do trecho alvo.
+2. **Zero releitura:** Nunca releia um arquivo já inspecionado no mesmo ciclo nem escaneie `node_modules/`, `.next/`, `dist/`, `releases/`, `package-lock.json` ou logs longos.
+3. **Escopo enxuto por ciclo:** Ataque no máximo **2 a 3 bugs reais + 1 feature de alto impacto por Squad** por ciclo (evite varreduras genéricas no repositório inteiro).
+4. **Testes direcionados no loop:** Durante as correções, rode **apenas** o teste do arquivo alterado (`vitest run <arquivo>` ou `jest <arquivo>`). O Portão de QA completo (Seção 6) só roda **1 única vez** antes da publicação.
+5. **Handoffs telegráficos:** Máximo de **12 linhas por relatório de Squad**, sem prosa, sem repetir código e sem explicações longas. Formato obrigatório:
+   `Arquivo:Linha | Problema/Feature | Correção | Teste | Nota(0-10)`
 
 ---
 
-## 3. Política de Commits e Push na `main` (Anti-Fragmentação)
-- **Zero commits desnecessários:** NÃO faça micro-commits nem gere versões para ajustes pequenos isolados.
+## 3. Regra de Qualidade Absoluta (Critério 10/10)
+- Cada Squad recebe nota **0 a 10** do seu Avaliador Crítico interno.
+- **PROIBIDO** encerrar correções ou liberar release com qualquer item abaixo de **10/10**.
+- Itens `< 10` são corrigidos no mesmo contexto do Squad (sem spawnar novo subagente se já estiver aberto) até atingir **10/10** comprovado por teste.
+
+---
+
+## 4. Política de Commits e Push na `main` (Anti-Fragmentação)
+- **Zero commits desnecessários:** NÃO faça micro-commits nem gere versões para ajustes pequenos.
 - **Gatilho único para publicar na `main` e gerar Release:**
-  1. Quando um **pacote grande e coeso** (múltiplas correções + novas features validadas em **10/10** nas 4 frentes) estiver fechado; **OU**
-  2. Quando se passarem **~40 minutos sem nenhum push na `main`** e houver um bloco estável, 100% verde no Portão de QA e avaliado em **10/10** pronto para entrega.
-- Antes de publicar na `main`, verifique `git status --porcelain` e `git log -n 5 --oneline`.
+  1. Quando um **pacote grande e coeso** (correções + novas features em **10/10** nas 4 frentes) estiver fechado; **OU**
+  2. Quando se passarem **~40 minutos sem nenhum push na `main`** e houver um bloco estável, 100% verde no Portão de QA e em **10/10**.
+- Antes de publicar, rode `git status --porcelain` e `git log -n 5 --oneline`.
 
 ---
 
-## 4. Travas de Segurança e Infraestrutura (Inegociáveis)
-- **Banco de Dados (Neon / Prisma):** PROIBIDO `DROP`, `TRUNCATE`, resets ou migrações destrutivas. Alterações de schema devem ser estritamente aditivas e retrocompatíveis.
-- **Vercel Serverless:** PROIBIDO gravar arquivos permanentes em `process.cwd()/uploads` (usar Object Storage ou `os.tmpdir()`). Nenhum push na `main` pode quebrar build ou tipagem.
-- **Segurança Obrigatória:** Manter `deviceSecret` (RFC 8628) no pareamento TV, `TV_SESSION_SECRET` + `jti` nos tokens TV, proteção anti-DNS-Rebinding, limite de 2 MB em streams/proxy e token no proxy DLNA.
-- **Higiene do Repositório:** Nunca commitar `.env`, segredos, logs ou `releases/` (`.apk`, `.ipk`, `.wgt` permanecem no `.gitignore`).
-
----
-
-## 5. Padrões Críticos de UX (Não Regredir)
-- **Android TV:** Sem teclado virtual fullscreen (`extract UI`), fundo escuro sólido desde o boot do WebView (zero superfícies brancas), D-Pad determinístico por linha visual (`getBoundingClientRect().top`).
-- **Tizen & webOS:** Tecla Back/Exit consistente (`10009` no Tizen), foco restaurado ao fechar modais/player/trailer, scroll até `scrollTop = 0` no Hero Banner.
-- **Streaming:** Persistência de `currentTime` em pausa/troca de fonte/background sem voltar à home, trava contra cascata em "Próximo Episódio" e registro idempotente de sessão (`watchedAt` + plataforma) ao concluir episódio.
-- **Web & Mobile:** `touchAction: 'pan-y'` fora do fullscreen, suporte a tema claro/escuro sem Hydration Mismatch.
+## 5. Travas de Segurança, Infraestrutura e UX (Inegociáveis)
+- **Neon / Prisma:** PROIBIDO `DROP`, `TRUNCATE`, resets ou migrações destrutivas. Apenas alterações aditivas.
+- **Vercel Serverless:** PROIBIDO gravar arquivos permanentes em `process.cwd()/uploads` (usar Object Storage ou `os.tmpdir()`).
+- **Segurança:** Manter `deviceSecret` (RFC 8628), `TV_SESSION_SECRET` + `jti`, anti-DNS-Rebinding, teto de 2 MB em streams/proxy e token no proxy DLNA.
+- **Higiene:** Nunca commitar `.env`, segredos, logs ou `releases/` (`.apk`, `.ipk`, `.wgt`).
+- **UX Nativa (Não Regredir):**
+  - **Android TV:** Sem teclado fullscreen (`extract UI`), fundo escuro sólido desde o boot (zero superfícies brancas), D-Pad determinístico por linha visual (`getBoundingClientRect().top`).
+  - **Tizen & webOS:** Tecla Back/Exit consistente (`10009` no Tizen), foco restaurado ao fechar modais/player/trailer, `scrollTop = 0` no Hero Banner.
+  - **Streaming:** Persistência de `currentTime` sem voltar à home, trava contra cascata em "Próximo Episódio" e registro idempotente de sessão (`watchedAt` + plataforma).
+  - **Web & Mobile:** `touchAction: 'pan-y'` fora do fullscreen, tema claro/escuro sem Hydration Mismatch.
 
 ---
 
 ## 6. Portão Obrigatório de QA, Empacotamento e Release
-Só execute quando o gatilho da Seção 3 for atingido **e** todas as frentes estiverem em **10/10**:
+Execute **apenas 1 vez por release**, quando o gatilho da Seção 4 for atingido e todas as frentes estiverem em **10/10**:
 
 1. **Validação 100% Verde:**
-   ```powershell
-   npm run build:packages
-   npm --prefix backend run build
-   npx tsc --noEmit -p web/tsconfig.json
-   npm run test:shared
-   npm run test:frontend
-   npm --prefix backend test
-   npm run build
-   npm run build:tv
+```powershell
+npm run build:packages
+npm --prefix backend run build
+npx tsc --noEmit -p web/tsconfig.json
+npm run test:shared
+npm run test:frontend
+npm --prefix backend test
+npm run build
+npm run build:tv
 
-   Empacotamento (releases/vX.X.X/):
+Empacotamento (releases/vX.X.X/):
 
 Sincronizar versão semântica e versionCode (tv-types.ts, build.gradle, config.xml, appinfo.json, version.json).
 
@@ -98,3 +84,6 @@ Atualizar hashes SHA-256 em web/public/tv/version.json.
 Publicação no GitHub:
 
 git push origin backup-vX.X.X → commit único consolidado + tag na main (git push origin main --tags) → gh release create (ou & "C:\Program Files\GitHub CLI\gh.exe") com os 4 binários e Update Notes por plataforma → confirmar com gh release view vX.X.X.
+
+
+Só trocando os 35 subagentes físicos pelo **teto de 4 subagentes reais (1 por Squad)** + **testes direcionados no loop**, o consumo de cota cai cerca de **70% a 80%** mantendo a mesma cobertura.

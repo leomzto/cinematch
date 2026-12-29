@@ -926,12 +926,6 @@ export default function ConteudoDetailPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Link
-            href={`/comparar?ids=${detail.id}`}
-            className="hidden items-center gap-1 rounded-[10px] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)]/50 sm:inline-flex"
-          >
-            Comparar
-          </Link>
           <button
             type="button"
             onClick={() => void handleShare()}
@@ -1792,11 +1786,13 @@ export default function ConteudoDetailPage() {
                   ? 'border-emerald-500/50 bg-emerald-500/[0.06]'
                   : 'border-[var(--border)] bg-[var(--bg)]';
 
-                if (p.webUrl) {
+                const safeWebUrl =
+                  p.webUrl && /^https?:\/\//i.test(p.webUrl.trim()) ? p.webUrl.trim() : null;
+                if (safeWebUrl) {
                   return (
                     <a
                       key={`${p.kind}-${p.providerId}`}
-                      href={p.webUrl}
+                      href={safeWebUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       title={`Assistir em ${p.providerName}`}
@@ -1820,21 +1816,26 @@ export default function ConteudoDetailPage() {
 
             {directWatchProviders.length > 0 ? (
               <div className="flex flex-wrap gap-2 pt-1">
-                {directWatchProviders.slice(0, 4).map((p) => (
-                  <button
-                    key={`quick-${p.providerId}`}
-                    type="button"
-                    onClick={() => {
-                      if (typeof window !== 'undefined' && p.webUrl) {
-                        window.open(p.webUrl, '_blank', 'noopener,noreferrer');
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)] hover:text-[var(--primary)]"
-                  >
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    Abrir em {p.providerName}
-                  </button>
-                ))}
+                {directWatchProviders.slice(0, 4).map((p) => {
+                  const safeQuickUrl =
+                    p.webUrl && /^https?:\/\//i.test(p.webUrl.trim()) ? p.webUrl.trim() : null;
+                  if (!safeQuickUrl) return null;
+                  return (
+                    <button
+                      key={`quick-${p.providerId}`}
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== 'undefined') {
+                          window.open(safeQuickUrl, '_blank', 'noopener,noreferrer');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                    >
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      Abrir em {p.providerName}
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
 

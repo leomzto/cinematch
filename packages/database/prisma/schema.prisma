@@ -1364,6 +1364,7 @@ model Notification {
   link       String?
   dedupeKey  String? // idempotência (ex.: "episode:123")
   readAt     DateTime?
+  deletedAt  DateTime?
   createdAt  DateTime             @default(now())
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1371,6 +1372,7 @@ model Notification {
 
   @@unique([userId, dedupeKey])
   @@index([userId, readAt, createdAt])
+  @@index([userId, deletedAt, readAt, createdAt])
 
 }
 

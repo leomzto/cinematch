@@ -126,6 +126,21 @@ export default function CineStreamTitlePage() {
   const initialSeasonRef = useRef(initialSeasonParam);
   const initialEpisodeRef = useRef(initialEpisodeParam);
 
+  useEffect(() => {
+    const parsedSeason = initialSeasonParam ? Number(initialSeasonParam) : NaN;
+    const parsedEpisode = initialEpisodeParam ? Number(initialEpisodeParam) : NaN;
+    if (Number.isInteger(parsedSeason) && parsedSeason > 0) {
+      setSelectedSeason(parsedSeason);
+    } else {
+      setSelectedSeason(undefined);
+    }
+    if (Number.isInteger(parsedEpisode) && parsedEpisode > 0) {
+      setSelectedEpisode(parsedEpisode);
+    } else {
+      setSelectedEpisode(undefined);
+    }
+  }, [contentId, initialSeasonParam, initialEpisodeParam]);
+
   const loadDetail = useCallback(async () => {
     if (!Number.isFinite(contentId) || contentId <= 0) {
       setError('Identificador de título inválido.');
@@ -450,9 +465,6 @@ export default function CineStreamTitlePage() {
       };
       latestProgressEntryRef.current = completedEntry;
       savePlaybackProgress(completedEntry);
-      if (isAuthenticated && user?.id) {
-        void syncPlaybackProgressToServer(completedEntry);
-      }
 
       if (content.type === 'SERIES' && nextEpisodeTarget) {
         savePlaybackProgress({
@@ -472,33 +484,23 @@ export default function CineStreamTitlePage() {
       }
 
       if (sessionRecordedKeysRef.current.has(key)) return;
+      sessionRecordedKeysRef.current.add(key);
 
       if (!isAuthenticated) {
-        sessionRecordedKeysRef.current.add(key);
+        if (isAuthenticated && user?.id) {
+          void syncPlaybackProgressToServer(completedEntry);
+        }
         setFeedback('Reprodução concluída! Entre na sua conta para salvar histórico e avaliações.');
         return;
       }
 
       try {
+        await syncPlaybackProgressToServer(completedEntry);
+
         if (content.type === 'SERIES' && currentEpisodeObj?.id) {
           await updateEpisodeProgress(content.id, currentEpisodeObj.id, {
             watched: true,
           });
-        }
-        if (content.type === 'SERIES' && nextEpisodeTarget) {
-          await syncPlaybackProgressToServer({
-            ...completedEntry,
-            seasonNumber: nextEpisodeTarget.seasonNumber,
-            episodeNumber: nextEpisodeTarget.episodeNumber,
-            positionSeconds: 0,
-            durationSeconds: 0,
-            completed: false,
-          });
-          sessionRecordedKeysRef.current.add(key);
-          setFeedback(
-            `Episódio T${currentSeasonObj?.seasonNumber ?? 1}E${currentEpisodeObj?.episodeNumber ?? 1} concluído! Próximo: T${nextEpisodeTarget.seasonNumber}E${nextEpisodeTarget.episodeNumber}.`,
-          );
-          return;
         }
         // Registra WatchSession concluída sem atribuir nota automática
         await createSession(content.id, {
@@ -509,11 +511,27 @@ export default function CineStreamTitlePage() {
               ? `Claquet TV+ · T${currentSeasonObj.seasonNumber}E${currentEpisodeObj.episodeNumber}`
               : 'Assistido via Claquet TV+',
         });
-        sessionRecordedKeysRef.current.add(key);
+
+        if (content.type === 'SERIES' && nextEpisodeTarget) {
+          await syncPlaybackProgressToServer({
+            ...completedEntry,
+            seasonNumber: nextEpisodeTarget.seasonNumber,
+            episodeNumber: nextEpisodeTarget.episodeNumber,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            completed: false,
+          });
+          setFeedback(
+            `Episódio T${currentSeasonObj?.seasonNumber ?? 1}E${currentEpisodeObj?.episodeNumber ?? 1} concluído! Próximo: T${nextEpisodeTarget.seasonNumber}E${nextEpisodeTarget.episodeNumber}.`,
+          );
+          return;
+        }
+
         setFeedback('Sessão registrada no Claquet com sucesso!');
         setPendingRating(content.userState?.rating ?? null);
         setRatingModalOpen(true);
       } catch (err) {
+        sessionRecordedKeysRef.current.delete(key);
         setFeedback(
           err instanceof ApiError
             ? err.message
@@ -776,16 +794,23 @@ export default function CineStreamTitlePage() {
       </section>
 
       {/* Status das fontes via Add-ons */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-[#071126] px-4 py-3">
-        <span className="text-xs font-extrabold uppercase tracking-wider text-white">
-          Fontes dos Add-ons ({addonStreams?.playableSources.length ?? 0})
-        </span>
-        <p className="text-xs text-slate-300">
-          {addonStreamsLoading
-            ? 'Consultando add-ons ativos...'
-            : 'Fontes fornecidas pelos add-ons ativos no seu Claquet TV+.'}
-        </p>
-      </div>
+      {addonStreamsLoading && !addonStreams ? (
+        <div
+          aria-busy="true"
+          className="h-12 w-full animate-pulse rounded-[10px] border border-white/10 bg-[#071126]"
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-[#071126] px-4 py-3">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-white">
+            Fontes dos Add-ons ({addonStreams?.playableSources.length ?? 0})
+          </span>
+          <p className="text-xs text-slate-300">
+            {addonStreamsLoading
+              ? 'Consultando add-ons ativos...'
+              : 'Fontes fornecidas pelos add-ons ativos no seu Claquet TV+.'}
+          </p>
+        </div>
+      )}
 
       {/* Theater-Mode Player Section */}
       {showPlayer ? (

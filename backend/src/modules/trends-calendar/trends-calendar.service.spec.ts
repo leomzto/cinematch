@@ -118,6 +118,8 @@ describe('TrendsCalendarService', () => {
               availability: [],
             },
           ])
+          // returnSeriesContents
+          .mockResolvedValueOnce([])
           // tbaContents
           .mockResolvedValueOnce([
             {

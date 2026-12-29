@@ -100,6 +100,7 @@ describe('validateEnv', () => {
       TV_SESSION_SECRET: 'super-secret-tv-key-12345',
       CLERK_PUBLISHABLE_KEY: 'pk_live_Y3V0ZS1maXJlZmx5LTYyNTQuY2xlcmsuYWNjb3VudHMuZGV2JA',
       CLERK_SECRET_KEY: 'sk_live_example_123',
+      CINESTREAM_ADDON_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef',
       RESEND_API_KEY: '',
     });
     expect(env.PORT).toBe(4000);

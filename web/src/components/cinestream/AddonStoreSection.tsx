@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -211,6 +211,7 @@ export function AddonStoreSection({
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [customManifestInput, setCustomManifestInput] = useState('');
+  const detailReqIdRef = useRef(0);
 
   const installedByManifestId = useMemo(() => {
     const map = new Map<string, CinestreamAddonView>();
@@ -288,6 +289,7 @@ export function AddonStoreSection({
   }, [loadStoreList]);
 
   const handleOpenDetail = async (summary: DirectoryAddonSummary) => {
+    const reqId = ++detailReqIdRef.current;
     setDetailTarget(summary);
     setDetailData(null);
     setDetailError(null);
@@ -295,13 +297,17 @@ export function AddonStoreSection({
     setDetailLoading(true);
     try {
       const res = await getAddonStoreDetail(summary.slug);
+      if (detailReqIdRef.current !== reqId) return;
       setDetailData(res.addon);
     } catch (err) {
+      if (detailReqIdRef.current !== reqId) return;
       setDetailError(
         err instanceof Error ? err.message : 'Não foi possível carregar detalhes do add-on.',
       );
     } finally {
-      setDetailLoading(false);
+      if (detailReqIdRef.current === reqId) {
+        setDetailLoading(false);
+      }
     }
   };
 
@@ -988,6 +994,7 @@ export function AddonStoreSection({
                       <Button
                         type="button"
                         variant="secondary"
+                        disabled={mutatingAddonId === activeDetailInstalled.id}
                         onClick={() => void handleUninstallAddon(activeDetailInstalled)}
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

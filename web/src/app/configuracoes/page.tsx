@@ -48,6 +48,7 @@ import {
   formatEpisodeCode,
   type EpisodeNumberFormat,
 } from '@claquet/shared';
+import { LIBRARY_UPDATED_EVENT } from '@/components/layout/AppShell';
 import { ImportHistoryModal } from '@/components/library/ImportHistoryModal';
 import { AvatarPickerModal } from '@/components/profile/AvatarPickerModal';
 import { CoverPickerModal, type CoverPickerSavePayload } from '@/components/profile/CoverPickerModal';
@@ -754,7 +755,8 @@ export default function ConfiguracoesPage() {
   }
 
   function updateUiPrefs(patch: Partial<ClaquetUiPrefs>) {
-    const nextLayout = mergeUiPrefsIntoLayout(form?.recommendationSectionLayout, patch);
+    const currentForm = latestFormRef.current ?? form;
+    const nextLayout = mergeUiPrefsIntoLayout(currentForm?.recommendationSectionLayout, patch);
     const nextPrefs: ClaquetUiPrefs = {
       ...uiPrefs,
       ...patch,
@@ -767,8 +769,11 @@ export default function ConfiguracoesPage() {
     if (patch.pureBlack !== undefined) {
       applyPureBlackToDom(Boolean(patch.pureBlack));
     }
-    if (form) {
+    if (currentForm) {
       updateFormImmediate({ recommendationSectionLayout: nextLayout });
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
     }
   }
 

@@ -30,7 +30,9 @@ export const TVHeroBanner = memo(function TVHeroBanner({
     [items],
   );
   const [activeIndex, setActiveIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
   const [docHidden, setDocHidden] = useState(
     () => typeof document !== 'undefined' && document.hidden,
   );
@@ -68,18 +70,26 @@ export const TVHeroBanner = memo(function TVHeroBanner({
   if (!current) return null;
 
   const backdrop = tmdbImageUrl(current.backdropPath ?? current.posterPath, 'w1280');
-  const inWatchlist = watchlistIds.has(current.id) || Boolean(current.inWatchlist);
+  const inWatchlist = watchlistIds.has(current.id);
 
   return (
     <section
       data-tv-hero-banner="true"
       aria-label={`Destaque: ${current.title}`}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => {
+        setFocused(true);
+        if (typeof window !== 'undefined') {
+          window.scrollTo(0, 0);
+          document.documentElement.scrollTop = 0;
+          const scroller = document.querySelector<HTMLElement>('[data-tv-scroll-container="true"]');
+          if (scroller) scroller.scrollTop = 0;
+        }
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setPaused(false);
+          setFocused(false);
         }
       }}
       style={{ contain: 'layout style paint' }}
@@ -165,8 +175,10 @@ export const TVHeroBanner = memo(function TVHeroBanner({
             type="button"
             data-tv-focusable="true"
             onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft') {
+              const code = e.keyCode || e.which;
+              if (e.key === 'ArrowLeft' || e.key === 'Left' || code === 37) {
                 e.preventDefault();
+                e.stopPropagation();
                 onMoveLeftToSidebar?.();
               }
             }}

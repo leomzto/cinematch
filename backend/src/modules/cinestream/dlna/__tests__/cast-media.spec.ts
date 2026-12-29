@@ -1,6 +1,13 @@
+import dns from 'node:dns';
 import { CastMediaService } from '../cast-media.service';
 
 describe('CastMediaService', () => {
+  beforeEach(() => {
+    jest
+      .spyOn(dns.promises, 'lookup')
+      .mockResolvedValue([{ address: '93.184.216.34', family: 4 }] as never);
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -19,26 +26,24 @@ describe('CastMediaService', () => {
   });
 
   it('resolve redirects HTTP para URL direta final, extrai MIME, Range e detecta URL assinada', async () => {
-    const fetchMock = jest
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(null, {
-          status: 302,
-          headers: { location: 'https://edge1.cdn.example.com/stream.mp4?token=abc&expires=999999' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(null, {
-          status: 200,
-          headers: {
-            'content-type': 'video/mp4',
-            'accept-ranges': 'bytes',
-            'content-length': '1048576',
-          },
-        }),
-      );
-
     const service = new CastMediaService();
+    const probeMock = jest
+      .spyOn(service as unknown as { pinnedProbeRequest: jest.Mock }, 'pinnedProbeRequest')
+      .mockResolvedValueOnce({
+        statusCode: 302,
+        location: 'https://edge1.cdn.example.com/stream.mp4?token=abc&expires=999999',
+        contentType: null,
+        acceptRanges: '',
+        contentLength: null,
+      })
+      .mockResolvedValueOnce({
+        statusCode: 200,
+        location: undefined,
+        contentType: 'video/mp4',
+        acceptRanges: 'bytes',
+        contentLength: 1048576,
+      });
+
     const res = await service.prepareMedia({
       streamUrl: 'https://addon.example.com/ff/r/123',
       format: 'MP4',
@@ -46,7 +51,7 @@ describe('CastMediaService', () => {
       targetProtocol: 'dlna',
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(probeMock).toHaveBeenCalledTimes(2);
     expect(res).toEqual({
       compatible: true,
       resolvedUrl: 'https://edge1.cdn.example.com/stream.mp4?token=abc&expires=999999',
@@ -60,14 +65,17 @@ describe('CastMediaService', () => {
   });
 
   it('sinaliza incompatibilidade quando TV DLNA não suporta HLS em ConnectionManager', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(null, {
-        status: 200,
-        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
-      }),
-    );
-
     const service = new CastMediaService();
+    jest
+      .spyOn(service as unknown as { pinnedProbeRequest: jest.Mock }, 'pinnedProbeRequest')
+      .mockResolvedValueOnce({
+        statusCode: 200,
+        location: undefined,
+        contentType: 'application/vnd.apple.mpegurl',
+        acceptRanges: '',
+        contentLength: null,
+      });
+
     const res = await service.prepareMedia(
       {
         streamUrl: 'https://cdn.example.com/live/master.m3u8',
@@ -83,22 +91,24 @@ describe('CastMediaService', () => {
   });
 
   it('não marca MP4 como HTML inválido quando CDN retorna 403 anti-bot ao IP do servidor', async () => {
-    jest
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response('<html>Blocked</html>', {
-          status: 403,
-          headers: { 'content-type': 'text/html; charset=utf-8' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response('<html>Blocked</html>', {
-          status: 403,
-          headers: { 'content-type': 'text/html; charset=utf-8' },
-        }),
-      );
-
     const service = new CastMediaService();
+    jest
+      .spyOn(service as unknown as { pinnedProbeRequest: jest.Mock }, 'pinnedProbeRequest')
+      .mockResolvedValueOnce({
+        statusCode: 403,
+        location: undefined,
+        contentType: 'text/html',
+        acceptRanges: '',
+        contentLength: null,
+      })
+      .mockResolvedValueOnce({
+        statusCode: 403,
+        location: undefined,
+        contentType: 'text/html',
+        acceptRanges: '',
+        contentLength: null,
+      });
+
     const res = await service.prepareMedia({
       streamUrl: 'https://addon.example.com/ff/r/658',
       format: 'MP4',
@@ -111,14 +121,17 @@ describe('CastMediaService', () => {
   });
 
   it('marca como incompatível quando servidor retorna 200 OK com página text/html real', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response('<html>Landing page</html>', {
-        status: 200,
-        headers: { 'content-type': 'text/html; charset=utf-8' },
-      }),
-    );
-
     const service = new CastMediaService();
+    jest
+      .spyOn(service as unknown as { pinnedProbeRequest: jest.Mock }, 'pinnedProbeRequest')
+      .mockResolvedValueOnce({
+        statusCode: 200,
+        location: undefined,
+        contentType: 'text/html',
+        acceptRanges: '',
+        contentLength: null,
+      });
+
     const res = await service.prepareMedia({
       streamUrl: 'https://site.example.com/watch',
       format: 'MP4',

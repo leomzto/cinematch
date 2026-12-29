@@ -196,13 +196,13 @@ export function TVSettingsView({
           };
         }
         const started = performance.now();
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 4000) : null;
         try {
           const resp = await fetch(manifestUrl, {
             method: 'GET',
             cache: 'no-store',
-            signal: controller.signal,
+            ...(controller ? { signal: controller.signal } : {}),
           });
           const elapsed = Math.round(performance.now() - started);
           return {
@@ -217,7 +217,7 @@ export function TVSettingsView({
             latencyMs: null,
           };
         } finally {
-          clearTimeout(timeoutId);
+          if (timeoutId) clearTimeout(timeoutId);
         }
       }),
     );
@@ -230,7 +230,12 @@ export function TVSettingsView({
     try {
       const tvPlatform =
         typeof document !== 'undefined' ? document.documentElement.dataset.tvPlatform : undefined;
-      if (tvPlatform === 'tizen' || tvPlatform === 'webos') {
+      if (
+        tvPlatform === 'tizen' ||
+        tvPlatform === 'webos' ||
+        playerPlatform === 'tizen' ||
+        playerPlatform === 'webos'
+      ) {
         setUpdateFeedback('Smart TVs Tizen/webOS são atualizadas via pacote da loja/instalador.');
         return;
       }
@@ -381,19 +386,19 @@ export function TVSettingsView({
 
       {/* 1. Add-ons & Loja de Addons */}
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-5 ${cardSurface}`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div className="flex flex-wrap items-center justify-between">
+          <div className="mr-3 mb-2">
             <h2 className="text-lg font-extrabold">Add-ons & Fontes de Streaming</h2>
             <p className="text-xs opacity-65">
               Todas as fontes instaladas são consultadas juntas e sincronizadas com sua conta
             </p>
           </div>
-          <div data-tv-nav-row="settings-header" className="flex items-center">
+          <div data-tv-nav-row="settings-header" className="mb-2 flex items-center">
             <button
               type="button"
               aria-pressed={storeOpen}
               onClick={() => setStoreOpen((v) => !v)}
-              className="mr-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+              className="mr-2 inline-flex touch-manipulation items-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
             >
               <Store className="mr-2 h-4 w-4" />
               {storeOpen ? 'Fechar Loja' : 'Abrir Loja de Addons'}
@@ -401,7 +406,7 @@ export function TVSettingsView({
             <button
               type="button"
               onClick={() => void loadAddons()}
-              className={`touch-manipulation rounded-xl border p-2.5 ${
+              className={`touch-manipulation rounded-xl border p-2.5 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                 isLight
                   ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
                   : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -414,7 +419,7 @@ export function TVSettingsView({
         </div>
 
         {/* Instalar por URL de Manifesto */}
-        <form data-tv-nav-row="settings-import" onSubmit={(e) => void handleImportManifest(e)} className="flex flex-col sm:flex-row gap-2">
+        <form data-tv-nav-row="settings-import" onSubmit={(e) => void handleImportManifest(e)} className="flex flex-col sm:flex-row">
           <input
             type="url"
             aria-label="URL do manifesto do add-on"
@@ -423,14 +428,15 @@ export function TVSettingsView({
             onChange={(e) => setManifestInput(e.target.value)}
             onClick={() => setImeUnlocked((p) => ({ ...p, manifest: true }))}
             onKeyDown={(e) => {
-              if ((e.key === 'Enter' || e.keyCode === 23) && !imeUnlocked.manifest) {
+              const code = e.keyCode || e.which;
+              if ((e.key === 'Enter' || code === 13 || code === 23) && !imeUnlocked.manifest) {
                 e.preventDefault();
                 setImeUnlocked((p) => ({ ...p, manifest: true }));
               }
             }}
             onBlur={() => setImeUnlocked((p) => ({ ...p, manifest: false }))}
             placeholder="https://.../manifest.json (OK para editar)"
-            className={`flex-1 rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#0064FF] ${
+            className={`mb-2 sm:mb-0 sm:mr-2 flex-1 rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLight
                 ? 'border-slate-300 bg-slate-50 text-slate-900'
                 : 'border-white/15 bg-black/30 text-white'
@@ -439,7 +445,7 @@ export function TVSettingsView({
           <button
             type="submit"
             disabled={importing}
-            className="inline-flex touch-manipulation items-center justify-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+            className="inline-flex touch-manipulation items-center justify-center rounded-xl bg-[#0064FF] px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60"
           >
             {importing ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}
             Instalar Manifesto
@@ -459,8 +465,8 @@ export function TVSettingsView({
               isLight ? 'border-slate-200 bg-slate-50' : 'border-white/15 bg-black/25'
             }`}
           >
-            <div data-tv-nav-row="settings-store-search" className="flex items-center gap-2">
-              <Search className="h-4 w-4 opacity-60" />
+            <div data-tv-nav-row="settings-store-search" className="flex items-center">
+              <Search className="mr-2 h-4 w-4 shrink-0 opacity-60" />
               <input
                 type="text"
                 aria-label="Buscar add-ons na loja"
@@ -469,7 +475,8 @@ export function TVSettingsView({
                 onChange={(e) => setStoreSearch(e.target.value)}
                 onClick={() => setImeUnlocked((p) => ({ ...p, store: true }))}
                 onKeyDown={(e) => {
-                  if ((e.key === 'Enter' || e.keyCode === 23) && !imeUnlocked.store) {
+                  const code = e.keyCode || e.which;
+                  if ((e.key === 'Enter' || code === 13 || code === 23) && !imeUnlocked.store) {
                     e.preventDefault();
                     setImeUnlocked((p) => ({ ...p, store: true }));
                   }
@@ -481,19 +488,19 @@ export function TVSettingsView({
             </div>
 
             {loadingStore ? (
-              <div className="flex items-center gap-2 py-4 text-xs opacity-70">
-                <Loader2 className="h-4 w-4 animate-spin" /> Carregando catálogo da Loja...
+              <div className="flex items-center py-4 text-xs opacity-70">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Carregando catálogo da Loja...
               </div>
             ) : (
-              <div data-tv-nav-row="settings-store-grid" data-tv-nav-wrap="true" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div data-tv-nav-row="settings-store-grid" data-tv-nav-wrap="true" className="flex flex-wrap -mx-1.5">
                 {storeAddons.map((st) => (
                   <div
                     key={st.uuid}
-                    className={`flex flex-col justify-between gap-3 rounded-xl border p-3 ${
+                    className={`w-full sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-12px)] mx-1.5 mb-2.5 flex flex-col justify-between rounded-xl border p-3 ${
                       isLight ? 'border-slate-200 bg-white' : 'border-white/10 bg-white/5'
                     }`}
                   >
-                    <div>
+                    <div className="mb-3">
                       <p className="truncate text-sm font-bold">{st.name}</p>
                       {st.description && (
                         <p className="mt-1 line-clamp-2 text-[11px] opacity-65">{st.description}</p>
@@ -503,7 +510,7 @@ export function TVSettingsView({
                       type="button"
                       disabled={installingSlug === st.slug}
                       onClick={() => void handleInstallFromStore(st)}
-                      className="touch-manipulation rounded-lg bg-[#0064FF] px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
+                      className="touch-manipulation rounded-lg bg-[#0064FF] px-3 py-2 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-50"
                     >
                       {installingSlug === st.slug ? 'Instalando...' : 'Instalar'}
                     </button>
@@ -516,23 +523,27 @@ export function TVSettingsView({
 
         {/* Add-ons Instalados */}
         {loadingAddons ? (
-          <div className="flex items-center gap-2 text-xs opacity-70">
-            <Loader2 className="h-4 w-4 animate-spin" /> Carregando seus add-ons...
+          <div className="flex items-center text-xs opacity-70">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Carregando seus add-ons...
           </div>
         ) : (
           <div data-tv-nav-row="settings-addons" data-tv-nav-wrap="true" className="flex flex-wrap -mx-1.5">
             {addons.map((addon) => (
               <div
                 key={addon.id}
-                className={`w-full sm:w-[calc(50%-12px)] mx-1.5 mb-3 flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                className={`w-full sm:w-[calc(50%-12px)] mx-1.5 mb-3 flex items-center justify-between rounded-2xl border p-3.5 ${
                   isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-black/25'
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-sm font-bold">{addon.name}</p>
+                <div className="mr-3 min-w-0">
+                  <div className="flex items-center">
+                    <p className="mr-2 truncate text-sm font-bold">{addon.name}</p>
                     {addon.isGlobalDefault && (
-                      <span className="rounded bg-[#0064FF]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#3b82f6]">
+                      <span
+                        className={`rounded bg-[#0064FF]/20 px-1.5 py-0.5 text-[10px] font-bold ${
+                          isLight ? 'text-[#0050cc]' : 'text-[#3b82f6]'
+                        }`}
+                      >
                         Padrão
                       </span>
                     )}
@@ -542,14 +553,18 @@ export function TVSettingsView({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center">
                   <button
                     type="button"
                     aria-pressed={addon.enabledForUser}
                     onClick={() => void handleToggleAddon(addon)}
-                    className={`touch-manipulation rounded-lg border px-3 py-1.5 text-sm font-bold ${
+                    className={`touch-manipulation rounded-lg border px-3 py-1.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      addon.canUninstall ? 'mr-2 ' : ''
+                    }${
                       addon.enabledForUser
-                        ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-400'
+                        ? isLight
+                          ? 'border-emerald-600/50 bg-emerald-500/15 text-emerald-800'
+                          : 'border-emerald-500/40 bg-emerald-500/20 text-emerald-400'
                         : isLight
                           ? 'border-slate-300 bg-slate-200 text-slate-700'
                           : 'border-white/30 bg-[#111827] text-white'
@@ -562,7 +577,9 @@ export function TVSettingsView({
                       type="button"
                       aria-label={`Remover addon ${addon.name}`}
                       onClick={() => void handleRemoveAddon(addon)}
-                      className="touch-manipulation rounded-lg bg-rose-500/15 p-1.5 text-rose-400 hover:bg-rose-500/25"
+                      className={`touch-manipulation rounded-lg bg-rose-500/15 p-1.5 hover:bg-rose-500/25 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                        isLight ? 'text-rose-700' : 'text-rose-400'
+                      }`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -577,8 +594,8 @@ export function TVSettingsView({
       {/* 2. Reprodução */}
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${cardSurface}`}>
         <h2 className="text-lg font-extrabold">Reprodução (Player)</h2>
-        <div data-tv-nav-row="settings-playback-selects" data-tv-nav-wrap="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-1.5 text-xs font-semibold">
+        <div data-tv-nav-row="settings-playback-selects" data-tv-nav-wrap="true" className="flex flex-wrap -mx-2">
+          <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Qualidade Preferida</span>
             <button
               type="button"
@@ -602,7 +619,7 @@ export function TVSettingsView({
             </button>
           </div>
 
-          <div className="space-y-1.5 text-xs font-semibold">
+          <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Áudio Preferido</span>
             <button
               type="button"
@@ -628,7 +645,7 @@ export function TVSettingsView({
             </button>
           </div>
 
-          <div className="space-y-1.5 text-xs font-semibold">
+          <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Legendas Padrão</span>
             <button
               type="button"
@@ -652,7 +669,7 @@ export function TVSettingsView({
             </button>
           </div>
 
-          <div className="space-y-1.5 text-xs font-semibold">
+          <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Tamanho da Legenda</span>
             <button
               type="button"
@@ -677,7 +694,7 @@ export function TVSettingsView({
             </button>
           </div>
 
-          <div className="space-y-1.5 text-xs font-semibold">
+          <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Player Padrão</span>
             <button
               type="button"
@@ -701,7 +718,7 @@ export function TVSettingsView({
           </div>
 
           {isAndroidPlatform && (
-            <div className="space-y-1.5 text-xs font-semibold">
+            <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
               <span className="opacity-70 block">Player Externo (VLC/MX/MPV)</span>
               <button
                 type="button"
@@ -727,9 +744,9 @@ export function TVSettingsView({
             </div>
           )}
 
-          <div className="space-y-1.5 text-xs font-semibold">
+          <div className="w-full sm:w-[calc(50%-16px)] lg:w-[calc(33.333%-16px)] mx-2 mb-4 space-y-1.5 text-xs font-semibold">
             <span className="opacity-70 block">Sincronia de Legenda</span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center">
               <button
                 type="button"
                 aria-label="Diminuir atraso de legenda em 0,5 segundo"
@@ -739,7 +756,7 @@ export function TVSettingsView({
                     subtitleOffsetSec: Math.max(-2, Number(((preferences.subtitleOffsetSec ?? 0) - 0.5).toFixed(1))),
                   })
                 }
-                className={`touch-manipulation rounded-xl border px-3.5 py-2 text-sm font-bold ${
+                className={`mr-2 touch-manipulation rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLight
                     ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
                     : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -747,7 +764,7 @@ export function TVSettingsView({
               >
                 -0.5s
               </button>
-              <span className="min-w-[56px] text-center text-sm font-extrabold">
+              <span className="mr-2 min-w-[56px] text-center text-sm font-extrabold">
                 {(preferences.subtitleOffsetSec ?? 0) > 0
                   ? `+${(preferences.subtitleOffsetSec ?? 0).toFixed(1)}s`
                   : `${(preferences.subtitleOffsetSec ?? 0).toFixed(1)}s`}
@@ -761,7 +778,7 @@ export function TVSettingsView({
                     subtitleOffsetSec: Math.min(2, Number(((preferences.subtitleOffsetSec ?? 0) + 0.5).toFixed(1))),
                   })
                 }
-                className={`touch-manipulation rounded-xl border px-3.5 py-2 text-sm font-bold ${
+                className={`touch-manipulation rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLight
                     ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
                     : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -773,7 +790,7 @@ export function TVSettingsView({
           </div>
         </div>
 
-        <div data-tv-nav-row="settings-autoplay" data-tv-nav-wrap="true" className="flex flex-wrap items-center gap-3 pt-2">
+        <div data-tv-nav-row="settings-autoplay" data-tv-nav-wrap="true" className="flex flex-wrap items-center pt-2">
           <button
             type="button"
             aria-pressed={preferences.autoplayNextEpisode}
@@ -783,9 +800,11 @@ export function TVSettingsView({
                 autoplayNextEpisode: !preferences.autoplayNextEpisode,
               })
             }
-            className={`inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               preferences.autoplayNextEpisode
-                ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
+                ? isLight
+                  ? 'border-[#0064FF] bg-[#0064FF]/15 text-[#0050cc]'
+                  : 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : isLight
                   ? 'border-slate-300 bg-slate-100 text-slate-700'
                   : 'border-white/30 bg-[#111827] text-white'
@@ -805,9 +824,11 @@ export function TVSettingsView({
                 autoFallbackPlayer: !autoFallbackEnabled,
               })
             }
-            className={`inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               autoFallbackEnabled
-                ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
+                ? isLight
+                  ? 'border-[#0064FF] bg-[#0064FF]/15 text-[#0050cc]'
+                  : 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : isLight
                   ? 'border-slate-300 bg-slate-100 text-slate-700'
                   : 'border-white/30 bg-[#111827] text-white'
@@ -832,7 +853,7 @@ export function TVSettingsView({
                 theme: preferences.theme === 'dark' ? 'light' : 'dark',
               })
             }
-            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLight
                 ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
                 : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -850,7 +871,7 @@ export function TVSettingsView({
                 cardDensity: preferences.cardDensity === 'comfortable' ? 'compact' : 'comfortable',
               })
             }
-            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold ${
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLight
                 ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
                 : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -887,7 +908,9 @@ export function TVSettingsView({
             }
             className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               preferences.introSplashEnabled
-                ? 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
+                ? isLight
+                  ? 'border-[#0064FF] bg-[#0064FF]/15 text-[#0050cc]'
+                  : 'border-[#0064FF] bg-[#0064FF]/20 text-[#3b82f6]'
                 : isLight
                   ? 'border-slate-300 bg-slate-100 text-slate-700'
                   : 'border-white/30 bg-[#111827] text-white'
@@ -901,7 +924,9 @@ export function TVSettingsView({
             type="button"
             disabled={checkingUpdate}
             onClick={() => void handleCheckUpdates()}
-            className="mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/50 bg-[#0064FF]/20 px-4 py-2.5 text-sm font-bold text-[#3b82f6] disabled:opacity-60"
+            className={`mr-3 mb-2 inline-flex touch-manipulation items-center rounded-xl border border-[#0064FF]/50 px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-60 ${
+              isLight ? 'bg-[#0064FF]/15 text-[#0050cc]' : 'bg-[#0064FF]/20 text-[#3b82f6]'
+            }`}
           >
             {checkingUpdate ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             Verificar Atualizações
@@ -914,14 +939,18 @@ export function TVSettingsView({
               setCacheClearedMsg(true);
               setTimeout(() => setCacheClearedMsg(false), 3000);
             }}
-            className="mr-3 mb-2 last:mr-0 inline-flex touch-manipulation items-center rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-sm font-bold text-amber-400"
+            className={`mr-3 mb-2 last:mr-0 inline-flex touch-manipulation items-center rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+              isLight
+                ? 'border-amber-600/50 bg-amber-500/15 text-amber-800'
+                : 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+            }`}
           >
             <RefreshCw className="mr-2 h-4 w-4" />
             Limpar cache local
           </button>
         </div>
         {updateFeedback && (
-          <p className="text-xs font-semibold text-[#3b82f6]">{updateFeedback}</p>
+          <p className={`text-xs font-semibold ${isLight ? 'text-[#0050cc]' : 'text-[#3b82f6]'}`}>{updateFeedback}</p>
         )}
         {cacheClearedMsg && (
           <p className={`text-xs font-semibold ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
@@ -939,48 +968,48 @@ export function TVSettingsView({
           <p className="mb-1.5 font-bold uppercase tracking-wider opacity-70">
             Atalhos do Controle Remoto
           </p>
-          <div className="flex flex-wrap gap-2 text-[11px]">
+          <div className="flex flex-wrap text-[11px]">
             <span
-              className={`rounded bg-rose-500/20 px-2 py-0.5 font-semibold ${
+              className={`mr-2 mb-2 rounded bg-rose-500/20 px-2 py-0.5 font-semibold ${
                 isLight ? 'text-rose-700' : 'text-rose-300'
               }`}
             >
               Vermelho: Início
             </span>
             <span
-              className={`rounded bg-emerald-500/20 px-2 py-0.5 font-semibold ${
+              className={`mr-2 mb-2 rounded bg-emerald-500/20 px-2 py-0.5 font-semibold ${
                 isLight ? 'text-emerald-700' : 'text-emerald-300'
               }`}
             >
               Verde: Minha Lista
             </span>
             <span
-              className={`rounded bg-amber-500/20 px-2 py-0.5 font-semibold ${
+              className={`mr-2 mb-2 rounded bg-amber-500/20 px-2 py-0.5 font-semibold ${
                 isLight ? 'text-amber-800' : 'text-amber-300'
               }`}
             >
               Amarelo: Buscar
             </span>
             <span
-              className={`rounded bg-sky-500/20 px-2 py-0.5 font-semibold ${
+              className={`mr-2 mb-2 rounded bg-sky-500/20 px-2 py-0.5 font-semibold ${
                 isLight ? 'text-sky-700' : 'text-sky-300'
               }`}
             >
               Azul / Info: Perfil
             </span>
-            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>CH+/CH-: Pular 3 linhas</span>
-            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>[ / ]: Delay legenda</span>
-            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Captions: Legendas</span>
-            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Audio: Áudio/Fontes</span>
-            <span className={`rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Stop: Sair do Player</span>
+            <span className={`mr-2 mb-2 rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>CH+/CH-: Pular 3 linhas</span>
+            <span className={`mr-2 mb-2 rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>[ / ]: Delay legenda</span>
+            <span className={`mr-2 mb-2 rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Captions: Legendas</span>
+            <span className={`mr-2 mb-2 rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Audio: Áudio/Fontes</span>
+            <span className={`mr-2 mb-2 rounded px-2 py-0.5 font-semibold ${isLight ? 'bg-slate-200 text-slate-800' : 'bg-white/10'}`}>Stop: Sair do Player</span>
           </div>
         </div>
       </section>
 
       {/* 4. Diagnóstico Técnico */}
       <section className={`rounded-3xl border p-5 sm:p-6 space-y-3 ${cardSurface}`}>
-        <div data-tv-nav-row="settings-diag" className="flex items-center justify-between gap-2">
-          <div>
+        <div data-tv-nav-row="settings-diag" className="flex items-center justify-between">
+          <div className="mr-2">
             <h2 className="text-base font-extrabold">Diagnóstico Técnico</h2>
             <p className="text-[11px] opacity-60">
               Versão {CLAQUET_APP_VERSION} • Add-ons padrão, Cast DLNA e erros recentes
@@ -990,7 +1019,7 @@ export function TVSettingsView({
             type="button"
             aria-label="Atualizar diagnóstico técnico"
             onClick={() => void loadDiagnostics()}
-            className={`touch-manipulation rounded-lg border px-3.5 py-2 text-sm font-bold ${
+            className={`touch-manipulation rounded-lg border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
               isLight
                 ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
                 : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -1000,11 +1029,11 @@ export function TVSettingsView({
           </button>
         </div>
 
-        <div className="grid gap-2.5 sm:grid-cols-3">
+        <div className="flex flex-wrap -mx-1.5">
           {addonLatencies.map((item) => (
             <div
               key={item.name}
-              className={`rounded-xl border px-3 py-2 text-xs ${
+              className={`w-full sm:w-[calc(33.333%-12px)] mx-1.5 mb-2.5 rounded-xl border px-3 py-2 text-xs ${
                 isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-black/25'
               }`}
             >
@@ -1038,14 +1067,14 @@ export function TVSettingsView({
           ))}
         </div>
 
-        <div className="grid gap-2 text-[11px] opacity-75 sm:grid-cols-2">
-          <div>
+        <div className="flex flex-wrap -mx-1 text-[11px] opacity-75">
+          <div className="w-full sm:w-[calc(50%-8px)] mx-1 mb-2">
             <span className="font-bold">Cast DLNA:</span>{' '}
             {dlnaDiag
               ? `${dlnaDiag.lastStatus || 'idle'}${dlnaDiag.lastDeviceName ? ` (${dlnaDiag.lastDeviceName})` : ''}${dlnaDiag.lastError ? ` — ${dlnaDiag.lastError}` : ''}`
               : 'Sem sessão DLNA recente'}
           </div>
-          <div>
+          <div className="w-full sm:w-[calc(50%-8px)] mx-1 mb-2">
             <span className="font-bold">Última checagem de update:</span>{' '}
             {lastUpdateCheck ? new Date(lastUpdateCheck).toLocaleString('pt-BR') : 'Não realizada'}
           </div>

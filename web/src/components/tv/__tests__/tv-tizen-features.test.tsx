@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TVPlayerOverlay } from '../TVPlayerOverlay';
 import { TVSearchView } from '../TVSearchView';
+import { TVTrailerModal } from '../TVTrailerModal';
+import { TVIntroSplash } from '../TVIntroSplash';
 import { DEFAULT_TV_PREFERENCES, type TVCatalogRailItem } from '../tv-types';
 import * as apiModule from '@/lib/api';
 
@@ -548,5 +550,40 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
     expect(fill.style.transform).toBe('scaleX(0.25)');
     expect(fill.style.transformOrigin).toBe('left center');
     expect(fill.style.width).toBe('');
+  });
+
+  it('TVTrailerModal normalizes legacy arrow keyCodes (37/39) and resets paused/muted on trailer switch', () => {
+    render(
+      <TVTrailerModal
+        videoKey="abc123456"
+        fallbackKeys={['def789012']}
+        title="Filme Trailer"
+        onClose={vi.fn()}
+      />,
+    );
+
+    const pauseBtn = screen.getByRole('button', { name: 'Pausar' });
+    pauseBtn.focus();
+    fireEvent.click(pauseBtn);
+    expect(screen.getByRole('button', { name: 'Reproduzir' })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: '', keyCode: 39 });
+    expect(document.activeElement).toHaveTextContent('Silenciar');
+
+    const switchBtn = screen.getByRole('button', { name: /Trocar Trailer/i });
+    fireEvent.click(switchBtn);
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeInTheDocument();
+  });
+
+  it('TVIntroSplash blocks arrow keys in capture phase while visible', () => {
+    const parentSpy = vi.fn();
+    window.addEventListener('keydown', parentSpy);
+    try {
+      render(<TVIntroSplash enabled onFinish={vi.fn()} />);
+      fireEvent.keyDown(window, { key: 'ArrowRight', keyCode: 39 });
+      expect(parentSpy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', parentSpy);
+    }
   });
 });

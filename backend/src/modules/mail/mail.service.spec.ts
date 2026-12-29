@@ -315,6 +315,7 @@ describe('MailModule / MailService', () => {
     it('respeita emailNotificationsEnabled = false em sendReleaseAlertEmail e sendCoopInviteEmail', async () => {
       const prisma = createMockPrisma();
       prisma.user.findUnique.mockResolvedValue({
+        id: 'user-optout',
         emailNotificationsEnabled: false,
         emailUnsubscribeToken: 'tok_coop_123456',
       });

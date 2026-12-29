@@ -186,21 +186,25 @@ export class RatingsService {
       return { imdbId: null, tmdbId: null, contentId: null, ttlMs: THIRTY_DAYS_MS };
     }
 
-    const byContent = await this.prisma.content.findFirst({
-      where: {
-        type: contentType,
-        OR: [{ id: numericId }, { tmdbId: numericId }],
-      },
-      select: {
-        id: true,
-        tmdbId: true,
-        imdbId: true,
-        releaseDate: true,
-        releaseYear: true,
-        status: true,
-        series: { select: { inProduction: true } },
-      },
-    });
+    const selectFields = {
+      id: true,
+      tmdbId: true,
+      imdbId: true,
+      releaseDate: true,
+      releaseYear: true,
+      status: true,
+      series: { select: { inProduction: true } },
+    } as const;
+
+    const byContent =
+      (await this.prisma.content.findFirst({
+        where: { id: numericId, type: contentType },
+        select: selectFields,
+      })) ??
+      (await this.prisma.content.findUnique({
+        where: { type_tmdbId: { type: contentType, tmdbId: numericId } },
+        select: selectFields,
+      }));
 
     const ttlMs = this.computeTtlMs({
       mediaType,

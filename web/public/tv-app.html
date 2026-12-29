@@ -27,7 +27,7 @@
     <p>Redirecionando para <a href="/tv">Claquet TV+</a>…</p>
     <script>
       try {
-        window.location.replace('/tv');
+        window.location.replace('/tv' + (window.location.search || '') + (window.location.hash || ''));
       } catch (_err) {
         // fallback handled by meta refresh and link
       }

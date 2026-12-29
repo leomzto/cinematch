@@ -643,8 +643,11 @@ export class TrendsCalendarService {
               this.tmdb.getUpcomingMovies('BR', 1),
               this.tmdb.getNowPlayingMovies('BR', 1),
             ]);
-            const combined = [...(upcoming?.results ?? []), ...(nowPlaying?.results ?? [])];
-            return this.resolveTmdbIdsToContentIds('MOVIE', combined, 12);
+            const [upcomingRefs, nowPlayingRefs] = await Promise.all([
+              this.resolveTmdbIdsToContentIds('MOVIE', (upcoming?.results ?? []).slice(0, 6), 6),
+              this.resolveTmdbIdsToContentIds('MOVIE', (nowPlaying?.results ?? []).slice(0, 6), 6),
+            ]);
+            return [...upcomingRefs, ...nowPlayingRefs];
           },
         ),
       );
@@ -662,8 +665,11 @@ export class TrendsCalendarService {
               this.tmdb.getOnTheAirSeries(1),
               this.tmdb.getAiringTodaySeries(1),
             ]);
-            const combined = [...(onAir?.results ?? []), ...(airingToday?.results ?? [])];
-            return this.resolveTmdbIdsToContentIds('SERIES', combined, 12);
+            const [onAirRefs, airingTodayRefs] = await Promise.all([
+              this.resolveTmdbIdsToContentIds('SERIES', (onAir?.results ?? []).slice(0, 6), 6),
+              this.resolveTmdbIdsToContentIds('SERIES', (airingToday?.results ?? []).slice(0, 6), 6),
+            ]);
+            return [...onAirRefs, ...airingTodayRefs];
           },
         ),
       );
@@ -851,88 +857,141 @@ export class TrendsCalendarService {
     }
 
     const trackedIdArray = [...trackedIds];
-    const [datedContents, tbaContents, upcomingEpisodes] = await Promise.all([
-      this.prisma.content.findMany({
-        where: {
-          ...typeFilter,
-          ...EXCLUDED_REALITY_VARIETY_WHERE,
-          ...(query.onlyTracked ? { id: { in: trackedIdArray } } : {}),
-          OR: [
-            { releaseDate: { gte: rangeStart, lte: rangeEnd } },
-            {
-              series: {
-                nextEpisodeAirDate: { gte: rangeStart, lte: rangeEnd },
+    const blockedIdArray = [...blockedContentIds];
+    const blockedPersonArray = [...blockedPersonIds];
+    const blockedFranchiseArray = [...blockedFranchiseIds];
+
+    const sqlAgeFilter: Prisma.ContentWhereInput =
+      userId && (maxAgeMovie !== null || maxAgeSeries !== null)
+        ? {
+            OR: [
+              {
+                type: 'MOVIE',
+                ...(maxAgeMovie !== null ? { effectiveBrAge: { not: null, lte: maxAgeMovie } } : {}),
               },
-            },
-          ],
-        },
-        include: {
-          translations: true,
-          genres: { select: { genreId: true } },
-          series: {
-            select: {
-              nextEpisodeAirDate: true,
-              numberOfSeasons: true,
-              inProduction: true,
-            },
-          },
-          availability: {
-            where: { country: 'BR' },
-            select: { providerId: true },
-            take: 1,
-          },
-        },
-        orderBy: [{ releaseDate: 'asc' }, { tmdbPopularity: 'desc' }],
-        take: applyCompatibility ? query.limit * 4 : query.limit * 2,
-      }),
-      this.prisma.content.findMany({
-        where: {
-          ...typeFilter,
-          ...EXCLUDED_REALITY_VARIETY_WHERE,
-          ...(query.onlyTracked ? { id: { in: trackedIdArray } } : {}),
-          releaseDate: null,
-          status: { in: ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'] },
-          OR: [
-            { series: null },
-            { series: { nextEpisodeAirDate: null } },
-          ],
-        },
-        include: {
-          translations: true,
-          genres: { select: { genreId: true } },
-          availability: {
-            where: { country: 'BR' },
-            select: { providerId: true },
-            take: 1,
-          },
-        },
-        orderBy: [{ tmdbPopularity: 'desc' }, { id: 'desc' }],
-        take: applyCompatibility ? 32 : 16,
-      }),
-      query.type !== 'MOVIE' && trackedSeriesIds.length > 0 && typeof this.prisma.episode?.findMany === 'function'
-        ? this.prisma.episode.findMany({
-            where: {
-              airDate: { gte: rangeStart, lte: rangeEnd },
-              season: {
-                seriesId: { in: trackedSeriesIds },
-                series: { content: EXCLUDED_REALITY_VARIETY_WHERE },
+              {
+                type: 'SERIES',
+                ...(maxAgeSeries !== null ? { effectiveBrAge: { not: null, lte: maxAgeSeries } } : {}),
               },
-            },
-            include: {
-              season: {
-                select: {
-                  seasonNumber: true,
-                  seriesId: true,
+            ],
+          }
+        : {};
+
+    const baseCalWhere: Prisma.ContentWhereInput = {
+      ...typeFilter,
+      ...EXCLUDED_REALITY_VARIETY_WHERE,
+      status: { not: 'CANCELED' },
+      ...sqlAgeFilter,
+      ...(query.onlyTracked ? { id: { in: trackedIdArray } } : {}),
+      ...(blockedIdArray.length > 0 ? { id: { notIn: blockedIdArray } } : {}),
+      ...(blockedPersonArray.length > 0
+        ? { credits: { none: { personId: { in: blockedPersonArray } } } }
+        : {}),
+      ...(blockedFranchiseArray.length > 0
+        ? { franchises: { none: { franchiseId: { in: blockedFranchiseArray } } } }
+        : {}),
+    };
+
+    const datedTake = applyCompatibility ? query.limit * 4 : query.limit * 2;
+    const datedInclude = {
+      translations: true,
+      genres: { select: { genreId: true } },
+      series: {
+        select: {
+          nextEpisodeAirDate: true,
+          numberOfSeasons: true,
+          inProduction: true,
+        },
+      },
+      availability: {
+        where: { country: 'BR' },
+        select: { providerId: true },
+        take: 1,
+      },
+    } as const;
+
+    const [premiereContents, returnSeriesContents, tbaContents, upcomingEpisodes] =
+      await Promise.all([
+        this.prisma.content.findMany({
+          where: {
+            ...baseCalWhere,
+            releaseDate: { gte: rangeStart, lte: rangeEnd },
+          },
+          include: datedInclude,
+          orderBy: [{ releaseDate: 'asc' }, { tmdbPopularity: 'desc' }],
+          take: datedTake,
+        }),
+        query.type !== 'MOVIE'
+          ? this.prisma.content.findMany({
+              where: {
+                ...baseCalWhere,
+                type: 'SERIES',
+                series: {
+                  nextEpisodeAirDate: { gte: rangeStart, lte: rangeEnd },
+                },
+              },
+              include: datedInclude,
+              orderBy: [
+                { series: { nextEpisodeAirDate: 'asc' } },
+                { tmdbPopularity: 'desc' },
+              ],
+              take: datedTake,
+            })
+          : Promise.resolve([]),
+        query.period === 'RECENT'
+          ? Promise.resolve([])
+          : this.prisma.content.findMany({
+              where: {
+                ...baseCalWhere,
+                releaseDate: null,
+                status: { in: ['RUMORED', 'PLANNED', 'IN_PRODUCTION', 'POST_PRODUCTION'] },
+                OR: [
+                  { series: null },
+                  { series: { nextEpisodeAirDate: null } },
+                ],
+              },
+              include: {
+                translations: true,
+                genres: { select: { genreId: true } },
+                availability: {
+                  where: { country: 'BR' },
+                  select: { providerId: true },
+                  take: 1,
+                },
+              },
+              orderBy: [{ tmdbPopularity: 'desc' }, { id: 'desc' }],
+              take: applyCompatibility ? 32 : 16,
+            }),
+        query.type !== 'MOVIE' && trackedSeriesIds.length > 0 && typeof this.prisma.episode?.findMany === 'function'
+          ? this.prisma.episode.findMany({
+              where: {
+                airDate: { gte: rangeStart, lte: rangeEnd },
+                season: {
+                  seriesId: { in: trackedSeriesIds },
                   series: {
-                    select: {
-                      content: {
-                        include: {
-                          translations: true,
-                          genres: { select: { genreId: true } },
-                          availability: {
-                            where: { country: 'BR' },
-                            select: { providerId: true },
-                            take: 1,
+                    content: {
+                      ...EXCLUDED_REALITY_VARIETY_WHERE,
+                      status: { not: 'CANCELED' },
+                    },
+                  },
+                },
+              },
+              include: {
+                season: {
+                  select: {
+                    seasonNumber: true,
+                    seriesId: true,
+                    series: {
+                      select: {
+                        content: {
+                          include: {
+                            translations: true,
+                            genres: { select: { genreId: true } },
+                            availability: {
+                              where: { country: 'BR' },
+                              select: { providerId: true },
+                              take: 1,
+                            },
                           },
                         },
                       },
@@ -940,12 +999,18 @@ export class TrendsCalendarService {
                   },
                 },
               },
-            },
-            orderBy: [{ airDate: 'asc' }],
-            take: 30,
-          })
-        : Promise.resolve([]),
-    ]);
+              orderBy: [{ airDate: 'asc' }],
+              take: 30,
+            })
+          : Promise.resolve([]),
+      ]);
+
+    const datedById = new Map<number, (typeof premiereContents)[number]>();
+    for (const c of premiereContents) datedById.set(c.id, c);
+    for (const c of returnSeriesContents) {
+      if (!datedById.has(c.id)) datedById.set(c.id, c);
+    }
+    const datedContents = [...datedById.values()];
 
     if (
       userId &&
@@ -1008,8 +1073,8 @@ export class TrendsCalendarService {
       return true;
     };
 
-    const filteredDatedContents = datedContents.filter((c) => isEligibleCalendarContent(c));
-    const filteredTbaContents = tbaContents.filter((c) => isEligibleCalendarContent(c)).slice(0, 16);
+    const filteredDatedContents = (datedContents ?? []).filter((c) => isEligibleCalendarContent(c));
+    const filteredTbaContents = (tbaContents ?? []).filter((c) => isEligibleCalendarContent(c)).slice(0, 16);
     const filteredUpcomingEpisodes = upcomingEpisodes.filter((ep) => {
       const content = ep.season?.series?.content;
       return content ? isEligibleCalendarContent(content) : false;

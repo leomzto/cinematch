@@ -254,7 +254,10 @@ describe('CatalogService & External Clients', () => {
 
       expect(discoverSpy).toHaveBeenCalledWith('MOVIE', expect.objectContaining({ sort_by: 'popularity.desc' }));
       expect(syncSpy).toHaveBeenCalledTimes(1);
-      expect(syncSpy).toHaveBeenCalledWith('MOVIE', 27205, { skipEpisodes: true });
+      expect(syncSpy).toHaveBeenCalledWith('MOVIE', 27205, {
+        skipEpisodes: true,
+        skipDetailReturn: true,
+      });
       expect(res.total).toBe(2);
       expect(res.items.map((i) => i.title)).toEqual(['Clube da Luta', 'A Origem']);
     });

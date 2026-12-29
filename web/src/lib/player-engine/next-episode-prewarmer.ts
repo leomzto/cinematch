@@ -140,6 +140,9 @@ async function prewarmHlsIntoRollingCache(
   signal?: AbortSignal,
 ): Promise<boolean> {
   if (typeof fetch !== 'function' || signal?.aborted) return false;
+  if (typeof document !== 'undefined' && document.documentElement?.dataset?.avplayActive === 'true') {
+    return false;
+  }
 
   try {
     const manifestRes = await fetch(manifestUrl, { signal });
@@ -159,6 +162,8 @@ async function prewarmHlsIntoRollingCache(
       }
     }
 
+    if (playlistText.includes('#EXT-X-BYTERANGE')) return false;
+
     const segments = parseHlsMediaPlaylistSegments(playlistText, mediaPlaylistUrl);
     if (segments.length === 0 || signal?.aborted) return false;
 
@@ -173,6 +178,33 @@ async function prewarmHlsIntoRollingCache(
   }
 }
 
+const FORBIDDEN_PREWARM_HEADERS = new Set([
+  'user-agent',
+  'referer',
+  'origin',
+  'host',
+  'cookie',
+  'connection',
+  'content-length',
+]);
+
+function filterSafePrewarmHeaders(headers?: Record<string, string>): Record<string, string> {
+  const safe: Record<string, string> = {};
+  if (!headers) return safe;
+  for (const [key, val] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (
+      FORBIDDEN_PREWARM_HEADERS.has(lower) ||
+      lower.startsWith('sec-') ||
+      lower.startsWith('proxy-')
+    ) {
+      continue;
+    }
+    safe[key] = val;
+  }
+  return safe;
+}
+
 async function prewarmDirectRange(
   streamUrl: string,
   headers?: Record<string, string>,
@@ -183,7 +215,7 @@ async function prewarmDirectRange(
   try {
     const res = await fetch(streamUrl, {
       headers: {
-        ...(headers ?? {}),
+        ...filterSafePrewarmHeaders(headers),
         Range: 'bytes=0-1048575',
       },
       signal,
@@ -211,70 +243,66 @@ export async function prewarmNextEpisode(
     return existing;
   }
 
-  const inFlight = inFlightPrewarms.get(key);
-  if (inFlight) {
-    return inFlight;
-  }
+  let task = inFlightPrewarms.get(key);
+  if (!task) {
+    task = (async (): Promise<PrewarmedEpisodeEntry | null> => {
+      try {
+        const rawStreams = await resolveStreams();
 
-  const task = (async (): Promise<PrewarmedEpisodeEntry | null> => {
-    try {
-      const rawStreams = await resolveStreams();
-      if (signal?.aborted) return null;
+        const streams = Array.isArray(rawStreams)
+          ? rawStreams.filter((s) => isHttpUrl(s?.url))
+          : [];
+        const bestStream = pickBestStream(streams, preferredAudioMode);
 
-      const streams = Array.isArray(rawStreams)
-        ? rawStreams.filter((s) => isHttpUrl(s?.url))
-        : [];
-      const bestStream = pickBestStream(streams, preferredAudioMode);
+        let strategy: PrewarmStrategy = 'metadata-only';
 
-      let strategy: PrewarmStrategy = 'metadata-only';
-
-      if (bestStream && !signal?.aborted) {
-        if (isNativeDownloadPluginAvailable()) {
-          const nativeRes = await startNativePreDownload({
-            url: bestStream.url,
-            headers: bestStream.headers,
-            maxBytes: NATIVE_PREWARM_MAX_BYTES,
-          });
-          if (nativeRes.started) {
-            strategy = 'native-android';
-          }
-        } else if (isHlsStream(bestStream)) {
-          const warmed = await prewarmHlsIntoRollingCache(bestStream.url, signal);
-          if (warmed) {
-            strategy = 'hls-rolling-cache';
-          }
-        } else {
-          const warmed = await prewarmDirectRange(
-            bestStream.url,
-            bestStream.headers,
-            signal,
-          );
-          if (warmed) {
-            strategy = 'range-warmup';
+        if (bestStream) {
+          if (isNativeDownloadPluginAvailable()) {
+            const nativeRes = await startNativePreDownload({
+              url: bestStream.url,
+              headers: bestStream.headers,
+              maxBytes: NATIVE_PREWARM_MAX_BYTES,
+            });
+            if (nativeRes.started) {
+              strategy = 'native-android';
+            }
+          } else if (isHlsStream(bestStream)) {
+            const warmed = await prewarmHlsIntoRollingCache(bestStream.url);
+            if (warmed) {
+              strategy = 'hls-rolling-cache';
+            }
+          } else {
+            const warmed = await prewarmDirectRange(
+              bestStream.url,
+              bestStream.headers,
+            );
+            if (warmed) {
+              strategy = 'range-warmup';
+            }
           }
         }
+
+        const entry: PrewarmedEpisodeEntry = {
+          key,
+          streams,
+          bestStream,
+          prewarmedAt: Date.now(),
+          strategy,
+        };
+        storePrewarmedEntry(entry);
+        return entry;
+      } catch {
+        return null;
+      } finally {
+        inFlightPrewarms.delete(key);
       }
+    })();
 
-      if (signal?.aborted) return null;
+    inFlightPrewarms.set(key, task);
+  }
 
-      const entry: PrewarmedEpisodeEntry = {
-        key,
-        streams,
-        bestStream,
-        prewarmedAt: Date.now(),
-        strategy,
-      };
-      storePrewarmedEntry(entry);
-      return entry;
-    } catch {
-      return null;
-    } finally {
-      inFlightPrewarms.delete(key);
-    }
-  })();
-
-  inFlightPrewarms.set(key, task);
-  return task;
+  const result = await task;
+  return signal?.aborted ? null : result;
 }
 
 export function getPrewarmedEpisode(key: string): PrewarmedEpisodeEntry | null {

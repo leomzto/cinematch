@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -13,6 +14,7 @@ import {
   getTvSessionToken,
   setTvSessionToken,
 } from '@/lib/api';
+import { invalidateTitleStreamsCache } from '@/lib/tv-stream-prefetch';
 
 export interface TVAuthUser {
   id: string;
@@ -38,8 +40,15 @@ const AuthContext = createContext<AuthContextValue>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<TVAuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const authGenerationRef = useRef(0);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
 
   const refreshUser = useCallback(async (optimisticUser?: TVAuthUser | null) => {
+    if (inFlightRefreshRef.current && !optimisticUser?.id) {
+      return inFlightRefreshRef.current;
+    }
+
+    const gen = authGenerationRef.current;
     const token = getTvSessionToken();
     if (!token) {
       setUser(null);
@@ -49,47 +58,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (optimisticUser?.id) {
       setUser(optimisticUser);
     }
-    try {
-      const me = await apiRequest<TVAuthUser>('/auth/me', { cache: 'no-store' });
-      if (me?.id) {
-        setUser(me);
-      }
-    } catch (err) {
-      const statusCode = (err as { statusCode?: number } | null)?.statusCode;
-      if (statusCode === 401) {
-        setTvSessionToken(null);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
+
+    const task = (async () => {
       try {
-        const directRes = await fetch('https://cinematch-azure.vercel.app/api/v1/auth/me', {
-          method: 'GET',
-          cache: 'no-store',
-          headers: { 'X-Claquet-Tv-Token': token },
-          signal: controller?.signal,
-        });
-        if (directRes.status === 401) {
+        const me = await apiRequest<TVAuthUser>('/auth/me', { cache: 'no-store' });
+        if (gen !== authGenerationRef.current) return;
+        if (me?.id) {
+          setUser(me);
+        }
+      } catch (err) {
+        if (gen !== authGenerationRef.current) return;
+        const statusCode = (err as { statusCode?: number } | null)?.statusCode;
+        if (statusCode === 401) {
           setTvSessionToken(null);
+          clearApiResponseCache();
+          invalidateTitleStreamsCache();
           setUser(null);
-        } else if (directRes.ok) {
-          const me = (await directRes.json()) as TVAuthUser;
-          if (me?.id) {
-            setUser(me);
+          setLoading(false);
+          return;
+        }
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
+        try {
+          const directRes = await fetch('https://cinematch-azure.vercel.app/api/v1/auth/me', {
+            method: 'GET',
+            cache: 'no-store',
+            headers: { 'X-Claquet-Tv-Token': token },
+            signal: controller?.signal,
+          });
+          if (gen !== authGenerationRef.current) return;
+          if (directRes.status === 401) {
+            setTvSessionToken(null);
+            clearApiResponseCache();
+            invalidateTitleStreamsCache();
+            setUser(null);
+          } else if (directRes.ok) {
+            const me = (await directRes.json()) as TVAuthUser;
+            if (gen !== authGenerationRef.current) return;
+            if (me?.id) {
+              setUser(me);
+            }
+          }
+        } catch {
+          // Preserva o usuário atual/otimista em erros transitórios de rede
+        } finally {
+          if (timeoutId !== null) {
+            clearTimeout(timeoutId);
           }
         }
-      } catch {
-        // Preserva o usuário atual/otimista em erros transitórios de rede
       } finally {
-        if (timeoutId !== null) {
-          clearTimeout(timeoutId);
+        if (inFlightRefreshRef.current === task) {
+          inFlightRefreshRef.current = null;
         }
+        setLoading(false);
       }
-    } finally {
-      setLoading(false);
-    }
+    })();
+
+    inFlightRefreshRef.current = task;
+    return task;
   }, []);
 
   useEffect(() => {
@@ -135,8 +161,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUser]);
 
   const logout = useCallback(async () => {
+    authGenerationRef.current += 1;
+    inFlightRefreshRef.current = null;
     setTvSessionToken(null);
     clearApiResponseCache();
+    invalidateTitleStreamsCache();
     setUser(null);
   }, []);
 

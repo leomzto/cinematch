@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -57,12 +57,19 @@ export function ImportHistoryModal({
   const [error, setError] = useState<string | null>(null);
 
   function resetState() {
+    setSource(defaultMode === 'BACKUP' ? 'CINEMATCH_BACKUP' : 'AUTO');
     setFileName(null);
     setRawContent('');
     setPreview(null);
     setResult(null);
     setError(null);
   }
+
+  useEffect(() => {
+    if (open) {
+      setSource(defaultMode === 'BACKUP' ? 'CINEMATCH_BACKUP' : 'AUTO');
+    }
+  }, [open, defaultMode]);
 
   function handleClose() {
     resetState();
@@ -109,6 +116,7 @@ export function ImportHistoryModal({
           : 'Não foi possível ler o arquivo selecionado. Verifique o formato.',
       );
     } finally {
+      event.target.value = '';
       setLoadingPreview(false);
     }
   }

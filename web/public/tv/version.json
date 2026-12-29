@@ -1,32 +1,32 @@
 {
-  "version": "1.10.42",
-  "versionCode": 183,
-  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/Claquet-TV-v1.10.42-AndroidTV.apk",
-  "sha256": "dfdb493cfb81d05a6b180759107fa0b3d84a61d2e54dcacc233db56dca5af550",
+  "version": "1.10.44",
+  "versionCode": 184,
+  "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.44/Claquet-TV-v1.10.44-AndroidTV.apk",
+  "sha256": "35aa3b9dbb504556bec1976026b1a78250753475cefb445f9248fb6bdefdcae7",
   "mandatory": false,
-  "changelog": "v1.10.42 (Full Audit Hardening, MediaCard TV Poster Fix, Playback & Stability): Correção de enquadramento das capas 16:9 e 2:3 no Claquet TV+ (MediaCard.tsx sem distorção/encolhimento em WebViews de Smart TV); blindagem de segurança (CORS, deviceSecret/TV pairing, DLNA SSRF/DNS rebinding, XSS, AES-256-GCM em tokens Trakt, lockout Redis, headers Next.js); proteção contra perda de progresso no AVPlay/ExoPlayer/libVLC/Web e correção de loops infinitos (Perfil TV e Co-op); trava de Wi-Fi no pré-download Mobile, FileProvider no player externo, correções de D-Pad/controles de mídia no Tizen/webOS/Android TV e melhorias de performance e UX em Web/Backend.",
+  "changelog": "v1.10.44 (Auditoria Total 10/10 — Android/TV, Tizen, webOS, Web & Backend): Correções P0/P1/P2 em todas as plataformas — OTA Android em cacheDir com DNS/IP-pinning fora da main thread; NativePlayerActivity com OnBackPressedCallback, preservação de currentTime, AudioFocus/Noisy, libVLC detach/attach, seek D-Pad e FileProvider; proxy DLNA com CONTROL_EXECUTOR dedicado, legendas/setNextUri sem 403 e reaper de locks; downloads offline com verificação de integridade, abort imediato e trava Wi-Fi contínua; Samsung Tizen AVPlay transparente com suspend/restore, onsubtitlechange, budget HLS rolling cache seguro e suporte Chromium legado; LG webOS sem APIs ES2017+ incompatíveis, conclusão de último episódio, remoção segura de Continuar Assistindo e foco D-Pad/Magic Remote; Backend/Web com proteção de TV token/SubDL/SSRF, serverless finish-aware, soft-delete de notificações, idempotência e correções de UX/Hidratação.",
   "tv": {
-    "version": "1.10.42",
-    "versionCode": 183,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/Claquet-TV-v1.10.42-AndroidTV.apk",
-    "sha256": "dfdb493cfb81d05a6b180759107fa0b3d84a61d2e54dcacc233db56dca5af550",
+    "version": "1.10.44",
+    "versionCode": 184,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.44/Claquet-TV-v1.10.44-AndroidTV.apk",
+    "sha256": "35aa3b9dbb504556bec1976026b1a78250753475cefb445f9248fb6bdefdcae7",
     "mandatory": false
   },
   "mobile": {
-    "version": "1.10.42",
-    "versionCode": 183,
-    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/Claquet-v1.10.42-Android-Mobile.apk",
-    "sha256": "6933974f58cc95509cf487128248fd02b262c87d0819e645aa445903516939a4",
+    "version": "1.10.44",
+    "versionCode": 184,
+    "apkUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.44/Claquet-v1.10.44-Android-Mobile.apk",
+    "sha256": "80f2dc00e9f46ce4bfa29c0c2baf659be3d93a94333107ead8d0b8136be0dcbf",
     "mandatory": false
   },
   "webos": {
-    "version": "1.10.42",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/br.com.claquet.tv_1.10.42_all.ipk",
-    "sha256": "2fad4b9fd586d464a9527ab970d974f57d2d86414f939fda854922f686fedd9d"
+    "version": "1.10.44",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.44/br.com.claquet.tv_1.10.44_all.ipk",
+    "sha256": "65e20b862493dfc39b07b21b7655d7886460b2876be97ad33ca3b17dab4716b2"
   },
   "tizen": {
-    "version": "1.10.42",
-    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.42/Claquet-TV-v1.10.42-Tizen.wgt",
-    "sha256": "83ed19ce5787f99f46676ca16c4b694a8410d7b51303ea8ccfdef7b69f4527ad"
+    "version": "1.10.44",
+    "packageUrl": "https://github.com/leomzto/cinematch/releases/download/v1.10.44/Claquet-TV-v1.10.44-Tizen.wgt",
+    "sha256": "8237eabc953a5154e4e14307df8e28d846f87b47ca3103d17325bdf65b218ec7"
   }
 }

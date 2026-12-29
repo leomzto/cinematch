@@ -204,19 +204,27 @@ export class GoogleCastAdapter {
   private controller: GoogleCastRemotePlayerController | null = null;
   private teardownListeners: Array<() => void> = [];
 
+  private ensureRemotePlayer(): void {
+    if (!isGoogleCastFrameworkLoaded()) return;
+    const g = window as unknown as GoogleCastGlobal;
+    const fw = g.cast?.framework;
+    if (!this.player && fw?.RemotePlayer) {
+      this.player = new fw.RemotePlayer();
+    }
+    if (this.player && !this.controller && fw?.RemotePlayerController) {
+      this.controller = new fw.RemotePlayerController(this.player);
+    }
+  }
+
   subscribe(callbacks: GoogleCastListenerCallbacks): () => void {
     this.unsubscribe();
     if (!isGoogleCastFrameworkLoaded()) return () => {};
     ensureCastContextInitialized();
+    this.ensureRemotePlayer();
 
     const g = window as unknown as GoogleCastGlobal;
     const fw = g.cast!.framework!;
     const context = fw.CastContext!.getInstance();
-
-    if (fw.RemotePlayer && fw.RemotePlayerController) {
-      this.player = new fw.RemotePlayer();
-      this.controller = new fw.RemotePlayerController(this.player);
-    }
 
     const emitSnapshot = () => {
       const session = context.getCurrentSession();
@@ -340,18 +348,21 @@ export class GoogleCastAdapter {
   }
 
   play(): void {
+    this.ensureRemotePlayer();
     if (this.player?.isPaused && this.controller) {
       this.controller.playOrPause();
     }
   }
 
   pause(): void {
+    this.ensureRemotePlayer();
     if (this.player && !this.player.isPaused && this.controller) {
       this.controller.playOrPause();
     }
   }
 
   seek(positionSeconds: number): void {
+    this.ensureRemotePlayer();
     if (this.player && this.controller) {
       this.player.currentTime = Math.max(0, positionSeconds);
       this.controller.seek();
@@ -359,6 +370,7 @@ export class GoogleCastAdapter {
   }
 
   stop(stopCastingOnTv = true): void {
+    this.ensureRemotePlayer();
     if (stopCastingOnTv) {
       this.controller?.stop();
     }

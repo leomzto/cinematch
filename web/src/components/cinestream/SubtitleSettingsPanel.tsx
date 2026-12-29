@@ -116,7 +116,7 @@ export function SubtitleSettingsPanel({
       role="dialog"
       aria-label="Personalizar legendas"
       onClick={(e) => e.stopPropagation()}
-      className="absolute bottom-20 right-3 z-40 w-[310px] max-w-[calc(100%-1.5rem)] rounded-2xl border border-white/15 bg-[#0b1120]/95 p-4 text-xs text-slate-100 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:right-5 sm:w-[340px]"
+      className="absolute bottom-20 right-3 z-40 max-h-[calc(100dvh-4rem)] w-[310px] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl border border-white/15 bg-[#0b1120]/95 p-4 text-xs text-slate-100 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:right-5 sm:w-[340px]"
     >
       <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
         <span className="text-xs font-bold tracking-wide text-white">

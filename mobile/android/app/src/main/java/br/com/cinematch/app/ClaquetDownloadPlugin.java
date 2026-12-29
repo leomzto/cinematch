@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.text.TextUtils;
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.Nullable;
@@ -25,8 +26,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -78,6 +86,21 @@ public class ClaquetDownloadPlugin extends Plugin {
         final AtomicBoolean paused = new AtomicBoolean(false);
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         @Nullable volatile Future<?> future;
+        @Nullable volatile HttpURLConnection activeConnection;
+
+        void abortConnection() {
+            HttpURLConnection conn = activeConnection;
+            if (conn != null) {
+                activeConnection = null;
+                Thread t = new Thread(() -> {
+                    try {
+                        conn.disconnect();
+                    } catch (Throwable ignored) {}
+                }, "claquet-dl-abort");
+                t.setDaemon(true);
+                t.start();
+            }
+        }
     }
 
     private static final class DownloadRecord {
@@ -357,6 +380,7 @@ public class ClaquetDownloadPlugin extends Plugin {
         ActiveTask existing = activeTasks.remove(record.id);
         if (existing != null) {
             existing.paused.set(true);
+            existing.abortConnection();
             if (existing.future != null) {
                 existing.future.cancel(true);
             }
@@ -390,6 +414,7 @@ public class ClaquetDownloadPlugin extends Plugin {
         ActiveTask task = activeTasks.remove(id);
         if (task != null) {
             task.paused.set(true);
+            task.abortConnection();
             if (task.future != null) {
                 task.future.cancel(true);
             }
@@ -576,7 +601,7 @@ public class ClaquetDownloadPlugin extends Plugin {
         long durationMs = 0L;
         boolean completed = false;
         String engineUsed = fallbackEngine != null ? fallbackEngine : NativePlayerActivity.ENGINE_EXOPLAYER;
-        boolean returnedProgress = true;
+        boolean returnedProgress = false;
 
         if (data != null) {
             positionMs = data.getLongExtra(NativePlayerActivity.RESULT_POSITION_MS, fallbackStart);
@@ -622,6 +647,15 @@ public class ClaquetDownloadPlugin extends Plugin {
         emitProgress(snapshot);
 
         Map<String, String> headers = downloadHeaders.getOrDefault(downloadId, Collections.emptyMap());
+        PowerManager.WakeLock wakeLock = null;
+        try {
+            PowerManager pm = (PowerManager) appCtx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "claquet:offline_dl_" + downloadId);
+                wakeLock.setReferenceCounted(false);
+                wakeLock.acquire(60L * 60L * 1000L);
+            }
+        } catch (Throwable ignored) {}
         try {
             if (ClaquetMediaCacheManager.isHlsUrl(snapshot.sourceUrl)) {
                 downloadHlsStream(appCtx, downloadId, snapshot.sourceUrl, headers, task);
@@ -646,6 +680,12 @@ public class ClaquetDownloadPlugin extends Plugin {
                 emitProgress(failedRec);
             }
         } finally {
+            task.activeConnection = null;
+            if (wakeLock != null && wakeLock.isHeld()) {
+                try {
+                    wakeLock.release();
+                } catch (Throwable ignored) {}
+            }
             activeTasks.remove(downloadId, task);
         }
     }
@@ -664,8 +704,13 @@ public class ClaquetDownloadPlugin extends Plugin {
         long existingBytes = targetFile.exists() ? targetFile.length() : 0L;
 
         HttpURLConnection conn = openConnectionFollowingRedirects(sourceUrl, headers, existingBytes);
+        task.activeConnection = conn;
         try {
             int code = conn.getResponseCode();
+            String contentType = conn.getContentType();
+            if (contentType != null && contentType.toLowerCase(Locale.US).contains("text/html")) {
+                throw new IOException("Resposta HTML inesperada ao baixar stream.");
+            }
             boolean append;
             long totalBytes;
 
@@ -679,15 +724,19 @@ public class ClaquetDownloadPlugin extends Plugin {
                 long contentLen = conn.getContentLengthLong();
                 totalBytes = Math.max(0L, contentLen);
             } else if (code == 416 && existingBytes > 0L) {
-                // Already fully downloaded
-                markCompleted(appCtx, downloadId, targetFile, existingBytes);
-                return;
+                long rangeTotal = parseTotalFromContentRange(conn.getHeaderField("Content-Range"));
+                if (rangeTotal > 0L && existingBytes == rangeTotal) {
+                    markCompleted(appCtx, downloadId, targetFile, existingBytes);
+                    return;
+                }
+                throw new IOException("HTTP 416 fora do intervalo esperado.");
             } else {
                 throw new IOException("HTTP " + code + " ao baixar stream.");
             }
 
             long downloaded = existingBytes;
             long lastEmitAt = 0L;
+            long lastPersistAt = System.currentTimeMillis();
 
             try (InputStream in = new BufferedInputStream(conn.getInputStream(), 32 * 1024);
                  OutputStream out = new BufferedOutputStream(new FileOutputStream(targetFile, append), 32 * 1024)) {
@@ -708,7 +757,9 @@ public class ClaquetDownloadPlugin extends Plugin {
                     long now = System.currentTimeMillis();
                     if (now - lastEmitAt >= PROGRESS_EMIT_INTERVAL_MS) {
                         lastEmitAt = now;
-                        updateProgressAndPersist(appCtx, downloadId, downloaded, totalBytes, "downloading", targetFile, false);
+                        boolean shouldPersist = (now - lastPersistAt >= 5000L);
+                        if (shouldPersist) lastPersistAt = now;
+                        updateProgressAndPersist(appCtx, downloadId, downloaded, totalBytes, "downloading", targetFile, shouldPersist);
                     }
                 }
                 out.flush();
@@ -719,9 +770,13 @@ public class ClaquetDownloadPlugin extends Plugin {
                 updateProgressAndPersist(appCtx, downloadId, downloaded, totalBytes, "paused", targetFile, true);
                 return;
             }
+            if (totalBytes > 0L && downloaded != totalBytes) {
+                throw new IOException("Download incompleto (" + downloaded + "/" + totalBytes + " bytes).");
+            }
 
             markCompleted(appCtx, downloadId, targetFile, downloaded);
         } finally {
+            task.activeConnection = null;
             conn.disconnect();
         }
     }
@@ -783,6 +838,7 @@ public class ClaquetDownloadPlugin extends Plugin {
         long totalDownloadedBytes = 0L;
         long lastEmitAt = 0L;
 
+        int mapIndex = 0;
         for (String rawLine : lines) {
             if (task.cancelled.get()) return;
             if (task.paused.get()) {
@@ -799,7 +855,7 @@ public class ClaquetDownloadPlugin extends Plugin {
                 if (m.find()) {
                     String mapUrl = ClaquetMediaCacheManager.resolveUrl(mediaPlaylistUrl, m.group(1));
                     if (mapUrl != null) {
-                        String mapName = "init.mp4";
+                        String mapName = String.format(Locale.US, "init_%03d.mp4", mapIndex++);
                         File mapFile = new File(hlsDir, mapName);
                         if (!mapFile.exists() || mapFile.length() == 0L) {
                             totalDownloadedBytes += downloadSmallFile(mapUrl, headers, mapFile, task);
@@ -888,12 +944,14 @@ public class ClaquetDownloadPlugin extends Plugin {
     ) throws IOException {
         File tmpFile = new File(destFile.getParentFile(), destFile.getName() + ".part");
         HttpURLConnection conn = openConnectionFollowingRedirects(urlStr, headers, 0L);
+        task.activeConnection = conn;
         long written = 0L;
         try {
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
                 throw new IOException("HTTP " + code + " ao baixar segmento HLS.");
             }
+            long expectedLen = conn.getContentLengthLong();
             try (InputStream in = new BufferedInputStream(conn.getInputStream(), 16 * 1024);
                  OutputStream out = new BufferedOutputStream(new FileOutputStream(tmpFile), 16 * 1024)) {
                 byte[] buf = new byte[16 * 1024];
@@ -909,6 +967,11 @@ public class ClaquetDownloadPlugin extends Plugin {
                 }
                 out.flush();
             }
+            if (expectedLen > 0L && written != expectedLen) {
+                //noinspection ResultOfMethodCallIgnored
+                tmpFile.delete();
+                throw new IOException("Segmento HLS incompleto (" + written + "/" + expectedLen + " bytes).");
+            }
             if (destFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
                 destFile.delete();
@@ -920,6 +983,7 @@ public class ClaquetDownloadPlugin extends Plugin {
             }
             return written;
         } finally {
+            task.activeConnection = null;
             conn.disconnect();
         }
     }
@@ -999,8 +1063,12 @@ public class ClaquetDownloadPlugin extends Plugin {
         ActiveTask task = activeTasks.remove(id);
         if (task != null) {
             task.cancelled.set(true);
+            task.abortConnection();
             if (task.future != null) {
                 task.future.cancel(true);
+                try {
+                    task.future.get(1500L, java.util.concurrent.TimeUnit.MILLISECONDS);
+                } catch (Throwable ignored) {}
             }
         }
         downloadHeaders.remove(id);
@@ -1013,13 +1081,18 @@ public class ClaquetDownloadPlugin extends Plugin {
 
         File offlineDir = getOfflineDir(ctx);
         if (removed != null && !TextUtils.isEmpty(removed.localFilePath)) {
-            File target = new File(removed.localFilePath);
-            if (target.getName().equals("index.m3u8") && target.getParentFile() != null
-                && target.getParentFile().getName().equals(id)) {
-                deleteRecursive(target.getParentFile());
-            } else {
-                deleteRecursive(target);
-            }
+            try {
+                File target = new File(removed.localFilePath).getCanonicalFile();
+                String offlineCanonical = offlineDir.getCanonicalPath();
+                if (target.getPath().startsWith(offlineCanonical + File.separator)) {
+                    if (target.getName().equals("index.m3u8") && target.getParentFile() != null
+                        && target.getParentFile().getName().equals(id)) {
+                        deleteRecursive(target.getParentFile());
+                    } else {
+                        deleteRecursive(target);
+                    }
+                }
+            } catch (Throwable ignored) {}
         }
         // Clean any leftover folder or file matching id
         deleteRecursive(new File(offlineDir, id));
@@ -1052,14 +1125,25 @@ public class ClaquetDownloadPlugin extends Plugin {
         return dir;
     }
 
+    private static File getIndexDir(Context context) {
+        return context.getApplicationContext().getFilesDir();
+    }
+
     private static void ensureIndexLoaded(Context context) {
         synchronized (INDEX_LOCK) {
             if (indexLoaded) return;
             indexLoaded = true;
             records.clear();
 
-            File indexFile = new File(getOfflineDir(context), INDEX_FILE_NAME);
-            if (!indexFile.exists()) return;
+            File indexFile = new File(getIndexDir(context), INDEX_FILE_NAME);
+            if (!indexFile.exists()) {
+                File legacyFile = new File(getOfflineDir(context), INDEX_FILE_NAME);
+                if (legacyFile.exists()) {
+                    indexFile = legacyFile;
+                } else {
+                    return;
+                }
+            }
 
             try (FileInputStream fis = new FileInputStream(indexFile);
                  ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
@@ -1090,7 +1174,7 @@ public class ClaquetDownloadPlugin extends Plugin {
     }
 
     private static void saveIndexLocked(Context context) {
-        File dir = getOfflineDir(context);
+        File dir = getIndexDir(context);
         File tmpFile = new File(dir, INDEX_TMP_FILE_NAME);
         File targetFile = new File(dir, INDEX_FILE_NAME);
 
@@ -1122,7 +1206,84 @@ public class ClaquetDownloadPlugin extends Plugin {
     ) throws IOException {
         String currentUrl = urlStr;
         for (int hops = 0; hops <= MAX_REDIRECTS; hops++) {
-            HttpURLConnection conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+            InetAddress pinnedAddr = resolveSafeDownloadAddress(currentUrl);
+            if (pinnedAddr == null) {
+                throw new IOException("URL de download inválida ou não permitida.");
+            }
+            URI uri = URI.create(currentUrl);
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "http";
+            String originalHost = uri.getHost();
+            int port = uri.getPort();
+            int effectivePort = port > 0 ? port : ("https".equals(scheme) ? 443 : 80);
+
+            HttpURLConnection conn;
+            if ("https".equals(scheme)) {
+                HttpsURLConnection httpsConn = (HttpsURLConnection) new URL(currentUrl).openConnection();
+                final SSLSocketFactory delegate = HttpsURLConnection.getDefaultSSLSocketFactory();
+                final String tlsHost = originalHost != null && originalHost.startsWith("[") && originalHost.endsWith("]")
+                    ? originalHost.substring(1, originalHost.length() - 1)
+                    : originalHost;
+                httpsConn.setSSLSocketFactory(new SSLSocketFactory() {
+                    private Socket connectPinned(int targetPort) throws IOException {
+                        Socket raw = new Socket();
+                        raw.connect(new InetSocketAddress(pinnedAddr, targetPort), HTTP_CONNECT_TIMEOUT_MS);
+                        raw.setSoTimeout(HTTP_READ_TIMEOUT_MS);
+                        return delegate.createSocket(raw, tlsHost, targetPort, true);
+                    }
+
+                    @Override
+                    public String[] getDefaultCipherSuites() {
+                        return delegate.getDefaultCipherSuites();
+                    }
+
+                    @Override
+                    public String[] getSupportedCipherSuites() {
+                        return delegate.getSupportedCipherSuites();
+                    }
+
+                    @Override
+                    public Socket createSocket(Socket s, String host, int p, boolean autoClose) throws IOException {
+                        InetAddress remote = s != null ? s.getInetAddress() : null;
+                        if (remote == null || !remote.equals(pinnedAddr) || isDisallowedDownloadIp(remote)) {
+                            throw new IOException("Conexão socket não corresponde ao IP fixado.");
+                        }
+                        return delegate.createSocket(s, tlsHost, p, autoClose);
+                    }
+
+                    @Override
+                    public Socket createSocket(String host, int p) throws IOException {
+                        return connectPinned(p);
+                    }
+
+                    @Override
+                    public Socket createSocket(String host, int p, InetAddress localHost, int localPort) throws IOException {
+                        return connectPinned(p);
+                    }
+
+                    @Override
+                    public Socket createSocket(InetAddress host, int p) throws IOException {
+                        return connectPinned(p);
+                    }
+
+                    @Override
+                    public Socket createSocket(InetAddress address, int p, InetAddress localAddress, int localPort) throws IOException {
+                        return connectPinned(p);
+                    }
+                });
+                conn = httpsConn;
+            } else {
+                String literalIp = pinnedAddr instanceof Inet6Address
+                    ? ("[" + pinnedAddr.getHostAddress() + "]")
+                    : pinnedAddr.getHostAddress();
+                String rawPath = uri.getRawPath();
+                if (rawPath == null || rawPath.isEmpty()) rawPath = "/";
+                String rawQuery = uri.getRawQuery();
+                String pinnedUrl = "http://" + literalIp + (port > 0 ? ":" + port : "") + rawPath
+                    + (rawQuery != null && !rawQuery.isEmpty() ? "?" + rawQuery : "");
+                conn = (HttpURLConnection) new URL(pinnedUrl).openConnection();
+                String hostHeader = port > 0 ? (originalHost + ":" + port) : originalHost;
+                conn.setRequestProperty("Host", hostHeader);
+            }
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(HTTP_CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(HTTP_READ_TIMEOUT_MS);
@@ -1149,11 +1310,10 @@ public class ClaquetDownloadPlugin extends Plugin {
                     throw new IOException("Redirecionamento HTTP sem header Location.");
                 }
                 String next = ClaquetMediaCacheManager.resolveUrl(currentUrl, location);
-                if (TextUtils.isEmpty(next) || !isSafeDownloadRedirectTarget(next)) {
+                if (TextUtils.isEmpty(next) || resolveSafeDownloadAddress(next) == null) {
                     throw new IOException("URL de redirecionamento inválida ou não permitida.");
                 }
                 if (!isSameOrigin(currentUrl, next)) {
-                    // Remove credenciais sensíveis em redirecionamento cross-origin
                     headers = stripSensitiveHeaders(headers);
                 }
                 currentUrl = next;
@@ -1164,33 +1324,55 @@ public class ClaquetDownloadPlugin extends Plugin {
         throw new IOException("Muitos redirecionamentos ao baixar stream.");
     }
 
-    private static boolean isSafeDownloadRedirectTarget(String rawUrl) {
+    private static boolean isDisallowedDownloadIp(@Nullable InetAddress addr) {
+        if (
+            addr == null ||
+            addr.isLoopbackAddress() ||
+            addr.isLinkLocalAddress() ||
+            addr.isAnyLocalAddress() ||
+            addr.isMulticastAddress() ||
+            addr.isSiteLocalAddress()
+        ) {
+            return true;
+        }
+        byte[] bytes = addr.getAddress();
+        if (bytes.length == 4) {
+            int b0 = bytes[0] & 0xFF;
+            int b1 = bytes[1] & 0xFF;
+            if (b0 == 100 && (b1 & 0xC0) == 64) return true; // CGNAT 100.64.0.0/10
+        } else if (bytes.length == 16) {
+            int b0 = bytes[0] & 0xFF;
+            if ((b0 & 0xFE) == 0xFC) return true; // IPv6 ULA fc00::/7
+        }
+        return false;
+    }
+
+    @Nullable
+    private static InetAddress resolveSafeDownloadAddress(String rawUrl) {
         try {
             URI uri = URI.create(rawUrl);
             String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
             String host = uri.getHost();
             if ((!"http".equals(scheme) && !"https".equals(scheme)) || TextUtils.isEmpty(host)) {
-                return false;
+                return null;
             }
             String cleanHost = host.startsWith("[") && host.endsWith("]")
                 ? host.substring(1, host.length() - 1)
                 : host;
-            java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(cleanHost);
-            if (addrs == null || addrs.length == 0) return false;
-            for (java.net.InetAddress addr : addrs) {
-                if (
-                    addr.isLoopbackAddress() ||
-                    addr.isLinkLocalAddress() ||
-                    addr.isAnyLocalAddress() ||
-                    addr.isMulticastAddress() ||
-                    addr.isSiteLocalAddress()
-                ) {
-                    return false;
+            InetAddress[] addrs = InetAddress.getAllByName(cleanHost);
+            if (addrs == null || addrs.length == 0) return null;
+            InetAddress selected = null;
+            for (InetAddress addr : addrs) {
+                if (isDisallowedDownloadIp(addr)) {
+                    return null;
+                }
+                if (selected == null || (!(selected instanceof Inet4Address) && addr instanceof Inet4Address)) {
+                    selected = addr;
                 }
             }
-            return true;
+            return selected;
         } catch (Throwable ignored) {
-            return false;
+            return null;
         }
     }
 

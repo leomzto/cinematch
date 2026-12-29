@@ -139,6 +139,7 @@ export function QuickActionsSheet({
 
   useEffect(() => {
     setLocalItem(item);
+    setBusyAction(null);
     setStatusMessage(null);
     setErrorMessage(null);
     setShowRatingPicker(false);
@@ -821,7 +822,15 @@ export function QuickActionsSheet({
 
   async function handleShare() {
     setErrorMessage(null);
-    const detailPath = `/conteudo/${currentItem.id || currentItem.tmdbId}`;
+    let shareId = currentItem.id && currentItem.id > 0 ? currentItem.id : null;
+    if (!shareId && isAuthenticated) {
+      try {
+        shareId = await ensureContentId();
+      } catch {
+        // fallback abaixo
+      }
+    }
+    const detailPath = `/conteudo/${shareId ?? currentItem.tmdbId}`;
     const fullUrl =
       typeof window !== 'undefined' ? `${window.location.origin}${detailPath}` : detailPath;
     try {
@@ -859,6 +868,7 @@ export function QuickActionsSheet({
       setErrorMessage(
         err instanceof ApiError ? err.message : 'Não foi possível ocultar este título.',
       );
+    } finally {
       setBusyAction(null);
     }
   }

@@ -212,6 +212,11 @@ export function TVSearchView({
   }, []);
 
   // Suporte opcional a teclado físico no Desktop sem jamais focar <input> (bloqueia IME em TVs)
+  const genrePickerOpenRef = useRef(genrePickerOpen);
+  genrePickerOpenRef.current = genrePickerOpen;
+  const providerPickerOpenRef = useRef(providerPickerOpen);
+  providerPickerOpenRef.current = providerPickerOpen;
+
   useEffect(() => {
     const onPhysicalKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -221,16 +226,52 @@ export function TVSearchView({
 
       const code = e.keyCode || e.which;
       if (e.key === 'GoBack' || e.key === 'Escape' || code === 461 || code === 10009) {
+        if (genrePickerOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setGenrePickerOpen(false);
+          window.requestAnimationFrame(() =>
+            document.getElementById('tv-search-genre-btn')?.focus({ preventScroll: true }),
+          );
+          return;
+        }
+        if (providerPickerOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setProviderPickerOpen(false);
+          window.requestAnimationFrame(() =>
+            document.getElementById('tv-search-provider-btn')?.focus({ preventScroll: true }),
+          );
+          return;
+        }
         return;
       }
 
       if (e.key === 'Backspace') {
+        if (genrePickerOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setGenrePickerOpen(false);
+          window.requestAnimationFrame(() =>
+            document.getElementById('tv-search-genre-btn')?.focus({ preventScroll: true }),
+          );
+          return;
+        }
+        if (providerPickerOpenRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setProviderPickerOpen(false);
+          window.requestAnimationFrame(() =>
+            document.getElementById('tv-search-provider-btn')?.focus({ preventScroll: true }),
+          );
+          return;
+        }
         const activeEl = document.activeElement as HTMLElement | null;
         const inLeftPane = Boolean(
           target?.closest?.('[data-tv-split-pane="left"]') ||
             activeEl?.closest?.('[data-tv-split-pane="left"]'),
         );
-        if (inLeftPane && queryRef.current.length > 0) {
+        if ((inLeftPane || activeEl === document.body) && queryRef.current.length > 0) {
           e.preventDefault();
           e.stopPropagation();
           setQuery((q) => q.slice(0, -1));
@@ -243,7 +284,7 @@ export function TVSearchView({
         setQuery((q) => (q + e.key).slice(0, 64));
       }
     };
-    window.addEventListener('keydown', onPhysicalKeyDown);
+    window.addEventListener('keydown', onPhysicalKeyDown, true);
     const onVoiceQuery = (ev: Event) => {
       const detail = (ev as CustomEvent<{ query?: string }>).detail;
       const spoken = typeof detail?.query === 'string' ? detail.query.trim() : '';
@@ -253,7 +294,7 @@ export function TVSearchView({
     };
     window.addEventListener('claquet:tv-voice-query', onVoiceQuery);
     return () => {
-      window.removeEventListener('keydown', onPhysicalKeyDown);
+      window.removeEventListener('keydown', onPhysicalKeyDown, true);
       window.removeEventListener('claquet:tv-voice-query', onVoiceQuery);
     };
   }, []);
@@ -346,6 +387,7 @@ export function TVSearchView({
 
   // Scroll Infinito automático no container da coluna direita
   useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
     const el = sentinelRef.current;
     const rootEl = rightPaneRef.current;
     if (!el || page >= totalPages || loading || loadingMore) return undefined;
@@ -382,12 +424,15 @@ export function TVSearchView({
     setSortBy('popularity');
   };
 
-  const handleSelectResult = (item: CinestreamCatalogItem) => {
-    if (query.trim()) {
-      setRecentSearches(saveRecentSearch(query));
-    }
-    onSelectItem(item);
-  };
+  const handleSelectResult = useCallback(
+    (item: CinestreamCatalogItem) => {
+      if (queryRef.current.trim()) {
+        setRecentSearches(saveRecentSearch(queryRef.current));
+      }
+      onSelectItem(item);
+    },
+    [onSelectItem],
+  );
 
   const genreLabel = useMemo(() => {
     if (!selectedGenreId) return 'Todos';
@@ -543,7 +588,7 @@ export function TVSearchView({
                   key={`typeahead-${sug}`}
                   type="button"
                   onClick={() => setQuery(sug)}
-                  className={`truncate max-w-[140px] rounded-xl border px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                  className={`mr-1.5 mb-1.5 truncate max-w-[140px] rounded-xl border px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                     isLightTheme
                       ? 'border-slate-300 bg-white text-slate-800'
                       : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -605,7 +650,10 @@ export function TVSearchView({
         {/* Sugestões rápidas / Buscas recentes quando vazio */}
         {!query.trim() && (
           <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider opacity-65">
+            <div
+              data-tv-nav-row={recentSearches.length > 0 ? 'search-history-header' : undefined}
+              className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider opacity-65"
+            >
               {recentSearches.length > 0 ? (
                 <>
                   <span className="inline-flex items-center">
@@ -621,6 +669,12 @@ export function TVSearchView({
                       } catch {
                         // ignore
                       }
+                      window.requestAnimationFrame(() => {
+                        const fallback =
+                          document.getElementById('tv-search-clear-btn') ??
+                          document.querySelector<HTMLElement>('[data-tv-nav-row="search-kbd-grid"] button');
+                        fallback?.focus({ preventScroll: true });
+                      });
                     }}
                     className="rounded-lg px-2 py-0.5 text-[10px] font-bold normal-case text-rose-300 hover:bg-rose-500/15 focus:outline-none focus:ring-2 focus:ring-[#0064FF]"
                   >

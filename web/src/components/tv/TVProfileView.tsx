@@ -169,6 +169,8 @@ export function TVProfileView({
   const logoutTriggerRef = useRef<HTMLElement | null>(null);
   const drawTriggerRef = useRef<HTMLElement | null>(null);
   const lastCollectionBtnRef = useRef<HTMLButtonElement | null>(null);
+  const lastHubShortcutRef = useRef<HTMLButtonElement | null>(null);
+  const prevSubPageRef = useRef<TVProfileSubPage>(activeSubPage);
 
   const loadSummary = useCallback(() => {
     setProfileError(null);
@@ -186,7 +188,30 @@ export function TVProfileView({
     libraryFetchedRef.current = false;
     historyFetchedRef.current = false;
     setCollections(null);
+    setLibrary(null);
+    setSelectedCollection(null);
+    setCollectionsError(null);
+    setHistoryItems([]);
+    setHistoryPage(1);
+    setHistoryTotal(0);
+    setActiveCoopRoom(null);
+    setCoopRooms([]);
+    setCoopError(null);
   }, [userEmail, userName]);
+
+  useEffect(() => {
+    const wasSubPage = prevSubPageRef.current !== 'hub';
+    prevSubPageRef.current = activeSubPage;
+    if (activeSubPage === 'hub' && wasSubPage) {
+      const t = setTimeout(() => {
+        if (lastHubShortcutRef.current && document.body.contains(lastHubShortcutRef.current)) {
+          lastHubShortcutRef.current.focus({ preventScroll: true });
+        }
+      }, 30);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [activeSubPage]);
 
   const loadCollections = useCallback(() => {
     setLoadingCollections(true);
@@ -272,10 +297,16 @@ export function TVProfileView({
   useEffect(() => {
     if (activeSubPage !== 'coop' || !activeCoopRoom?.code) return undefined;
     const roomCode = activeCoopRoom.code;
+    let inFlight = false;
     const interval = window.setInterval(() => {
+      if ((typeof document !== 'undefined' && document.hidden) || inFlight) return;
+      inFlight = true;
       void getCoopRoom(roomCode)
         .then((fresh) => setActiveCoopRoom(fresh))
-        .catch(() => {});
+        .catch(() => {})
+        .then(() => {
+          inFlight = false;
+        });
     }, 4000);
     return () => window.clearInterval(interval);
   }, [activeSubPage, activeCoopRoom?.code]);
@@ -355,6 +386,7 @@ export function TVProfileView({
       if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || code === 4 || code === 10009 || code === 461) {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         setSelectedCollection(null);
         setTimeout(() => {
           if (lastCollectionBtnRef.current && document.body.contains(lastCollectionBtnRef.current)) {
@@ -387,6 +419,7 @@ export function TVProfileView({
       ) {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         setConfirmLogout(false);
         return;
       }
@@ -395,6 +428,7 @@ export function TVProfileView({
         if (active && active.closest('[data-tv-nav-row="profile-logout-actions"]')) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           active.click();
           return;
         }
@@ -479,7 +513,7 @@ export function TVProfileView({
           </div>
 
           {activeSubPage === 'watchlist' && (
-            <div data-tv-nav-row="profile-wl-tabs" data-tv-nav-wrap="true" role="tablist" aria-label="Filtrar watchlist" className="flex flex-wrap items-center gap-1.5">
+            <div data-tv-nav-row="profile-wl-tabs" data-tv-nav-wrap="true" role="tablist" aria-label="Filtrar watchlist" className="flex flex-wrap items-center">
               {(
                 [
                   { id: 'ALL', label: 'Todos' },
@@ -650,11 +684,11 @@ export function TVProfileView({
           ) : collectionsError ? (
             <div
               data-tv-nav-row="profile-col-error"
-              className={`flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 px-4 py-3 text-xs font-semibold ${
+              className={`flex items-center justify-between rounded-2xl border border-rose-500/40 px-4 py-3 text-xs font-semibold ${
                 isLightTheme ? 'bg-rose-500/10 text-rose-800' : 'bg-rose-500/15 text-rose-200'
               }`}
             >
-              <span>{collectionsError}</span>
+              <span className="mr-3">{collectionsError}</span>
               <button
                 type="button"
                 onClick={loadCollections}
@@ -687,9 +721,13 @@ export function TVProfileView({
                     className={`w-full text-left rounded-2xl border p-4 h-full flex flex-col justify-between transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
                   >
                     <div className="w-full">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-extrabold truncate">{col.name}</span>
-                        <span className="shrink-0 rounded-full bg-[#0064FF]/20 px-2 py-0.5 text-[10px] font-bold text-[#3b82f6]">
+                      <div className="flex items-center justify-between">
+                        <span className="mr-2 text-sm font-extrabold truncate">{col.name}</span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            isLightTheme ? 'bg-[#0064FF]/15 text-[#0050cc]' : 'bg-[#0064FF]/20 text-[#3b82f6]'
+                          }`}
+                        >
                           {col.kind === 'SMART' ? 'SMART' : 'Manual'}
                         </span>
                       </div>
@@ -723,7 +761,7 @@ export function TVProfileView({
                     <div key={`hist-${item.id}`} className="mr-3 mb-3 sm:mr-4 sm:mb-4">
                       <MediaCard
                         item={item}
-                        inWatchlist={isItemInWatchlist(item, watchlistItems)}
+                        inWatchlist={isItemInWatchlist(item, watchlistItems, userBadges)}
                         userBadge={resolveUserBadge(userBadges, item)}
                         isLightTheme={isLightTheme}
                         onSelect={onSelectItem}
@@ -773,7 +811,7 @@ export function TVProfileView({
             )}
             {!activeCoopRoom ? (
               <div className="space-y-4">
-                <div data-tv-nav-row="coop-join-row" className={`flex flex-wrap items-center gap-3 rounded-2xl border p-4 ${cardSurface}`}>
+                <div data-tv-nav-row="coop-join-row" className={`flex flex-wrap items-center rounded-2xl border p-4 ${cardSurface}`}>
                   <input
                     type="text"
                     readOnly={!coopImeUnlocked}
@@ -781,14 +819,15 @@ export function TVProfileView({
                     onChange={(e) => setCoopCodeInput(e.target.value.toUpperCase().slice(0, 8))}
                     onClick={() => setCoopImeUnlocked(true)}
                     onKeyDown={(e) => {
-                      if ((e.key === 'Enter' || e.keyCode === 23) && !coopImeUnlocked) {
+                      const code = e.keyCode || e.which;
+                      if ((e.key === 'Enter' || code === 13 || code === 23) && !coopImeUnlocked) {
                         e.preventDefault();
                         setCoopImeUnlocked(true);
                       }
                     }}
                     onBlur={() => setCoopImeUnlocked(false)}
                     placeholder="Código da sala (OK para editar)"
-                    className={`min-w-[200px] flex-1 rounded-xl border px-4 py-2.5 text-sm font-bold focus:border-[#0064FF] focus:outline-none ${
+                    className={`mr-3 mb-2 min-w-[200px] flex-1 rounded-xl border px-4 py-2.5 text-sm font-bold focus:border-[#0064FF] focus:outline-none ${
                       isLightTheme
                         ? 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-500'
                         : 'border-white/15 bg-black/30 text-white placeholder:text-slate-400'
@@ -809,7 +848,7 @@ export function TVProfileView({
                         setCoopLoading(false);
                       }
                     }}
-                    className="rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-50"
+                    className="mr-3 mb-2 rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-50"
                   >
                     Entrar na Sala
                   </button>
@@ -828,7 +867,7 @@ export function TVProfileView({
                         setCoopLoading(false);
                       }
                     }}
-                    className={`rounded-xl border px-5 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-50 ${
+                    className={`mb-2 rounded-xl border px-5 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] disabled:opacity-50 ${
                       isLightTheme
                         ? 'border-slate-300 bg-slate-100 text-slate-800'
                         : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -841,7 +880,7 @@ export function TVProfileView({
                 {coopRooms.length > 0 && (
                   <div className="space-y-2">
                     <p className="text-xs font-bold uppercase tracking-wider opacity-70">Salas Recentes</p>
-                    <div data-tv-nav-row="coop-recent-rooms" data-tv-nav-wrap="true" className="flex flex-wrap gap-3">
+                    <div data-tv-nav-row="coop-recent-rooms" data-tv-nav-wrap="true" className="flex flex-wrap">
                       {coopRooms.map((r) => (
                         <button
                           key={r.id}
@@ -858,7 +897,7 @@ export function TVProfileView({
                               setCoopLoading(false);
                             }
                           }}
-                          className={`rounded-2xl border px-4 py-3 text-left focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+                          className={`mr-3 mb-3 rounded-2xl border px-4 py-3 text-left focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
                         >
                           <p className="text-sm font-extrabold">Sala #{r.code}</p>
                           <p className="text-xs opacity-65">{r.participantCount} participantes</p>
@@ -870,14 +909,14 @@ export function TVProfileView({
               </div>
             ) : (
               <div className="space-y-4">
-                <div data-tv-nav-row="coop-room-header" className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${cardSurface}`}>
-                  <div className="flex items-center gap-3">
+                <div data-tv-nav-row="coop-room-header" className={`flex flex-wrap items-center justify-between rounded-2xl border p-4 ${cardSurface}`}>
+                  <div className="mr-3 mb-2 flex items-center">
                     <img
                       src={`https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(`https://cinematch-azure.vercel.app/coop/${activeCoopRoom.code}`)}`}
                       alt={`QR Code da sala ${activeCoopRoom.code}`}
                       width={64}
                       height={64}
-                      className="h-16 w-16 shrink-0 rounded-xl bg-white p-1"
+                      className="mr-3 h-16 w-16 shrink-0 rounded-xl bg-white p-1"
                     />
                     <div>
                       <p className="text-sm font-extrabold">Sala #{activeCoopRoom.code}</p>
@@ -896,18 +935,25 @@ export function TVProfileView({
                       </p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="mb-2 flex flex-wrap items-center">
                     <button
                       type="button"
                       onClick={() => {
                         const url = `https://cinematch-azure.vercel.app/coop/${activeCoopRoom.code}`;
                         if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                          void navigator.clipboard.writeText(url).then(() => {
-                            setCoopNotice(`Link copiado: /coop/${activeCoopRoom.code}`);
-                          });
+                          void navigator.clipboard
+                            .writeText(url)
+                            .then(() => {
+                              setCoopNotice(`Link copiado: /coop/${activeCoopRoom.code}`);
+                            })
+                            .catch(() => {
+                              setCoopNotice(`Compartilhe o código #${activeCoopRoom.code} (/coop/${activeCoopRoom.code})`);
+                            });
+                        } else {
+                          setCoopNotice(`Compartilhe o código #${activeCoopRoom.code} (/coop/${activeCoopRoom.code})`);
                         }
                       }}
-                      className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`mr-2 mb-2 rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         isLightTheme
                           ? 'border-emerald-600/40 bg-emerald-500/15 text-emerald-800'
                           : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
@@ -925,7 +971,7 @@ export function TVProfileView({
                           })
                           .catch(() => {});
                       }}
-                      className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`mr-2 mb-2 rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         isLightTheme
                           ? 'border-sky-600/40 bg-sky-500/15 text-sky-800'
                           : 'border-sky-400/35 bg-sky-500/15 text-sky-200'
@@ -939,7 +985,7 @@ export function TVProfileView({
                         setActiveCoopRoom(null);
                         setCoopNotice(null);
                       }}
-                      className={`rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                      className={`mb-2 rounded-xl border px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                         isLightTheme
                           ? 'border-slate-300 bg-slate-100 text-slate-800'
                           : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
@@ -956,13 +1002,13 @@ export function TVProfileView({
                     const nextCard = round.deck![0];
                     return (
                       <div className={`rounded-3xl border p-5 space-y-4 ${cardSurface}`}>
-                        <div className="flex flex-wrap items-center gap-4">
+                        <div className="flex flex-wrap items-center">
                           {nextCard.content.posterPath && (
                             <img
                               src={tmdbImageUrl(nextCard.content.posterPath, 'w342') ?? ''}
                               alt={nextCard.content.title}
                               decoding="async"
-                              className="h-32 w-22 shrink-0 rounded-xl object-cover border border-white/15"
+                              className="mr-4 mb-2 h-32 w-22 shrink-0 rounded-xl object-cover border border-white/15"
                             />
                           )}
                           <div className="flex-1 min-w-[220px] space-y-1">
@@ -982,7 +1028,7 @@ export function TVProfileView({
                             )}
                           </div>
                         </div>
-                        <div data-tv-nav-row="coop-vote-actions" data-tv-nav-wrap="true" className="flex flex-wrap gap-3">
+                        <div data-tv-nav-row="coop-vote-actions" data-tv-nav-wrap="true" className="flex flex-wrap">
                           <button
                             type="button"
                             disabled={coopLoading}
@@ -1002,7 +1048,9 @@ export function TVProfileView({
                                 setCoopLoading(false);
                               }
                             }}
-                            className="inline-flex items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-sm font-bold text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-400"
+                            className={`mr-3 mb-2 inline-flex items-center rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-rose-400 ${
+                              isLightTheme ? 'text-rose-800' : 'text-rose-300'
+                            }`}
                           >
                             <ThumbsDown className="mr-2 h-4 w-4" />
                             Pular
@@ -1027,7 +1075,7 @@ export function TVProfileView({
                                 setCoopLoading(false);
                               }
                             }}
-                            className="inline-flex items-center rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+                            className="mb-2 inline-flex items-center rounded-xl bg-[#0064FF] px-5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
                           >
                             <ThumbsUp className="mr-2 h-4 w-4" />
                             Quero Assistir
@@ -1075,7 +1123,13 @@ export function TVProfileView({
 
                 {(activeCoopRoom.activeRound?.matches.length ?? 0) > 0 && (
                   <div className="space-y-2">
-                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">Matches da Sala</p>
+                    <p
+                      className={`text-xs font-bold uppercase tracking-wider ${
+                        isLightTheme ? 'text-emerald-700' : 'text-emerald-400'
+                      }`}
+                    >
+                      Matches da Sala
+                    </p>
                     <div data-tv-nav-row="coop-matches-grid" data-tv-nav-wrap="true" className="flex flex-wrap">
                       {activeCoopRoom.activeRound!.matches.map((m) => {
                         const matchItem = cardDtoToCatalogItem(m.content);
@@ -1083,7 +1137,7 @@ export function TVProfileView({
                           <div key={`match-${m.contentId}`} className="mr-3 mb-3">
                             <MediaCard
                               item={matchItem}
-                              inWatchlist={isItemInWatchlist(matchItem, watchlistItems)}
+                              inWatchlist={isItemInWatchlist(matchItem, watchlistItems, userBadges)}
                               userBadge={resolveUserBadge(userBadges, matchItem)}
                               isLightTheme={isLightTheme}
                               onSelect={onSelectItem}
@@ -1160,15 +1214,17 @@ export function TVProfileView({
       {profileError && (
         <div
           data-tv-nav-row="profile-error"
-          className={`flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 px-4 py-3 text-xs font-semibold ${
+          className={`flex items-center justify-between rounded-2xl border border-rose-500/40 px-4 py-3 text-xs font-semibold ${
             isLightTheme ? 'bg-rose-500/10 text-rose-800' : 'bg-rose-500/15 text-rose-200'
           }`}
         >
-          <span>{profileError}</span>
+          <span className="mr-3">{profileError}</span>
           <button
             type="button"
             onClick={() => loadSummary()}
-            className="shrink-0 rounded-lg border border-rose-400/50 bg-rose-500/25 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white"
+            className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-white ${
+              isLightTheme ? 'border-rose-600/50 bg-rose-600' : 'border-rose-400/50 bg-rose-500/25'
+            }`}
           >
             Tentar novamente
           </button>
@@ -1210,6 +1266,12 @@ export function TVProfileView({
         <h2 className="text-base sm:text-lg font-extrabold opacity-85">Sua Coleção</h2>
         <div
           data-tv-nav-row="profile-shortcuts"
+          data-tv-nav-wrap="true"
+          onFocusCapture={(e) => {
+            if (e.target instanceof HTMLButtonElement) {
+              lastHubShortcutRef.current = e.target;
+            }
+          }}
           className="flex flex-wrap -mx-2"
         >
           <button
@@ -1376,14 +1438,14 @@ export function TVProfileView({
               >
                 Formato
               </p>
-              <div data-tv-nav-row="draw-type" className="flex gap-2">
+              <div data-tv-nav-row="draw-type" className="flex flex-wrap">
                 {(['ALL', 'MOVIE', 'SERIES'] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
                     aria-pressed={drawTypeFilter === t}
                     onClick={() => setDrawTypeFilter(t)}
-                    className={`rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`mr-2 last:mr-0 rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       drawTypeFilter === t
                         ? 'border-[#0064FF] bg-[#0064FF] text-white'
                         : isLightTheme
@@ -1404,14 +1466,14 @@ export function TVProfileView({
               >
                 Classificação
               </p>
-              <div data-tv-nav-row="draw-age" className="flex gap-2">
+              <div data-tv-nav-row="draw-age" className="flex flex-wrap">
                 {(['ALL', '12', '16'] as const).map((age) => (
                   <button
                     key={age}
                     type="button"
                     aria-pressed={drawMaxBrAge === age}
                     onClick={() => setDrawMaxBrAge(age)}
-                    className={`rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    className={`mr-2 last:mr-0 rounded-xl border px-3.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                       drawMaxBrAge === age
                         ? 'border-[#0064FF] bg-[#0064FF] text-white'
                         : isLightTheme
@@ -1424,11 +1486,11 @@ export function TVProfileView({
                 ))}
               </div>
             </div>
-            <div data-tv-nav-row="draw-actions" data-tv-nav-wrap="true" className="flex justify-end gap-2 pt-2">
+            <div data-tv-nav-row="draw-actions" data-tv-nav-wrap="true" className="flex justify-end pt-2">
               <button
                 type="button"
                 onClick={() => setDrawModalOpen(false)}
-                className={`rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                className={`mr-2 rounded-xl border px-4 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
                   isLightTheme
                     ? 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
                     : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'

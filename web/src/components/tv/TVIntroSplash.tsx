@@ -95,13 +95,32 @@ export function TVIntroSplash({
   const finishedRef = useRef(false);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const timersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  const stopIntroMedia = useCallback(() => {
+    for (const t of timersRef.current) {
+      clearTimeout(t);
+    }
+    timersRef.current = [];
+    if (audioElRef.current) {
+      try {
+        audioElRef.current.pause();
+        audioElRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      audioElRef.current = null;
+    }
+  }, []);
 
   const complete = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    stopIntroMedia();
     setVisible(false);
     onFinishRef.current?.();
-  }, []);
+  }, [stopIntroMedia]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -138,48 +157,56 @@ export function TVIntroSplash({
     }, 1500);
 
     // Tenta tocar /sounds/claquet-intro.mp3 com fallback para Web Audio API
-    let audioEl: HTMLAudioElement | null = null;
-    let cueTimer: ReturnType<typeof setTimeout> | null = null;
     try {
-      audioEl = new Audio(
+      const audioEl = new Audio(
         typeof window !== 'undefined' && window.location.protocol === 'file:'
           ? './sounds/claquet-intro.mp3'
           : '/sounds/claquet-intro.mp3',
       );
       audioEl.volume = 0.75;
+      audioElRef.current = audioEl;
       const playPromise = audioEl.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          cueTimer = setTimeout(() => playSynthesizedClaquetCue(), 40);
+          const cueTimer = setTimeout(() => playSynthesizedClaquetCue(), 40);
+          timersRef.current.push(cueTimer);
         });
       }
     } catch {
-      cueTimer = setTimeout(() => playSynthesizedClaquetCue(), 40);
+      const cueTimer = setTimeout(() => playSynthesizedClaquetCue(), 40);
+      timersRef.current.push(cueTimer);
     }
 
     const doneTimer = setTimeout(() => {
       complete();
     }, 2850);
+    timersRef.current.push(doneTimer);
 
     return () => {
       window.cancelAnimationFrame(rafId);
       clearTimeout(splashFallbackTimer);
-      clearTimeout(doneTimer);
-      if (cueTimer) clearTimeout(cueTimer);
-      if (audioEl) {
-        try {
-          audioEl.pause();
-        } catch {
-          // ignore
-        }
-      }
+      stopIntroMedia();
     };
-  }, [enabled, complete]);
+  }, [enabled, complete, stopIntroMedia]);
 
   useEffect(() => {
     if (!visible) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
       const code = e.keyCode || e.which;
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'ArrowDown' ||
+        code === 37 ||
+        code === 38 ||
+        code === 39 ||
+        code === 40
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (
         e.key === 'Enter' ||
         e.key === 'DPadCenter' ||
@@ -193,12 +220,14 @@ export function TVIntroSplash({
         code === 461
       ) {
         e.preventDefault();
+        e.stopPropagation();
         setSkipping(true);
-        setTimeout(() => complete(), 200);
+        const skipTimer = setTimeout(() => complete(), 200);
+        timersRef.current.push(skipTimer);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [visible, complete]);
 
   if (!visible) return null;

@@ -470,11 +470,18 @@ export default function WatchlistPage() {
       if (targetId <= 0 && card.tmdbId > 0) {
         const synced = await syncTmdbContent(card.type, card.tmdbId);
         targetId = synced.id;
+        setItems((prev) =>
+          prev.map((it) =>
+            it.content.id === card.id
+              ? { ...it, content: { ...it.content, id: targetId } }
+              : it,
+          ),
+        );
       }
       await updateLibraryItem(targetId, { inWishlist: true });
       window.dispatchEvent(new Event(LIBRARY_UPDATED_EVENT));
     } catch (err) {
-      setItems((prev) => prev.filter((it) => it.content.id !== card.id));
+      setItems((prev) => prev.filter((it) => it.content.id !== card.id && it.content.tmdbId !== card.tmdbId));
       setTotal((prev) => Math.max(0, prev - 1));
       setError(err instanceof ApiError ? err.message : 'Não foi possível adicionar à Watchlist.');
     } finally {

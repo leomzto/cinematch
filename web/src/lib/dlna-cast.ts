@@ -91,14 +91,18 @@ export function buildAndroidDlnaIntentUrl(params: {
   packageName?: string;
   subtitleUrl?: string;
 }): string {
+  const trimmed = params.streamUrl.trim();
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return '';
+  }
   let scheme = 'https';
-  let hostAndPath = params.streamUrl;
+  let hostAndPath = trimmed;
   try {
-    const parsed = new URL(params.streamUrl);
+    const parsed = new URL(trimmed);
     scheme = parsed.protocol.replace(':', '');
     hostAndPath = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
-    hostAndPath = params.streamUrl.replace(/^https?:\/\//i, '');
+    hostAndPath = trimmed.replace(/^https?:\/\//i, '');
   }
 
   const mime = params.mimeType || inferStreamMimeType(params.streamUrl);
@@ -124,6 +128,7 @@ export function buildVlcUrl(streamUrl: string): string {
   const trimmed = streamUrl.trim();
   if (!trimmed) return 'vlc://';
   if (/^vlc:\/\//i.test(trimmed)) return trimmed;
+  if (!/^https?:\/\//i.test(trimmed)) return 'vlc://';
   return `vlc://${trimmed}`;
 }
 

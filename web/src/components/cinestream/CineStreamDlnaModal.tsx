@@ -157,6 +157,7 @@ export function CineStreamDlnaModal({
   });
   const vlcUrl = buildVlcUrl(streamUrl);
 
+  const [confirmStopArmed, setConfirmStopArmed] = useState(false);
   const combinedError = localError || session.error;
 
   return (
@@ -197,11 +198,22 @@ export function CineStreamDlnaModal({
               <Button
                 type="button"
                 variant="secondary"
-                className="touch-manipulation px-2 py-1 text-xs"
-                onClick={() => void disconnect(true)}
-                aria-label="Parar TV"
+                className={`touch-manipulation px-2 py-1 text-xs ${
+                  confirmStopArmed ? 'border-red-500/70 bg-red-600/30 text-red-100' : ''
+                }`}
+                onClick={() => {
+                  if (!confirmStopArmed) {
+                    setConfirmStopArmed(true);
+                    window.setTimeout(() => setConfirmStopArmed(false), 3000);
+                    return;
+                  }
+                  setConfirmStopArmed(false);
+                  void disconnect(true);
+                }}
+                aria-label={confirmStopArmed ? 'Confirmar parar TV' : 'Parar TV'}
               >
                 <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                {confirmStopArmed ? <span className="ml-1">Confirmar?</span> : null}
               </Button>
               <Button
                 type="button"

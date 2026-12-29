@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Logger,
@@ -46,6 +47,16 @@ export class TvPairingController {
   ) {}
 
   private async pruneExpired(force = false): Promise<void> {
+    const nowMs = Date.now();
+    for (const [k, entry] of this.deviceSecrets.entries()) {
+      if (entry.expiresAt <= nowMs) this.deviceSecrets.delete(k);
+    }
+    for (const [k, entry] of this.approveFailures.entries()) {
+      if (entry.lockedUntil > 0 && entry.lockedUntil <= nowMs) this.approveFailures.delete(k);
+    }
+    if (this.deviceSecrets.size > 2000) this.deviceSecrets.clear();
+    if (this.approveFailures.size > 2000) this.approveFailures.clear();
+
     if (!force && Math.random() > 0.1) return;
     await this.prisma.tvPairSession.deleteMany({
       where: { expiresAt: { lte: new Date() } },
@@ -151,6 +162,7 @@ export class TvPairingController {
   async getStatus(
     @Query('code') rawCode?: string,
     @Query('deviceSecret') rawDeviceSecret?: string,
+    @Headers('x-device-secret') headerDeviceSecret?: string,
   ) {
     await this.pruneExpired(false);
     const code = (rawCode ?? '').replace(/\D/g, '').slice(0, 6);
@@ -158,7 +170,7 @@ export class TvPairingController {
       return { status: 'expired' as const };
     }
 
-    const providedSecret = (rawDeviceSecret ?? '').trim();
+    const providedSecret = (headerDeviceSecret ?? rawDeviceSecret ?? '').trim();
     if (!providedSecret) {
       throw new UnauthorizedException('deviceSecret ausente.');
     }
@@ -196,9 +208,14 @@ export class TvPairingController {
     }
 
     if (session.status === 'approved' && parsedToken.signInToken) {
-      await this.prisma.tvPairSession.deleteMany({ where: { code } });
+      const deleted = await this.prisma.tvPairSession.deleteMany({
+        where: { code, status: 'approved' },
+      });
       this.deviceSecrets.delete(code);
       await this.redis?.del(secretKey);
+      if (deleted.count !== 1) {
+        return { status: 'expired' as const };
+      }
       return {
         status: 'approved' as const,
         signInToken: parsedToken.signInToken,

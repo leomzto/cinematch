@@ -752,7 +752,7 @@ export class SeriesService {
         },
       });
 
-      if (dto.watched === true) {
+      if (dto.watched === true && !existing?.watched) {
         await tx.activity.create({
           data: {
             userId,
@@ -822,9 +822,13 @@ export class SeriesService {
           userId,
           episodeId: { in: airedEpisodes.map((ep) => ep.id) },
         },
-        select: { episodeId: true, watchedAt: true },
+        select: { episodeId: true, watched: true, watchedAt: true },
       });
       const existingIds = new Set(existingProgress.map((p) => p.episodeId));
+      const alreadyWatchedIds = new Set(
+        existingProgress.filter((p) => p.watched).map((p) => p.episodeId),
+      );
+      const newlyWatchedCount = airedEpisodes.filter((ep) => !alreadyWatchedIds.has(ep.id)).length;
       const toCreate = airedEpisodes.filter((ep) => !existingIds.has(ep.id));
       const toUpdate = airedEpisodes.filter((ep) => existingIds.has(ep.id));
       if (typeof tx.userEpisodeProgress.createMany === 'function' && typeof tx.userEpisodeProgress.updateMany === 'function') {
@@ -873,19 +877,21 @@ export class SeriesService {
         'MARKED',
       );
 
-      await tx.activity.create({
-        data: {
-          userId,
-          type: 'SEASON_WATCHED',
-          contentId,
-          occurredAt: now,
-          metadata: {
-            seasonId: season.id,
-            seasonNumber: season.seasonNumber,
-            markedEpisodesCount: airedEpisodes.length,
+      if (newlyWatchedCount > 0) {
+        await tx.activity.create({
+          data: {
+            userId,
+            type: 'SEASON_WATCHED',
+            contentId,
+            occurredAt: now,
+            metadata: {
+              seasonId: season.id,
+              seasonNumber: season.seasonNumber,
+              markedEpisodesCount: newlyWatchedCount,
+            },
           },
-        },
-      });
+        });
+      }
     });
 
     return this.getSeriesProgress(userId, contentId);
@@ -1165,9 +1171,13 @@ export class SeriesService {
       const now = new Date();
       const existingProgress = await tx.userEpisodeProgress.findMany({
         where: { userId, episodeId: { in: episodesToMark } },
-        select: { episodeId: true, watchedAt: true },
+        select: { episodeId: true, watched: true, watchedAt: true },
       });
       const existingIds = new Set(existingProgress.map((p) => p.episodeId));
+      const alreadyWatchedIds = new Set(
+        existingProgress.filter((p) => p.watched).map((p) => p.episodeId),
+      );
+      const newlyWatchedCount = episodesToMark.filter((epId) => !alreadyWatchedIds.has(epId)).length;
       const toCreate = episodesToMark.filter((epId) => !existingIds.has(epId));
       const toUpdate = episodesToMark.filter((epId) => existingIds.has(epId));
       if (typeof tx.userEpisodeProgress.createMany === 'function' && typeof tx.userEpisodeProgress.updateMany === 'function') {
@@ -1216,21 +1226,23 @@ export class SeriesService {
         'MARKED',
       );
 
-      await tx.activity.create({
-        data: {
-          userId,
-          type: 'EPISODE_WATCHED',
-          contentId,
-          episodeId: target.id,
-          occurredAt: now,
-          metadata: {
-            markUpTo: true,
-            seasonNumber: target.season.seasonNumber,
-            episodeNumber: target.episodeNumber,
-            markedEpisodesCount: episodesToMark.length,
+      if (newlyWatchedCount > 0) {
+        await tx.activity.create({
+          data: {
+            userId,
+            type: 'EPISODE_WATCHED',
+            contentId,
+            episodeId: target.id,
+            occurredAt: now,
+            metadata: {
+              markUpTo: true,
+              seasonNumber: target.season.seasonNumber,
+              episodeNumber: target.episodeNumber,
+              markedEpisodesCount: newlyWatchedCount,
+            },
           },
-        },
-      });
+        });
+      }
     });
 
     return this.getSeriesProgress(userId, contentId);

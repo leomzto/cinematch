@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
-import type { ContentType } from '@claquet/database';
+import type { ContentType, Prisma } from '@claquet/database';
 import {
   EXCLUDED_REALITY_VARIETY_WHERE,
   hasExcludedRealityGenre,
@@ -312,14 +312,17 @@ export class CinestreamService {
       kind: 'MOVIE' | 'SERIES',
     ): Promise<CinestreamCatalogItemDto[]> => {
       const mediaPath = kind === 'MOVIE' ? 'movie' : 'tv';
-      const url = `https://api.themoviedb.org/3/discover/${mediaPath}?api_key=${encodeURIComponent(
-        apiKey,
-      )}&language=pt-BR&watch_region=BR&with_watch_providers=${service.providerId}&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
+      const isBearer = apiKey.startsWith('eyJ');
+      const authParam = isBearer ? '' : `api_key=${encodeURIComponent(apiKey)}&`;
+      const url = `https://api.themoviedb.org/3/discover/${mediaPath}?${authParam}language=pt-BR&watch_region=BR&with_watch_providers=${service.providerId}&without_genres=10764,10767&sort_by=popularity.desc&page=1`;
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5_000);
       try {
-        const res = await fetch(url, { signal: controller.signal });
+        const res = await fetch(url, {
+          signal: controller.signal,
+          headers: isBearer ? { Authorization: `Bearer ${apiKey}` } : undefined,
+        });
         if (!res.ok) return [];
         const data = (await res.json()) as {
           results?: Array<{
@@ -341,41 +344,64 @@ export class CinestreamService {
           const gids = Array.isArray(r.genre_ids) ? r.genre_ids : [];
           return !gids.includes(10764) && !gids.includes(10767);
         });
-        const tmdbIds = rows.slice(0, limit).map((r) => r.id as number);
+        const slicedRows = rows.slice(0, limit);
+        const tmdbIds = slicedRows.map((r) => r.id as number);
         const existing = await this.prisma.content.findMany({
           where: { tmdbId: { in: tmdbIds }, type: kind },
           select: { id: true, tmdbId: true, effectiveBrAge: true },
         });
         const byTmdbId = new Map(existing.map((c) => [c.tmdbId, c]));
 
-        return rows.slice(0, limit).map((r) => {
-          const matched = byTmdbId.get(r.id as number);
-          const dateStr = kind === 'MOVIE' ? r.release_date : r.first_air_date;
-          return {
-            id: matched?.id ?? (r.id as number),
-            tmdbId: r.id as number,
-            type: kind,
-            title: (kind === 'MOVIE' ? r.title : r.name) || 'Sem título',
-            originalTitle: (kind === 'MOVIE' ? r.title : r.name) || 'Sem título',
-            overview: r.overview || null,
-            posterPath: r.poster_path || null,
-            backdropPath: r.backdrop_path || null,
-            releaseDate: dateStr || null,
-            releaseYear: dateStr ? Number(dateStr.slice(0, 4)) || null : null,
-            runtimeMinutes: null,
-            tmdbRating: typeof r.vote_average === 'number' ? r.vote_average : null,
-            imdbRating: null,
-            popularity: typeof r.popularity === 'number' ? r.popularity : 0,
-            effectiveBrAge: matched?.effectiveBrAge ?? null,
-            genres: [],
-            hasDirectPlayback: true,
-            providerId: 'tmdb',
-            providerName: service.name,
-            hasPtBrAudio: false,
-            hasPtBrSubtitles: false,
-            officialLinksCount: 0,
-          };
-        });
+        const missingIds = tmdbIds.filter((tid) => !byTmdbId.has(tid));
+        if (missingIds.length > 0 && this.catalogService) {
+          for (let i = 0; i < missingIds.length; i += 4) {
+            const chunk = missingIds.slice(i, i + 4);
+            await Promise.all(
+              chunk.map((tid) =>
+                this.catalogService!.syncFromTmdb(kind, tid, {
+                  skipEpisodes: true,
+                  skipDetailReturn: true,
+                }).catch(() => null),
+              ),
+            );
+          }
+          const refreshed = await this.prisma.content.findMany({
+            where: { tmdbId: { in: missingIds }, type: kind },
+            select: { id: true, tmdbId: true, effectiveBrAge: true },
+          });
+          for (const c of refreshed) {
+            byTmdbId.set(c.tmdbId, c);
+          }
+        }
+
+        return slicedRows
+          .map((r): CinestreamCatalogItemDto | null => {
+            const matched = byTmdbId.get(r.id as number);
+            if (!matched) return null;
+            const dateStr = kind === 'MOVIE' ? r.release_date : r.first_air_date;
+            return {
+              id: matched.id,
+              tmdbId: r.id as number,
+              type: kind,
+              title: (kind === 'MOVIE' ? r.title : r.name) || 'Sem título',
+              originalTitle: (kind === 'MOVIE' ? r.title : r.name) || 'Sem título',
+              overview: r.overview || null,
+              posterPath: r.poster_path || null,
+              backdropPath: r.backdrop_path || null,
+              releaseDate: dateStr || null,
+              releaseYear: dateStr ? Number(dateStr.slice(0, 4)) || null : null,
+              runtimeMinutes: null,
+              tmdbRating: typeof r.vote_average === 'number' ? r.vote_average : null,
+              imdbRating: null,
+              effectiveBrAge: matched.effectiveBrAge ?? null,
+              genres: [],
+              hasDirectPlayback: true,
+              hasPtBrAudio: false,
+              hasPtBrSubtitles: false,
+              officialLinksCount: 0,
+            };
+          })
+          .filter((item): item is CinestreamCatalogItemDto => item !== null);
       } catch {
         return [];
       } finally {
@@ -978,13 +1004,16 @@ export class CinestreamService {
     const apiKey = process.env.TMDB_API_KEY?.trim();
     if (!apiKey || tmdbId <= 0) return [];
     const mediaPath = type === 'SERIES' ? 'tv' : 'movie';
-    const url = `https://api.themoviedb.org/3/${mediaPath}/${tmdbId}/videos?api_key=${encodeURIComponent(
-      apiKey,
-    )}&include_video_language=pt-BR,pt,en-US,en`;
+    const isBearer = apiKey.startsWith('eyJ');
+    const authParam = isBearer ? '' : `api_key=${encodeURIComponent(apiKey)}&`;
+    const url = `https://api.themoviedb.org/3/${mediaPath}/${tmdbId}/videos?${authParam}include_video_language=pt-BR,pt,en-US,en`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4_000);
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: isBearer ? { Authorization: `Bearer ${apiKey}` } : undefined,
+      });
       if (!res.ok) return [];
       const data = (await res.json()) as { results?: RawVideoCandidate[] };
       return Array.isArray(data.results) ? data.results : [];
@@ -1041,7 +1070,11 @@ export class CinestreamService {
       country: 'BR',
     };
 
-    const [sourcesResult, seasonsResult] = await Promise.all([
+    const existingVideos = Array.isArray((detail as { videos?: RawVideoCandidate[] }).videos)
+      ? ((detail as { videos?: RawVideoCandidate[] }).videos ?? [])
+      : [];
+
+    const [sourcesResult, seasonsResult, trailerStream] = await Promise.all([
       this.providerManager.getAggregatedSources(mediaQuery, {
         preferredProviderId: query.providerId,
         requirePtBrSubtitles: query.requirePtBrSubtitles,
@@ -1049,6 +1082,12 @@ export class CinestreamService {
       detail.type === 'SERIES'
         ? this.providerManager.getSeasonsAndEpisodes(mediaQuery)
         : Promise.resolve({ seasons: [] as StreamingSeasonInfo[], providerErrors: [] }),
+      this.resolveStreailerTrailerStream(
+        detail.type,
+        (detail as { imdbId?: string | null }).imdbId ?? null,
+        userId,
+        collectYoutubeKeys(existingVideos),
+      ),
     ]);
 
     let seasons = seasonsResult.seasons;
@@ -1125,9 +1164,6 @@ export class CinestreamService {
       });
     }
 
-    const existingVideos = Array.isArray((detail as { videos?: RawVideoCandidate[] }).videos)
-      ? ((detail as { videos?: RawVideoCandidate[] }).videos ?? [])
-      : [];
     let bestTrailer = pickBestYoutubeTrailer(existingVideos);
     if (!bestTrailer && detail.tmdbId > 0) {
       const tmdbVideos = await this.fetchTmdbVideos(detail.tmdbId, detail.type);
@@ -1145,17 +1181,6 @@ export class CinestreamService {
         }));
       }
     }
-
-    const trailerStream = await this.resolveStreailerTrailerStream(
-      detail.type,
-      (detail as { imdbId?: string | null }).imdbId ?? null,
-      userId,
-      collectYoutubeKeys(
-        Array.isArray((detail as { videos?: RawVideoCandidate[] }).videos)
-          ? ((detail as { videos?: RawVideoCandidate[] }).videos ?? [])
-          : existingVideos,
-      ),
-    );
 
     return {
       content: detail,
@@ -1454,6 +1479,7 @@ export class CinestreamService {
     for (const item of items) {
       if (seenContentIds.has(item.contentId)) continue;
       seenContentIds.add(item.contentId);
+      if (item.type === 'MOVIE' && item.completed) continue;
       continueWatching.push(item);
       if (continueWatching.length >= 24) break;
     }
@@ -1728,11 +1754,7 @@ export class CinestreamService {
       Boolean(dto.completed) ||
       (dto.durationSeconds > 0 && dto.positionSeconds / dto.durationSeconds >= 0.9);
 
-    if (
-      typeof dto.clientUpdatedAt === 'number' &&
-      Number.isFinite(dto.clientUpdatedAt) &&
-      typeof this.prisma.cineStreamPlaybackProgress?.findUnique === 'function'
-    ) {
+    if (typeof this.prisma.cineStreamPlaybackProgress?.findUnique === 'function') {
       const existingProgress = await this.prisma.cineStreamPlaybackProgress.findUnique({
         where: {
           userId_contentId_seasonNumber_episodeNumber: {
@@ -1743,11 +1765,22 @@ export class CinestreamService {
           },
         },
       });
-      if (
-        existingProgress &&
-        existingProgress.updatedAt.getTime() > dto.clientUpdatedAt + 2000
-      ) {
-        return { item: this.toPlaybackProgressDto(existingProgress) };
+      if (existingProgress) {
+        if (
+          typeof dto.clientUpdatedAt === 'number' &&
+          Number.isFinite(dto.clientUpdatedAt) &&
+          existingProgress.updatedAt.getTime() > dto.clientUpdatedAt + 2000
+        ) {
+          return { item: this.toPlaybackProgressDto(existingProgress) };
+        }
+        if (
+          !dto.completed &&
+          dto.positionSeconds <= 3 &&
+          existingProgress.positionSeconds > 10 &&
+          (existingProgress.completed || dto.durationSeconds === 0)
+        ) {
+          return { item: this.toPlaybackProgressDto(existingProgress) };
+        }
       }
     }
 
@@ -1792,52 +1825,62 @@ export class CinestreamService {
 
     if (dto.type === 'MOVIE' && isFinished) {
       if (
-        this.prisma.activity?.findFirst &&
-        this.prisma.watchSession?.create &&
-        this.prisma.activity?.create
+        typeof this.prisma.activity?.findFirst === 'function' &&
+        typeof this.prisma.watchSession?.create === 'function' &&
+        typeof this.prisma.activity?.create === 'function'
       ) {
         const windowStart = new Date(effectiveWatchedAt.getTime() - 30 * 60_000);
         const windowEnd = new Date(effectiveWatchedAt.getTime() + 30 * 60_000);
-        const existingActivity = await this.prisma.activity.findFirst({
-          where: {
-            userId,
-            contentId: dto.contentId,
-            type: 'MOVIE_WATCHED',
-            deletedAt: null,
-            occurredAt: {
-              gte: windowStart,
-              lte: windowEnd,
-            },
-          },
-          select: { id: true },
-        });
-        if (!existingActivity) {
-          const session = await this.prisma.watchSession.create({
-            data: {
+        const runCreate = async (tx: Prisma.TransactionClient | PrismaService) => {
+          if ('$executeRaw' in tx && typeof tx.$executeRaw === 'function') {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cinestream:movie:${userId}:${dto.contentId}`}))`;
+          }
+          const existingActivity = await tx.activity.findFirst({
+            where: {
               userId,
               contentId: dto.contentId,
-              status: 'FINISHED',
-              watchedAt: effectiveWatchedAt,
-              hasTime: true,
-              note: platformLabel,
+              type: 'MOVIE_WATCHED',
+              deletedAt: null,
+              occurredAt: {
+                gte: windowStart,
+                lte: windowEnd,
+              },
             },
             select: { id: true },
           });
-          await this.prisma.activity.create({
-            data: {
-              userId,
-              type: 'MOVIE_WATCHED',
-              contentId: dto.contentId,
-              sessionId: session.id,
-              occurredAt: effectiveWatchedAt,
-              hasTime: true,
-              note: platformLabel,
-              metadata: {
-                platform: platformLabel,
-                source: 'cinestream',
+          if (!existingActivity) {
+            const session = await tx.watchSession.create({
+              data: {
+                userId,
+                contentId: dto.contentId,
+                status: 'FINISHED',
+                watchedAt: effectiveWatchedAt,
+                hasTime: true,
+                note: platformLabel,
               },
-            },
-          });
+              select: { id: true },
+            });
+            await tx.activity.create({
+              data: {
+                userId,
+                type: 'MOVIE_WATCHED',
+                contentId: dto.contentId,
+                sessionId: session.id,
+                occurredAt: effectiveWatchedAt,
+                hasTime: true,
+                note: platformLabel,
+                metadata: {
+                  platform: platformLabel,
+                  source: 'cinestream',
+                },
+              },
+            });
+          }
+        };
+        if (typeof this.prisma.$transaction === 'function') {
+          await this.prisma.$transaction((tx) => runCreate(tx));
+        } else {
+          await runCreate(this.prisma);
         }
       }
 
@@ -1893,57 +1936,67 @@ export class CinestreamService {
           });
 
           if (
-            this.prisma.activity?.findFirst &&
-            this.prisma.watchSession?.create &&
-            this.prisma.activity?.create
+            typeof this.prisma.activity?.findFirst === 'function' &&
+            typeof this.prisma.watchSession?.create === 'function' &&
+            typeof this.prisma.activity?.create === 'function'
           ) {
             const windowStart = new Date(effectiveWatchedAt.getTime() - 30 * 60_000);
             const windowEnd = new Date(effectiveWatchedAt.getTime() + 30 * 60_000);
-            const existingActivity = await this.prisma.activity.findFirst({
-              where: {
-                userId,
-                episodeId: epRow.id,
-                type: 'EPISODE_WATCHED',
-                deletedAt: null,
-                occurredAt: {
-                  gte: windowStart,
-                  lte: windowEnd,
-                },
-              },
-              select: { id: true },
-            });
-            if (!existingActivity) {
-              const session = await this.prisma.watchSession.create({
-                data: {
+            const runEpisodeCreate = async (tx: Prisma.TransactionClient | PrismaService) => {
+              if ('$executeRaw' in tx && typeof tx.$executeRaw === 'function') {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cinestream:ep:${userId}:${epRow.id}`}))`;
+              }
+              const existingActivity = await tx.activity.findFirst({
+                where: {
                   userId,
-                  contentId: dto.contentId,
-                  status: 'FINISHED',
-                  watchedAt: effectiveWatchedAt,
-                  hasTime: true,
-                  note: epNote,
+                  episodeId: epRow.id,
+                  type: 'EPISODE_WATCHED',
+                  deletedAt: null,
+                  occurredAt: {
+                    gte: windowStart,
+                    lte: windowEnd,
+                  },
                 },
                 select: { id: true },
               });
-              await this.prisma.activity.create({
-                data: {
-                  userId,
-                  type: 'EPISODE_WATCHED',
-                  contentId: dto.contentId,
-                  episodeId: epRow.id,
-                  sessionId: session.id,
-                  occurredAt: effectiveWatchedAt,
-                  hasTime: true,
-                  note: epNote,
-                  metadata: {
-                    platform: platformLabel,
-                    seasonNumber,
-                    episodeNumber,
-                    episodeCode: epCode,
-                    episodeTitle: epRow.name ?? null,
-                    source: 'cinestream',
+              if (!existingActivity) {
+                const session = await tx.watchSession.create({
+                  data: {
+                    userId,
+                    contentId: dto.contentId,
+                    status: 'FINISHED',
+                    watchedAt: effectiveWatchedAt,
+                    hasTime: true,
+                    note: epNote,
                   },
-                },
-              });
+                  select: { id: true },
+                });
+                await tx.activity.create({
+                  data: {
+                    userId,
+                    type: 'EPISODE_WATCHED',
+                    contentId: dto.contentId,
+                    episodeId: epRow.id,
+                    sessionId: session.id,
+                    occurredAt: effectiveWatchedAt,
+                    hasTime: true,
+                    note: epNote,
+                    metadata: {
+                      platform: platformLabel,
+                      seasonNumber,
+                      episodeNumber,
+                      episodeCode: epCode,
+                      episodeTitle: epRow.name ?? null,
+                      source: 'cinestream',
+                    },
+                  },
+                });
+              }
+            };
+            if (typeof this.prisma.$transaction === 'function') {
+              await this.prisma.$transaction((tx) => runEpisodeCreate(tx));
+            } else {
+              await runEpisodeCreate(this.prisma);
             }
           }
         }
@@ -1986,9 +2039,6 @@ export class CinestreamService {
             title: dto.title,
             posterPath: dto.posterPath ?? null,
             backdropPath: dto.backdropPath ?? null,
-            positionSeconds: 0,
-            durationSeconds: 0,
-            completed: false,
             updatedAt: nextUpdatedAt,
           },
         });

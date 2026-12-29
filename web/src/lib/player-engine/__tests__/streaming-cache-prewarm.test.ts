@@ -80,9 +80,9 @@ describe('TizenAvPlayAdapter buffering tuning', () => {
     expect(setBufferingParam).toHaveBeenCalledWith(
       'PLAYER_BUFFER_FOR_RESUME',
       'PLAYER_BUFFER_SIZE_IN_SECOND',
-      15,
+      5,
     );
-    expect(setStreamingProperty).toHaveBeenCalledWith('PREBUFFER_MODE', '1');
+    expect(setStreamingProperty).toHaveBeenCalledWith('PREBUFFER_MODE', '4000');
     expect(callOrder.indexOf('setDisplayMethod')).toBeLessThan(
       callOrder.indexOf('buffer:PLAYER_BUFFER_FOR_PLAY'),
     );

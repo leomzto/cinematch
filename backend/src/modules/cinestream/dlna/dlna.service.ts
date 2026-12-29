@@ -406,14 +406,20 @@ export class DlnaService {
     await Promise.all(
       ssdpHits.map(async (hit) => {
         try {
+          if (!isLanHttpUrl(hit.location)) return;
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), 2500);
           const res = await fetch(hit.location, {
+            redirect: 'manual',
             signal: controller.signal,
             headers: { Accept: 'application/xml, text/xml' },
           }).finally(() => clearTimeout(timeout));
+          if (res.status >= 300 && res.status < 400) {
+            await res.body?.cancel().catch(() => undefined);
+            return;
+          }
           if (!res.ok) return;
-          const xml = await res.text();
+          const xml = await this.readCappedText(res, 512 * 1024);
           const parsed = parseDeviceDescriptionXml(xml, hit.location);
           if (!parsed?.avTransportControlUrl || !isLanHttpUrl(parsed.avTransportControlUrl)) {
             return;
@@ -495,6 +501,37 @@ export class DlnaService {
     };
   }
 
+  private async readCappedText(res: Response, maxBytes: number): Promise<string> {
+    const contentLength = Number(res.headers.get('content-length') ?? '0');
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new BadRequestException('Resposta DLNA excede o tamanho máximo permitido.');
+    }
+    if (!res.body) {
+      const text = await res.text();
+      if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+        throw new BadRequestException('Resposta DLNA excede o tamanho máximo permitido.');
+      }
+      return text;
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new BadRequestException('Resposta DLNA excede o tamanho máximo permitido.');
+        }
+        chunks.push(value);
+      }
+    }
+    return Buffer.concat(chunks.map((c) => Buffer.from(c)), total).toString('utf8');
+  }
+
   private async sendSoapAction(
     controlUrl: string,
     action: string,
@@ -502,11 +539,15 @@ export class DlnaService {
     serviceType: string = AV_TRANSPORT_SERVICE_TYPE,
     timeoutMs = 4500,
   ): Promise<string> {
+    if (!isLanHttpUrl(controlUrl)) {
+      throw new BadRequestException('Endpoint DLNA inválido ou fora da rede local.');
+    }
     const envelope = buildSoapEnvelope(action, innerXml, serviceType);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const response = await fetch(controlUrl, {
       method: 'POST',
+      redirect: 'manual',
       signal: controller.signal,
       headers: {
         'Content-Type': 'text/xml; charset="utf-8"',
@@ -515,7 +556,12 @@ export class DlnaService {
       body: envelope,
     }).finally(() => clearTimeout(timeout));
 
-    const bodyText = await response.text();
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new BadRequestException(`Dispositivo DLNA retornou redirecionamento inválido em ${action}.`);
+    }
+
+    const bodyText = await this.readCappedText(response, 512 * 1024);
     if (!response.ok) {
       throw new BadRequestException(
         `A TV DLNA recusou o comando ${action} (HTTP ${response.status}).`,

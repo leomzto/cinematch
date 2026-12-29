@@ -227,6 +227,18 @@ export class AddonManagerService {
       throw new ForbiddenException('Este add-on foi bloqueado pela administração.');
     }
 
+    let safeLogoUrl: string | null = null;
+    if (typeof manifest.logo === 'string' && manifest.logo.trim()) {
+      try {
+        const parsedLogo = new URL(manifest.logo.trim());
+        if (parsedLogo.protocol === 'https:') {
+          safeLogoUrl = parsedLogo.toString();
+        }
+      } catch {
+        safeLogoUrl = null;
+      }
+    }
+
     const saved = await this.prisma.cineStreamAddon.upsert({
       where: { addonKey },
       create: {
@@ -235,7 +247,7 @@ export class AddonManagerService {
         name: manifest.name,
         version: manifest.version,
         description: manifest.description ?? null,
-        logoUrl: manifest.logo ?? null,
+        logoUrl: safeLogoUrl,
         protocol: 'STREMIO',
         trustLevel: 'COMMUNITY',
         status: 'ACTIVE',
@@ -251,7 +263,7 @@ export class AddonManagerService {
         name: manifest.name,
         version: manifest.version,
         description: manifest.description ?? null,
-        logoUrl: manifest.logo ?? null,
+        logoUrl: safeLogoUrl,
         status: 'ACTIVE',
         manifestUrlEnc,
         manifestHost: parsedUrl.hostname,

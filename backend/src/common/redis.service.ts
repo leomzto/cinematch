@@ -9,6 +9,7 @@ interface MemoryEntry {
 }
 
 const MAX_MEMORY_ENTRIES = 5000;
+const RECONNECT_BACKOFF_MS = 30_000;
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
@@ -16,6 +17,7 @@ export class RedisService implements OnModuleDestroy {
   private readonly memoryFallback = new Map<string, MemoryEntry>();
   private client: Redis | null = null;
   private connectAttempted = false;
+  private lastConnectAttemptAt = 0;
   private connectPromise: Promise<Redis | null> | null = null;
   private redisAvailable = false;
   private fallbackWarned = false;
@@ -38,10 +40,11 @@ export class RedisService implements OnModuleDestroy {
     if (this.client) {
       return this.client;
     }
-    if (this.connectAttempted) {
+    if (this.connectAttempted && Date.now() - this.lastConnectAttemptAt < RECONNECT_BACKOFF_MS) {
       return null;
     }
     this.connectAttempted = true;
+    this.lastConnectAttemptAt = Date.now();
 
     const redisUrl = this.config.get('REDIS_URL', { infer: true });
     if (!redisUrl) {
@@ -66,6 +69,14 @@ export class RedisService implements OnModuleDestroy {
         this.redisAvailable = false;
       });
 
+      client.on('end', () => {
+        this.redisAvailable = false;
+        if (this.client === client) {
+          this.client = null;
+          this.connectAttempted = false;
+        }
+      });
+
       client.on('error', (err: Error) => {
         this.redisAvailable = false;
         this.warnProductionFallbackOnce(err.message);
@@ -80,6 +91,8 @@ export class RedisService implements OnModuleDestroy {
       this.logger.debug(
         `Falha ao inicializar cliente Redis, usando fallback em memória: ${msg}`,
       );
+      this.client = null;
+      this.connectAttempted = false;
       return null;
     }
   }
@@ -106,6 +119,10 @@ export class RedisService implements OnModuleDestroy {
             if ((client.status as string) !== 'end') {
               client.disconnect(false);
             }
+            if (this.client === client) {
+              this.client = null;
+              this.connectAttempted = false;
+            }
             return null;
           } finally {
             this.connectPromise = null;
@@ -116,6 +133,10 @@ export class RedisService implements OnModuleDestroy {
     }
     if (client.status === 'connecting' || client.status === 'reconnecting') {
       return this.connectPromise;
+    }
+    if (client.status === 'end') {
+      this.client = null;
+      this.connectAttempted = false;
     }
     return null;
   }

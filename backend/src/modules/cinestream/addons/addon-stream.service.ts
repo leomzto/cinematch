@@ -108,17 +108,18 @@ export class AddonStreamService {
   invalidateAll(): void {
     this.responseCache.clear();
     this.inFlight.clear();
+    void this.redis?.set('addon:streams:global_ver', String(Date.now()), 3600).catch(() => {});
   }
 
   invalidateUserCache(userId: string): void {
-    const prefix = `${userId}:`;
+    const marker = `:${userId}:`;
     for (const key of this.responseCache.keys()) {
-      if (key.startsWith(prefix)) {
+      if (key.includes(marker)) {
         this.responseCache.delete(key);
       }
     }
     for (const key of this.inFlight.keys()) {
-      if (key.startsWith(prefix)) {
+      if (key.includes(marker)) {
         this.inFlight.delete(key);
       }
     }
@@ -235,9 +236,14 @@ export class AddonStreamService {
       };
     }
 
-    const cacheVer = userId ? ((await this.redis?.get(`addon:streams:ver:${userId}`)) ?? '0') : '0';
-    const cacheKey = `${userId ?? 'anon'}:${stremioType}:${contentId}:${params.season ?? 0}:${params.episode ?? 0}`;
-    const redisCacheKey = `addon:streams:v${cacheVer}:${cacheKey}`;
+    const [globalVer, cacheVer] = await Promise.all([
+      this.redis?.get('addon:streams:global_ver').then((v) => v ?? '0') ?? Promise.resolve('0'),
+      userId
+        ? this.redis?.get(`addon:streams:ver:${userId}`).then((v) => v ?? '0') ?? Promise.resolve('0')
+        : Promise.resolve('0'),
+    ]);
+    const cacheKey = `v${globalVer}:v${cacheVer}:${userId ?? 'anon'}:${stremioType}:${contentId}:${params.season ?? 0}:${params.episode ?? 0}`;
+    const redisCacheKey = `addon:streams:${cacheKey}`;
     const cached = this.responseCache.get(cacheKey);
     if (cached) {
       if (cached.expiresAt > Date.now()) {

@@ -4,7 +4,6 @@ import {
   Controller,
   Delete,
   Get,
-  Headers,
   Param,
   Patch,
   Post,
@@ -17,7 +16,6 @@ import { CurrentUser, type AuthenticatedUser } from '../../../common/current-use
 import { JwtAuthGuard } from '../../../common/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../../common/optional-jwt-auth.guard';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
-import { verifyTvSessionToken } from '../../../common/tv-token.util';
 import { cinestreamTitleParamsSchema } from '../cinestream.dto';
 import { AddonCatalogService } from './addon-catalog.service';
 import { AddonManagerService } from './addon-manager.service';
@@ -118,7 +116,6 @@ export class CinestreamAddonsController {
     const vtt = await this.addonSubtitles.fetchSubtitleAsVtt(trimmed);
     res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
     res.setHeader('Cache-Control', 'private, max-age=3600');
-    res.setHeader('Access-Control-Allow-Origin', '*');
     return res.send(vtt);
   }
 
@@ -145,9 +142,8 @@ export class CinestreamAddonsController {
     @Query(new ZodValidationPipe(addonStreamsQuerySchema))
     query: { season?: number; episode?: number },
     @Res({ passthrough: true }) res: Response,
-    @Headers('x-claquet-tv-token') tvToken?: string,
   ) {
-    const resolvedUserId = user?.id ?? verifyTvSessionToken(tvToken) ?? null;
+    const resolvedUserId = user?.id ?? null;
     res.setHeader(
       'Cache-Control',
       resolvedUserId ? 'private, no-store' : 'public, s-maxage=60, stale-while-revalidate=120',

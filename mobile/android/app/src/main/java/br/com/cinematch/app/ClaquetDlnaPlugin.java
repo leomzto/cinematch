@@ -44,6 +44,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -51,7 +52,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -89,7 +93,16 @@ public class ClaquetDlnaPlugin extends Plugin {
         return value.replace('\r', ' ').replace('\n', ' ').replace('\0', ' ').trim();
     }
 
+    private static final long PROXY_INACTIVITY_TIMEOUT_MS = 15L * 60L * 1000L;
+    private static final ScheduledExecutorService PROXY_REAPER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "claquet-dlna-reaper");
+        t.setDaemon(true);
+        return t;
+    });
+
     private volatile ServerSocket localProxyServer = null;
+    private volatile ScheduledFuture<?> proxyReaperFuture = null;
+    private volatile long lastProxyActivityAtMs = 0L;
     private PowerManager.WakeLock proxyWakeLock = null;
     private WifiManager.WifiLock proxyWifiLock = null;
     private volatile String proxySessionToken = null;
@@ -97,7 +110,14 @@ public class ClaquetDlnaPlugin extends Plugin {
     private volatile String proxiedMimeType = "video/mp4";
     private volatile String proxiedLanIp = null;
     private volatile Map<String, String> proxiedHeaders = Collections.emptyMap();
-    private final Set<String> allowedProxyUrls = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final Set<String> allowedProxyUrls = Collections.synchronizedSet(
+        Collections.newSetFromMap(new LinkedHashMap<String, Boolean>(128, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                return size() > MAX_ALLOWED_PROXY_URLS;
+            }
+        })
+    );
 
     private volatile String lastDeviceName = null;
     private volatile String lastControlUrl = null;
@@ -171,7 +191,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             return;
         }
         final int timeoutMs = Math.max(1500, Math.min(8000, call.getInt("timeoutMs", 3500)));
-        EXECUTOR.execute(() -> {
+        CONTROL_EXECUTOR.execute(() -> {
             WifiManager.MulticastLock lock = null;
             try {
                 WifiManager wifi = (WifiManager) ctx.getApplicationContext()
@@ -247,7 +267,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             return;
         }
 
-        EXECUTOR.execute(() -> {
+        CONTROL_EXECUTOR.execute(() -> {
             lastControlUrl = controlUrl;
             if (deviceName != null && !deviceName.isEmpty()) {
                 lastDeviceName = deviceName;
@@ -300,9 +320,11 @@ public class ClaquetDlnaPlugin extends Plugin {
                         usedLocalProxy = true;
                         String proxiedSubUrl = subtitleUrl;
                         if (subtitleUrl != null && !subtitleUrl.trim().isEmpty()) {
+                            String trimmedSub = subtitleUrl.trim();
+                            this.allowedProxyUrls.add(trimmedSub);
                             String proxyBase = buildProxyBaseUrl();
                             if (proxyBase != null) {
-                                proxiedSubUrl = proxyBase + URLEncoder.encode(subtitleUrl.trim(), "UTF-8");
+                                proxiedSubUrl = proxyBase + URLEncoder.encode(trimmedSub, "UTF-8");
                             }
                         }
                         setUriSucceeded = trySetUriWithFallbacks(
@@ -391,7 +413,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             call.reject("controlUrl obrigatório.");
             return;
         }
-        EXECUTOR.execute(() -> {
+        CONTROL_EXECUTOR.execute(() -> {
             try {
                 sendSoapAction(controlUrl, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
                 lastStatus = "playing";
@@ -415,7 +437,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             call.reject("controlUrl obrigatório.");
             return;
         }
-        EXECUTOR.execute(() -> {
+        CONTROL_EXECUTOR.execute(() -> {
             try {
                 sendSoapAction(controlUrl, "Pause", "<InstanceID>0</InstanceID>");
                 lastStatus = "paused";
@@ -439,10 +461,9 @@ public class ClaquetDlnaPlugin extends Plugin {
             call.reject("controlUrl obrigatório.");
             return;
         }
-        EXECUTOR.execute(() -> {
+        CONTROL_EXECUTOR.execute(() -> {
             try {
                 sendSoapAction(controlUrl, "Stop", "<InstanceID>0</InstanceID>");
-                stopLocalProxy();
                 lastStatus = "stopped";
                 lastUpdatedAt = System.currentTimeMillis();
                 JSObject res = new JSObject();
@@ -453,6 +474,8 @@ public class ClaquetDlnaPlugin extends Plugin {
                 lastError = e.getMessage();
                 lastUpdatedAt = System.currentTimeMillis();
                 call.reject("Falha ao parar reprodução na TV: " + e.getMessage(), e);
+            } finally {
+                stopLocalProxy();
             }
         });
     }
@@ -512,7 +535,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             return;
         }
 
-        EXECUTOR.execute(() -> {
+        CONTROL_EXECUTOR.execute(() -> {
             try {
                 ResolvedStream resolved = resolveRedirectAndMime(streamUrl, mimeType, Collections.emptyMap());
                 String targetUrl = resolved.url;
@@ -523,7 +546,7 @@ public class ClaquetDlnaPlugin extends Plugin {
                     try {
                         targetHost = URI.create(controlUrl).getHost();
                     } catch (Exception ignored) {}
-                    String proxyUrl = startOrUpdateLocalProxy(targetUrl, targetMime, targetHost, Collections.emptyMap());
+                    String proxyUrl = ensureLocalProxyForNextUri(targetUrl, targetMime, targetHost);
                     if (proxyUrl != null) {
                         targetUrl = proxyUrl;
                     }
@@ -553,6 +576,27 @@ public class ClaquetDlnaPlugin extends Plugin {
         });
     }
 
+    private synchronized String ensureLocalProxyForNextUri(
+        String targetUrl,
+        String mimeType,
+        String targetHost
+    ) {
+        if (targetUrl != null && !targetUrl.isEmpty()) {
+            this.allowedProxyUrls.add(targetUrl);
+        }
+        this.lastProxyActivityAtMs = System.currentTimeMillis();
+        if (localProxyServer == null || localProxyServer.isClosed() || this.proxySessionToken == null) {
+            return startOrUpdateLocalProxy(targetUrl, mimeType, targetHost, this.proxiedHeaders);
+        }
+        String proxyBase = buildProxyBaseUrl();
+        if (proxyBase != null && targetUrl != null && !targetUrl.isEmpty()) {
+            try {
+                return proxyBase + URLEncoder.encode(targetUrl, "UTF-8");
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
     private synchronized String startOrUpdateLocalProxy(
         String targetUrl,
         String mimeType,
@@ -566,6 +610,7 @@ public class ClaquetDlnaPlugin extends Plugin {
         if (targetUrl != null && !targetUrl.isEmpty()) {
             this.allowedProxyUrls.add(targetUrl);
         }
+        this.lastProxyActivityAtMs = System.currentTimeMillis();
 
         String lanIp = getLocalWifiIpv4(targetHost);
         if (lanIp == null || lanIp.isEmpty()) {
@@ -586,7 +631,10 @@ public class ClaquetDlnaPlugin extends Plugin {
                 final ServerSocket boundServer = server;
                 localProxyServer = boundServer;
                 acquireProxyLocks();
-                CONTROL_EXECUTOR.execute(() -> acceptProxyClients(boundServer));
+                scheduleProxyInactivityReaper();
+                Thread acceptThread = new Thread(() -> acceptProxyClients(boundServer), "claquet-dlna-accept");
+                acceptThread.setDaemon(true);
+                acceptThread.start();
             } else if (this.proxySessionToken == null || this.proxySessionToken.isEmpty()) {
                 this.proxySessionToken = UUID.randomUUID().toString().replace("-", "");
                 acquireProxyLocks();
@@ -663,7 +711,25 @@ public class ClaquetDlnaPlugin extends Plugin {
         super.handleOnDestroy();
     }
 
+    private synchronized void scheduleProxyInactivityReaper() {
+        if (proxyReaperFuture != null) {
+            proxyReaperFuture.cancel(false);
+        }
+        proxyReaperFuture = PROXY_REAPER.scheduleAtFixedRate(() -> {
+            if (localProxyServer == null || localProxyServer.isClosed()) {
+                return;
+            }
+            if (System.currentTimeMillis() - lastProxyActivityAtMs > PROXY_INACTIVITY_TIMEOUT_MS) {
+                stopLocalProxy();
+            }
+        }, 60L, 60L, TimeUnit.SECONDS);
+    }
+
     private synchronized void stopLocalProxy() {
+        if (proxyReaperFuture != null) {
+            proxyReaperFuture.cancel(false);
+            proxyReaperFuture = null;
+        }
         releaseProxyLocks();
         this.allowedProxyUrls.clear();
         this.proxySessionToken = null;
@@ -689,6 +755,7 @@ public class ClaquetDlnaPlugin extends Plugin {
     }
 
     private void handleProxyClient(Socket client) {
+        this.lastProxyActivityAtMs = System.currentTimeMillis();
         HttpURLConnection upstream = null;
         try {
             client.setSoTimeout(15000);
@@ -705,7 +772,20 @@ public class ClaquetDlnaPlugin extends Plugin {
 
             String rangeHeader = null;
             String line;
+            int headerLines = 0;
+            int headerBytes = requestLine.length();
             while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                headerLines++;
+                headerBytes += line.length();
+                if (headerLines > 64 || headerBytes > 16384) {
+                    OutputStream out = client.getOutputStream();
+                    String tooLarge = "HTTP/1.1 431 Request Header Fields Too Large\r\n"
+                        + "Content-Length: 0\r\n"
+                        + "Connection: close\r\n\r\n";
+                    out.write(tooLarge.getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                    return;
+                }
                 if (line.toLowerCase(Locale.ROOT).startsWith("range:")) {
                     rangeHeader = line.substring(6).trim();
                 }
@@ -1025,6 +1105,10 @@ public class ClaquetDlnaPlugin extends Plugin {
 
                 @Override
                 public Socket createSocket(Socket s, String host, int p, boolean autoClose) throws IOException {
+                    InetAddress remote = s != null ? s.getInetAddress() : null;
+                    if (remote == null || !remote.equals(pinnedAddr) || isDisallowedPublicIp(remote)) {
+                        throw new IOException("Conexão socket não corresponde ao IP fixado ou é proibida.");
+                    }
                     return delegate.createSocket(s, tlsHost, p, autoClose);
                 }
 
@@ -1220,7 +1304,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             call.reject("controlUrl obrigatório.");
             return;
         }
-        EXECUTOR.execute(() -> {
+        CONTROL_EXECUTOR.execute(() -> {
             String target = formatHms(positionSeconds);
             try {
                 String relBody =
@@ -1255,7 +1339,7 @@ public class ClaquetDlnaPlugin extends Plugin {
             call.reject("controlUrl obrigatório.");
             return;
         }
-        EXECUTOR.execute(() -> {
+        CONTROL_EXECUTOR.execute(() -> {
             String transportXml = null;
             String positionXml = null;
             Exception lastError = null;

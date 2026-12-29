@@ -91,13 +91,13 @@ export async function fetchStreamsWithCache(
       params.onPartialSources?.(cached.playableSources, cached);
       return cached;
     }
-  }
 
-  const existingFlight = inFlightPromises.get(key);
-  if (existingFlight) {
-    const response = await existingFlight;
-    params.onPartialSources?.(response.playableSources, response);
-    return response;
+    const existingFlight = inFlightPromises.get(key);
+    if (existingFlight) {
+      const response = await existingFlight;
+      params.onPartialSources?.(response.playableSources, response);
+      return response;
+    }
   }
 
   const queryParams =
@@ -130,6 +130,26 @@ export async function fetchStreamsWithCache(
   }
 }
 
+const MAX_CONCURRENT_PREFETCHES = 2;
+let activePrefetchCount = 0;
+const prefetchQueue: StreamPrefetchKeyParams[] = [];
+
+function drainPrefetchQueue(): void {
+  while (activePrefetchCount < MAX_CONCURRENT_PREFETCHES && prefetchQueue.length > 0) {
+    const next = prefetchQueue.shift();
+    if (!next) break;
+    const key = buildStreamCacheKey(next);
+    if (getCachedTitleStreams(next) || inFlightPromises.has(key)) continue;
+    activePrefetchCount += 1;
+    void fetchStreamsWithCache(next)
+      .catch(() => undefined)
+      .finally(() => {
+        activePrefetchCount = Math.max(0, activePrefetchCount - 1);
+        drainPrefetchQueue();
+      });
+  }
+}
+
 /**
  * Pré-carrega fontes em segundo plano (fire-and-forget, sem lançar exceções)
  * ao abrir detalhes de um título ou focar um episódio.
@@ -139,5 +159,9 @@ export function prefetchTitleStreams(params: StreamPrefetchKeyParams): void {
   if (getCachedTitleStreams(params) || inFlightPromises.has(key)) {
     return;
   }
-  void fetchStreamsWithCache(params).catch(() => undefined);
+  if (prefetchQueue.some((item) => buildStreamCacheKey(item) === key)) {
+    return;
+  }
+  prefetchQueue.push(params);
+  drainPrefetchQueue();
 }

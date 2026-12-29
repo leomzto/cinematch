@@ -745,7 +745,10 @@ export default function EstatisticasPage() {
                         : ratio < 0.67
                           ? 'bg-emerald-500/55 text-white border-emerald-500/50'
                           : 'bg-emerald-500 text-slate-950 border-emerald-400';
-                  const shortName = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
+                  const shortName = new Intl.DateTimeFormat('pt-BR', {
+                    month: 'short',
+                    timeZone: 'UTC',
+                  })
                     .format(new Date(Date.UTC(2025, idx, 1)))
                     .replace('.', '');
                   return (

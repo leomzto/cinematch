@@ -410,65 +410,73 @@ export class WatchmodeService {
 
     const normalized = this.deduplicateTitleSources(rawSources);
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.contentAvailability.deleteMany({
-        where: { contentId: content.id },
-      });
-
-      for (const item of normalized) {
-        const known = sourceLogoById.get(item.sourceId);
-        await tx.streamingProvider.upsert({
-          where: { id: item.sourceId },
-          update: {
-            name: known?.name ?? item.name,
-            ...(known?.logo_100px ? { logoPath: known.logo_100px } : {}),
-            isWatchmode: true,
-          },
-          create: {
-            id: item.sourceId,
-            name: known?.name ?? item.name,
-            logoPath: known?.logo_100px ?? null,
-            sourceType: known?.type ?? item.sourceType,
-            isWatchmode: true,
-          },
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.contentAvailability.deleteMany({
+          where: { contentId: content.id },
         });
 
-        await tx.contentAvailability.upsert({
-          where: {
-            contentId_providerId_country_kind: {
-              contentId: content.id,
-              providerId: item.sourceId,
-              country: item.country,
-              kind: item.kind,
-            },
-          },
-          update: {
-            webUrl: item.webUrl,
-            format: item.format,
-            price: item.price,
-            checkedAt: now,
-          },
-          create: {
-            contentId: content.id,
-            providerId: item.sourceId,
-            country: item.country,
-            kind: item.kind,
-            webUrl: item.webUrl,
-            format: item.format,
-            price: item.price,
-            checkedAt: now,
+        for (let i = 0; i < normalized.length; i += 10) {
+          const chunk = normalized.slice(i, i + 10);
+          await Promise.all(
+            chunk.map(async (item) => {
+              const known = sourceLogoById.get(item.sourceId);
+              await tx.streamingProvider.upsert({
+                where: { id: item.sourceId },
+                update: {
+                  name: known?.name ?? item.name,
+                  ...(known?.logo_100px ? { logoPath: known.logo_100px } : {}),
+                  isWatchmode: true,
+                },
+                create: {
+                  id: item.sourceId,
+                  name: known?.name ?? item.name,
+                  logoPath: known?.logo_100px ?? null,
+                  sourceType: known?.type ?? item.sourceType,
+                  isWatchmode: true,
+                },
+              });
+
+              await tx.contentAvailability.upsert({
+                where: {
+                  contentId_providerId_country_kind: {
+                    contentId: content.id,
+                    providerId: item.sourceId,
+                    country: item.country,
+                    kind: item.kind,
+                  },
+                },
+                update: {
+                  webUrl: item.webUrl,
+                  format: item.format,
+                  price: item.price,
+                  checkedAt: now,
+                },
+                create: {
+                  contentId: content.id,
+                  providerId: item.sourceId,
+                  country: item.country,
+                  kind: item.kind,
+                  webUrl: item.webUrl,
+                  format: item.format,
+                  price: item.price,
+                  checkedAt: now,
+                },
+              });
+            }),
+          );
+        }
+
+        await tx.content.update({
+          where: { id: content.id },
+          data: {
+            watchmodeId,
+            watchmodeCheckedAt: now,
           },
         });
-      }
-
-      await tx.content.update({
-        where: { id: content.id },
-        data: {
-          watchmodeId,
-          watchmodeCheckedAt: now,
-        },
-      });
-    });
+      },
+      { timeout: 15000, maxWait: 5000 },
+    );
 
     if (this.prisma.watchmodeCache) {
       await this.prisma.watchmodeCache.upsert({

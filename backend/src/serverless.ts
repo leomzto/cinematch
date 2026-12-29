@@ -33,5 +33,27 @@ async function getInitializedExpressApp(): Promise<Express> {
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const app = await getInitializedExpressApp();
-  app(req as Parameters<Express>[0], res as Parameters<Express>[1]);
+  await new Promise<void>((resolve, reject) => {
+    if (res.writableEnded) {
+      resolve();
+      return;
+    }
+    const cleanup = () => {
+      res.removeListener('finish', onDone);
+      res.removeListener('close', onDone);
+      res.removeListener('error', onError);
+    };
+    const onDone = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = (err: Error) => {
+      cleanup();
+      reject(err);
+    };
+    res.once('finish', onDone);
+    res.once('close', onDone);
+    res.once('error', onError);
+    app(req as Parameters<Express>[0], res as Parameters<Express>[1]);
+  });
 }

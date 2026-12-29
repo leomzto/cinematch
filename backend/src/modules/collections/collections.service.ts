@@ -10,6 +10,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadContentCardMap } from '../../common/content-card-loader';
+import { EXCLUDED_REALITY_VARIETY_WHERE } from '../../common/content-helpers';
 import { PrismaService } from '../../prisma/prisma.service';
 import type {
   AddCollectionItemDto,
@@ -122,7 +123,7 @@ export class CollectionsService {
       .map((b) => b.franchiseId)
       .filter((v): v is number => v !== null);
 
-    const and: Prisma.ContentWhereInput[] = [];
+    const and: Prisma.ContentWhereInput[] = [EXCLUDED_REALITY_VARIETY_WHERE];
 
     const movieBranch: Prisma.ContentWhereInput = {
       type: 'MOVIE',
@@ -861,14 +862,17 @@ export class CollectionsService {
     const finalOrder = [...dto.orderedContentIds, ...remainingIds];
 
     await this.prisma.$transaction(async (tx) => {
-      await Promise.all(
-        finalOrder.map((cid, i) =>
-          tx.collectionItem.update({
-            where: { collectionId_contentId: { collectionId, contentId: cid } },
-            data: { position: i },
-          }),
-        ),
-      );
+      for (let i = 0; i < finalOrder.length; i += 50) {
+        const chunk = finalOrder.slice(i, i + 50);
+        await Promise.all(
+          chunk.map((cid, idx) =>
+            tx.collectionItem.update({
+              where: { collectionId_contentId: { collectionId, contentId: cid } },
+              data: { position: i + idx },
+            }),
+          ),
+        );
+      }
     });
 
     return this.buildCollectionDetail(userId, collectionId);

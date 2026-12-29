@@ -276,6 +276,9 @@ export class DiscoveryService {
     const watchSessionContentIds = watchSessions
       .map((ws) => ws.contentId)
       .filter((id) => !explicitUnwatchedIds.has(id));
+    const seriesExcludedIds = excludedUserSeries
+      .map((us) => us.seriesId)
+      .filter((id) => !explicitUnwatchedIds.has(id));
 
     const blockedContentIds = blocks
       .map((b) => b.contentId)
@@ -291,7 +294,7 @@ export class DiscoveryService {
       ...new Set([
         ...excludedUserContents.map((uc) => uc.contentId),
         ...watchSessionContentIds,
-        ...excludedUserSeries.map((us) => us.seriesId),
+        ...seriesExcludedIds,
         ...recentSkips.map((s) => s.contentId),
         ...blockedContentIds,
       ]),
@@ -347,9 +350,13 @@ export class DiscoveryService {
           take: Math.max(query.limit * 4, 80),
           orderBy: [{ tmdbPopularity: 'desc' }, { id: 'asc' }],
         });
-        void this.replenishInBackground(query, 16);
+        if (process.env.VERCEL !== '1') {
+          void this.replenishInBackground(query, 16);
+        }
       } else if (candidates.length < Math.max(query.limit * 2, 40)) {
-        void this.replenishInBackground(query, 16);
+        if (process.env.VERCEL !== '1') {
+          void this.replenishInBackground(query, 16);
+        }
       }
     }
 

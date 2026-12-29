@@ -82,9 +82,17 @@ function isNgrokDevOrigin(origin: string): boolean {
 }
 
 function isVercelPreviewOrigin(origin: string): boolean {
+  if (process.env.VERCEL_ENV === 'production') {
+    return false;
+  }
   try {
     const parsed = new URL(origin.trim());
-    return parsed.protocol === 'https:' && isVercelHost(parsed.hostname);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      parsed.protocol === 'https:' &&
+      isVercelHost(host) &&
+      /^(?:cinematch|claquet)(?:-|\.)/.test(host)
+    );
   } catch {
     return false;
   }
@@ -188,7 +196,9 @@ export class ClerkTokenVerifierService {
       const normalizedAzp = payload.azp.trim().replace(/\/+$/, '');
       const allowedByTunnel = this.allowDevTunnelOrigins && isNgrokDevOrigin(normalizedAzp);
       const allowedByVercel =
-        this.config.get('VERCEL', { infer: true }) === '1' && isVercelPreviewOrigin(normalizedAzp);
+        this.config.get('VERCEL', { infer: true }) === '1' &&
+        process.env.VERCEL_ENV !== 'production' &&
+        isVercelPreviewOrigin(normalizedAzp);
       if (!this.authorizedParties.includes(normalizedAzp) && !allowedByTunnel && !allowedByVercel) {
         throw new UnauthorizedException('Origem autorizada (azp) do token Clerk inválida.');
       }
@@ -207,7 +217,9 @@ export class ClerkTokenVerifierService {
       typeof envelopePayload.azp === 'string'
         ? envelopePayload.azp.trim().replace(/\/+$/, '')
         : '';
-    const isVercelEnv = this.config.get('VERCEL', { infer: true }) === '1';
+    const isVercelEnv =
+      this.config.get('VERCEL', { infer: true }) === '1' &&
+      process.env.VERCEL_ENV !== 'production';
     const allowDynamicOrigin =
       Boolean(normalizedAzp) &&
       ((this.allowDevTunnelOrigins && isNgrokDevOrigin(normalizedAzp)) ||

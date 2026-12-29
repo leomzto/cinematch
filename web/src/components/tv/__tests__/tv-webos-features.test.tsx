@@ -7,7 +7,7 @@ import { TVProfileView } from '../TVProfileView';
 import { MediaCard } from '../MediaCard';
 import { TVSettingsView } from '../TVSettingsView';
 import { TVTitleDetailModal } from '../TVTitleDetailModal';
-import { DEFAULT_TV_PREFERENCES, type TVCatalogRailItem } from '../tv-types';
+import { DEFAULT_TV_PREFERENCES, formatTVDurationHms, type TVCatalogRailItem } from '../tv-types';
 
 vi.mock('@/lib/api', () => ({
   getApiBaseUrl: () => 'http://localhost:3001/api/v1',
@@ -356,5 +356,84 @@ describe('Squad 3 — LG webOS 10-Foot & Lifecycle Features', () => {
     expect(screen.queryByText('T1 · E9 · 77%')).toBeNull();
     // Sem barra de progresso quando o episódio ainda está em 0%
     expect(container.querySelector('.h-1\\.5')).toBeNull();
+  });
+
+  it('MediaCard: usa group/card e evita colisão entre BookmarkCheck e MoreVertical', () => {
+    const { container } = render(
+      <MediaCard
+        item={makeItem(120, 'Filme Ações')}
+        inWatchlist={true}
+        onSelect={vi.fn()}
+        onOpenActions={vi.fn()}
+      />,
+    );
+
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper.className).toContain('group/card');
+    const actionsBtn = screen.getByRole('button', { name: /Mais ações para Filme Ações/i });
+    expect(actionsBtn.className).toContain('md:group-hover/card:opacity-100');
+    const bookmarkBadge = container.querySelector('[title="Na Minha Lista"]');
+    expect(bookmarkBadge?.className).toContain('sm:mr-8');
+  });
+
+  it('TVHeroBanner: reflete watchlistIds dinamicamente e dispara onMoveLeftToSidebar com keyCode 37', () => {
+    const onMoveLeft = vi.fn();
+    const item = { ...makeItem(55, 'Hero Filme'), inWatchlist: true };
+
+    render(
+      <TVHeroBanner
+        items={[item]}
+        watchlistIds={new Set()}
+        onPlay={vi.fn()}
+        onDetails={vi.fn()}
+        onToggleWatchlist={vi.fn()}
+        onMoveLeftToSidebar={onMoveLeft}
+      />,
+    );
+
+    const watchlistBtn = screen.getByRole('button', { name: /Minha Lista/i });
+    expect(watchlistBtn).toHaveAttribute('aria-pressed', 'false');
+
+    const playBtn = screen.getByRole('button', { name: /Assistir/i });
+    fireEvent.keyDown(playBtn, { key: 'Unidentified', keyCode: 37, which: 37 });
+    expect(onMoveLeft).toHaveBeenCalledTimes(1);
+  });
+
+  it('TVTitleDetailModal: desabilita Play para Em Breve e exibe erro quando não há trailer', async () => {
+    const futureItem = {
+      ...makeItem(77, 'Filme Futuro'),
+      releaseDate: '2099-12-31',
+      releaseYear: 2099,
+    };
+
+    render(
+      <TVTitleDetailModal
+        item={futureItem}
+        inWatchlist={false}
+        onClose={vi.fn()}
+        onWatchlistChange={vi.fn()}
+        onStartPlayback={vi.fn()}
+      />,
+    );
+
+    const playBtn = await screen.findByRole('button', { name: /Em Breve/i });
+    expect(playBtn).toBeDisabled();
+
+    const trailerBtn = screen.getByRole('button', { name: /Ver Trailer/i });
+    fireEvent.click(trailerBtn);
+    expect(await screen.findByText(/Trailer indisponível para este título\./i)).toBeInTheDocument();
+  });
+
+  it('TVProfileView & formatTVDurationHms: profile-shortcuts possui data-tv-nav-wrap="true" e formatTVDurationHms formata sem padStart', () => {
+    expect(formatTVDurationHms(3661)).toBe('01:01:01');
+    const { container } = render(
+      <TVProfileView
+        watchlistItems={[]}
+        onSelectItem={vi.fn()}
+        onSignOut={vi.fn()}
+      />,
+    );
+    const shortcuts = container.querySelector('[data-tv-nav-row="profile-shortcuts"]');
+    expect(shortcuts).toHaveAttribute('data-tv-nav-wrap', 'true');
   });
 });

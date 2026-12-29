@@ -57,6 +57,12 @@ export interface TizenAvPlayApi {
   setExternalSubtitlePath?: (path: string) => void;
   setStreamingProperty?: (propertyType: string, param: string) => void;
   setBufferingParam?: (option: string, unit: string, amount: number) => void;
+  suspend?: () => void;
+  restore?: (url?: string, startPositionMs?: number) => void;
+}
+
+export interface TizenAvPlayCallbacks extends PlayerCallbacks {
+  onSubtitleCue?: (text: string, durationMs: number) => void;
 }
 
 interface TizenWindow extends Window {
@@ -88,18 +94,73 @@ export class TizenAvPlayAdapter implements PlayerEngine {
   readonly id: PlayerEngineId = 'avplay';
   readonly label = 'Samsung AVPlay';
 
-  private readonly callbacks?: PlayerCallbacks;
+  private readonly callbacks?: TizenAvPlayCallbacks;
   private destroyed = false;
   private isOpen = false;
+  private isSuspended = false;
+  private wasPlayingBeforeSuspend = false;
+  private loadToken = 0;
+  private currentSource: PlayerSource | null = null;
   private durationMs = 0;
   private lastKnownPositionMs = 0;
   private audioTracks: PlayerTrack[] = [];
   private subtitleTracks: PlayerTrack[] = [];
   private lifecycleBound = false;
+  private subtitleClearTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly handleVisibilityChange = (): void => {
-    if (typeof document !== 'undefined' && document.hidden) {
+    if (typeof document === 'undefined') return;
+    const isHidden =
+      document.hidden ||
+      (document as unknown as { webkitHidden?: boolean }).webkitHidden === true;
+    const avplay = getTizenAvPlay();
+
+    if (isHidden) {
+      if (!this.isOpen || this.isSuspended || !avplay) return;
+      this.lastKnownPositionMs = this.getCurrentPosition();
+      try {
+        const state = avplay.getState?.() ?? '';
+        this.wasPlayingBeforeSuspend = state ? state === 'PLAYING' : true;
+      } catch {
+        this.wasPlayingBeforeSuspend = true;
+      }
+      this.isSuspended = true;
+      try {
+        avplay.pause();
+      } catch {
+        // ignore
+      }
+      if (typeof avplay.suspend === 'function') {
+        try {
+          avplay.suspend();
+          return;
+        } catch {
+          // fallback below
+        }
+      }
       this.releaseHardwareDecoder();
+      return;
+    }
+
+    if (!this.isSuspended) return;
+    this.isSuspended = false;
+
+    if (this.isOpen && avplay && typeof avplay.restore === 'function') {
+      try {
+        avplay.restore(this.currentSource?.url, this.lastKnownPositionMs);
+        if (this.wasPlayingBeforeSuspend) {
+          avplay.play();
+        }
+        return;
+      } catch {
+        // fallback re-load below
+      }
+    }
+
+    if (this.currentSource && !this.destroyed) {
+      void this.load(this.currentSource, this.lastKnownPositionMs).catch(() => {
+        // error already reported via callbacks
+      });
     }
   };
 
@@ -107,7 +168,7 @@ export class TizenAvPlayAdapter implements PlayerEngine {
     this.releaseHardwareDecoder();
   };
 
-  constructor(callbacks?: PlayerCallbacks) {
+  constructor(callbacks?: TizenAvPlayCallbacks) {
     this.callbacks = callbacks;
     this.bindLifecycleHandlers();
   }
@@ -129,6 +190,9 @@ export class TizenAvPlayAdapter implements PlayerEngine {
       this.releaseHardwareDecoder();
     }
 
+    const token = ++this.loadToken;
+    this.currentSource = source;
+    this.isSuspended = false;
     this.audioTracks = [];
     this.subtitleTracks = [];
     this.durationMs = 0;
@@ -137,12 +201,14 @@ export class TizenAvPlayAdapter implements PlayerEngine {
         ? Math.round(startPositionMs)
         : 0;
 
+    this.ensureAvPlayObject();
+
     try {
       avplay.open(source.url);
       this.isOpen = true;
 
       avplay.setDisplayRect(0, 0, 1920, 1080);
-      avplay.setDisplayMethod('PLAYER_DISPLAY_MODE_FULL_SCREEN');
+      avplay.setDisplayMethod('PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO');
 
       try {
         avplay.setBufferingParam?.(
@@ -157,13 +223,13 @@ export class TizenAvPlayAdapter implements PlayerEngine {
         avplay.setBufferingParam?.(
           'PLAYER_BUFFER_FOR_RESUME',
           'PLAYER_BUFFER_SIZE_IN_SECOND',
-          15,
+          5,
         );
       } catch {
         // Alguns modelos Tizen antigos não suportam setBufferingParam
       }
       try {
-        avplay.setStreamingProperty?.('PREBUFFER_MODE', '1');
+        avplay.setStreamingProperty?.('PREBUFFER_MODE', '4000');
       } catch {
         // Alguns modelos Tizen antigos não suportam PREBUFFER_MODE
       }
@@ -180,19 +246,19 @@ export class TizenAvPlayAdapter implements PlayerEngine {
 
       avplay.setListener({
         onbufferingstart: () => {
-          if (!this.destroyed) {
+          if (!this.destroyed && token === this.loadToken) {
             this.callbacks?.onBuffering?.(true);
             this.callbacks?.onBufferingStart?.();
           }
         },
         onbufferingcomplete: () => {
-          if (!this.destroyed) {
+          if (!this.destroyed && token === this.loadToken) {
             this.callbacks?.onBuffering?.(false);
             this.callbacks?.onBufferingComplete?.();
           }
         },
         oncurrentplaytime: (currentTimeMs: number) => {
-          if (this.destroyed) return;
+          if (this.destroyed || token !== this.loadToken) return;
           const safePos = Number.isFinite(currentTimeMs)
             ? Math.max(0, Math.round(currentTimeMs))
             : 0;
@@ -201,8 +267,12 @@ export class TizenAvPlayAdapter implements PlayerEngine {
           this.callbacks?.onProgress?.(safePos, dur);
           this.callbacks?.onTimeUpdate?.(safePos, dur);
         },
+        onsubtitlechange: (duration: number, text: string) => {
+          if (this.destroyed || token !== this.loadToken) return;
+          this.emitSubtitleCue(typeof text === 'string' ? text.trim() : '', duration);
+        },
         onstreamcompleted: () => {
-          if (this.destroyed) return;
+          if (this.destroyed || token !== this.loadToken) return;
           try {
             avplay.stop();
           } catch {
@@ -211,7 +281,8 @@ export class TizenAvPlayAdapter implements PlayerEngine {
           this.callbacks?.onEnded?.();
         },
         onerror: (errorType: string) => {
-          if (this.destroyed) return;
+          if (this.destroyed || token !== this.loadToken) return;
+          this.releaseHardwareDecoder();
           this.callbacks?.onError?.(
             errorType || 'AVPLAY_ERROR',
             `Erro no Samsung AVPlay: ${errorType || 'desconhecido'}`,
@@ -219,6 +290,20 @@ export class TizenAvPlayAdapter implements PlayerEngine {
           );
         },
       });
+
+      const externalSubs = source.subtitles ?? [];
+      if (externalSubs.length > 0 && typeof avplay.setExternalSubtitlePath === 'function') {
+        const preferredSub =
+          externalSubs.find((s) => /pt-br|por|portugu/i.test(`${s.language ?? ''} ${s.label ?? ''}`)) ??
+          externalSubs[0];
+        if (preferredSub?.url && /^https?:\/\//i.test(preferredSub.url)) {
+          try {
+            avplay.setExternalSubtitlePath(preferredSub.url);
+          } catch {
+            // Ignora se firmware Tizen não suportar legenda externa no formato
+          }
+        }
+      }
     } catch (err) {
       this.releaseHardwareDecoder();
       const message =
@@ -230,7 +315,7 @@ export class TizenAvPlayAdapter implements PlayerEngine {
     await new Promise<void>((resolve, reject) => {
       avplay.prepareAsync(
         () => {
-          if (this.destroyed) {
+          if (this.destroyed || token !== this.loadToken) {
             this.releaseHardwareDecoder();
             resolve();
             return;
@@ -246,39 +331,12 @@ export class TizenAvPlayAdapter implements PlayerEngine {
             this.durationMs = 0;
           }
 
-          this.syncTracks(avplay);
-
-          const externalSubs = source.subtitles ?? [];
-          if (externalSubs.length > 0 && typeof avplay.setExternalSubtitlePath === 'function') {
-            const preferredSub =
-              externalSubs.find((s) => /pt-br|por|portugu/i.test(`${s.language ?? ''} ${s.label ?? ''}`)) ??
-              externalSubs[0];
-            if (preferredSub?.url && /^https?:\/\//i.test(preferredSub.url)) {
-              try {
-                avplay.setExternalSubtitlePath(preferredSub.url);
-              } catch {
-                // Ignora se firmware Tizen não suportar legenda externa no formato
-              }
-            }
-          }
-
-          if (
-            typeof startPositionMs === 'number' &&
-            Number.isFinite(startPositionMs) &&
-            startPositionMs > 0
-          ) {
-            try {
-              avplay.seekTo(Math.round(startPositionMs));
-            } catch {
-              // Ignora erro de seek inicial se o stream for ao vivo
-            }
-          }
-
           this.callbacks?.onReady?.(this.durationMs);
 
           try {
             avplay.play();
           } catch (playErr) {
+            this.releaseHardwareDecoder();
             const msg =
               playErr instanceof Error
                 ? playErr.message
@@ -288,10 +346,39 @@ export class TizenAvPlayAdapter implements PlayerEngine {
             return;
           }
 
+          this.syncTracks(avplay);
+
+          if (
+            typeof startPositionMs === 'number' &&
+            Number.isFinite(startPositionMs) &&
+            startPositionMs > 0
+          ) {
+            const targetMs = Math.round(startPositionMs);
+            try {
+              avplay.seekTo(
+                targetMs,
+                () => {
+                  if (!this.destroyed && token === this.loadToken) {
+                    this.lastKnownPositionMs = targetMs;
+                  }
+                },
+                () => {
+                  // Ignora erro de seek inicial se o stream for ao vivo
+                },
+              );
+            } catch {
+              // Ignora erro de seek inicial se o stream for ao vivo
+            }
+          }
+
           resolve();
         },
         (err) => {
           this.releaseHardwareDecoder();
+          if (this.destroyed || token !== this.loadToken) {
+            resolve();
+            return;
+          }
           const msg =
             err instanceof Error
               ? err.message
@@ -437,13 +524,80 @@ export class TizenAvPlayAdapter implements PlayerEngine {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.loadToken++;
+    this.currentSource = null;
     this.unbindLifecycleHandlers();
     this.releaseHardwareDecoder();
+    this.removeAvPlayObject();
     this.audioTracks = [];
     this.subtitleTracks = [];
   }
 
+  private ensureAvPlayObject(): void {
+    if (typeof document === 'undefined') return;
+    document.documentElement.dataset.avplayActive = 'true';
+    let obj = document.getElementById('claquet-avplay-object') as HTMLObjectElement | null;
+    if (!obj) {
+      obj = document.createElement('object');
+      obj.id = 'claquet-avplay-object';
+      obj.type = 'application/avplayer';
+      obj.style.position = 'fixed';
+      obj.style.top = '0';
+      obj.style.left = '0';
+      obj.style.width = '1920px';
+      obj.style.height = '1080px';
+      obj.style.zIndex = '0';
+      obj.style.pointerEvents = 'none';
+      document.body.insertBefore(obj, document.body.firstChild);
+    }
+  }
+
+  private removeAvPlayObject(): void {
+    if (typeof document === 'undefined') return;
+    delete document.documentElement.dataset.avplayActive;
+    const obj = document.getElementById('claquet-avplay-object');
+    if (obj && obj.parentNode) {
+      obj.parentNode.removeChild(obj);
+    }
+  }
+
+  private emitSubtitleCue(text: string, durationMs: number): void {
+    if (this.subtitleClearTimer) {
+      clearTimeout(this.subtitleClearTimer);
+      this.subtitleClearTimer = null;
+    }
+    this.callbacks?.onSubtitleCue?.(text, durationMs);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('claquet:avplay-subtitle', {
+          detail: { text, duration: durationMs },
+        }),
+      );
+    }
+    if (text && Number.isFinite(durationMs) && durationMs > 0) {
+      this.subtitleClearTimer = setTimeout(() => {
+        this.subtitleClearTimer = null;
+        if (this.destroyed) return;
+        this.callbacks?.onSubtitleCue?.('', 0);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('claquet:avplay-subtitle', {
+              detail: { text: '', duration: 0 },
+            }),
+          );
+        }
+      }, durationMs);
+    }
+  }
+
   private releaseHardwareDecoder(): void {
+    if (this.subtitleClearTimer) {
+      clearTimeout(this.subtitleClearTimer);
+      this.subtitleClearTimer = null;
+    }
+    if (typeof document !== 'undefined') {
+      delete document.documentElement.dataset.avplayActive;
+    }
     const avplay = getTizenAvPlay();
     if (!avplay) {
       this.isOpen = false;
@@ -470,6 +624,7 @@ export class TizenAvPlayAdapter implements PlayerEngine {
     this.lifecycleBound = true;
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
+      document.addEventListener('webkitvisibilitychange', this.handleVisibilityChange);
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', this.handlePageHide);
@@ -481,6 +636,7 @@ export class TizenAvPlayAdapter implements PlayerEngine {
     this.lifecycleBound = false;
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+      document.removeEventListener('webkitvisibilitychange', this.handleVisibilityChange);
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('pagehide', this.handlePageHide);

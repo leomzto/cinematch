@@ -4,11 +4,12 @@ import {
   Logger,
   Optional,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ContentType, Prisma } from '@claquet/database';
 import { randomBytes } from 'node:crypto';
-import { hasExcludedRealityGenre } from '../../common/content-helpers';
+import { hasExcludedRealityGenre, isContentUnreleased } from '../../common/content-helpers';
 import { decryptSecretToken, encryptSecretToken } from '../../common/secret-crypto.util';
 import { RedisService } from '../../common/redis.service';
 import type { AppEnv } from '../../config/env.schema';
@@ -535,21 +536,29 @@ export class TraktService {
 
     let accessToken = decryptSecretToken(conn.accessToken);
     const plainRefreshToken = conn.refreshToken ? decryptSecretToken(conn.refreshToken) : null;
-    if (conn.expiresAt && conn.expiresAt.getTime() < Date.now() + 60_000 && plainRefreshToken) {
-      const refreshed = await this.trakt.refreshAccessToken(plainRefreshToken);
-      if (refreshed?.access_token) {
-        accessToken = refreshed.access_token;
-        await this.prisma.traktConnection.update({
-          where: { userId },
-          data: {
-            accessToken: encryptSecretToken(refreshed.access_token),
-            refreshToken: encryptSecretToken(refreshed.refresh_token ?? plainRefreshToken),
-            expiresAt: refreshed.expires_in
-              ? new Date(Date.now() + refreshed.expires_in * 1000)
-              : conn.expiresAt,
-          },
-        });
+    if (conn.expiresAt && conn.expiresAt.getTime() < Date.now() + 60_000) {
+      if (!plainRefreshToken) {
+        throw new UnauthorizedException(
+          'Sessão Trakt expirada. Reconecte sua conta Trakt para importar o histórico.',
+        );
       }
+      const refreshed = await this.trakt.refreshAccessToken(plainRefreshToken);
+      if (!refreshed?.access_token) {
+        throw new UnauthorizedException(
+          'Não foi possível renovar sua sessão Trakt. Reconecte sua conta Trakt para continuar.',
+        );
+      }
+      accessToken = refreshed.access_token;
+      await this.prisma.traktConnection.update({
+        where: { userId },
+        data: {
+          accessToken: encryptSecretToken(refreshed.access_token),
+          refreshToken: encryptSecretToken(refreshed.refresh_token ?? plainRefreshToken),
+          expiresAt: refreshed.expires_in
+            ? new Date(Date.now() + refreshed.expires_in * 1000)
+            : conn.expiresAt,
+        },
+      });
     }
 
     const [movies, shows] = await Promise.all([
@@ -567,6 +576,14 @@ export class TraktService {
         if (!media) continue;
         const contentId = await this.resolveOrSyncContent(type, media);
         if (!contentId) continue;
+
+        const contentMeta = await this.prisma.content.findUnique({
+          where: { id: contentId },
+          select: { status: true, releaseDate: true },
+        });
+        if (contentMeta && isContentUnreleased(contentMeta.status, contentMeta.releaseDate)) {
+          continue;
+        }
 
         // Regra não destrutiva: nunca sobrescreve notas, gostei, favoritos ou histórico existente no Claquet
         const existingUc = await this.prisma.userContent.findUnique({

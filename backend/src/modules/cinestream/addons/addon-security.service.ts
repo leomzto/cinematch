@@ -40,9 +40,12 @@ function isPrivateOrReservedIp(ip: string): boolean {
   if (!normalized) return true;
   if (net.isIPv4(normalized)) return isPrivateOrReservedIpv4(normalized);
   if (net.isIPv6(normalized)) {
-    if (normalized === '::1' || normalized === '::') return true;
+    if (normalized === '::1' || normalized === '::' || normalized === '::7f00:1') return true;
     if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true; // ULA fc00::/7
     if (/^fe[89ab]/.test(normalized)) return true; // Link-local fe80::/10
+    if (normalized.startsWith('64:ff9b:')) return true; // NAT64 64:ff9b::/96
+    if (normalized.startsWith('2002:')) return true; // 6to4 2002::/16
+    if (normalized.startsWith('ff')) return true; // Multicast ff00::/8
     if (normalized.startsWith('::ffff:')) {
       return isPrivateOrReservedIp(normalized.slice('::ffff:'.length));
     }
@@ -131,6 +134,13 @@ export class AddonSecurityService {
   enforceRateLimit(userKey: string, action = 'addon-op'): void {
     const key = `${action}:${userKey}`;
     const now = Date.now();
+    if (this.rateBuckets.size > 500) {
+      for (const [bucketKey, bucket] of this.rateBuckets.entries()) {
+        if (bucket.resetAt <= now) {
+          this.rateBuckets.delete(bucketKey);
+        }
+      }
+    }
     const current = this.rateBuckets.get(key);
     if (!current || current.resetAt <= now) {
       this.rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
@@ -232,8 +242,19 @@ export class AddonSecurityService {
     pinnedFamily: number,
     accept: string,
     timeoutMs: number,
+    extraHeaders?: Record<string, string>,
   ): Promise<{ statusCode: number; location?: string; body: Buffer }> {
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const safeTimeout = Math.max(100, timeoutMs);
+      const finish = (err: Error | null, res?: { statusCode: number; location?: string; body: Buffer }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(wallTimer);
+        if (err) reject(err);
+        else resolve(res!);
+      };
+
       const req = https.request(
         targetUrl,
         {
@@ -241,8 +262,9 @@ export class AddonSecurityService {
           headers: {
             Accept: accept,
             'User-Agent': 'Claquet-TVPlus/1.2',
+            ...extraHeaders,
           },
-          timeout: timeoutMs,
+          timeout: safeTimeout,
           // Pin validated IP to mitigate DNS Rebinding (TOCTOU) between lookup and TCP connect.
           lookup: ((_hostname: string, opts: unknown, cb?: unknown) => {
             const callback = (typeof opts === 'function' ? opts : cb) as (
@@ -264,14 +286,14 @@ export class AddonSecurityService {
 
           if (statusCode >= 300 && statusCode < 400) {
             res.resume();
-            resolve({ statusCode, location, body: Buffer.alloc(0) });
+            finish(null, { statusCode, location, body: Buffer.alloc(0) });
             return;
           }
 
           const contentLength = Number(res.headers['content-length'] ?? '0');
           if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
             res.destroy();
-            reject(
+            finish(
               new BadRequestException('Resposta do add-on excede o limite máximo permitido.'),
             );
             return;
@@ -284,28 +306,36 @@ export class AddonSecurityService {
             totalBytes += chunk.byteLength;
             if (totalBytes > MAX_RESPONSE_BYTES) {
               res.destroy();
-              reject(new BadRequestException('Resposta do add-on excede o limite de 2 MB.'));
+              finish(new BadRequestException('Resposta do add-on excede o limite de 2 MB.'));
               return;
             }
             chunks.push(chunk);
           });
 
           res.on('end', () => {
-            resolve({
+            finish(null, {
               statusCode,
               location,
               body: Buffer.concat(chunks, totalBytes),
             });
           });
 
-          res.on('error', (err) => reject(err));
+          res.on('error', (err) => finish(err));
         },
       );
 
+      const wallTimer = setTimeout(() => {
+        const timeoutErr = new BadRequestException('Tempo limite excedido ao consultar o add-on.');
+        req.destroy(timeoutErr);
+        finish(timeoutErr);
+      }, safeTimeout);
+
       req.on('timeout', () => {
-        req.destroy(new BadRequestException('Tempo limite excedido ao consultar o add-on.'));
+        const timeoutErr = new BadRequestException('Tempo limite excedido ao consultar o add-on.');
+        req.destroy(timeoutErr);
+        finish(timeoutErr);
       });
-      req.on('error', (err) => reject(err));
+      req.on('error', (err) => finish(err));
       req.end();
     });
   }
@@ -314,16 +344,23 @@ export class AddonSecurityService {
     rawUrl: string,
     accept = '*/*',
     timeoutMs = FETCH_TIMEOUT_MS,
+    extraHeaders?: Record<string, string>,
   ): Promise<string> {
+    const deadlineAt = Date.now() + timeoutMs;
     let target = await this.validateAndPinExternalUrl(rawUrl);
 
     for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
+      const remainingMs = deadlineAt - Date.now();
+      if (remainingMs <= 0) {
+        throw new BadRequestException('Tempo limite excedido ao consultar o add-on.');
+      }
       const response = await this.requestHttpsPinned(
         target.url,
         target.pinnedAddress,
         target.pinnedFamily,
         accept,
-        timeoutMs,
+        remainingMs,
+        extraHeaders,
       );
 
       if (response.statusCode >= 300 && response.statusCode < 400) {
@@ -349,8 +386,12 @@ export class AddonSecurityService {
     throw new BadRequestException('Falha ao consultar add-on externo.');
   }
 
-  async fetchJsonSafely<T>(rawUrl: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<T> {
-    const rawText = await this.fetchTextSafely(rawUrl, 'application/json', timeoutMs);
+  async fetchJsonSafely<T>(
+    rawUrl: string,
+    timeoutMs = FETCH_TIMEOUT_MS,
+    extraHeaders?: Record<string, string>,
+  ): Promise<T> {
+    const rawText = await this.fetchTextSafely(rawUrl, 'application/json', timeoutMs, extraHeaders);
     try {
       return JSON.parse(rawText) as T;
     } catch {

@@ -84,6 +84,7 @@ import {
   evictNativePreDownload,
   isNativeDownloadPluginAvailable,
   isOfflineDownloadSupported,
+  listOfflineDownloads,
   startNativePreDownload,
   startOfflineDownload,
   subscribeOfflineDownloadProgress,
@@ -272,6 +273,8 @@ export function CineStreamPlayer({
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [currentTime, setCurrentTime] = useState(initialPositionSeconds);
+  const currentTimeRef = useRef(currentTime);
+  currentTimeRef.current = currentTime;
   const [seekPreviewTime, setSeekPreviewTime] = useState<number | null>(null);
   const seekDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTimeUpdateProgressRef = useRef<number>(0);
@@ -332,7 +335,13 @@ export function CineStreamPlayer({
   const [postPlayRating, setPostPlayRating] = useState<number | null>(null);
   const [networkHealth, setNetworkHealth] = useState<'good' | 'buffering' | 'stalled'>('good');
   const reconnectTimerRef = useRef<number | null>(null);
-  const lastTouchTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
+  const lastTouchTapRef = useRef<{
+    time: number;
+    side: 'left' | 'right';
+    x: number;
+    y: number;
+  } | null>(null);
+  const lastKnownPosRef = useRef(0);
   const touchGestureRef = useRef<{
     startX: number;
     startY: number;
@@ -370,6 +379,7 @@ export function CineStreamPlayer({
   const playerPlatform = useMemo(() => detectPlayerPlatform(), []);
   const isAndroidPlatform =
     playerPlatform === 'android-mobile' || playerPlatform === 'android-tv';
+  const hasNativeAndroidBridge = isAndroidPlatform && hasAndroidNativePlayerBridge();
   const [activeEngine, setActiveEngine] = useState<PlayerEngineId>('html5');
   const [playerMenuOpen, setPlayerMenuOpen] = useState(false);
   const [playerToast, setPlayerToast] = useState<string | null>(null);
@@ -437,13 +447,22 @@ export function CineStreamPlayer({
     });
   }, [offlineSupported, activeSource?.url]);
 
-  // Reset tracked offline download status when switching to a different stream URL
+  // Reset/hydrate tracked offline download status when switching to a different stream URL
   useEffect(() => {
-    setOfflineDownload((prev) => {
-      if (!prev || !activeSource?.url) return null;
-      return prev.url === activeSource.url ? prev : null;
+    if (!offlineSupported || !activeSource?.url) {
+      setOfflineDownload(null);
+      return undefined;
+    }
+    let cancelled = false;
+    void listOfflineDownloads().then((items) => {
+      if (cancelled) return;
+      const match = items.find((item) => item.url === activeSource.url) ?? null;
+      setOfflineDownload(match);
     });
-  }, [activeSource?.url]);
+    return () => {
+      cancelled = true;
+    };
+  }, [offlineSupported, activeSource?.url]);
 
   // Automatic native pre-download for remote HTTP(S) streams on Android APK (Mobile & TV)
   useEffect(() => {
@@ -592,20 +611,6 @@ export function CineStreamPlayer({
     }
   }, [sources]);
 
-  useEffect(() => {
-    if (
-      initialPositionSeconds > 3 &&
-      !resumedOnceRef.current &&
-      pendingSeekTargetRef.current === null &&
-      pendingResumeTimeRef.current === null
-    ) {
-      const cur = videoRef.current?.currentTime ?? 0;
-      if (!Number.isFinite(cur) || cur <= 3) {
-        pendingSeekTargetRef.current = initialPositionSeconds;
-      }
-    }
-  }, [initialPositionSeconds]);
-
   // Background probe: starts playback immediately on source 0 and tests remaining sources in background,
   // removing broken ones from the selectable list so the user only switches between working sources.
   useEffect(() => {
@@ -733,8 +738,25 @@ export function CineStreamPlayer({
 
   useEffect(() => {
     const handleVisibility = () => {
+      const video = videoRef.current;
       if (document.visibilityState === 'hidden') {
+        if (video && Number.isFinite(video.currentTime) && video.currentTime > 3) {
+          lastKnownPosRef.current = video.currentTime;
+        }
         emitProgressNow();
+      } else if (document.visibilityState === 'visible') {
+        if (
+          video &&
+          Number.isFinite(video.currentTime) &&
+          video.currentTime < 3 &&
+          lastKnownPosRef.current > 3
+        ) {
+          try {
+            video.currentTime = lastKnownPosRef.current;
+          } catch {
+            pendingSeekTargetRef.current = lastKnownPosRef.current;
+          }
+        }
       }
     };
     const handlePageExit = () => {
@@ -790,6 +812,7 @@ export function CineStreamPlayer({
         setActiveSourceIndex(nextIdx);
       } else {
         isChangingEpisodeRef.current = false;
+        setIsChangingEpisode(false);
         setPlayerError(`${reason} Nenhuma outra fonte direta compatível disponível.`);
       }
     },
@@ -853,6 +876,9 @@ export function CineStreamPlayer({
     },
     [activeSourceIndex, currentTime, emitProgressNow, tryFallbackSource],
   );
+
+  const handleMediaErrorOrReconnectRef = useRef(handleMediaErrorOrReconnect);
+  handleMediaErrorOrReconnectRef.current = handleMediaErrorOrReconnect;
 
   const handleSelectSourceIndex = useCallback(
     (nextIdx: number) => {
@@ -932,7 +958,7 @@ export function CineStreamPlayer({
         },
         onFatalError: (msg) => {
           cleanupEngines();
-          handleMediaErrorOrReconnect(msg);
+          handleMediaErrorOrReconnectRef.current(msg);
         },
       });
 
@@ -956,7 +982,7 @@ export function CineStreamPlayer({
         },
         onFatalError: (msg) => {
           cleanupEngines();
-          handleMediaErrorOrReconnect(msg);
+          handleMediaErrorOrReconnectRef.current(msg);
         },
       });
 
@@ -967,7 +993,7 @@ export function CineStreamPlayer({
     }
 
     return undefined;
-  }, [activeSource, sourceReloadNonce, handleMediaErrorOrReconnect]);
+  }, [activeSource, sourceReloadNonce]);
 
   const subtitleTrackKeys = useMemo(
     () => (activeSource ? buildSubtitleTrackKeys(activeSource.subtitleTracks) : []),
@@ -1009,7 +1035,9 @@ export function CineStreamPlayer({
         externalSubs.map(async ({ sub, key }) => {
           if (!sub.url) return;
           try {
-            const loaded = await loadSubtitleTrack(sub.url, apiBaseUrl, controller.signal);
+            const loaded = await loadSubtitleTrack(sub.url, apiBaseUrl, controller.signal, {
+              fallbackProxyOnError: true,
+            });
             if (cancelled) {
               if (loaded.blobUrl) URL.revokeObjectURL(loaded.blobUrl);
               return;
@@ -1182,6 +1210,24 @@ export function CineStreamPlayer({
     },
     [initialPositionSeconds],
   );
+
+  useEffect(() => {
+    if (
+      initialPositionSeconds > 3 &&
+      !resumedOnceRef.current &&
+      pendingSeekTargetRef.current === null &&
+      pendingResumeTimeRef.current === null
+    ) {
+      const video = videoRef.current;
+      const cur = video?.currentTime ?? 0;
+      if (!Number.isFinite(cur) || cur <= 3) {
+        pendingSeekTargetRef.current = initialPositionSeconds;
+        if (video && video.readyState >= 1) {
+          restorePlaybackPosition(video);
+        }
+      }
+    }
+  }, [initialPositionSeconds, restorePlaybackPosition]);
 
   const handleAudioSelectionChange = useCallback(
     (rawValue: string) => {
@@ -1466,21 +1512,34 @@ export function CineStreamPlayer({
     } else {
       setIsLandscapeLocked(false);
       if (nativeDlna?.setOrientation) {
-        await nativeDlna.setOrientation({ orientation: 'portrait' }).catch(() => {});
+        await nativeDlna.setOrientation({ orientation: 'auto' }).catch(() => {});
       }
-      if (orientationApi?.lock) {
-        await orientationApi
-          .lock('portrait')
-          .catch(() => orientationApi.unlock?.());
-      } else {
+      if (orientationApi?.unlock) {
         try {
-          orientationApi?.unlock?.();
+          orientationApi.unlock();
         } catch {
           // Ignore
         }
       }
     }
   }, [isFullscreen, isLandscapeLocked, toggleFullscreen]);
+
+  useEffect(() => {
+    return () => {
+      const win = window as unknown as {
+        ClaquetNativeApp?: { setScreenBrightness?: (v: number) => void };
+        Capacitor?: {
+          Plugins?: {
+            ClaquetDlna?: {
+              setOrientation?: (opts: { orientation: 'landscape' | 'portrait' | 'auto' }) => Promise<void>;
+            };
+          };
+        };
+      };
+      win.ClaquetNativeApp?.setScreenBrightness?.(-1);
+      win.Capacitor?.Plugins?.ClaquetDlna?.setOrientation?.({ orientation: 'auto' }).catch(() => {});
+    };
+  }, []);
 
   const handleMarkComplete = useCallback(() => {
     if (completedEmittedRef.current) return;
@@ -1493,7 +1552,7 @@ export function CineStreamPlayer({
 
   const iframeSrc = useMemo(() => {
     if (!activeSource || activeSource.format !== 'IFRAME') return '';
-    return activeSource.url;
+    return /^https?:\/\//i.test(activeSource.url) ? activeSource.url : '';
   }, [activeSource]);
 
   // Recebe eventos postMessage verificados por origem e contentWindow em players IFRAME (ex.: Vidora PLAYER_EVENT)
@@ -1721,7 +1780,7 @@ export function CineStreamPlayer({
         const posSec = Math.max(0, (res.positionMs ?? 0) / 1000);
         const durSec = Math.max(0, (res.durationMs ?? 0) / 1000);
 
-        if (res.returnedProgress || posSec > 0 || res.completed) {
+        if ((res.returnedProgress || res.completed) && !res.error) {
           if (posSec > 0) {
             setCurrentTime(posSec);
           }
@@ -1734,8 +1793,9 @@ export function CineStreamPlayer({
               pendingSeekTargetRef.current = posSec;
             }
           }
+          const effectiveDur = durSec || duration;
           if (posSec > 0 || res.completed) {
-            onProgress?.(res.completed && durSec > 0 ? durSec : posSec, durSec, {
+            onProgress?.(res.completed && effectiveDur > 0 ? effectiveDur : posSec, effectiveDur, {
               platform: detectPlaybackPlatform(),
               watchedAt: new Date().toISOString(),
               force: true,
@@ -1747,7 +1807,7 @@ export function CineStreamPlayer({
               void evictNativePreDownload(activeSource.url);
             }
             void clearSharedHlsRollingCache();
-            onPlaybackComplete?.(durSec || posSec, {
+            onPlaybackComplete?.(effectiveDur || posSec, {
               platform: detectPlaybackPlatform(),
               watchedAt: new Date().toISOString(),
             });
@@ -2216,7 +2276,8 @@ export function CineStreamPlayer({
                   if (
                     lastTouchTapRef.current &&
                     lastTouchTapRef.current.side === side &&
-                    now - lastTouchTapRef.current.time < 320
+                    now - lastTouchTapRef.current.time < 320 &&
+                    Math.hypot(t.clientX - lastTouchTapRef.current.x, t.clientY - lastTouchTapRef.current.y) < 15
                   ) {
                     lastTouchTapRef.current = null;
                     suppressClickUntilRef.current = now + 350;
@@ -2225,7 +2286,7 @@ export function CineStreamPlayer({
                     if (tapSeekTimerRef.current) window.clearTimeout(tapSeekTimerRef.current);
                     tapSeekTimerRef.current = window.setTimeout(() => setTapSeekBadge(null), 750);
                   } else {
-                    lastTouchTapRef.current = { time: now, side };
+                    lastTouchTapRef.current = { time: now, side, x: t.clientX, y: t.clientY };
                   }
                 }
               }
@@ -3086,6 +3147,7 @@ export function CineStreamPlayer({
             streamUrl={activeSource.url}
             format={activeSource.format}
             subtitleUrl={activeSubtitleHttpUrl}
+            posterUrl={posterUrl}
             currentTimeSeconds={currentTime}
             durationSeconds={duration}
             castMeta={castMeta}
@@ -3141,7 +3203,7 @@ export function CineStreamPlayer({
             Ativo: <strong className="text-white">{getEngineDisplayLabel(activeEngine)}</strong>
           </p>
 
-          {isAndroidPlatform ? (
+          {hasNativeAndroidBridge ? (
             <div className="space-y-2">
               <button
                 type="button"

@@ -17,6 +17,7 @@ import type { AppEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { ClerkTokenVerifierService } from '../auth/clerk-token-verifier.service';
+import { roomCodeParamSchema } from './coop.dto';
 
 @WebSocketGateway({
   namespace: '/coop',
@@ -177,8 +178,32 @@ export class CoopGateway
     }
   }
 
-  handleDisconnect(): void {
+  private readonly socketRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+  private checkSocketRateLimit(socketId: string): boolean {
+    const now = Date.now();
+    if (this.socketRateBuckets.size > 1000) {
+      for (const [key, bucket] of this.socketRateBuckets.entries()) {
+        if (bucket.resetAt <= now) {
+          this.socketRateBuckets.delete(key);
+        }
+      }
+    }
+    const existing = this.socketRateBuckets.get(socketId);
+    if (!existing || existing.resetAt <= now) {
+      this.socketRateBuckets.set(socketId, { count: 1, resetAt: now + 10_000 });
+      return true;
+    }
+    if (existing.count >= 15) {
+      return false;
+    }
+    existing.count += 1;
+    return true;
+  }
+
+  handleDisconnect(client: Socket): void {
     // RF166: Desconexão de socket NÃO altera CoopParticipant.leftAt.
+    this.socketRateBuckets.delete(client.id);
   }
 
   @SubscribeMessage('join_room')
@@ -186,15 +211,19 @@ export class CoopGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() body: { code?: string },
   ) {
+    if (!this.checkSocketRateLimit(client.id)) {
+      return { ok: false, error: 'Muitas requisições no socket. Aguarde alguns segundos.' };
+    }
     const userId = await this.assertAuthenticatedSocket(client);
     if (!userId) {
       return { ok: false, error: 'Não autenticado ou token expirado.' };
     }
 
-    const code = typeof body?.code === 'string' ? body.code.trim().toUpperCase() : '';
-    if (!code) {
-      return { ok: false, error: 'Código da sala ausente.' };
+    const parsedCode = roomCodeParamSchema.safeParse(body?.code);
+    if (!parsedCode.success) {
+      return { ok: false, error: 'Código da sala inválido.' };
     }
+    const code = parsedCode.data;
 
     const room = await this.prisma.coopRoom.findUnique({
       where: { code },
@@ -235,15 +264,18 @@ export class CoopGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() body: { code?: string },
   ) {
+    if (!this.checkSocketRateLimit(client.id)) {
+      return { ok: false, error: 'Muitas requisições no socket. Aguarde alguns segundos.' };
+    }
     const userId = await this.assertAuthenticatedSocket(client);
     if (!userId) {
       return { ok: false, error: 'Não autenticado ou token expirado.' };
     }
-    const code = typeof body?.code === 'string' ? body.code.trim().toUpperCase() : '';
-    if (!code) {
-      return { ok: false, error: 'Código da sala ausente.' };
+    const parsedCode = roomCodeParamSchema.safeParse(body?.code);
+    if (!parsedCode.success) {
+      return { ok: false, error: 'Código da sala inválido.' };
     }
-    const channel = `coop:${code}`;
+    const channel = `coop:${parsedCode.data}`;
     await client.leave(channel);
     return { ok: true, room: channel };
   }

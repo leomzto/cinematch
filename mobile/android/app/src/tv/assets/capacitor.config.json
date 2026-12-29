@@ -7,7 +7,6 @@
     "androidScheme": "https",
     "allowNavigation": [
       "cinematch-azure.vercel.app",
-      "*.vercel.app",
       "*.youtube.com",
       "*.youtube-nocookie.com"
     ]

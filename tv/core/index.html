@@ -19,17 +19,12 @@
         color: #ffffff;
         font-family: 'Manrope', 'Segoe UI', Arial, sans-serif;
       }
+      [data-avplay-active="true"],
+      [data-avplay-active="true"] body,
+      [data-avplay-active="true"] #root {
+        background-color: transparent !important;
+      }
     </style>
-    <script>
-      (function () {
-        if (typeof window !== 'undefined' && typeof window.tizen !== 'undefined') {
-          var s = document.createElement('script');
-          s.src = '$WEBAPIS/webapis/webapis.js';
-          s.async = false;
-          document.head.appendChild(s);
-        }
-      })();
-    </script>
   </head>
   <body class="bg-[#09090B] text-white antialiased">
     <div id="root"></div>

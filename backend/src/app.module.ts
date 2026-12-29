@@ -47,6 +47,35 @@ import { CinestreamModule } from './modules/cinestream/cinestream.module';
       useFactory: (config: ConfigService<AppEnv, true>) => ({
         pinoHttp: {
           level: config.get('LOG_LEVEL', { infer: true }),
+          serializers: {
+            req(req: { id?: unknown; method?: string; url?: string }) {
+              let safeUrl = req.url;
+              if (typeof safeUrl === 'string' && safeUrl.includes('?')) {
+                const [pathPart, queryPart] = safeUrl.split('?', 2);
+                const params = new URLSearchParams(queryPart);
+                for (const sensitiveKey of [
+                  'deviceSecret',
+                  'token',
+                  'tvToken',
+                  'secret',
+                  'apiKey',
+                  'apikey',
+                  'password',
+                  'code',
+                ]) {
+                  if (params.has(sensitiveKey)) {
+                    params.set(sensitiveKey, '[REDACTED]');
+                  }
+                }
+                safeUrl = `${pathPart}?${params.toString()}`;
+              }
+              return {
+                id: req.id,
+                method: req.method,
+                url: safeUrl,
+              };
+            },
+          },
           redact: {
             paths: [
               'req.headers.authorization',

@@ -54,7 +54,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('cinematch:theme');if(t==='LIGHT'||t==='DARK'||t==='SYSTEM'){document.documentElement.setAttribute('data-theme',t.toLowerCase());}}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('cinematch:theme');if(t==='LIGHT'||t==='DARK'||t==='SYSTEM'){document.documentElement.setAttribute('data-theme',t.toLowerCase());}var pb=localStorage.getItem('claquet:pure-black')||localStorage.getItem('cinematch:pure-black');if(pb==='true'||pb==='1'){document.documentElement.setAttribute('data-pure-black','true');}}catch(e){}})();`,
           }}
         />
       </head>

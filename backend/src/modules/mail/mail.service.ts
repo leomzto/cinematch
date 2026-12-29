@@ -593,16 +593,29 @@ export class MailService {
     userId?: string | null;
     dedupeKey?: string;
   }): Promise<MailSendResult> {
-    const state = await this.resolveUserNotificationState(params.userId, undefined, undefined);
+    const normalizedEmail = params.recipientEmail.trim().toLowerCase();
+    const recipient = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: {
+        id: true,
+        emailNotificationsEnabled: true,
+        emailUnsubscribeToken: true,
+      },
+    });
+    const state = await this.resolveUserNotificationState(
+      recipient?.id ?? null,
+      recipient?.emailNotificationsEnabled,
+      recipient?.emailUnsubscribeToken,
+    );
     const appUrl = this.getAppUrl();
     const unsubscribeUrl = buildUnsubscribeUrl(appUrl, state.unsubscribeToken);
 
     return this.dispatchEmail({
       template: 'COOP_INVITE',
       recipientEmail: params.recipientEmail,
-      userId: params.userId ?? null,
+      userId: recipient?.id ?? null,
       dedupeKey: params.dedupeKey,
-      respectOptOut: Boolean(params.userId),
+      respectOptOut: Boolean(recipient),
       emailNotificationsEnabled: state.enabled,
       metadata: {
         roomCode: params.roomCode,

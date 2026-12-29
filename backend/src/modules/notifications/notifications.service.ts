@@ -96,6 +96,7 @@ export class NotificationsService {
   async listNotifications(userId: string, query: ListNotificationsQueryDto) {
     const where: Prisma.NotificationWhereInput = {
       userId,
+      deletedAt: null,
       ...(query.unreadOnly ? { readAt: null } : {}),
       ...(query.category ? { category: query.category } : {}),
     };
@@ -104,7 +105,7 @@ export class NotificationsService {
 
     const [total, unreadCount, rows] = await Promise.all([
       this.prisma.notification.count({ where }),
-      this.prisma.notification.count({ where: { userId, readAt: null } }),
+      this.prisma.notification.count({ where: { userId, deletedAt: null, readAt: null } }),
       this.prisma.notification.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -124,14 +125,14 @@ export class NotificationsService {
 
   async getUnreadCount(userId: string) {
     const unreadCount = await this.prisma.notification.count({
-      where: { userId, readAt: null },
+      where: { userId, deletedAt: null, readAt: null },
     });
     return { unreadCount };
   }
 
   async markRead(userId: string, notificationId: string) {
     const existing = await this.prisma.notification.findFirst({
-      where: { id: notificationId, userId },
+      where: { id: notificationId, userId, deletedAt: null },
       select: { id: true, readAt: true },
     });
     if (!existing) {
@@ -155,7 +156,7 @@ export class NotificationsService {
 
   async markAllRead(userId: string) {
     const res = await this.prisma.notification.updateMany({
-      where: { userId, readAt: null },
+      where: { userId, deletedAt: null, readAt: null },
       data: { readAt: new Date() },
     });
     return {
@@ -166,15 +167,16 @@ export class NotificationsService {
 
   async deleteNotification(userId: string, notificationId: string) {
     const existing = await this.prisma.notification.findFirst({
-      where: { id: notificationId, userId },
+      where: { id: notificationId, userId, deletedAt: null },
       select: { id: true },
     });
     if (!existing) {
       throw new NotFoundException('Notificação não encontrada.');
     }
 
-    await this.prisma.notification.delete({
+    await this.prisma.notification.update({
       where: { id: notificationId },
+      data: { deletedAt: new Date() },
     });
 
     return {
@@ -271,34 +273,47 @@ export class NotificationsService {
           },
         },
       }),
-      this.prisma.userSeries.findMany({
-        where: { userId, status: { not: 'ABANDONED' } },
-        include: {
-          series: {
+      this.prisma.userSeries
+        .findMany({
+          where: { userId, status: { not: 'ABANDONED' } },
+          select: { seriesId: true, createdAt: true },
+        })
+        .then(async (baseRows) => {
+          if (baseRows.length === 0) return [];
+          const earliestCreatedAt = baseRows.reduce(
+            (min, r) => (r.createdAt < min ? r.createdAt : min),
+            baseRows[0].createdAt,
+          );
+          return this.prisma.userSeries.findMany({
+            where: { userId, status: { not: 'ABANDONED' } },
             include: {
-              content: { include: { translations: true } },
-              seasons: {
+              series: {
                 include: {
-                  episodes: {
-                    where: {
-                      airDate: {
-                        not: null,
-                        lte: endOfTodayUtc,
+                  content: { include: { translations: true } },
+                  seasons: {
+                    include: {
+                      episodes: {
+                        where: {
+                          airDate: {
+                            not: null,
+                            gte: earliestCreatedAt,
+                            lte: endOfTodayUtc,
+                          },
+                        },
+                        select: {
+                          id: true,
+                          episodeNumber: true,
+                          name: true,
+                          airDate: true,
+                        },
                       },
-                    },
-                    select: {
-                      id: true,
-                      episodeNumber: true,
-                      name: true,
-                      airDate: true,
                     },
                   },
                 },
               },
             },
-          },
-        },
-      }),
+          });
+        }),
     ]);
 
     const lang = settings?.languageContent ?? 'pt-BR';

@@ -934,4 +934,31 @@ describe('P0.1 e P0.2 — Claquet TV+ Navegação e Busca sem IME', () => {
 
     expect(timeVal).toBe(325);
   });
+
+  it('P0.1: Backspace in TVSearchView works in left pane and closes genrePickerOpen restoring focus', () => {
+    render(
+      <TVSearchView
+        genres={[{ id: 28, name: 'Ação' }]}
+        watchlistIds={new Set()}
+        initialSuggestions={[]}
+        onSelectItem={vi.fn()}
+      />,
+    );
+
+    const btnM = screen.getByRole('button', { name: 'M' });
+    btnM.focus();
+    fireEvent.click(btnM);
+    const visor = screen.getByLabelText('Texto da busca');
+    expect(visor).toHaveTextContent('M');
+
+    fireEvent.keyDown(btnM, { key: 'Backspace' });
+    expect(visor).toHaveTextContent('Selecione as letras abaixo...');
+
+    const genreBtn = screen.getByRole('button', { name: /Gênero:/i });
+    fireEvent.click(genreBtn);
+    expect(screen.getByRole('button', { name: 'Todos os gêneros' })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Backspace' });
+    expect(screen.queryByRole('button', { name: 'Todos os gêneros' })).not.toBeInTheDocument();
+  });
 });
