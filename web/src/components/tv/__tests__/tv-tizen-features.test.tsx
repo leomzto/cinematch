@@ -586,4 +586,150 @@ describe('Tizen / TVPlayerOverlay & TVSearchView Features', () => {
       window.removeEventListener('keydown', parentSpy);
     }
   });
+
+  it('displays "Termina às HH:MM" in HUD when duration > 0', () => {
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Duração"
+        sources={sampleSources}
+        preferences={DEFAULT_TV_PREFERENCES}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('tv-ends-at')).not.toBeInTheDocument();
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'duration', { configurable: true, value: 3600 });
+    Object.defineProperty(video, 'currentTime', { configurable: true, value: 600 });
+    act(() => {
+      fireEvent.loadedMetadata(video);
+      fireEvent.timeUpdate(video);
+    });
+
+    const endsAt = screen.getByTestId('tv-ends-at');
+    expect(endsAt).toHaveTextContent(/^Termina às \d{2}:\d{2}$/);
+  });
+
+  it('configures subtitle background opacity (Sem fundo / Médio / Sólido) and applies to overlay', async () => {
+    const srtPayload = '1\n00:00:01,000 --> 00:00:10,000\nLegenda Teste\n';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      text: async () => srtPayload,
+    } as Response);
+
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Legenda"
+        sources={[
+          {
+            ...sampleSources[0],
+            subtitleTracks: [
+              {
+                code: 'pt-BR',
+                label: 'Português (BR)',
+                url: 'https://subs.example.com/sub-bg.srt',
+                format: 'srt',
+                isDefault: true,
+              },
+            ],
+          },
+        ]}
+        preferences={{ ...DEFAULT_TV_PREFERENCES, subtitleLanguage: 'pt-BR' }}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'currentTime', { configurable: true, value: 3 });
+    Object.defineProperty(video, 'duration', { configurable: true, value: 120 });
+
+    await waitFor(() => {
+      act(() => {
+        fireEvent.timeUpdate(video);
+      });
+      expect(container.querySelector('[data-tv-subtitle-overlay="true"]')).toBeInTheDocument();
+    });
+
+    const getOverlayBox = () =>
+      container.querySelector('[data-tv-subtitle-overlay="true"] > div') as HTMLElement;
+
+    expect(getOverlayBox().className).toContain('bg-black/60');
+
+    fireEvent.click(screen.getByRole('button', { name: /Legendas/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sem fundo' }));
+    expect(getOverlayBox().className).toContain('bg-transparent');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sólido' }));
+    expect(getOverlayBox().className).toContain('bg-black/90');
+  });
+
+  it('activates temporary PT-BR subtitle for 15s on rewind when "O Que Ele Disse?" is active and subtitles are off', async () => {
+    const srtPayload = '1\n00:00:01,000 --> 00:01:00,000\nO que ele disse agora\n';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      text: async () => srtPayload,
+    } as Response);
+
+    const { container } = render(
+      <TVPlayerOverlay
+        title="Filme Rewind"
+        sources={[
+          {
+            ...sampleSources[0],
+            subtitleTracks: [
+              {
+                code: 'pt-BR',
+                label: 'Português (BR)',
+                url: 'https://subs.example.com/what.srt',
+                format: 'srt',
+              },
+            ],
+          },
+        ]}
+        preferences={{ ...DEFAULT_TV_PREFERENCES, subtitleLanguage: 'off' }}
+        screensaverBackdrops={[]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://subs.example.com/what.srt',
+        expect.any(Object),
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    vi.useFakeTimers();
+
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 30 });
+    Object.defineProperty(video, 'duration', { configurable: true, value: 120 });
+
+    // Enable "O Que Ele Disse?" in subtitle drawer while subtitles remain off
+    fireEvent.click(screen.getByRole('button', { name: /Legendas/i }));
+    fireEvent.click(screen.getByTestId('tv-what-did-he-say-toggle'));
+
+    // Rewind 15s
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar 15 segundos' }));
+    act(() => {
+      fireEvent.timeUpdate(video);
+    });
+
+    expect(container.querySelector('[data-tv-subtitle-overlay="true"]')).toHaveTextContent(
+      'O que ele disse agora',
+    );
+
+    // After 15s, temporary subtitle hides
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(container.querySelector('[data-tv-subtitle-overlay="true"]')).not.toBeInTheDocument();
+  });
 });

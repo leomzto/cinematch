@@ -11,6 +11,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Download,
   Edit3,
   History,
   LayoutGrid,
@@ -22,7 +23,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { formatEpisodeCode } from '@claquet/shared';
+import { escapeCsvField, formatEpisodeCode } from '@claquet/shared';
 import { AddWatchLogModal } from '@/components/library/AddWatchLogModal';
 import { ImportHistoryModal } from '@/components/library/ImportHistoryModal';
 import { AlertBanner } from '@/components/ui/AlertBanner';
@@ -669,6 +670,37 @@ export default function HistoricoPage() {
     ? statsOverview.yearTotals.watchedMovies + statsOverview.yearTotals.watchedSeries
     : timelineTotal;
 
+  function handleExportDiaryCsv() {
+    if (typeof document === 'undefined') return;
+    const headers = ['data', 'título', 'tipo', 'nota', 'comentário'];
+    const rows = diaryItems.map((entry) => {
+      const dateValue = entry.entryDate ? entry.entryDate.slice(0, 10) : '';
+      const titleValue = entry.content?.title ?? 'Sem título';
+      const typeValue =
+        entry.content?.type === 'MOVIE'
+          ? 'Filme'
+          : entry.content?.type === 'SERIES'
+            ? 'Série'
+            : '';
+      const ratingValue =
+        entry.content?.userState?.effectiveRating ?? entry.content?.userState?.rating ?? '';
+      const commentValue = entry.body ?? '';
+      return [dateValue, titleValue, typeValue, ratingValue, commentValue]
+        .map(escapeCsvField)
+        .join(',');
+    });
+    const csvContent = `\uFEFF${[headers.map(escapeCsvField).join(','), ...rows].join('\r\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'claquet-diario.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return (
     <div className="space-y-7">
       <PageHeader
@@ -683,6 +715,14 @@ export default function HistoricoPage() {
             >
               Ver Estatísticas
             </Link>
+            <Button
+              variant="secondary"
+              onClick={handleExportDiaryCsv}
+              className="h-[40px] px-3.5 text-[12px]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Exportar Diário (CSV)
+            </Button>
             <Button
               variant="secondary"
               onClick={() => setImportModalOpen(true)}

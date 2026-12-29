@@ -246,11 +246,13 @@ describe('HomePage & Navegação Pública', () => {
 
     const authNav = screen.getByRole('navigation', { name: 'Navegação principal' });
     expect(authNav).toHaveTextContent('Meu cinema');
-    expect(authNav).toHaveTextContent('Descoberta');
-    expect(authNav).toHaveTextContent('Minha coleção');
-    expect(authNav).toHaveTextContent('Watchlist');
+    expect(authNav).toHaveTextContent('Claquet TV+');
+    expect(authNav).toHaveTextContent('Explorar');
+    expect(authNav).toHaveTextContent('Minha Lista');
+    expect(authNav).toHaveTextContent('Séries');
     expect(authNav).toHaveTextContent('Claquet Match');
-    expect(authNav).toHaveTextContent('Mais recursos');
+    expect(authNav).toHaveTextContent('Downloads');
+    expect(authNav).toHaveTextContent('Mais ferramentas');
   });
 
   it('RadarCarousel exibe múltiplos alertas com setas de navegação e indicadores', async () => {

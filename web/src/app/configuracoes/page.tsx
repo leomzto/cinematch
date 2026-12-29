@@ -393,6 +393,7 @@ export default function ConfiguracoesPage() {
   const [resetConfirmText, setResetConfirmText] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+  const [faqSectionOpen, setFaqSectionOpen] = useState(false);
 
   // Native Android version & update checker state
   const [nativeVersionLabel, setNativeVersionLabel] = useState<string | null>(null);
@@ -1144,6 +1145,38 @@ export default function ConfiguracoesPage() {
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       {feedback ? <AlertBanner variant="success" message={feedback} /> : null}
+
+      {/* Barra de navegação rápida por abas/seções no topo */}
+      <nav
+        aria-label="Navegação rápida por seções"
+        className="flex flex-wrap items-center gap-1.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-elevated)] p-2"
+      >
+        {categoryLinks.map((cat) => {
+          const Icon = cat.icon;
+          const selected = activeCategory === cat.id;
+          return (
+            <button
+              key={`top-${cat.id}`}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => jumpToCategory(cat.id, cat.anchor)}
+              className={`inline-flex h-9 items-center gap-2 rounded-[8px] px-3 text-xs font-semibold transition-colors ${
+                selected
+                  ? 'bg-[var(--primary-tint)] text-[var(--text)]'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <Icon
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  selected ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{cat.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       <div className="grid gap-8 lg:grid-cols-[240px_1fr] lg:items-start">
         {/* Navegação lateral em desktop + barra rolável responsiva em mobile/tablet */}
@@ -3070,39 +3103,53 @@ export default function ConfiguracoesPage() {
                 </div>
               </div>
 
-              {/* FAQ rápido colapsável */}
+              {/* FAQ rápido colapsável (recolhido por padrão) */}
               <div className="space-y-2">
-                <p className="eyebrow">PERGUNTAS FREQUENTES</p>
-                <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/30">
-                  {FAQ_ITEMS.map((item) => {
-                    const isOpen = openFaqId === item.id;
-                    return (
-                      <div key={item.id}>
-                        <button
-                          type="button"
-                          aria-expanded={isOpen}
-                          onClick={() => setOpenFaqId((prev) => (prev === item.id ? null : item.id))}
-                          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs font-semibold text-[var(--text)] hover:bg-[var(--bg-hover)]"
-                        >
-                          <span className="flex items-center gap-2">
-                            <HelpCircle className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
-                            <span>{item.question}</span>
-                          </span>
+                <button
+                  type="button"
+                  aria-expanded={faqSectionOpen}
+                  onClick={() => setFaqSectionOpen((prev) => !prev)}
+                  className="flex w-full items-center justify-between rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/30 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                >
+                  <span className="eyebrow">PERGUNTAS FREQUENTES</span>
+                  {faqSectionOpen ? (
+                    <ChevronUp className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                  )}
+                </button>
+                {faqSectionOpen ? (
+                  <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--bg-muted)]/30">
+                    {FAQ_ITEMS.map((item) => {
+                      const isOpen = openFaqId === item.id;
+                      return (
+                        <div key={item.id}>
+                          <button
+                            type="button"
+                            aria-expanded={isOpen}
+                            onClick={() => setOpenFaqId((prev) => (prev === item.id ? null : item.id))}
+                            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs font-semibold text-[var(--text)] hover:bg-[var(--bg-hover)]"
+                          >
+                            <span className="flex items-center gap-2">
+                              <HelpCircle className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+                              <span>{item.question}</span>
+                            </span>
+                            {isOpen ? (
+                              <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                            )}
+                          </button>
                           {isOpen ? (
-                            <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                          )}
-                        </button>
-                        {isOpen ? (
-                          <p className="border-t border-[var(--border-subtle)] px-4 py-3 text-xs leading-relaxed text-[var(--text-muted)]">
-                            {item.answer}
-                          </p>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
+                            <p className="border-t border-[var(--border-subtle)] px-4 py-3 text-xs leading-relaxed text-[var(--text-muted)]">
+                              {item.answer}
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </div>
 
               {/* Links legais */}

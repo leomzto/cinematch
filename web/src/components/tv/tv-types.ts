@@ -1,7 +1,7 @@
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
 import { CLAQUET_STREAMING_CATALOG_SERVICES } from '@/lib/streaming-providers';
 
-export const CLAQUET_APP_VERSION = 'v1.10.44';
+export const CLAQUET_APP_VERSION = 'v1.10.45';
 
 export type TVSection = 'home' | 'movies' | 'series' | 'watchlist' | 'search' | 'profile' | 'settings';
 
@@ -13,6 +13,10 @@ export interface TVPreferences {
   subtitleLanguage: 'pt-BR' | 'en' | 'off';
   subtitleSize?: 'sm' | 'md' | 'lg';
   subtitleOffsetSec?: number;
+  subtitleBgOpacity?: 'none' | 'medium' | 'solid';
+  whatDidTheySayEnabled?: boolean;
+  secondarySubtitleLanguage?: 'off' | 'en' | 'pt-BR';
+  autoSkipIntro?: boolean;
   autoplayNextEpisode: boolean;
   skipIntroSeconds: number;
   cardDensity: 'comfortable' | 'compact';
@@ -31,6 +35,10 @@ export const DEFAULT_TV_PREFERENCES: TVPreferences = {
   subtitleLanguage: 'pt-BR',
   subtitleSize: 'md',
   subtitleOffsetSec: 0,
+  subtitleBgOpacity: 'medium',
+  whatDidTheySayEnabled: true,
+  secondarySubtitleLanguage: 'off',
+  autoSkipIntro: false,
   autoplayNextEpisode: true,
   skipIntroSeconds: 85,
   cardDensity: 'comfortable',

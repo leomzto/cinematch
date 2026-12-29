@@ -14,6 +14,8 @@ export interface SubtitleSettings {
   edgeStyle: SubtitleEdgeStyle;
   delaySeconds: number;
   position: SubtitlePosition;
+  whatDidTheySayEnabled: boolean;
+  secondarySubtitleLanguage: string;
 }
 
 export interface SubtitleCue {
@@ -30,6 +32,8 @@ export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = {
   edgeStyle: 'shadow',
   delaySeconds: 0,
   position: 'bottom',
+  whatDidTheySayEnabled: false,
+  secondarySubtitleLanguage: 'off',
 };
 
 const STORAGE_KEY = 'claquet:subtitle-settings:v1';
@@ -82,6 +86,15 @@ export function loadSubtitleSettings(): SubtitleSettings {
         parsed.position === 'top'
           ? parsed.position
           : DEFAULT_SUBTITLE_SETTINGS.position,
+      whatDidTheySayEnabled:
+        typeof parsed.whatDidTheySayEnabled === 'boolean'
+          ? parsed.whatDidTheySayEnabled
+          : DEFAULT_SUBTITLE_SETTINGS.whatDidTheySayEnabled,
+      secondarySubtitleLanguage:
+        typeof parsed.secondarySubtitleLanguage === 'string' &&
+        parsed.secondarySubtitleLanguage.trim().length > 0
+          ? parsed.secondarySubtitleLanguage
+          : DEFAULT_SUBTITLE_SETTINGS.secondarySubtitleLanguage,
     };
   } catch {
     return DEFAULT_SUBTITLE_SETTINGS;

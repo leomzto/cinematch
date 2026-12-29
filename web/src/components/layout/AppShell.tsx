@@ -72,26 +72,23 @@ const PUBLIC_NAV_ITEMS = [
 const SPACE_NAV_ITEMS = [
   { label: 'Meu cinema', href: '/', icon: Home },
   { label: 'Claquet TV+', href: '/stream', icon: Tv },
+  { label: 'Explorar', href: '/descoberta', icon: Compass },
+  { label: 'Minha Lista', href: '/biblioteca', icon: Library },
+  { label: 'Séries', href: '/series', icon: Tv },
+  { label: 'Claquet Match', href: '/coop', icon: Users },
   { label: 'Downloads', href: '/downloads', icon: Download },
-  { label: 'Descoberta', href: '/descoberta', icon: Compass },
-  { label: 'Minha coleção', href: '/biblioteca', icon: Library },
-  { label: 'Watchlist', href: '/watchlist', icon: Bookmark },
 ] as const;
 
-const EXPLORE_NAV_ITEMS = [
+const MORE_NAV_ITEMS = [
   { label: 'Tendências', href: '/tendencias', icon: Flame },
   { label: 'Lançamentos', href: '/calendario', icon: CalendarDays },
   { label: 'Recomendações', href: '/recomendacoes', icon: Sparkles },
   { label: 'Histórico', href: '/historico', icon: Clock },
-  { label: 'Séries', href: '/series', icon: Tv },
-  { label: 'Claquet Match', href: '/coop', icon: Users },
-  { label: 'Perfil de Gosto', href: '/perfil/gosto', icon: SlidersHorizontal },
-] as const;
-
-const MORE_NAV_ITEMS = [
   { label: 'Coleções', href: '/colecoes', icon: FolderHeart },
   { label: 'Sorteio Watchlist', href: '/sorteio', icon: Dices },
   { label: 'Estatísticas', href: '/estatisticas', icon: BarChart3 },
+  { label: 'Perfil de Gosto', href: '/perfil/gosto', icon: SlidersHorizontal },
+  { label: 'Watchlist', href: '/watchlist', icon: Bookmark },
 ] as const;
 
 const MOBILE_DOCK_ITEM_MAP: Record<
@@ -639,50 +636,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       />
                       <span>{label}</span>
                     </span>
-                    {href === '/watchlist' && watchlistCount !== null ? (
-                      <span className="rounded-full bg-[var(--bg)]/60 px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                        {watchlistCount}
-                      </span>
-                    ) : null}
                   </Link>
                 );
               })}
             </div>
 
             <div className="space-y-1">
-              <p className="px-3 text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                EXPLORE MAIS
-              </p>
-              {EXPLORE_NAV_ITEMS.map(({ label, href, icon: Icon }) => {
-                const active = isRouteActive(pathname, href);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    aria-current={active ? 'page' : undefined}
-                    className={`relative flex h-[40px] items-center gap-3 rounded-[10px] px-3 text-[12px] transition-colors ${
-                      active
-                        ? 'bg-[var(--bg-muted)] font-semibold text-[var(--text)]'
-                        : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
-                    }`}
-                  >
-                    {active ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-0 top-1/2 h-[20px] w-[3px] -translate-y-1/2 rounded-full bg-[var(--primary)]"
-                      />
-                    ) : null}
-                    <Icon
-                      className={`h-[17px] w-[17px] shrink-0 ${
-                        active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>{label}</span>
-                  </Link>
-                );
-              })}
-
               <button
                 type="button"
                 aria-expanded={moreMenuOpen}
@@ -693,7 +652,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     : 'font-medium text-[var(--text-muted)] hover:bg-[var(--bg-muted)]/60 hover:text-[var(--text)]'
                 }`}
               >
-                <span>Mais recursos</span>
+                <span>Mais ferramentas</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`}
                   aria-hidden="true"
@@ -724,7 +683,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                           />
                           <span>{label}</span>
                         </span>
-                        {(href as string) === '/notificacoes' && badgeText ? (
+                        {href === '/watchlist' && watchlistCount !== null ? (
+                          <span className="rounded-full bg-[var(--bg)]/60 px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                            {watchlistCount}
+                          </span>
+                        ) : (href as string) === '/notificacoes' && badgeText ? (
                           <span className="rounded-full bg-[var(--primary)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--primary-foreground)]">
                             {badgeText}
                           </span>
@@ -1096,7 +1059,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           {menuOpen ? (
             <div className="border-t border-[var(--border)] bg-[var(--bg-elevated)] px-5 py-4">
               <nav aria-label="Navegação móvel" className="grid grid-cols-2 gap-1.5">
-                {[...SPACE_NAV_ITEMS, ...EXPLORE_NAV_ITEMS, ...MORE_NAV_ITEMS, { label: 'Configurações', href: '/configuracoes', icon: Settings }].map(
+                {[...SPACE_NAV_ITEMS, ...MORE_NAV_ITEMS, { label: 'Configurações', href: '/configuracoes', icon: Settings }].map(
                   ({ label, href, icon: Icon }) => {
                     const active = isRouteActive(pathname, href);
                     return (

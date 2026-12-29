@@ -124,10 +124,12 @@ type FocusZone = 'seekbar' | 'buttons' | 'drawer';
 type DrawerType = 'none' | 'subtitles' | 'sources' | 'episodes' | 'cast' | 'player' | 'more';
 type SubtitleSize = 'small' | 'medium' | 'large';
 type SubtitleColor = 'white' | 'yellow';
+type SubtitleBg = 'none' | 'medium' | 'solid';
 type SleepTimerOption = 'off' | 15 | 30 | 60 | 'episode';
 type VideoZoomMode = 'original' | 'cover' | 'zoom110';
 
 const TV_ZOOM_STORAGE_KEY = 'claquet_tv_player_zoom';
+const TV_WHAT_DID_HE_SAY_STORAGE_KEY = 'claquet:tv:what-did-he-say:v1';
 
 const SEEK_COALESCE_MS = 450;
 const SEEK_HOLD_INITIAL_DELAY_MS = 260;
@@ -150,6 +152,15 @@ function formatTime(sec: number): string {
   const s = total % 60;
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function formatEndsAtTime(remainingSeconds: number): string {
+  const safeRemaining =
+    Number.isFinite(remainingSeconds) && remainingSeconds > 0 ? remainingSeconds : 0;
+  const endDate = new Date(Date.now() + safeRemaining * 1000);
+  const hh = String(endDate.getHours()).padStart(2, '0');
+  const mm = String(endDate.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 function clampTime(targetSeconds: number, durationSeconds: number): number {
@@ -399,6 +410,14 @@ const TVPlayerSeekBar = memo(
           <span className="rounded-lg bg-black/75 px-2.5 py-0.5 shadow-lg">
             {formatTime(displayedTime)} / {formatTime(duration)}
           </span>
+          {duration > 0 && (
+            <span
+              data-testid="tv-ends-at"
+              className="ml-2 rounded-lg bg-black/60 px-2.5 py-0.5 text-xs sm:text-sm font-semibold text-slate-300 shadow-lg"
+            >
+              Termina às {formatEndsAtTime(Math.max(0, duration - displayedTime))}
+            </span>
+          )}
         </div>
       </div>
     );
@@ -586,6 +605,25 @@ export function TVPlayerOverlay({
     }
     return 'white';
   });
+  const [subtitleBg, setSubtitleBg] = useState<SubtitleBg>(() => {
+    if (typeof window !== 'undefined' && window.localStorage.getItem('claquet:subtitle-settings:v1')) {
+      const saved = loadSubtitleSettings();
+      if (saved.background === 'none') return 'none';
+      if (saved.background === 'solid') return 'solid';
+    }
+    return 'medium';
+  });
+  const [whatDidHeSayEnabled, setWhatDidHeSayEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(TV_WHAT_DID_HE_SAY_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [whatDidHeSayTempActive, setWhatDidHeSayTempActive] = useState(false);
+  const [whatDidHeSayTrackIndex, setWhatDidHeSayTrackIndex] = useState(0);
+  const whatDidHeSayTimerRef = useRef<number | null>(null);
   const [subtitleDelaySeconds, setSubtitleDelaySeconds] = useState<number>(() => {
     if (typeof window !== 'undefined' && window.localStorage.getItem('claquet:subtitle-settings:v1')) {
       const saved = loadSubtitleSettings();
@@ -600,9 +638,38 @@ export function TVPlayerOverlay({
       ...current,
       size: subtitleSize === 'small' ? 'sm' : subtitleSize === 'large' ? 'lg' : 'md',
       color: subtitleColor === 'yellow' ? '#facc15' : '#ffffff',
+      background: subtitleBg === 'none' ? 'none' : subtitleBg === 'solid' ? 'solid' : 'semi',
       delaySeconds: subtitleDelaySeconds,
     });
-  }, [subtitleSize, subtitleColor, subtitleDelaySeconds]);
+  }, [subtitleSize, subtitleColor, subtitleBg, subtitleDelaySeconds]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(TV_WHAT_DID_HE_SAY_STORAGE_KEY, whatDidHeSayEnabled ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+  }, [whatDidHeSayEnabled]);
+
+  useEffect(() => {
+    if (subtitlesEnabled && whatDidHeSayTempActive) {
+      setWhatDidHeSayTempActive(false);
+      if (whatDidHeSayTimerRef.current !== null) {
+        window.clearTimeout(whatDidHeSayTimerRef.current);
+        whatDidHeSayTimerRef.current = null;
+      }
+    }
+  }, [subtitlesEnabled, whatDidHeSayTempActive]);
+
+  useEffect(() => {
+    return () => {
+      if (whatDidHeSayTimerRef.current !== null) {
+        window.clearTimeout(whatDidHeSayTimerRef.current);
+        whatDidHeSayTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const prevEpisodeKeyRef = useRef(`${currentSeasonNumber ?? 0}-${currentEpisodeNumber ?? 0}`);
   useEffect(() => {
@@ -845,9 +912,28 @@ export function TVPlayerOverlay({
     };
   }, [activeSource, reloadNonce]);
 
+  const triggerWhatDidHeSayIfNeeded = useCallback(() => {
+    if (subtitlesEnabled || !whatDidHeSayEnabled) return;
+    const tracks = activeSource?.subtitleTracks ?? [];
+    if (tracks.length === 0) return;
+    const ptIdx = tracks.findIndex(
+      (t) => /^(pt|por|pt-br)/i.test(t.code) || /portugu[eê]s|pt-br/i.test(t.label ?? ''),
+    );
+    setWhatDidHeSayTrackIndex(ptIdx >= 0 ? ptIdx : selectedSubtitleIndex);
+    setWhatDidHeSayTempActive(true);
+    if (whatDidHeSayTimerRef.current !== null) {
+      window.clearTimeout(whatDidHeSayTimerRef.current);
+    }
+    whatDidHeSayTimerRef.current = window.setTimeout(() => {
+      whatDidHeSayTimerRef.current = null;
+      setWhatDidHeSayTempActive(false);
+    }, 15000);
+  }, [subtitlesEnabled, whatDidHeSayEnabled, activeSource, selectedSubtitleIndex]);
+
   const refreshActiveSubtitleOverlay = useCallback(
     (timeSeconds: number) => {
-      if (!subtitlesEnabled) {
+      const effectiveSubtitlesEnabled = subtitlesEnabled || whatDidHeSayTempActive;
+      if (!effectiveSubtitlesEnabled) {
         if (lastSubtitleTextRef.current !== '') {
           lastSubtitleTextRef.current = '';
           setActiveSubtitleLines([]);
@@ -858,7 +944,8 @@ export function TVPlayerOverlay({
         }
         return;
       }
-      const cues = parsedSubtitleCues[selectedSubtitleIndex] ?? [];
+      const effectiveTrackIndex = subtitlesEnabled ? selectedSubtitleIndex : whatDidHeSayTrackIndex;
+      const cues = parsedSubtitleCues[effectiveTrackIndex] ?? [];
       if (cues.length === 0) {
         if (lastSubtitleTextRef.current !== '') {
           lastSubtitleTextRef.current = '';
@@ -873,7 +960,7 @@ export function TVPlayerOverlay({
         }
       }
 
-      if (secondarySubtitleIndex !== null && secondarySubtitleIndex !== selectedSubtitleIndex) {
+      if (subtitlesEnabled && secondarySubtitleIndex !== null && secondarySubtitleIndex !== selectedSubtitleIndex) {
         const secCues = parsedSubtitleCues[secondarySubtitleIndex] ?? [];
         const secLines =
           secCues.length > 0 ? getActiveSubtitleCues(secCues, timeSeconds, subtitleDelaySeconds) : [];
@@ -887,7 +974,15 @@ export function TVPlayerOverlay({
         setActiveSecondarySubtitleLines([]);
       }
     },
-    [subtitlesEnabled, parsedSubtitleCues, selectedSubtitleIndex, secondarySubtitleIndex, subtitleDelaySeconds],
+    [
+      subtitlesEnabled,
+      whatDidHeSayTempActive,
+      whatDidHeSayTrackIndex,
+      parsedSubtitleCues,
+      selectedSubtitleIndex,
+      secondarySubtitleIndex,
+      subtitleDelaySeconds,
+    ],
   );
 
   useEffect(() => {
@@ -2301,6 +2396,7 @@ export function TVPlayerOverlay({
         e.stopPropagation();
         clearPendingSeek();
         showHudTemporarily();
+        triggerWhatDidHeSayIfNeeded();
         seekBarRef.current?.seekBy(-10);
         return;
       }
@@ -2315,6 +2411,7 @@ export function TVPlayerOverlay({
         e.stopPropagation();
         clearPendingSeek();
         showHudTemporarily();
+        triggerWhatDidHeSayIfNeeded();
         seekBarRef.current?.seekBy(-15);
         return;
       }
@@ -2593,6 +2690,9 @@ export function TVPlayerOverlay({
             stopAndCommitSeekHold();
           }
           const startedAt = Date.now();
+          if (direction === -1) {
+            triggerWhatDidHeSayIfNeeded();
+          }
           seekBarRef.current?.previewBy(direction * 10);
           const delayTimer = setTimeout(() => {
             const repeatTimer = setInterval(() => {
@@ -2885,7 +2985,15 @@ export function TVPlayerOverlay({
           data-tv-subtitle-secondary="true"
           className="pointer-events-none fixed inset-x-0 top-12 z-[25] flex justify-center px-8 transition-none"
         >
-          <div className="max-w-[78%] rounded-xl bg-black/70 px-4 py-1.5 text-center text-sm font-semibold text-slate-200">
+          <div
+            className={`max-w-[78%] rounded-xl px-4 py-1.5 text-center text-sm font-semibold text-slate-200 ${
+              subtitleBg === 'none'
+                ? 'bg-transparent'
+                : subtitleBg === 'solid'
+                  ? 'bg-black/90'
+                  : 'bg-black/60'
+            }`}
+          >
             {activeSecondarySubtitleLines.map((line, idx) => (
               <div key={`sec-${idx}`} className="whitespace-pre-line">
                 {line}
@@ -2895,7 +3003,7 @@ export function TVPlayerOverlay({
         </div>
       )}
 
-      {subtitlesEnabled && activeSubtitleLines.length > 0 && !screensaverActive && (
+      {(subtitlesEnabled || whatDidHeSayTempActive) && activeSubtitleLines.length > 0 && !screensaverActive && (
         <div
           data-tv-subtitle-overlay="true"
           className={`pointer-events-none fixed inset-x-0 z-[25] flex justify-center px-8 transition-none ${
@@ -2903,7 +3011,13 @@ export function TVPlayerOverlay({
           }`}
         >
           <div
-            className="max-w-[82%] rounded-xl bg-black/75 px-5 py-2 text-center font-semibold leading-snug"
+            className={`max-w-[82%] rounded-xl px-5 py-2 text-center font-semibold leading-snug ${
+              subtitleBg === 'none'
+                ? 'bg-transparent'
+                : subtitleBg === 'solid'
+                  ? 'bg-black/90'
+                  : 'bg-black/60'
+            }`}
             style={{
               fontSize:
                 subtitleSize === 'small' ? '1.15rem' : subtitleSize === 'large' ? '2rem' : '1.5rem',
@@ -3151,6 +3265,7 @@ export function TVPlayerOverlay({
                   }}
                   onClick={() => {
                     clearPendingSeek();
+                    triggerWhatDidHeSayIfNeeded();
                     seekBarRef.current?.seekBy(-15);
                   }}
                   className="mr-2 inline-flex shrink-0 whitespace-nowrap touch-manipulation items-center rounded-xl border border-white/40 bg-[#0f172a]/95 px-3.5 py-2.5 text-sm sm:text-base font-bold text-white shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
@@ -3364,6 +3479,28 @@ export function TVPlayerOverlay({
                     {subtitlesEnabled ? 'Ativadas' : 'Desativadas'}
                   </span>
                 </button>
+                <button
+                  type="button"
+                  data-testid="tv-what-did-he-say-toggle"
+                  aria-pressed={whatDidHeSayEnabled}
+                  onClick={() => setWhatDidHeSayEnabled((v) => !v)}
+                  className={`mt-2 flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    whatDidHeSayEnabled
+                      ? 'border-white bg-[#0064FF] text-white'
+                      : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                  }`}
+                >
+                  <span>Modo &ldquo;O Que Ele Disse?&rdquo;</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-extrabold ${
+                      whatDidHeSayEnabled
+                        ? 'bg-white text-[#0064FF]'
+                        : 'bg-slate-700 text-white'
+                    }`}
+                  >
+                    {whatDidHeSayEnabled ? 'Ativo' : 'Inativo'}
+                  </span>
+                </button>
               </div>
 
               {/* Faixas de Legenda */}
@@ -3499,6 +3636,39 @@ export function TVPlayerOverlay({
                         }`}
                       >
                         <span className={`mr-2 h-3.5 w-3.5 rounded-full ${opt.swatch}`} />
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Fundo / Opacidade */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Fundo
+                </p>
+                <div data-drawer-group="subtitle-bg" className="flex -mx-1">
+                  {(
+                    [
+                      { value: 'none', label: 'Sem fundo' },
+                      { value: 'medium', label: 'Médio' },
+                      { value: 'solid', label: 'Sólido' },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = subtitleBg === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setSubtitleBg(opt.value)}
+                        className={`flex-1 mx-1 touch-manipulation rounded-xl border px-3 py-3 text-xs sm:text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                          selected
+                            ? 'border-white bg-[#0064FF] text-white'
+                            : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                        }`}
+                      >
                         {opt.label}
                       </button>
                     );
@@ -3829,27 +3999,25 @@ export function TVPlayerOverlay({
                 </span>
               </button>
 
-              <button
-                type="button"
-                aria-label="Alternar velocidade de reprodução"
-                onClick={() => {
-                  if (isTizenAvPlayActive) {
-                    showPlayerToast('Velocidade não suportada no AVPlay');
-                    return;
-                  }
-                  const speeds = [0.75, 1, 1.25, 1.5];
-                  const next = speeds[(speeds.indexOf(playbackRate) + 1) % speeds.length];
-                  setPlaybackRate(next);
-                  if (videoRef.current) videoRef.current.playbackRate = next;
-                }}
-                className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
-                  playbackRate !== 1
-                    ? 'border-white bg-[#0064FF] text-white'
-                    : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
-                }`}
-              >
-                <span>Velocidade: {playbackRate}x</span>
-              </button>
+              {!isTizenAvPlayActive && (
+                <button
+                  type="button"
+                  aria-label="Alternar velocidade de reprodução"
+                  onClick={() => {
+                    const speeds = [0.75, 1, 1.25, 1.5];
+                    const next = speeds[(speeds.indexOf(playbackRate) + 1) % speeds.length];
+                    setPlaybackRate(next);
+                    if (videoRef.current) videoRef.current.playbackRate = next;
+                  }}
+                  className={`flex w-full touch-manipulation items-center justify-between rounded-xl border px-4 py-3 text-left text-sm sm:text-base font-bold transition focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${
+                    playbackRate !== 1
+                      ? 'border-white bg-[#0064FF] text-white'
+                      : 'border-white/30 bg-[#111827] text-white hover:bg-[#1e293b]'
+                  }`}
+                >
+                  <span>Velocidade: {playbackRate}x</span>
+                </button>
+              )}
 
               <button
                 type="button"

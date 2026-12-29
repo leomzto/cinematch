@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, ChevronRight, Clock, Dices, Film, FolderHeart, History, LogOut, Popcorn, ThumbsDown, ThumbsUp, Tv, User, Users } from 'lucide-react';
+import { ArrowLeft, BarChart3, Bookmark, Calendar, ChevronRight, Clock, Dices, Film, FolderHeart, History, LogOut, Popcorn, ThumbsDown, ThumbsUp, Tv, User, Users } from 'lucide-react';
 import {
   apiRequest,
   createCoopRoom,
@@ -10,12 +10,14 @@ import {
   getCoopRoom,
   getCoopRooms,
   getLibrary,
+  getStatsOverview,
+  getUpcomingSeriesEpisodes,
   joinCoopRoom,
   startCoopRound,
   voteCoopRound,
 } from '@/lib/api';
 import type { CinestreamCatalogItem } from '@/lib/cinestream-api';
-import type { CollectionDetailDto, CollectionSummaryDto, CoopRoomDetailDto, CoopRoomSummaryDto } from '@/lib/types';
+import type { CollectionDetailDto, CollectionSummaryDto, CoopRoomDetailDto, CoopRoomSummaryDto, StatsOverviewDto, UpcomingEpisodeDto } from '@/lib/types';
 import { MediaCard } from './MediaCard';
 import {
   isItemInWatchlist,
@@ -32,7 +34,8 @@ export type TVProfileSubPage =
   | 'library'
   | 'collections'
   | 'history'
-  | 'coop';
+  | 'coop'
+  | 'stats';
 
 interface TVProfileViewProps {
   userName?: string | null;
@@ -164,6 +167,11 @@ export function TVProfileView({
   const [coopNotice, setCoopNotice] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [statsOverview, setStatsOverview] = useState<StatsOverviewDto | null>(null);
+  const [upcomingEpisodes, setUpcomingEpisodes] = useState<UpcomingEpisodeDto[]>([]);
+  const [loadingStats, setLoadingStats] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const statsFetchedRef = useRef(false);
   const libraryFetchedRef = useRef(false);
   const historyFetchedRef = useRef(false);
   const logoutTriggerRef = useRef<HTMLElement | null>(null);
@@ -490,6 +498,7 @@ export function TVProfileView({
       collections: 'Minhas Coleções',
       history: 'Histórico de Assistidos',
       coop: 'Claquet Match (Coop)',
+      stats: 'Estatísticas & Próximos Episódios',
     };
 
     return (
@@ -1153,6 +1162,96 @@ export function TVProfileView({
             )}
           </div>
         )}
+
+        {activeSubPage === 'stats' && (
+          <div data-testid="tv-profile-stats-view" className="space-y-5">
+            {loadingStats ? (
+              <div className={`rounded-2xl border p-8 text-center text-sm opacity-75 ${cardSurface}`}>
+                Carregando estatísticas e próximos episódios...
+              </div>
+            ) : statsError ? (
+              <div className={`rounded-2xl border p-6 text-sm text-rose-400 ${cardSurface}`}>
+                {statsError}
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap -mx-2">
+                  <div className={`flex-1 min-w-[200px] mx-2 mb-3 rounded-2xl border p-5 ${cardSurface}`}>
+                    <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                      Horas Assistidas
+                    </p>
+                    <p className="mt-2 text-3xl font-black text-[#3b82f6]">
+                      {Math.round((statsOverview?.totals?.totalWatchMinutes ?? 0) / 60)}h
+                    </p>
+                  </div>
+                  <div className={`flex-1 min-w-[200px] mx-2 mb-3 rounded-2xl border p-5 ${cardSurface}`}>
+                    <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                      Títulos Vistos
+                    </p>
+                    <p className="mt-2 text-3xl font-black text-emerald-400">
+                      {(statsOverview?.totals?.watchedMovies ?? 0) +
+                        (statsOverview?.totals?.watchedSeries ?? 0)}
+                    </p>
+                  </div>
+                  <div className={`flex-1 min-w-[200px] mx-2 mb-3 rounded-2xl border p-5 ${cardSurface}`}>
+                    <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                      Média de Baldes
+                    </p>
+                    <p className="mt-2 text-3xl font-black text-amber-400">
+                      {statsOverview?.ratings?.averageEffectiveRating != null
+                        ? `${statsOverview.ratings.averageEffectiveRating.toFixed(1)} 🍿`
+                        : '—'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className={`rounded-2xl border p-5 space-y-3 ${cardSurface}`}>
+                  <div className="flex items-center">
+                    <Calendar className="mr-2 h-5 w-5 text-sky-400" />
+                    <h2 className="text-base font-extrabold">Próximos Episódios da Semana</h2>
+                  </div>
+                  {upcomingEpisodes.length === 0 ? (
+                    <p className="text-sm opacity-70">
+                      Nenhum episódio inédito previsto para os próximos 7 dias.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap -mx-2">
+                      {upcomingEpisodes.map((ep) => (
+                        <div
+                          key={ep.episodeId}
+                          className={`w-full sm:w-[calc(50%-16px)] mx-2 mb-3 rounded-xl border p-3.5 ${
+                            isLightTheme ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-black/25'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <p className="text-sm font-extrabold truncate mr-2">
+                              {ep.seriesTitle}
+                            </p>
+                            <span className="text-xs font-bold text-sky-400 shrink-0">
+                              S{String(ep.seasonNumber).padStart(2, '0')}E
+                              {String(ep.episodeNumber).padStart(2, '0')}
+                            </span>
+                          </div>
+                          {ep.episodeName && (
+                            <p className="mt-1 text-xs opacity-75 truncate">{ep.episodeName}</p>
+                          )}
+                          <p className="mt-1 text-[11px] opacity-60">
+                            {ep.daysUntil === 0
+                              ? 'Hoje'
+                              : ep.daysUntil === 1
+                                ? 'Amanhã'
+                                : `Em ${ep.daysUntil} dias`}{' '}
+                            ({ep.airDate})
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -1325,6 +1424,41 @@ export function TVProfileView({
                 <p className="text-xs opacity-65">
                   {watchedCount !== undefined ? `${watchedCount} assistidos` : 'Assistidos e avaliados'}
                 </p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="tv-profile-stats-shortcut"
+            aria-label="Abrir Estatísticas e Próximos Episódios"
+            onClick={() => {
+              setSubPage('stats');
+              if (!statsFetchedRef.current) {
+                statsFetchedRef.current = true;
+                setLoadingStats(true);
+                setStatsError(null);
+                Promise.all([getStatsOverview(), getUpcomingSeriesEpisodes(7)])
+                  .then(([stats, upcoming]) => {
+                    setStatsOverview(stats);
+                    setUpcomingEpisodes(upcoming.items);
+                  })
+                  .catch(() => {
+                    setStatsError('Não foi possível carregar estatísticas e próximos episódios.');
+                  })
+                  .finally(() => setLoadingStats(false));
+              }
+            }}
+            className={`group flex flex-1 min-w-[220px] mx-2 mb-3 touch-manipulation items-center justify-between rounded-2xl border p-5 text-left transition-colors duration-75 focus:outline-none focus:ring-2 focus:ring-[#0064FF] ${cardSurface}`}
+          >
+            <div className="flex items-center">
+              <div className="mr-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400">
+                <BarChart3 className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-base font-extrabold">Estatísticas &amp; Próximos Episódios</p>
+                <p className="text-xs opacity-65">Horas, baldes e agenda da semana</p>
               </div>
             </div>
             <ChevronRight className="h-5 w-5 opacity-50 group-focus:opacity-100" />

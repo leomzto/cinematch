@@ -20,6 +20,7 @@ import {
   Minimize,
   MonitorPlay,
   Moon,
+  MoreHorizontal,
   Pause,
   Play,
   RotateCcw,
@@ -267,6 +268,8 @@ export function CineStreamPlayer({
     DEFAULT_SUBTITLE_SETTINGS,
   );
   const [subtitlePanelOpen, setSubtitlePanelOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [whatDidTheySayUntil, setWhatDidTheySayUntil] = useState<number | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [subtitleWarning, setSubtitleWarning] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -1106,6 +1109,60 @@ export function CineStreamPlayer({
 
   const hasCustomSubtitleOverlay = selectedSubtitleKey !== 'off' && activeParsedCues.length > 0;
 
+  const subtitleOptions = useMemo(() => {
+    if (!activeSource) return [];
+    return activeSource.subtitleTracks
+      .map((sub, idx) => ({
+        key: subtitleTrackKeys[idx] ?? getSubtitleKey(sub.code, sub.format),
+        label: sub.label,
+        code: sub.code,
+        format: sub.format,
+      }))
+      .filter((item) => item.format === 'vtt' || item.format === 'srt')
+      .map(({ key, label, code }) => ({ key, label, code }));
+  }, [activeSource, subtitleTrackKeys]);
+
+  const secondarySubtitleKey = useMemo(() => {
+    const pref = subtitleSettings.secondarySubtitleLanguage;
+    if (!pref || pref === 'off' || pref === selectedSubtitleKey) return 'off';
+    if (parsedSubtitleCues[pref]) return pref;
+    const match = subtitleOptions.find((o) => o.key === pref || o.code === pref);
+    if (match && match.key !== selectedSubtitleKey) return match.key;
+    return 'off';
+  }, [subtitleSettings.secondarySubtitleLanguage, selectedSubtitleKey, parsedSubtitleCues, subtitleOptions]);
+
+  const secondaryParsedCues = useMemo(
+    () => (secondarySubtitleKey !== 'off' ? parsedSubtitleCues[secondarySubtitleKey] ?? [] : []),
+    [parsedSubtitleCues, secondarySubtitleKey],
+  );
+
+  const visibleSecondarySubtitleLines = useMemo(
+    () => getActiveSubtitleCues(secondaryParsedCues, currentTime, subtitleSettings.delaySeconds),
+    [secondaryParsedCues, currentTime, subtitleSettings.delaySeconds],
+  );
+
+  const hasSecondarySubtitleOverlay =
+    secondarySubtitleKey !== 'off' && secondaryParsedCues.length > 0;
+
+  const estimatedEndTime = useMemo(() => {
+    if (!Number.isFinite(duration) || duration <= 0) return null;
+    const activeTime = seekPreviewTime ?? currentTime;
+    const rate = playbackRate > 0 ? playbackRate : 1;
+    const remainingSeconds = Math.max(0, duration - activeTime) / rate;
+    const endDate = new Date(Date.now() + remainingSeconds * 1000);
+    const hh = String(endDate.getHours()).padStart(2, '0');
+    const mm = String(endDate.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }, [duration, seekPreviewTime, currentTime, playbackRate]);
+
+  useEffect(() => {
+    if (whatDidTheySayUntil === null) return;
+    if (currentTime >= whatDidTheySayUntil) {
+      setSelectedSubtitleKey('off');
+      setWhatDidTheySayUntil(null);
+    }
+  }, [currentTime, whatDidTheySayUntil]);
+
   const syncTextTracks = useCallback(() => {
     const video = videoRef.current;
     if (!video || !video.textTracks) return;
@@ -1294,17 +1351,46 @@ export function CineStreamPlayer({
     }
   }, []);
 
-  const seekBy = useCallback((deltaSeconds: number) => {
-    const video = videoRef.current;
-    if (!video) return;
-    pendingSeekTargetRef.current = null;
-    pendingResumeTimeRef.current = null;
-    resumedOnceRef.current = true;
-    const maxTime = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
-    const next = Math.max(0, Math.min(maxTime, video.currentTime + deltaSeconds));
-    video.currentTime = next;
-    setCurrentTime(next);
-  }, []);
+  const seekBy = useCallback(
+    (deltaSeconds: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      pendingSeekTargetRef.current = null;
+      pendingResumeTimeRef.current = null;
+      resumedOnceRef.current = true;
+      const maxTime = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
+      const next = Math.max(0, Math.min(maxTime, video.currentTime + deltaSeconds));
+      video.currentTime = next;
+      setCurrentTime(next);
+
+      if (
+        deltaSeconds <= -10 &&
+        subtitleSettings.whatDidTheySayEnabled &&
+        selectedSubtitleKey === 'off' &&
+        activeSource
+      ) {
+        const ptIdx = activeSource.subtitleTracks.findIndex(
+          (t) =>
+            (t.format === 'vtt' || t.format === 'srt') &&
+            (isPtBrLanguage(t.code) ||
+              isPtBrLanguage(t.label) ||
+              normalizeStreamingLanguageCode(t.code) === 'pt'),
+        );
+        if (ptIdx >= 0) {
+          const track = activeSource.subtitleTracks[ptIdx];
+          const key = subtitleTrackKeys[ptIdx] ?? getSubtitleKey(track.code, track.format);
+          setSelectedSubtitleKey(key);
+          setWhatDidTheySayUntil(next + 15);
+        }
+      }
+    },
+    [
+      subtitleSettings.whatDidTheySayEnabled,
+      selectedSubtitleKey,
+      activeSource,
+      subtitleTrackKeys,
+    ],
+  );
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
@@ -1972,7 +2058,10 @@ export function CineStreamPlayer({
             <select
               aria-label="Selecionar legenda"
               value={selectedSubtitleKey}
-              onChange={(e) => setSelectedSubtitleKey(e.target.value)}
+              onChange={(e) => {
+                setWhatDidTheySayUntil(null);
+                setSelectedSubtitleKey(e.target.value);
+              }}
               className="rounded-[8px] border border-white/15 bg-[#121928]/95 px-3 py-1.5 text-xs font-medium text-white focus:border-[var(--primary)] focus:outline-none disabled:opacity-60"
             >
               <option value="off">Legendas: Desativadas</option>
@@ -2765,7 +2854,8 @@ export function CineStreamPlayer({
               </button>
             </div>
           )}
-          {hasCustomSubtitleOverlay && visibleSubtitleLines.length > 0 ? (
+          {(hasCustomSubtitleOverlay && visibleSubtitleLines.length > 0) ||
+          (hasSecondarySubtitleOverlay && visibleSecondarySubtitleLines.length > 0) ? (
             <div
               aria-live="off"
               className={`pointer-events-none absolute inset-x-3 z-10 flex flex-col items-center gap-1 text-center transition-all duration-150 sm:inset-x-10 ${
@@ -2782,15 +2872,32 @@ export function CineStreamPlayer({
                       : 'bottom-2.5 sm:bottom-4'
               }`}
             >
-              {visibleSubtitleLines.map((line, lineIdx) => (
-                <span
-                  key={`${lineIdx}-${line.slice(0, 24)}`}
-                  className="max-w-4xl whitespace-pre-line rounded-md px-2 py-0.5 font-medium tracking-wide sm:px-2.5 sm:py-1"
-                  style={getSubtitleStyleObject(subtitleSettings, isFullscreen)}
-                >
-                  {line}
-                </span>
-              ))}
+              {hasCustomSubtitleOverlay
+                ? visibleSubtitleLines.map((line, lineIdx) => (
+                    <span
+                      key={`${lineIdx}-${line.slice(0, 24)}`}
+                      className="max-w-4xl whitespace-pre-line rounded-md px-2 py-0.5 font-medium tracking-wide sm:px-2.5 sm:py-1"
+                      style={getSubtitleStyleObject(subtitleSettings, isFullscreen)}
+                    >
+                      {line}
+                    </span>
+                  ))
+                : null}
+              {hasSecondarySubtitleOverlay
+                ? visibleSecondarySubtitleLines.map((line, lineIdx) => (
+                    <span
+                      key={`sec-${lineIdx}-${line.slice(0, 24)}`}
+                      data-testid="secondary-subtitle-line"
+                      className="max-w-4xl whitespace-pre-line rounded-md px-2 py-0.5 font-medium tracking-wide opacity-85 sm:px-2.5 sm:py-1"
+                      style={{
+                        ...getSubtitleStyleObject(subtitleSettings, isFullscreen),
+                        fontSize: '0.88em',
+                      }}
+                    >
+                      {line}
+                    </span>
+                  ))
+                : null}
             </div>
           ) : null}
 
@@ -2822,6 +2929,7 @@ export function CineStreamPlayer({
               settings={subtitleSettings}
               onChange={handleSubtitleSettingsChange}
               onClose={() => setSubtitlePanelOpen(false)}
+              availableSubtitles={subtitleOptions}
             />
           ) : null}
 
@@ -2874,6 +2982,14 @@ export function CineStreamPlayer({
               <span className="w-12 font-mono text-[11px] font-medium text-slate-300 drop-shadow">
                 {formatClock(duration)}
               </span>
+              {estimatedEndTime ? (
+                <span
+                  aria-label={`Termina às ${estimatedEndTime}`}
+                  className="whitespace-nowrap font-mono text-[10px] font-medium text-slate-300/90 drop-shadow sm:text-[11px]"
+                >
+                  Termina às {estimatedEndTime}
+                </span>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2934,79 +3050,6 @@ export function CineStreamPlayer({
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
-                {cast && cast.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setXrayOpen((prev) => !prev)}
-                    aria-label="Elenco"
-                    aria-pressed={xrayOpen}
-                    title="Claquet X-Ray — Ver elenco"
-                    className={`inline-flex min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold backdrop-blur-sm transition-colors sm:h-9 sm:min-h-[36px] sm:min-w-0 sm:px-2.5 sm:text-xs ${
-                      xrayOpen
-                        ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
-                        : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
-                    }`}
-                  >
-                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Elenco</span>
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={handleCycleZoomMode}
-                  aria-label={`Zoom cinematográfico: ${PLAYER_ZOOM_LABELS[zoomMode]}`}
-                  title={`Zoom cinematográfico (${PLAYER_ZOOM_LABELS[zoomMode]})`}
-                  className={`inline-flex min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold backdrop-blur-sm transition-colors sm:h-9 sm:min-h-[36px] sm:min-w-0 sm:px-2.5 sm:text-xs ${
-                    zoomMode !== 'contain'
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
-                      : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
-                  }`}
-                >
-                  <Scan className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden md:inline">{PLAYER_ZOOM_LABELS[zoomMode]}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCyclePlaybackRate}
-                  aria-label="Velocidade de reprodução"
-                  title="Alterar velocidade de reprodução"
-                  className="inline-flex min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center gap-1 rounded-lg border border-white/15 bg-black/40 px-2 text-[11px] font-semibold text-slate-100 backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:min-h-[36px] sm:min-w-0 sm:px-2.5 sm:text-xs"
-                >
-                  <Gauge className="hidden h-3.5 w-3.5 text-[var(--gold)] sm:block" aria-hidden="true" />
-                  {playbackRate}x
-                </button>
-                <label className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-white/15 bg-black/40 px-2 text-[11px] font-medium text-slate-100 backdrop-blur-sm sm:h-9 sm:min-h-[36px]">
-                  <Moon className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
-                  <select
-                    aria-label="Timer de sono"
-                    value={sleepTimerMode}
-                    onChange={(e) =>
-                      setSleepTimerMode(
-                        e.target.value as 'off' | '15' | '30' | '45' | '60' | 'episode',
-                      )
-                    }
-                    className="bg-transparent text-[11px] font-semibold text-slate-100 focus:outline-none sm:text-xs"
-                  >
-                    <option value="off" className="bg-[#0a101e] text-white">
-                      Sono: Off
-                    </option>
-                    <option value="15" className="bg-[#0a101e] text-white">
-                      15 min
-                    </option>
-                    <option value="30" className="bg-[#0a101e] text-white">
-                      30 min
-                    </option>
-                    <option value="45" className="bg-[#0a101e] text-white">
-                      45 min
-                    </option>
-                    <option value="60" className="bg-[#0a101e] text-white">
-                      60 min
-                    </option>
-                    <option value="episode" className="bg-[#0a101e] text-white">
-                      Fim do ep.
-                    </option>
-                  </select>
-                </label>
                 <button
                   type="button"
                   onClick={() => setSubtitlePanelOpen((prev) => !prev)}
@@ -3029,9 +3072,6 @@ export function CineStreamPlayer({
                     </span>
                   ) : null}
                 </button>
-                <Button variant="secondary" className="hidden px-3 py-1.5 text-xs lg:inline-flex" onClick={handleMarkComplete}>
-                  Concluir e registrar sessão
-                </Button>
                 {hasNextEpisode && onNextEpisode ? (
                   <Button
                     variant="primary"
@@ -3111,18 +3151,145 @@ export function CineStreamPlayer({
                     PiP
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setControlsVisible(false);
-                    setScreenLocked(true);
-                  }}
-                  aria-label="Bloquear tela contra toques acidentais"
-                  title="Bloquear tela"
-                  className="inline-flex min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center rounded-lg border border-white/15 bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-white/20 sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px]"
-                >
-                  <Unlock className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setMoreMenuOpen((prev) => !prev)}
+                    aria-label="Mais controles"
+                    aria-expanded={moreMenuOpen}
+                    title="Mais controles (Velocidade, Zoom, Timer de sono, X-Ray, Bloquear tela)"
+                    className={`inline-flex min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center gap-1 rounded-lg border px-2 text-xs font-medium backdrop-blur-sm transition-colors sm:h-9 sm:min-h-[36px] sm:min-w-0 sm:px-2.5 ${
+                      moreMenuOpen
+                        ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
+                        : 'border-white/15 bg-black/40 text-slate-100 hover:bg-white/20'
+                    }`}
+                  >
+                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">Mais</span>
+                  </button>
+                  <div
+                    className={`absolute bottom-full right-0 z-30 mb-2 flex w-60 flex-col gap-1.5 rounded-xl border border-white/15 bg-[#0b1120]/95 p-2.5 text-xs text-slate-100 shadow-2xl backdrop-blur-xl transition-all ${
+                      moreMenuOpen
+                        ? 'pointer-events-auto translate-y-0 opacity-100'
+                        : 'pointer-events-none translate-y-1 opacity-0'
+                    }`}
+                  >
+                    {cast && cast.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setXrayOpen((prev) => !prev);
+                          setMoreMenuOpen(false);
+                        }}
+                        aria-label="Elenco"
+                        aria-pressed={xrayOpen}
+                        title="Claquet X-Ray — Ver elenco"
+                        className={`inline-flex min-h-[36px] w-full touch-manipulation items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                          xrayOpen
+                            ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
+                            : 'border-white/10 bg-white/5 text-slate-100 hover:bg-white/15'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                          Elenco
+                        </span>
+                        <span className="text-[10px] text-slate-400">X-Ray</span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={handleCycleZoomMode}
+                      aria-label={`Zoom cinematográfico: ${PLAYER_ZOOM_LABELS[zoomMode]}`}
+                      title={`Zoom cinematográfico (${PLAYER_ZOOM_LABELS[zoomMode]})`}
+                      className={`inline-flex min-h-[36px] w-full touch-manipulation items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        zoomMode !== 'contain'
+                          ? 'border-[var(--primary)] bg-[var(--primary)]/25 text-white'
+                          : 'border-white/10 bg-white/5 text-slate-100 hover:bg-white/15'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Scan className="h-3.5 w-3.5" aria-hidden="true" />
+                        Zoom
+                      </span>
+                      <span className="text-[11px] text-slate-300">{PLAYER_ZOOM_LABELS[zoomMode]}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCyclePlaybackRate}
+                      aria-label="Velocidade de reprodução"
+                      title="Alterar velocidade de reprodução"
+                      className="inline-flex min-h-[36px] w-full touch-manipulation items-center justify-between rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-100 transition-colors hover:bg-white/15"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Gauge className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                        Velocidade
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-200">{playbackRate}x</span>
+                    </button>
+                    <label className="inline-flex min-h-[36px] w-full items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-100">
+                      <span className="inline-flex items-center gap-2">
+                        <Moon className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+                        Sono
+                      </span>
+                      <select
+                        aria-label="Timer de sono"
+                        value={sleepTimerMode}
+                        onChange={(e) =>
+                          setSleepTimerMode(
+                            e.target.value as 'off' | '15' | '30' | '45' | '60' | 'episode',
+                          )
+                        }
+                        className="bg-transparent text-right text-xs font-semibold text-slate-100 focus:outline-none"
+                      >
+                        <option value="off" className="bg-[#0a101e] text-white">
+                          Off
+                        </option>
+                        <option value="15" className="bg-[#0a101e] text-white">
+                          15 min
+                        </option>
+                        <option value="30" className="bg-[#0a101e] text-white">
+                          30 min
+                        </option>
+                        <option value="45" className="bg-[#0a101e] text-white">
+                          45 min
+                        </option>
+                        <option value="60" className="bg-[#0a101e] text-white">
+                          60 min
+                        </option>
+                        <option value="episode" className="bg-[#0a101e] text-white">
+                          Fim do ep.
+                        </option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setControlsVisible(false);
+                        setScreenLocked(true);
+                      }}
+                      aria-label="Bloquear tela contra toques acidentais"
+                      title="Bloquear tela"
+                      className="inline-flex min-h-[36px] w-full touch-manipulation items-center justify-between rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-100 transition-colors hover:bg-white/15"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                        Bloquear tela
+                      </span>
+                    </button>
+                    <Button
+                      variant="secondary"
+                      className="w-full justify-center px-2.5 py-1.5 text-xs"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        handleMarkComplete();
+                      }}
+                    >
+                      Concluir e registrar sessão
+                    </Button>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => void toggleFullscreen()}
@@ -3169,6 +3336,7 @@ export function CineStreamPlayer({
           settings={subtitleSettings}
           onChange={handleSubtitleSettingsChange}
           onClose={() => setSubtitlePanelOpen(false)}
+          availableSubtitles={subtitleOptions}
         />
       </div>
     ) : null}
